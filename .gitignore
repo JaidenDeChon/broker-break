@@ -1,0 +1,7 @@
+node_modules/
+.pd-data/
+data/
+secrets/*
+!secrets/.gitkeep
+*.log
+.DS_Store

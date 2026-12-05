@@ -1,0 +1,10 @@
+.git
+node_modules
+**/node_modules
+.pd-data
+data
+secrets
+scripts
+**/test
+*.md
+!brokers/README.md

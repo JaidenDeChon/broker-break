@@ -1,0 +1,42 @@
+# Copy to brokers/<slug>.yaml. Files starting with "_" are skipped.
+# Write entries in your own words. Facts (URLs, steps) can come from public
+# sources; cite them under `sources`, and don't copy their wording.
+slug: examplebroker
+name: Example Broker
+domain: examplebroker.com
+category: people_search # people_search | marketing | background_check | genealogy | public_records | face_search | search_engine | b2b
+tier: 1 # 1 = do first, 3 = long tail
+# parent: intelius               # when another broker's opt-out covers this one
+covers: [] # brand sites this opt-out also clears
+search:
+  url: https://examplebroker.com/search?name={first}+{last}&state={state}
+  by: [name] # name | phone | email | address
+  match_hints: [age, city, relatives]
+  requires_account: false
+opt_out:
+  method: form # form | email | mail | phone | drop | account
+  url: https://examplebroker.com/optout
+  needs: [listing_url, optout_email] # only these are handed to the agent
+  needs_email_confirm: true
+  needs_id: false
+  one_per_email: false
+  captcha: false
+  legal_basis: voluntary # voluntary in Arizona
+  steps:
+    - action: navigate
+      url: https://examplebroker.com/optout
+    - action: fill
+      field: Profile URL
+      value: "{listing_url}"
+    - action: capture
+      what: confirmation
+    - action: wait_for_email
+      subject_hint: Confirm your opt-out
+recheck_days: 30 # 1 to 90
+turnaround_days: 3
+jurisdictions: [AZ]
+# verified: { on: 2026-12-05, by: claude-code }
+sources:
+  - title: Big Ass Data Broker Opt-Out List (BADBOOL)
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+notes: Removal can take 72 hours.

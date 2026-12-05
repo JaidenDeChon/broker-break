@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun run lint
+      - run: bun test
+      - run: bun run catalog:check
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build image
+        run: docker build -t broker-break:local .
+      - name: Phase 1 smoke test (key, init, one person, restart)
+        run: |
+          mkdir -p secrets && sudo chown 1000:1000 secrets
+          docker run --rm -v "$PWD/secrets:/keys" broker-break:local pd keygen --out /keys/vault.key > /dev/null
+          docker compose up -d --no-build
+          docker compose exec -T app pd init > /dev/null
+          docker compose exec -T app pd person add --name CI --state AZ --consent --email ci@example.com > /dev/null
+          docker compose restart app
+          docker compose exec -T app pd status | tee status.json
+          grep -q '"active":1' status.json
+      - if: always()
+        run: docker compose down -v

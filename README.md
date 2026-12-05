@@ -12,6 +12,61 @@ An all-in-one, Docker-based dashboard and agentic toolkit that finds your person
 - Show every listing on a dashboard, with evidence and history, and flag listings that come back.
 - Keep all personal data on your own machine, encrypted, never in this repo.
 
+## Try phase 1
+
+Phase 1 stores people, encrypted, through the `pd` CLI. There's nothing to scan yet.
+
+**With Docker** (the supported way):
+
+```sh
+git clone https://github.com/JaidenDeChon/broker-break.git && cd broker-break
+docker compose build
+mkdir -p secrets
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/secrets:/keys" broker-break:local pd keygen --out /keys/vault.key
+docker compose up -d
+docker compose exec app pd init
+docker compose exec app pd person add --name "Jane" --state AZ --consent --email jane@example.com
+docker compose exec app pd status
+```
+
+`keygen` prints a recovery code once. Save it in a password manager: without it or `secrets/vault.key`, the data can't be recovered. The install scripts in phase 4 will do all of this in one step.
+
+**Data location.** Data lives in a Docker volume by default. To keep it in a folder instead, put `BROKER_BREAK_DATA=/path/to/folder` in a `.env` file next to `compose.yaml`. On macOS and Windows a volume is faster and more reliable.
+
+**For development** (needs [Bun](https://bun.sh)):
+
+```sh
+bun install
+bun run pd init          # key in ./secrets, data in ./.pd-data (both git-ignored)
+bun run pd person add --name "Jane" --state AZ --consent --email jane@example.com
+bun test
+```
+
+## How it's built
+
+| Piece                                                                          | Where                    |
+| ------------------------------------------------------------------------------ | ------------------------ |
+| Core library: vault, data model, people, catalog schema                        | `packages/core`          |
+| `pd` CLI (JSON in, JSON out)                                                   | `packages/cli`           |
+| Broker catalog, one YAML file per site                                         | `brokers/`               |
+| Agent contract                                                                 | [`AGENTS.md`](AGENTS.md) |
+| Roadmap as data, and the script that seeds GitHub issues and the Project board | `scripts/tracker/`       |
+
+TypeScript on Bun, SQLite with Drizzle, libsodium, Zod, Docker. The dashboard (React, shadcn/ui, TanStack Table, Recharts) comes in phase 4.
+
+## Roadmap
+
+1. **Foundations**: repo, Docker image, CI, encrypted vault, data model, `pd` CLI, AGENTS.md.
+2. **Find exposures**: broker catalog, `pd next` and `pd report`, scan playbook.
+3. **Remove**: opt-out playbooks, email confirmations, Discord messages for human steps, evidence.
+4. **Dashboard and monitoring**: dashboard, scheduled rechecks, reappearance alerts, install scripts.
+
+Only Arizona is enabled in v1. Every other state is tracked as a disabled "State plan" issue.
+
+## Credits
+
+Broker research draws on the [Big Ass Data Broker Opt-Out List](https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List) (CC BY-NC-SA 4.0). Its text isn't reproduced here; see [`brokers/README.md`](brokers/README.md).
+
 ## License
 
 [AGPL-3.0](LICENSE). If you run a modified version as a service, you must share your changes.
