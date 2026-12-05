@@ -1,0 +1,97 @@
+import { z } from "zod";
+import { IDENTIFIER_KINDS, OPT_OUT_METHODS } from "../db/schema";
+import { JURISDICTIONS } from "../jurisdictions";
+
+/**
+ * One file per broker in brokers/<slug>.yaml. Written fresh for this repo;
+ * facts may come from public sources such as BADBOOL, which each file cites
+ * under `sources`, but their wording is not copied.
+ */
+
+const placeholder = z.enum(["first", "middle", "last", "full_name", "city", "state", "phone", "email", "zip"]);
+
+const step = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("navigate"), url: z.url() }),
+  z.object({
+    action: z.literal("fill"),
+    field: z.string(),
+    value: z.string().describe("Literal text or {placeholder}"),
+  }),
+  z.object({ action: z.literal("click"), target: z.string() }),
+  z.object({ action: z.literal("select_listing"), hint: z.string().optional() }),
+  z.object({ action: z.literal("capture"), what: z.enum(["screenshot", "html", "confirmation"]) }),
+  z.object({
+    action: z.literal("human"),
+    task: z.enum(["captcha", "phone", "id_upload", "payment", "approve"]),
+    say: z.string(),
+  }),
+  z.object({ action: z.literal("wait_for_email"), from: z.string().optional(), subject_hint: z.string().optional() }),
+  z.object({ action: z.literal("note"), text: z.string() }),
+]);
+
+export const brokerSchema = z
+  .object({
+    slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "lowercase letters, digits and dashes"),
+    name: z.string().min(1),
+    domain: z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/, "a bare domain like example.com"),
+    category: z.enum([
+      "people_search",
+      "marketing",
+      "background_check",
+      "genealogy",
+      "public_records",
+      "face_search",
+      "search_engine",
+      "b2b",
+    ]),
+    tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    /** Slug of the parent company's broker file, when one opt-out covers several brands. */
+    parent: z.string().optional(),
+    /** Brand sites covered by this broker's opt-out. */
+    covers: z.array(z.string()).default([]),
+    search: z.object({
+      url: z.string().describe("May contain {placeholders}"),
+      by: z.array(z.enum(["name", "phone", "email", "address"])).min(1),
+      match_hints: z.array(z.string()).default([]),
+      requires_account: z.boolean().default(false),
+    }),
+    opt_out: z.object({
+      method: z.enum(OPT_OUT_METHODS),
+      url: z.url().optional(),
+      email: z.email().optional(),
+      phone: z.string().optional(),
+      /** Identifier kinds the form asks for. Only these are handed to the agent. */
+      needs: z.array(z.enum([...IDENTIFIER_KINDS, "listing_url", "optout_email"])).default([]),
+      needs_email_confirm: z.boolean().default(false),
+      needs_id: z.boolean().default(false),
+      one_per_email: z.boolean().default(false),
+      captcha: z.boolean().default(false),
+      legal_basis: z.enum(["voluntary", "state_law"]).default("voluntary"),
+      steps: z.array(step).default([]),
+    }),
+    recheck_days: z.number().int().min(1).max(90),
+    turnaround_days: z.number().int().positive().optional(),
+    /** States this entry is enabled for. v1 ships AZ only. */
+    jurisdictions: z.array(z.enum(Object.keys(JURISDICTIONS) as [keyof typeof JURISDICTIONS])).default(["AZ"]),
+    /** Which values are confirmed on the live site, and when. */
+    verified: z.object({ on: z.iso.date(), by: z.string() }).optional(),
+    sources: z.array(z.object({ title: z.string(), url: z.url() })).min(1),
+    notes: z.string().optional(),
+  })
+  .strict()
+  .superRefine((b, ctx) => {
+    if (b.opt_out.method === "form" && !b.opt_out.url) {
+      ctx.addIssue({ code: "custom", path: ["opt_out", "url"], message: "form opt-outs need a url" });
+    }
+    if (b.opt_out.method === "email" && !b.opt_out.email) {
+      ctx.addIssue({ code: "custom", path: ["opt_out", "email"], message: "email opt-outs need an email" });
+    }
+    const placeholders = [...b.search.url.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    for (const p of placeholders) {
+      if (!placeholder.safeParse(p).success) {
+        ctx.addIssue({ code: "custom", path: ["search", "url"], message: `unknown placeholder {${p}}` });
+      }
+    }
+  });
+
+export type BrokerEntry = z.infer<typeof brokerSchema>;

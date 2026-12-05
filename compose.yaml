@@ -1,0 +1,31 @@
+# Start with:   docker compose up -d
+# Then:         docker compose exec app pd init
+#
+# Data location: by default a named Docker volume. To use a folder instead,
+# set BROKER_BREAK_DATA to its path in a .env file next to this one, e.g.
+#   BROKER_BREAK_DATA=/home/you/broker-break-data
+# On macOS and Windows a folder is slower and its file locking is less
+# reliable than a volume, so the volume is recommended there.
+name: broker-break
+
+services:
+  app:
+    build: .
+    image: broker-break:local
+    restart: unless-stopped
+    volumes:
+      - ${BROKER_BREAK_DATA:-broker-break-data}:/data
+    secrets:
+      - vault_key
+    # The dashboard arrives in phase 4. It will listen on localhost only:
+    # ports:
+    #   - "127.0.0.1:4321:4321"
+
+secrets:
+  vault_key:
+    # Created before the first start; see the README. Kept outside the data
+    # volume so a copy of the volume alone can't be decrypted.
+    file: ./secrets/vault.key
+
+volumes:
+  broker-break-data:
