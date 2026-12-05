@@ -4,7 +4,16 @@ import { dbFile, type Paths } from "./config";
 import { type Db, openDb } from "./db";
 import { PdError } from "./errors";
 import { getSetting, setSetting } from "./settings";
-import { fromRecoveryCode, generateKey, readKeyFile, sodiumReady, toRecoveryCode, Vault, writeKeyFile } from "./vault";
+import {
+  databaseKey,
+  fromRecoveryCode,
+  generateKey,
+  readKeyFile,
+  sodiumReady,
+  toRecoveryCode,
+  Vault,
+  writeKeyFile,
+} from "./vault";
 
 export interface Context {
   db: Db;
@@ -22,8 +31,9 @@ export async function openContext(paths: Paths, actor: Actor): Promise<Context> 
   if (!existsSync(dbFile(paths))) {
     throw new PdError("not_initialized", `No database in ${paths.dataDir}. Run "pd init" first.`);
   }
-  const vault = new Vault(readKeyFile(paths.keyFile));
-  const db = openDb(dbFile(paths));
+  const key = readKeyFile(paths.keyFile);
+  const vault = new Vault(key);
+  const db = openDb(dbFile(paths), databaseKey(key));
   const expected = getSetting<string>(db, KEY_ID);
   if (!expected)
     throw new PdError("not_initialized", 'The database exists but "pd init" never finished. Run it again.');
@@ -67,7 +77,7 @@ export async function initialize(
   const vault = new Vault(key);
 
   const databaseCreated = !existsSync(dbFile(paths));
-  const db = openDb(dbFile(paths));
+  const db = openDb(dbFile(paths), databaseKey(key));
   const existingId = getSetting<string>(db, KEY_ID);
   if (existingId && existingId !== vault.id) {
     throw new PdError("vault_key_mismatch", "That key doesn't match this database, so nothing was written.");

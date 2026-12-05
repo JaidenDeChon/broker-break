@@ -10,7 +10,9 @@ name: broker-break
 
 services:
   app:
-    build: .
+    build:
+      context: .
+      target: app
     image: broker-break:local
     restart: unless-stopped
     volumes:
