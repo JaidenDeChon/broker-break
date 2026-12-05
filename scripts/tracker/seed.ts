@@ -7,6 +7,8 @@
  *   gh auth refresh -s project
  *   bun scripts/tracker/seed.ts [--repo owner/name] [--project "Broker Break"] [--no-project] [--dry-run]
  *
+ * Pass --leave-done-open to create already-delivered items open, for a PR to close.
+ *
  * Safe to re-run: issues are matched by the tracker id in their body, and
  * labels, milestones, the project and its items are reused if they exist.
  */
@@ -19,6 +21,8 @@ const opt = (name: string) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 const dryRun = flag("dry-run");
+/** Create delivered items open, so a pull request can close them. */
+const leaveDoneOpen = flag("leave-done-open");
 const withProject = !flag("no-project");
 const projectTitle = opt("project") ?? "Broker Break";
 
@@ -42,9 +46,17 @@ const marker = (id: string) => `<!-- tracker-id: ${id} -->`;
 const phaseLabel = (p: Phase) => `phase: ${p}`;
 
 /* Labels */
+const existingLabels = new Set(
+  ghJson<{ name: string }[]>(["api", `repos/${repo}/labels?per_page=100`]).map((l) => l.name),
+);
 for (const l of labels) {
   if (dryRun) continue;
-  gh(["label", "create", l.name, "--repo", repo, "--color", l.color, "--description", l.description, "--force"]);
+  const fields = ["-f", `color=${l.color}`, "-f", `description=${l.description}`];
+  if (existingLabels.has(l.name)) {
+    gh(["api", "-X", "PATCH", `repos/${repo}/labels/${encodeURIComponent(l.name)}`, ...fields]);
+  } else {
+    gh(["api", "-X", "POST", `repos/${repo}/labels`, "-f", `name=${l.name}`, ...fields]);
+  }
 }
 log(`Labels: ${labels.length} ensured`);
 
@@ -106,7 +118,7 @@ for (const item of plan) {
     milestone: milestoneNumber.get(item.phase),
   };
   const issue = ghJson<Issue>(["api", "-X", "POST", `repos/${repo}/issues`, "--input", "-"], JSON.stringify(payload));
-  if (item.done) {
+  if (item.done && !leaveDoneOpen) {
     gh([
       "api",
       "-X",
