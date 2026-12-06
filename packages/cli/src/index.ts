@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { readFileSync } from "node:fs";
+import { StringDecoder } from "node:string_decoder";
 import {
   ALL_DECISIONS,
   addIdentifier,
@@ -167,38 +168,62 @@ program
 /* vault ------------------------------------------------------------ */
 
 /**
- * A passphrase from a person: typed without echo on a terminal (twice when
- * setting one), or the first line of stdin otherwise. Never an argument, so
- * it stays out of the process list and shell history.
+ * A passphrase from a person, one line at a time from stdin: without echo on
+ * a terminal (twice when setting one). Never an argument, so it stays out of
+ * the process list and shell history.
  */
 async function readPassphrase(confirm: boolean): Promise<string> {
-  if (!process.stdin.isTTY) return (await Bun.stdin.text()).split("\n")[0]!.replace(/\r$/, "");
+  const tty = process.stdin.isTTY;
+  const decoder = new StringDecoder("utf8");
+  let pending = "";
+  let ended = false;
   const ask = (prompt: string) =>
     new Promise<string>((done, fail) => {
       process.stderr.write(prompt);
-      process.stdin.setRawMode(true);
-      process.stdin.resume();
+      if (tty) process.stdin.setRawMode(true);
       let typed = "";
-      const onData = (chunk: Buffer) => {
-        for (const ch of chunk.toString("utf8")) {
-          if (ch === "\r" || ch === "\n") {
-            finish();
-            return done(typed);
-          }
-          if (ch === "\u0003") {
-            finish();
-            return fail(new PdError("cancelled", "Cancelled."));
-          }
-          typed = ch === "\u007f" || ch === "\b" ? [...typed].slice(0, -1).join("") : typed + ch;
-        }
-      };
-      const finish = () => {
-        process.stdin.off("data", onData);
-        process.stdin.setRawMode(false);
+      let inEscape = false;
+      const finish = (err?: PdError) => {
+        process.stdin.off("data", onData).off("end", onEnd);
+        if (tty) process.stdin.setRawMode(false);
         process.stdin.pause();
-        process.stderr.write("\n");
+        if (tty) process.stderr.write("\n");
+        if (err) fail(err);
+        else done(typed);
       };
-      process.stdin.on("data", onData);
+      // Reads what's buffered; true once a line is complete.
+      const take = (): boolean => {
+        while (pending) {
+          const ch = [...pending][0]!;
+          pending = pending.slice(ch.length);
+          if (inEscape) {
+            if (/[A-Za-z~]/.test(ch)) inEscape = false; // end of an arrow or function key
+          } else if (ch === "\n" || ch === "\r") {
+            if (ch === "\r" && pending.startsWith("\n")) pending = pending.slice(1);
+            finish();
+            return true;
+          } else if (ch === "\u0003" || (ch === "\u0004" && !typed)) {
+            finish(new PdError("cancelled", "Cancelled."));
+            return true;
+          } else if (ch === "\u001b") inEscape = true;
+          else if (ch === "\u007f" || ch === "\b") typed = [...typed].slice(0, -1).join("");
+          else if (ch >= " ") typed += ch;
+        }
+        return false;
+      };
+      const onData = (chunk: Buffer) => {
+        pending += decoder.write(chunk);
+        take();
+      };
+      const onEnd = () => {
+        ended = true;
+        if (typed) finish();
+        else finish(new PdError("invalid_args", "No passphrase given."));
+      };
+      if (take()) return;
+      if (ended) return onEnd();
+      process.stdin.on("data", onData).on("end", onEnd);
+      process.stdin.resume();
     });
   const first = await ask("Passphrase: ");
   if (confirm && (await ask("Again: ")) !== first) throw new PdError("passphrase_mismatch", "The two didn't match.");
@@ -237,8 +262,13 @@ vaultCmd
 
 vaultCmd
   .command("forget")
-  .description("Drop the unlocked key now; nothing runs until it's unlocked again")
-  .action(run(async () => forgetUnlocked(resolvePaths())));
+  .description("Drop the unlocked key; new commands stop working until it's unlocked (restart to stop the app too)")
+  .action(
+    run(async () => {
+      requirePerson(actor(), "lock the vault");
+      return forgetUnlocked(resolvePaths());
+    }),
+  );
 
 vaultCmd
   .command("plain")

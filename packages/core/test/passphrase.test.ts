@@ -85,3 +85,22 @@ describe("passphrase mode", () => {
     expect((await openContext(paths, "test")).vault.id).toBeString();
   });
 });
+
+describe("the unlocked copy", () => {
+  test("never lands in a folder others can open, or through a link", async () => {
+    await lockedInstall();
+    const { mkdirSync, symlinkSync, chmodSync } = await import("node:fs");
+    const { dirname, join } = await import("node:path");
+    const dir = dirname(paths.unlockedKeyFile!);
+    mkdirSync(dir, { recursive: true });
+    chmodSync(dir, 0o755);
+    expect(() => unlockVault(paths, PASS)).toThrow("only this user");
+    chmodSync(dir, 0o700);
+    const target = join(paths.dataDir, "elsewhere");
+    writeFileSync(target, "");
+    symlinkSync(target, paths.unlockedKeyFile!);
+    unlockVault(paths, PASS);
+    expect(readFileSync(target, "utf8")).toBe(""); // the link was replaced, not written through
+    expect((await openContext(paths, "test")).vault.id).toBeString();
+  });
+});

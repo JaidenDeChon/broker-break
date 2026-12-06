@@ -66,8 +66,8 @@ secrets:
 volumes:
   broker-break-data:
   unlocked:
-    # Passphrase mode only ("pd vault"): the unlocked key, kept in memory and
-    # shared by the services until they all stop. Never written to disk.
+    # Passphrase mode only ("pd vault"): the unlocked key, in memory (tmpfs),
+    # shared by the services and cleared once they have all stopped.
     driver_opts:
       type: tmpfs
       device: tmpfs

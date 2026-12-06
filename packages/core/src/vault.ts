@@ -1,5 +1,5 @@
 import { argon2Sync } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import sodium from "libsodium-wrappers";
 import type { Paths } from "./config";
@@ -75,7 +75,7 @@ export function parseKey(text: string): Uint8Array {
 
 const LOCKED_PREFIX = "pd-locked-key.v1:";
 const LOCK_CONTEXT = "broker-break.locked-key.v1";
-/** RFC 9106's second recommended setting: 64 MiB, 3 passes. */
+/** Argon2id at 64 MiB and 3 passes (RFC 9106's second setting, with one lane). */
 const ARGON = { memory: 65_536, passes: 3, parallelism: 1 };
 const MIN_PASSPHRASE = 12;
 
@@ -111,6 +111,7 @@ function readLocked(text: string): LockedKey {
     if (
       typeof l.id === "string" &&
       typeof l.salt === "string" &&
+      Buffer.from(l.salt, "base64").length === 16 &&
       typeof l.sealed === "string" &&
       Number.isInteger(l.memory) &&
       l.memory >= 19_456 &&
@@ -150,6 +151,7 @@ export function unlockKey(text: string, passphrase: string): Uint8Array {
   const l = readLocked(text);
   const packed = Buffer.from(l.sealed, "base64");
   const n = sodium.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES;
+  const stretched = stretch(passphrase, l);
   let key: Uint8Array;
   try {
     key = sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
@@ -157,7 +159,7 @@ export function unlockKey(text: string, passphrase: string): Uint8Array {
       packed.subarray(n),
       LOCK_CONTEXT + l.id,
       packed.subarray(0, n),
-      stretch(passphrase, l),
+      stretched,
     );
   } catch {
     throw new PdError("wrong_passphrase", "That passphrase doesn't unlock this key.");
@@ -200,13 +202,32 @@ export function unlockVault(paths: Paths, passphrase: string): { unlocked: true;
     throw new PdError("not_locked", "The vault key has no passphrase; there's nothing to unlock.");
   if (!paths.unlockedKeyFile) throw new PdError("invalid_args", "PD_UNLOCKED_KEY_FILE isn't set.");
   const key = unlockKey(text, passphrase);
-  mkdirSync(dirname(paths.unlockedKeyFile), { recursive: true, mode: 0o700 });
-  writeFileSync(paths.unlockedKeyFile, keyFileText(key), { mode: 0o600 });
-  chmodSync(paths.unlockedKeyFile, 0o600);
+  writePrivate(paths.unlockedKeyFile, keyFileText(key));
   return { unlocked: true, keyId: keyId(key) };
 }
 
-/** Drops the unlocked copy: the app stops working until someone unlocks it again. */
+/**
+ * Writes into a folder only this user can reach (refusing one someone else
+ * made or a link), through a new file renamed into place, so an existing
+ * file or link at the path never receives the key.
+ */
+function writePrivate(path: string, text: string) {
+  const dir = dirname(path);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const d = lstatSync(dir);
+  const uid = process.getuid?.();
+  if (!d.isDirectory() || (uid !== undefined && d.uid !== uid) || (d.mode & 0o077) !== 0) {
+    throw new PdError("unsafe_path", `${dir} has to be a folder only this user can open (mode 700).`, { dir });
+  }
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, text, { mode: 0o600, flag: "wx" });
+  renameSync(tmp, path);
+}
+
+/**
+ * Drops the unlocked copy. New commands and agent runs stop working at once;
+ * services already running keep their key until they restart.
+ */
 export function forgetUnlocked(paths: Paths): { locked: boolean } {
   if (paths.unlockedKeyFile) rmSync(paths.unlockedKeyFile, { force: true });
   return { locked: isLockedKeyText(readKeyText(paths.keyFile)) };

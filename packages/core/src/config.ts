@@ -20,8 +20,9 @@ export interface Paths {
   unlockedKeyFile?: string;
 }
 
-/** Memory-backed where the system has it, so the unlocked key never reaches a disk. */
-const defaultUnlocked = () => join(existsSync("/dev/shm") ? "/dev/shm" : tmpdir(), "broker-break", "vault.key");
+/** Memory-backed where the system has it, and one folder per user. */
+const defaultUnlocked = () =>
+  join(existsSync("/dev/shm") ? "/dev/shm" : tmpdir(), `broker-break-${process.getuid?.() ?? "user"}`, "vault.key");
 
 export function resolvePaths(env: Record<string, string | undefined> = process.env): Paths {
   return {

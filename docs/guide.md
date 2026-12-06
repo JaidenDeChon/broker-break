@@ -232,7 +232,7 @@ It asks for a passphrase twice (at least 12 characters) and prints a `key` line 
 docker compose exec app pd vault unlock
 ```
 
-The unlocked key stays in memory, shared by the app and the Discord service, until they all stop. `pd vault forget` drops it right away. Your recovery code still works, and backups are the same as before. `./install.sh` asks for the passphrase when it restarts the app.
+The unlocked key stays in memory, shared by the app and the Discord service, until they have all stopped (`docker compose down`, or a restart of Docker or the computer). `pd vault forget` drops it: new commands and agent runs stop at once, and `docker compose restart` makes the running app wait for the passphrase too. Your recovery code still works, and backups are the same as before. `./install.sh` asks for the passphrase when it restarts the app.
 
 What it protects: a stolen disk, or a copy of the `secrets` folder, is useless without the passphrase. What it doesn't: anything running inside the container while it's unlocked, including the agent, can still use the key. If you forget the passphrase, the recovery code rebuilds a plain key file (`./install.sh --recover`, after moving `secrets/vault.key` aside).
 
