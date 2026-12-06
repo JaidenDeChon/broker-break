@@ -197,7 +197,7 @@ Steps can also arrive as text messages through [Twilio](https://www.twilio.com/)
    docker compose --profile sms up -d
    ```
 
-Each step arrives as a text with a short number, like "#12". Reply with the number and your answer, like "12 done" or "12 not me"; when only one step is waiting, the answer alone works. Only replies from the numbers you listed count. Replies are fetched from Twilio every minute, so nothing on the internet has to reach your computer. Texts name the person and the site, never their details, and once a text is delivered or a reply handled, its words are removed from Twilio's message log. Carriers' STOP and HELP words are left to Twilio.
+Each step arrives as a text with a short number, like "#12". Reply with the number and your answer, like "12 done" or "12 skip"; the text lists the answers it takes. Only replies from the numbers you listed count. Since a text's sender can be faked, sending your redacted ID is never approved by text: those steps say to answer on the dashboard or in Discord. Replies are fetched from Twilio every minute, so nothing on the internet has to reach your computer. Texts carry the person's display name, the site and the step's short note, which go through Twilio and your carrier, so keep display names to first names or nicknames. Once a text is delivered or a reply handled, its words are removed from Twilio's message log (a removal that keeps failing for three days is noted in the activity log). Carriers' STOP and HELP words are left to Twilio. Run either the `sms` service or `pd sms sync`, not both at once.
 
 ## Redacted ID
 

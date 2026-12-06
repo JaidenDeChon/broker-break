@@ -13,8 +13,8 @@ import { completeTask, TASK_DECISIONS } from "./tasks";
 
 type Channel = (typeof MESSAGE_CHANNELS)[number];
 
-/** Words people type, mapped to task answers. */
-const SYNONYMS: Record<string, string> = {
+/** Words people type, mapped to task answers; the first one a task takes wins. */
+const SYNONYMS: Record<string, string | string[]> = {
   y: "yes",
   yes: "yes",
   yep: "yes",
@@ -32,7 +32,13 @@ const SYNONYMS: Record<string, string> = {
   "thats me": "match",
   "not match": "not_match",
   "no match": "not_match",
-  "not me": "not_match",
+  "not me": ["not_match", "not_me"],
+  not_me: "not_me",
+  use: "use",
+  "dont use": "dont_use",
+  "don't use": "dont_use",
+  "do not use": "dont_use",
+  dont_use: "dont_use",
   not_match: "not_match",
   removed: "removed",
   gone: "removed",
@@ -52,16 +58,18 @@ export function parseReply(text: string, allowed: readonly string[]): string | n
     .replace(/\s+/g, " ")
     .trim();
   if (allowed.includes(t)) return t;
-  const answer = SYNONYMS[t];
-  if (answer && allowed.includes(answer)) return answer;
+  const answer = [SYNONYMS[t] ?? []].flat().find((a) => allowed.includes(a));
+  if (answer) return answer;
   // A notice takes any acknowledgement.
-  if (allowed.includes("ok") && (ACKS.has(t) || answer === "yes" || answer === "done")) return "ok";
+  if (allowed.includes("ok") && (ACKS.has(t) || ["yes", "done"].includes(String(SYNONYMS[t])))) return "ok";
   return null;
 }
 
 const HUMAN_ANSWERS: Record<string, string> = {
   match: "match",
   not_match: "not match",
+  not_me: "not me",
+  dont_use: "don't use",
   still_listed: "still listed",
 };
 
