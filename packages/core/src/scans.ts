@@ -7,8 +7,10 @@ import { broker, type ListingStatus, listing, removalRequest, scan, task } from 
 import { PdError } from "./errors";
 import { newId } from "./ids";
 import {
+  addTask,
   ageFrom,
   type BrokerRow,
+  childrenOf,
   DAY,
   entryOf,
   fillTemplate,
@@ -18,6 +20,7 @@ import {
   leaseExpiry,
   normalizeListingUrl,
   onDomain,
+  parentSlugs,
   RETRY_AFTER_HOURS,
   type RunnerOptions,
   searchablePeople,
@@ -101,11 +104,8 @@ function dueRechecks(ctx: Context, now: Date, where?: { personId: string; broker
 export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): ScanCandidate[] {
   const people = searchablePeople(ctx, opts.personId).ready;
   const brokers = ctx.db.select().from(broker).where(eq(broker.inCatalog, true)).all();
-  // A parent company is one other entries point to, or one whose opt-out covers other brands.
-  const parents = new Set([
-    ...brokers.map((b) => b.parentSlug).filter(Boolean),
-    ...brokers.filter((b) => (entryOf(b).covers ?? []).length > 0).map((b) => b.slug),
-  ]);
+  const parents = parentSlugs(brokers);
+  const bySlug = new Map(brokers.map((b) => [b.slug, b]));
 
   // Only searches that got an answer count toward the interval. Blocked or failed
   // ones are retried after RETRY_AFTER_HOURS.
@@ -153,7 +153,8 @@ export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): 
     .where(eq(removalRequest.outcome, "removed"))
     .groupBy(removalRequest.personId, removalRequest.brokerSlug)
     .all()) {
-    for (const child of childrenOf(brokers, r.b).slice(0, SPOT_CHECKS_PER_PARENT)) {
+    const parent = bySlug.get(r.b);
+    for (const child of parent ? childrenOf(brokers, parent).slice(0, SPOT_CHECKS_PER_PARENT) : []) {
       parentRemovedAt.set(`${r.p}|${child.slug}`, r.at);
     }
   }
@@ -199,13 +200,6 @@ export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): 
       a.broker.slug.localeCompare(b.broker.slug) ||
       a.personId.localeCompare(b.personId),
   );
-}
-
-/** Brands whose catalog entry names this broker as parent, best first. */
-export function childrenOf(brokers: BrokerRow[], parentSlug: string): BrokerRow[] {
-  return brokers
-    .filter((b) => b.parentSlug === parentSlug)
-    .sort((a, b) => a.tier - b.tier || a.slug.localeCompare(b.slug));
 }
 
 export function buildScanJob(ctx: Context, c: ScanCandidate, id: string, now: Date): ScanJob {
@@ -327,14 +321,6 @@ export interface ScanReport {
 
 /** Signals an agent may name in `matched`. Free text could carry personal values, so nothing else is accepted. */
 export const MATCH_SIGNALS = ["name", "alias", "age", "city", "address", "phone", "email", "relative"] as const;
-
-export function addTask(tx: Tx, stamp: string, values: Omit<typeof task.$inferInsert, "id" | "createdAt">): string {
-  const id = newId("tsk");
-  tx.insert(task)
-    .values({ ...values, id, createdAt: stamp })
-    .run();
-  return id;
-}
 
 export function reportScan(ctx: Context, jobId: string, report: ScanReport, now: Date, opts: RunnerOptions = {}) {
   const job = ctx.db.select().from(scan).where(eq(scan.id, jobId)).get();
@@ -485,7 +471,7 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
 }
 
 /** Gone: the listing is removed. Still there: file again, until MAX_OPT_OUT_ATTEMPTS. */
-function settleRecheck(
+export function settleRecheck(
   tx: Tx,
   requestId: string,
   l: typeof listing.$inferSelect,
@@ -507,4 +493,32 @@ function settleRecheck(
   assertTransition(l.status, status);
   tx.update(listing).set({ status }).where(eq(listing.id, l.id)).run();
   return { listingId: l.id, outcome, status };
+}
+
+/**
+ * Rechecks no agent can do (the record is behind an account) go to a person
+ * as a task, answered removed or still_listed.
+ */
+export function queuePersonRechecks(ctx: Context, now: Date) {
+  const stamp = now.toISOString();
+  for (const r of dueRechecks(ctx, now)) {
+    const b = ctx.db.select().from(broker).where(eq(broker.slug, r.request.brokerSlug)).get();
+    if (!b || !entryOf(b).search?.requires_account) continue;
+    const open = ctx.db
+      .select({ id: task.id })
+      .from(task)
+      .where(and(eq(task.requestId, r.request.id), eq(task.kind, "recheck"), isNull(task.doneAt)))
+      .get();
+    if (open) continue;
+    ctx.db.transaction((tx) =>
+      addTask(tx, stamp, {
+        kind: "recheck",
+        personId: r.request.personId,
+        brokerSlug: b.slug,
+        listingId: r.listing.id,
+        requestId: r.request.id,
+        notes: `An opt-out was filed for a record on ${b.name}, which only shows to signed-in accounts. Check whether it's gone, then answer removed or still_listed.`,
+      }),
+    );
+  }
 }

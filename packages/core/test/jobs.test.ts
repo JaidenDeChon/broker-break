@@ -50,6 +50,8 @@ const reportJob = (c: Context, id: string, r: ScanReport, now?: Date) =>
 let paths: ReturnType<typeof tempPaths>;
 let catalogDir: string;
 let ctx: Context;
+/** The same install, as a person at the CLI: only people finish tasks. */
+const asPerson = (): Context => ({ ...ctx, actor: "cli" });
 
 beforeEach(async () => {
   paths = tempPaths();
@@ -194,9 +196,9 @@ describe("pd report", () => {
       ],
     });
     const [t1, t2] = listTasks(ctx);
-    expect(() => completeTask(ctx, t1!.id)).toThrow(/decision/);
-    completeTask(ctx, t1!.id, { decision: "match" });
-    completeTask(ctx, t2!.id, { decision: "not_match" });
+    expect(() => completeTask(asPerson(), t1!.id)).toThrow(/decision/);
+    completeTask(asPerson(), t1!.id, { decision: "match" });
+    completeTask(asPerson(), t2!.id, { decision: "not_match" });
     expect(
       listListings(ctx)
         .map((l) => l.status)

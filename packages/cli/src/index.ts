@@ -22,17 +22,18 @@ import {
   listUserSettings,
   loadCatalog,
   nextJob,
+  normalizeIdentifier,
   openContext,
   PdError,
   parseIdentifierKind,
-  REQUEST_RESULTS,
+  queueHumanSteps,
+  REPORT_RESULTS,
   type Report,
   removeIdDocument,
   removeIdentifier,
   removePerson,
   reportJob,
   resolvePaths,
-  SCAN_REPORT_RESULTS,
   schema,
   setIdDocument,
   setOptOutEmail,
@@ -196,13 +197,17 @@ personCmd
   .action(
     run(async (id: string, opts) => {
       const ctx = await context();
-      if (opts.optoutEmail) setOptOutEmail(ctx, id, opts.optoutEmail);
-      return editPerson(ctx, id, {
+      // Check the address before changing anything, so a bad one leaves no partial edit.
+      if (opts.optoutEmail) normalizeIdentifier("email", opts.optoutEmail);
+      const out = editPerson(ctx, id, {
         displayName: opts.name,
         jurisdiction: opts.state,
         consent: opts.consent,
         active: opts.activate ? true : opts.deactivate ? false : undefined,
       });
+      if (!opts.optoutEmail) return out;
+      setOptOutEmail(ctx, id, opts.optoutEmail);
+      return { ...out, hasOptOutEmail: true };
     }),
   );
 
@@ -309,7 +314,7 @@ program
     ),
   );
 
-const RESULTS = [...new Set([...SCAN_REPORT_RESULTS, ...REQUEST_RESULTS])].filter((r) => r !== "found");
+const RESULTS = REPORT_RESULTS.filter((r) => r !== "found");
 
 program
   .command("report <jobId>")
@@ -362,9 +367,11 @@ taskCmd
   .option("--all", "include finished tasks", false)
   .option("--person <id>", "only this person's tasks")
   .action(
-    run(async (opts: { all: boolean; person?: string }) =>
-      listTasks(await context(), { all: opts.all, personId: opts.person }),
-    ),
+    run(async (opts: { all: boolean; person?: string }) => {
+      const ctx = await context();
+      queueHumanSteps(ctx);
+      return listTasks(ctx, { all: opts.all, personId: opts.person });
+    }),
   );
 
 taskCmd

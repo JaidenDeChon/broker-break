@@ -9,11 +9,10 @@ import {
   nextJob,
   openContext,
   PdError,
-  REQUEST_RESULTS,
+  REPORT_RESULTS,
   type Report,
   reportJob,
   resolvePaths,
-  SCAN_REPORT_RESULTS,
   status,
 } from "@broker-break/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -72,7 +71,7 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
         "Record what a job did. Scans and rechecks (scn_...): result found, not_found, blocked (CAPTCHA, login wall, bot check) or error; found needs listings with url, matched (kinds like name, city, age; never values), confidence 0-100, and optional evidence (a screenshot path). Opt-outs (opt_...): result submitted, awaiting_confirmation (the site emails a link), needs_human (with step), refused, blocked or error, with optional confirmationRef and evidence.",
       inputSchema: {
         job: z.string().describe("the job id, like scn_... or opt_..."),
-        result: z.enum([...new Set([...SCAN_REPORT_RESULTS, ...REQUEST_RESULTS])] as [string, ...string[]]),
+        result: z.enum(REPORT_RESULTS as [string, ...string[]]),
         listings: z
           .array(
             z.object({

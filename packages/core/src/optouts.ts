@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
@@ -19,6 +19,7 @@ import { PdError } from "./errors";
 import { readEvidence } from "./evidence";
 import { newId } from "./ids";
 import {
+  addTask,
   type BrokerRow,
   DAY,
   entryOf,
@@ -27,14 +28,14 @@ import {
   identifiersFor,
   leaseCutoff,
   leaseExpiry,
+  parentSlugs,
   RETRY_AFTER_HOURS,
   type RunnerOptions,
   searchablePeople,
+  setListingStatus,
   withEvidence,
 } from "./job-common";
-import { assertTransition } from "./listing-status";
 import { getOptOutEmail } from "./people";
-import { addTask } from "./scans";
 import { resolveSetting } from "./settings-keys";
 
 /**
@@ -48,7 +49,7 @@ import { resolveSetting } from "./settings-keys";
 export const DEFAULT_TURNAROUND_DAYS = 7;
 const TO_FILE: ListingStatus[] = ["found", "reappeared", "pending_approval"];
 /** A request with one of these results covers a broker-wide opt-out until the broker's recheck_days pass. */
-const COVERING: RequestResult[] = ["submitted", "awaiting_confirmation", "needs_human", "refused"];
+const COVERING: RequestResult[] = ["submitted", "awaiting_confirmation", "needs_human", "refused", "skipped"];
 export const HUMAN_STEPS = ["captcha", "phone", "id_upload", "payment", "manual"] as const;
 export type HumanStep = (typeof HUMAN_STEPS)[number];
 
@@ -90,6 +91,7 @@ export interface Skip {
 /** A step in the catalog that only a person can do, so the whole opt-out goes to them. */
 function personOnlyStep(entry: BrokerEntry): { step: HumanStep; say: string } | null {
   const o = entry.opt_out;
+  if (o.method === "email") return { step: "manual", say: `Send the opt-out request by email to ${o.email}.` };
   if (o.method === "phone") return { step: "phone", say: `Call ${o.phone ?? "the number on the site"} to opt out.` };
   if (o.method === "mail") return { step: "manual", say: "This site takes opt-outs by letter only." };
   if (o.method === "account") return { step: "manual", say: "This opt-out runs in the person's own account." };
@@ -110,7 +112,7 @@ export function idPermissionMessage(brokerName: string, hasId: boolean): string 
     hasId
       ? "Answer yes to send the redacted ID on file, or no to skip this site."
       : "There's no redacted ID on file yet. Add one with `pd person id set <person> --file <path>`, then answer yes, or answer no to skip this site.",
-    "You can let Broker Break send the redacted ID without asking: set optout.send_id_without_asking to true (`pd settings set optout.send_id_without_asking true`).",
+    'You can let Broker Break send the redacted ID without asking: turn on the "optout.send_id_without_asking" setting.',
   ].join(" ");
 }
 
@@ -128,15 +130,18 @@ const sameTaskTarget = (t: Target) =>
     t.listingId ? eq(task.listingId, t.listingId) : isNull(task.listingId),
   );
 
+/** Fields a form can't do without. Aliases and relatives are extras. */
+const OPTIONAL_NEEDS = new Set(["alias", "relative"]);
+
 /**
- * Finds due opt-outs. Opt-outs that need a person first get their task here
- * (once), so this has side effects: it's only called while issuing jobs.
+ * Finds due opt-outs. With `queue`, opt-outs that need a person first get
+ * their task (once); without it, this only reads.
  */
 export function dueOptOuts(
   ctx: Context,
   opts: { personId?: string },
   now: Date,
-  queueHumanSteps = true,
+  queue = false,
 ): { due: OptOutCandidate[]; skipped: Skip[] } {
   const people = searchablePeople(ctx, opts.personId).ready;
   const brokers = ctx.db.select().from(broker).where(eq(broker.inCatalog, true)).all();
@@ -163,6 +168,8 @@ export function dueOptOuts(
     const hasId = Boolean(p.idDocumentPath);
     const autoSendId = resolveSetting(ctx, "optout.send_id_without_asking", p.id);
     const optOutEmail = getOptOutEmail(ctx, p.id);
+    const onFile = new Set<string>(identifiersFor(ctx, p.id).map((i) => i.kind));
+    if (optOutEmail) onFile.add("optout_email");
 
     for (const { broker: b, listing: l } of targets) {
       const entry = entryOf(b);
@@ -181,18 +188,20 @@ export function dueOptOuts(
         .where(and(sameTaskTarget(target), isNull(task.doneAt)))
         .get();
       if (openTask) continue; // waiting on a person
-      if (last?.result && (last.result === "blocked" || last.result === "error")) {
+      // Blocked and refused attempts always leave a task or a final state; only errors retry.
+      if (last?.result === "error") {
         if (new Date(last.finishedAt!).getTime() > now.getTime() - RETRY_AFTER_HOURS * HOUR) continue;
       }
       if (!l) {
         // Broker-wide opt-outs are filed again every recheck_days.
         const covering = requests.find((r) => r.result && COVERING.includes(r.result));
-        if (covering && new Date(covering.finishedAt!).getTime() + b.recheckDays * DAY > now.getTime()) continue;
+        const coveredAt = covering && new Date(covering.submittedAt ?? covering.finishedAt!).getTime();
+        if (coveredAt && coveredAt + b.recheckDays * DAY > now.getTime()) continue;
       }
 
       const human = personOnlyStep(entry);
       if (human) {
-        if (queueHumanSteps) queueHumanStep(ctx, target, b, human, stamp);
+        if (queue) queueHumanStep(ctx, target, b, human, stamp);
         continue;
       }
       if (needsId(entry)) {
@@ -204,7 +213,7 @@ export function dueOptOuts(
           .get();
         if (answer?.decision === "no") continue;
         if (!autoSendId && answer?.decision !== "yes") {
-          if (queueHumanSteps) askToSendId(ctx, target, b, l, hasId, stamp);
+          if (queue) askToSendId(ctx, target, b, l, hasId, stamp);
           continue;
         }
         if (!hasId) {
@@ -216,19 +225,21 @@ export function dueOptOuts(
           continue;
         }
       }
-      if (entry.opt_out.needs.includes("optout_email") && !optOutEmail) {
-        skipped.push({
-          personId: p.id,
-          broker: b.slug,
-          reason: "needs an opt-out email; set one with pd person edit --optout-email",
-        });
+      const missing = entry.opt_out.needs.filter(
+        (n) => n !== "listing_url" && !OPTIONAL_NEEDS.has(n) && !onFile.has(n),
+      );
+      if (missing.length) {
+        const hint = missing.includes("optout_email")
+          ? " (set the opt-out email with pd person edit --optout-email)"
+          : "";
+        skipped.push({ personId: p.id, broker: b.slug, reason: `the form needs ${missing.join(", ")}${hint}` });
         continue;
       }
       due.push({ kind: "optout", personId: p.id, broker: b, ...(l ? { listing: l } : {}) });
     }
   }
   // Parent companies first (one opt-out covers many brands), then tier.
-  const parents = new Set(brokers.map((b) => b.parentSlug).filter(Boolean));
+  const parents = parentSlugs(brokers);
   due.sort(
     (a, b) =>
       Number(parents.has(b.broker.slug)) - Number(parents.has(a.broker.slug)) ||
@@ -236,14 +247,6 @@ export function dueOptOuts(
       a.broker.slug.localeCompare(b.broker.slug),
   );
   return { due, skipped };
-}
-
-function setListingStatus(tx: Tx, listingId: string | null, to: ListingStatus) {
-  if (!listingId) return;
-  const l = tx.select({ status: listing.status }).from(listing).where(eq(listing.id, listingId)).get();
-  if (!l || l.status === to) return;
-  assertTransition(l.status, to);
-  tx.update(listing).set({ status: to }).where(eq(listing.id, listingId)).run();
 }
 
 function queueHumanStep(ctx: Context, t: Target, b: BrokerRow, human: { step: HumanStep; say: string }, stamp: string) {
@@ -335,8 +338,30 @@ function optOutEmailFor(ctx: Context, c: OptOutCandidate, entry: BrokerEntry): s
   return `${local}+${c.listing.id.replace("_", "")}@${domain}`;
 }
 
-const jobDir = (ctx: Context, jobId: string, opts: RunnerOptions) =>
-  join(opts.filesDir ?? join(ctx.paths.dataDir, "jobs"), jobId);
+const filesRoot = (ctx: Context, opts: RunnerOptions) => opts.filesDir ?? join(ctx.paths.dataDir, "jobs");
+const jobDir = (ctx: Context, jobId: string, opts: RunnerOptions) => join(filesRoot(ctx, opts), jobId);
+
+/**
+ * Deletes handed-out files (a redacted ID) whose job is reported, expired or
+ * unknown. In a runner's own folder, loose files (screenshots that were never
+ * reported) go too, so a page can't ask the browser to upload them later.
+ * Runs before every job is handed out and after every opt-out report.
+ */
+export function sweepJobFiles(ctx: Context, now: Date, opts: RunnerOptions = {}) {
+  const roots = [join(ctx.paths.dataDir, "jobs"), ...(opts.filesDir ? [opts.filesDir] : [])];
+  for (const root of roots) {
+    if (!existsSync(root)) continue;
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      const path = join(root, entry.name);
+      if (entry.isDirectory() && /^opt_[a-z0-9]+$/.test(entry.name)) {
+        const req = ctx.db.select().from(removalRequest).where(eq(removalRequest.id, entry.name)).get();
+        if (!req || req.finishedAt || req.issuedAt <= leaseCutoff(now)) rmSync(path, { recursive: true, force: true });
+      } else if (root === opts.filesDir && entry.isFile()) {
+        rmSync(path, { recursive: true, force: true });
+      }
+    }
+  }
+}
 
 export function issueOptOut(ctx: Context, c: OptOutCandidate, now: Date, opts: RunnerOptions = {}): OptOutJob {
   const entry = entryOf(c.broker);
@@ -406,9 +431,11 @@ export function issueOptOut(ctx: Context, c: OptOutCandidate, now: Date, opts: R
 /* Reports ------------------------------------------------------------------ */
 
 export { REQUEST_RESULTS };
+/** What an agent may report for an opt-out; "skipped" is a person's answer. */
+export const AGENT_RESULTS = REQUEST_RESULTS.filter((r) => r !== "skipped") as Exclude<RequestResult, "skipped">[];
 
 export interface OptOutReport {
-  result: RequestResult;
+  result: Exclude<RequestResult, "skipped">;
   /** A reference number the site showed, if any. Letters, digits and - _ . # only. */
   confirmationRef?: string;
   /** Path to a screenshot of the confirmation page; stored encrypted. */
@@ -419,7 +446,24 @@ export interface OptOutReport {
 
 const REF = /^[A-Za-z0-9._#-]{1,64}$/;
 
+/** When to recheck a request sent now: after the broker's usual turnaround. Broker-wide requests can't be rechecked. */
+function recheckDate(b: BrokerRow | undefined, listingId: string | null, now: Date): string | null {
+  if (!listingId) return null;
+  const turnaround = (b && entryOf(b).turnaround_days) || DEFAULT_TURNAROUND_DAYS;
+  return new Date(now.getTime() + turnaround * DAY).toISOString();
+}
+
 export function reportOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Date, opts: RunnerOptions = {}) {
+  try {
+    return recordOptOut(ctx, jobId, report, now, opts);
+  } finally {
+    // Whatever happened, the job's handed-out files are done with.
+    rmSync(jobDir(ctx, jobId, opts), { recursive: true, force: true });
+    sweepJobFiles(ctx, now);
+  }
+}
+
+function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Date, opts: RunnerOptions) {
   const req = ctx.db.select().from(removalRequest).where(eq(removalRequest.id, jobId)).get();
   if (!req) throw new PdError("unknown_job", `No job ${jobId}.`);
   if (req.finishedAt) throw new PdError("already_reported", `Job ${jobId} was already reported.`);
@@ -430,8 +474,8 @@ export function reportOptOut(ctx: Context, jobId: string, report: OptOutReport, 
     .where(and(sameTarget(target), gt(removalRequest.issuedAt, req.issuedAt)))
     .get();
   if (reissued) throw new PdError("lease_expired", `Job ${jobId} expired and was handed out again as ${reissued.id}.`);
-  if (!(REQUEST_RESULTS as readonly string[]).includes(report.result)) {
-    throw new PdError("invalid_report", `result must be one of ${REQUEST_RESULTS.join(", ")}.`);
+  if (!(AGENT_RESULTS as readonly string[]).includes(report.result)) {
+    throw new PdError("invalid_report", `result must be one of ${AGENT_RESULTS.join(", ")}.`);
   }
   if (report.confirmationRef !== undefined && !REF.test(report.confirmationRef)) {
     throw new PdError("invalid_report", "confirmationRef is a short code: letters, digits and - _ . # only.");
@@ -443,72 +487,83 @@ export function reportOptOut(ctx: Context, jobId: string, report: OptOutReport, 
   const entry = entryOf(b);
   const stamp = now.toISOString();
   const sent = report.result === "submitted" || report.result === "awaiting_confirmation";
-  const turnaround = entry.turnaround_days ?? DEFAULT_TURNAROUND_DAYS;
+  const where = entry.opt_out.url ?? b.domain;
   const tasks: string[] = [];
 
-  try {
-    return withEvidence(
-      ctx,
-      report.evidence ? [{ ownerId: jobId, source: report.evidence }] : [],
-      (stored) => {
-        ctx.db.transaction((tx) => {
-          tx.update(removalRequest)
-            .set({
-              finishedAt: stamp,
-              result: report.result,
-              ...(sent ? { submittedAt: stamp } : {}),
-              // Broker-wide opt-outs can't be searched, so there's nothing to recheck.
-              ...(sent && req.listingId ? { dueBy: new Date(now.getTime() + turnaround * DAY).toISOString() } : {}),
-              confirmationRef: report.confirmationRef ?? null,
-              evidencePath: stored.get(jobId) ?? null,
-            })
-            .where(eq(removalRequest.id, jobId))
-            .run();
-          if (sent) setListingStatus(tx, req.listingId, report.result as ListingStatus);
-          if (report.result === "refused") setListingStatus(tx, req.listingId, "failed");
-          if (report.result === "needs_human" || report.result === "blocked") {
-            const step: HumanStep = report.result === "blocked" ? "captcha" : report.step!;
-            setListingStatus(tx, req.listingId, "needs_human");
-            tasks.push(
-              addTask(tx, stamp, {
-                kind: step,
-                ...target,
-                requestId: jobId,
-                notes: `${b.name}'s opt-out stopped at a step only a person can do (${step}). Finish it at ${entry.opt_out.url ?? b.domain}, then mark this task done, or skip it.`,
-              }),
-            );
-          }
-          audit(tx, ctx.actor, "job.report", "removal_request", jobId, {
-            broker: b.slug,
+  return withEvidence(
+    ctx,
+    report.evidence ? [{ ownerId: jobId, source: report.evidence }] : [],
+    (stored) => {
+      ctx.db.transaction((tx) => {
+        tx.update(removalRequest)
+          .set({
+            finishedAt: stamp,
             result: report.result,
-            hasRef: Boolean(report.confirmationRef),
-            tasks: tasks.length,
-          });
+            ...(sent ? { submittedAt: stamp } : {}),
+            // Not confirmed yet: the recheck is scheduled once the link is clicked.
+            ...(report.result === "submitted" ? { dueBy: recheckDate(b, req.listingId, now) } : {}),
+            confirmationRef: report.confirmationRef ?? null,
+            evidencePath: stored.get(jobId) ?? null,
+          })
+          .where(eq(removalRequest.id, jobId))
+          .run();
+        if (sent) setListingStatus(tx, req.listingId, report.result as ListingStatus);
+        if (report.result === "refused") setListingStatus(tx, req.listingId, "failed");
+        if (report.result === "awaiting_confirmation") {
+          // Until confirm-email jobs arrive, a person clicks the link.
+          tasks.push(
+            addTask(tx, stamp, {
+              kind: "manual",
+              ...target,
+              requestId: jobId,
+              notes: `${b.name} sent a confirmation email to the opt-out address. Open it and click the link, then mark this task done, or skip it.`,
+            }),
+          );
+        }
+        if (report.result === "needs_human" || report.result === "blocked") {
+          const step: HumanStep = report.result === "blocked" ? "captcha" : report.step!;
+          setListingStatus(tx, req.listingId, "needs_human");
+          tasks.push(
+            addTask(tx, stamp, {
+              kind: step,
+              ...target,
+              requestId: jobId,
+              notes: `${b.name}'s opt-out stopped at a step only a person can do (${step}). Finish it at ${where}, then mark this task done, or skip it.`,
+            }),
+          );
+        }
+        audit(tx, ctx.actor, "job.report", "removal_request", jobId, {
+          broker: b.slug,
+          result: report.result,
+          hasRef: Boolean(report.confirmationRef),
+          tasks: tasks.length,
         });
-        return { job: jobId, result: report.result, listingId: req.listingId, tasks };
-      },
-      opts,
-    );
-  } finally {
-    rmSync(jobDir(ctx, jobId, opts), { recursive: true, force: true });
-  }
+      });
+      return { job: jobId, result: report.result, listingId: req.listingId, tasks };
+    },
+    opts,
+  );
 }
 
-/** Marks an opt-out a person finished by hand (a task done): sent, with a recheck after the turnaround. */
+/** A person finished an opt-out step by hand (a task done): the request counts as sent, with a recheck after the turnaround. */
 export function markSubmittedByPerson(tx: Tx, requestId: string, now: Date) {
   const req = tx.select().from(removalRequest).where(eq(removalRequest.id, requestId)).get();
   if (!req) return;
   const b = tx.select().from(broker).where(eq(broker.slug, req.brokerSlug)).get();
-  const turnaround = (b && entryOf(b).turnaround_days) || DEFAULT_TURNAROUND_DAYS;
   tx.update(removalRequest)
-    .set({
-      result: "submitted",
-      submittedAt: now.toISOString(),
-      ...(req.listingId ? { dueBy: new Date(now.getTime() + turnaround * DAY).toISOString() } : {}),
-    })
+    .set({ result: "submitted", submittedAt: now.toISOString(), dueBy: recheckDate(b, req.listingId, now) })
     .where(eq(removalRequest.id, requestId))
     .run();
   setListingStatus(tx, req.listingId, "submitted");
 }
 
-export { setListingStatus };
+/** A person chose not to do the step. A listing is marked failed; a broker-wide opt-out waits until recheck_days. */
+export function markSkippedByPerson(tx: Tx, requestId: string, now: Date) {
+  const req = tx.select().from(removalRequest).where(eq(removalRequest.id, requestId)).get();
+  if (!req) return;
+  tx.update(removalRequest)
+    .set({ result: "skipped", finishedAt: now.toISOString() })
+    .where(eq(removalRequest.id, requestId))
+    .run();
+  setListingStatus(tx, req.listingId, "failed");
+}

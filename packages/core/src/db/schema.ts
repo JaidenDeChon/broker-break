@@ -135,6 +135,8 @@ export const REQUEST_RESULTS = [
   "refused",
   "blocked",
   "error",
+  /** A person chose not to do the step this opt-out needed. Not set by agents. */
+  "skipped",
 ] as const;
 export type RequestResult = (typeof REQUEST_RESULTS)[number];
 
@@ -178,7 +180,17 @@ export const removalRequest = sqliteTable(
 );
 
 /** Steps only a person can do. "manual" is a whole opt-out they file themselves (a letter, a call, their own account). */
-export const TASK_KINDS = ["captcha", "phone", "id_upload", "approve", "review_match", "payment", "manual"] as const;
+export const TASK_KINDS = [
+  "captcha",
+  "phone",
+  "id_upload",
+  "approve",
+  "review_match",
+  "payment",
+  "manual",
+  /** Check by hand whether a listing is gone (sites agents can't open, like those behind an account). */
+  "recheck",
+] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 
 export const task = sqliteTable("task", {
@@ -188,7 +200,7 @@ export const task = sqliteTable("task", {
   listingId: text("listing_id").references(() => listing.id, { onDelete: "cascade" }),
   brokerSlug: text("broker_slug").references(() => broker.slug),
   /** Set when the task is a step of an opt-out; finishing it finishes the request. */
-  requestId: text("request_id").references(() => removalRequest.id, { onDelete: "cascade" }),
+  requestId: text("request_id").references(() => removalRequest.id),
   createdAt: now("created_at"),
   doneAt: text("done_at"),
   /** The person's answer, such as match, yes, done or skip. */

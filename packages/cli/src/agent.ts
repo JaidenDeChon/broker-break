@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { playwrightMcpServer, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
-import { type Context, countDue, PdError, syncCatalogIfChanged } from "@broker-break/core";
+import { type Context, countDue, PdError, queueHumanSteps } from "@broker-break/core";
 
 /**
  * Runs Claude Code inside the container to work through due jobs. The agent
@@ -57,7 +57,8 @@ function agentInstructions(): string {
 }
 
 export async function runAgent(ctx: Context, opts: AgentRunOptions) {
-  syncCatalogIfChanged(ctx);
+  // Steps only a person can do are queued even when no agent job is due.
+  queueHumanSteps(ctx);
   const due = countDue(ctx);
   if (due === 0) return { ran: false, reason: "Nothing is due.", due };
 

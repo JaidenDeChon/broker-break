@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { audit } from "./audit";
+import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import { broker } from "./db/schema";
 import { PdError } from "./errors";
@@ -83,6 +83,7 @@ function parse(key: UserSettingKey, raw: string): number | boolean {
 
 export function setUserSetting(ctx: Context, key: string, raw: string, personId = "") {
   assertKey(key);
+  if (key.startsWith("optout.")) requirePerson(ctx.actor, `change ${key}`);
   const value = parse(key, raw);
   setSetting(ctx.db, key, value, personId);
   audit(ctx.db, ctx.actor, "settings.set", "settings", key, { value, personId: personId || null });

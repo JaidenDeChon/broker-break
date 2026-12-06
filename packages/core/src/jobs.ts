@@ -3,8 +3,25 @@ import type { Context } from "./context";
 import { PdError } from "./errors";
 import type { RunnerOptions } from "./job-common";
 import { searchablePeople } from "./job-common";
-import { dueOptOuts, issueOptOut, type OptOutJob, type OptOutReport, reportOptOut, type Skip } from "./optouts";
-import { dueScans, issueScan, reportScan, type ScanJob, type ScanReport } from "./scans";
+import {
+  AGENT_RESULTS,
+  dueOptOuts,
+  issueOptOut,
+  type OptOutJob,
+  type OptOutReport,
+  reportOptOut,
+  type Skip,
+  sweepJobFiles,
+} from "./optouts";
+import {
+  dueScans,
+  issueScan,
+  queuePersonRechecks,
+  reportScan,
+  SCAN_REPORT_RESULTS,
+  type ScanJob,
+  type ScanReport,
+} from "./scans";
 
 /**
  * The job engine. `nextJob` decides what is due and hands out only the data
@@ -21,6 +38,9 @@ export {
 } from "./job-common";
 export * from "./optouts";
 export * from "./scans";
+
+/** Every result an agent may report, for scans and opt-outs. */
+export const REPORT_RESULTS = [...new Set([...SCAN_REPORT_RESULTS, ...AGENT_RESULTS])];
 
 export const JOB_KINDS = ["optout", "recheck", "scan"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
@@ -46,6 +66,8 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     throw new PdError("invalid_kind", `kind is one of ${JOB_KINDS.join(", ")}.`);
   }
   const synced = syncCatalogIfChanged(ctx);
+  sweepJobFiles(ctx, now, opts);
+  queuePersonRechecks(ctx, now);
   const skipped: Skip[] = searchablePeople(ctx, opts.personId).unnamed.map((p) => ({
     personId: p.id,
     reason: "no legal name recorded; add one with --legal-name",
@@ -54,7 +76,7 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
   const extras = () => ({ ...(skipped.length ? { skipped } : {}), ...(synced ? { catalogSynced: true } : {}) });
 
   if (wants("optout")) {
-    const o = dueOptOuts(ctx, opts, now);
+    const o = dueOptOuts(ctx, opts, now, true);
     skipped.push(...o.skipped);
     const c = o.due[0];
     if (c) return { job: issueOptOut(ctx, c, now, opts), ...extras() };
@@ -72,6 +94,17 @@ export function reportJob(ctx: Context, jobId: string, report: Report, now = new
   if (jobId.startsWith("scn_")) return reportScan(ctx, jobId, report as ScanReport, now, opts);
   if (jobId.startsWith("opt_")) return reportOptOut(ctx, jobId, report as OptOutReport, now, opts);
   throw new PdError("unknown_job", `${jobId} isn't a job id.`);
+}
+
+/**
+ * Creates the tasks for work only a person can do: calls, letters, ID
+ * approvals, rechecks behind an account. nextJob does this too; call it on
+ * its own when no agent will run (the scheduler, pd task list).
+ */
+export function queueHumanSteps(ctx: Context, now = new Date()) {
+  syncCatalogIfChanged(ctx);
+  queuePersonRechecks(ctx, now);
+  return { skipped: dueOptOuts(ctx, {}, now, true).skipped };
 }
 
 /**

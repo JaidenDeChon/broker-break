@@ -33,7 +33,7 @@ docker compose exec app pd status
 
 `keygen` prints a recovery code once. Save it in a password manager: without it or `secrets/vault.key`, the data can't be recovered. The install scripts in phase 4 will do all of this in one step.
 
-Opt-out forms get the opt-out email, not the person's own address: make one alias per person (a plus-address or a forwarding alias works).
+Opt-out forms get the opt-out email, not the person's own address, wherever the form allows it: make one alias per person. It should accept plus-addresses (`name+tag@...`), because sites that allow one opt-out per address get a `+tag` version for each extra listing.
 
 **Let the built-in agent search.** Run `claude setup-token` on your computer, paste the token into `secrets/claude_token`, restart (`docker compose up -d`), then:
 
@@ -41,7 +41,7 @@ Opt-out forms get the opt-out email, not the person's own address: make one alia
 docker compose exec app pd agent run --max-jobs 5
 docker compose exec app pd listings      # what it found
 docker compose exec app pd task list     # anything that needs you
-docker compose exec app pd task done <task-id> --decision match   # or not_match, yes, no, done, skip
+docker compose exec app pd task done <task-id> --decision match   # or not_match, yes, no, done, skip, removed, still_listed
 ```
 
 Some sites only remove a listing after a phone call, a letter or a photo ID. Those become tasks for you instead of failures. A site that asks for ID gets your redacted ID (`pd person id set <id> --file redacted.png`) only after you answer yes, unless you turn on `optout.send_id_without_asking`.

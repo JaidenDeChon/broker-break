@@ -1,9 +1,11 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { audit } from "./audit";
+import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
-import { type TaskKind, task } from "./db/schema";
+import { listing, type TaskKind, task } from "./db/schema";
 import { PdError } from "./errors";
-import { markSubmittedByPerson, setListingStatus } from "./optouts";
+import { setListingStatus } from "./job-common";
+import { markSkippedByPerson, markSubmittedByPerson } from "./optouts";
+import { settleRecheck } from "./scans";
 
 /** Things only a person can do: review a match, approve sending an ID, take a call. */
 export function listTasks(ctx: Context, opts: { all?: boolean; personId?: string } = {}) {
@@ -23,18 +25,23 @@ export const TASK_DECISIONS: Record<TaskKind, readonly string[]> = {
   id_upload: ["done", "skip"],
   payment: ["done", "skip"],
   manual: ["done", "skip"],
+  recheck: ["removed", "still_listed"],
 };
 export const ALL_DECISIONS = [...new Set(Object.values(TASK_DECISIONS).flat())];
-const NEEDS_ANSWER: TaskKind[] = ["review_match", "approve"];
+const NEEDS_ANSWER: TaskKind[] = ["review_match", "approve", "recheck"];
 
 /**
  * Finishes a task with the person's answer, and moves the work on:
  * - review_match: match → found (queued for opt-out); not_match → dismissed.
  * - approve (send a redacted ID): yes → the opt-out is issued; no → the listing is marked failed.
  * - an opt-out step (captcha, phone, id_upload, payment, manual): done → the request counts
- *   as submitted and is rechecked after the turnaround; skip → the listing is marked failed.
+ *   as submitted and is rechecked after the turnaround; skip → the listing is marked failed
+ *   (a broker-wide opt-out waits until the broker's recheck_days instead).
+ * - recheck (by hand): removed or still_listed, as an agent's recheck would.
+ * Only people answer tasks; agents are refused.
  */
 export function completeTask(ctx: Context, id: string, opts: { decision?: string } = {}, now = new Date()) {
+  requirePerson(ctx.actor, "finish a task");
   const t = ctx.db.select().from(task).where(eq(task.id, id)).get();
   if (!t) throw new PdError("task_not_found", `No task ${id}.`);
   if (t.doneAt) throw new PdError("task_done", `Task ${id} is already done.`);
@@ -50,8 +57,11 @@ export function completeTask(ctx: Context, id: string, opts: { decision?: string
   ctx.db.transaction((tx) => {
     if (t.kind === "review_match") setListingStatus(tx, t.listingId, decision === "match" ? "found" : "dismissed");
     else if (t.kind === "approve" && decision === "no") setListingStatus(tx, t.listingId, "failed");
-    else if (t.requestId && decision === "done") markSubmittedByPerson(tx, t.requestId, now);
-    else if (t.requestId && decision === "skip") setListingStatus(tx, t.listingId, "failed");
+    else if (t.kind === "recheck" && t.requestId && t.listingId) {
+      const l = tx.select().from(listing).where(eq(listing.id, t.listingId)).get();
+      if (l) settleRecheck(tx, t.requestId, l, decision === "still_listed", now.toISOString());
+    } else if (t.requestId && decision === "done") markSubmittedByPerson(tx, t.requestId, now);
+    else if (t.requestId && decision === "skip") markSkippedByPerson(tx, t.requestId, now);
     tx.update(task).set({ doneAt: now.toISOString(), decision }).where(eq(task.id, id)).run();
   });
   audit(ctx.db, ctx.actor, "task.done", "task", id, { kind: t.kind, decision });

@@ -10,6 +10,7 @@ import {
   MAX_OPT_OUT_ATTEMPTS,
   nextJob,
   type OptOutJob,
+  queueHumanSteps,
   reportJob,
   type reportOptOut,
   type reportScan,
@@ -43,6 +44,8 @@ const FORM = (slug: string) =>
 let paths: ReturnType<typeof tempPaths>;
 let catalogDir: string;
 let ctx: Context;
+/** The same install, as a person at the CLI: only people finish tasks. */
+const asPerson = (): Context => ({ ...ctx, actor: "cli" });
 const day = (n: number) => new Date(Date.UTC(2026, 11, 6 + n, 12));
 
 function catalog(files: Record<string, string>) {
@@ -162,7 +165,7 @@ describe("opt-out jobs", () => {
     expect(t.kind).toBe("phone");
     expect(t.requestId).toBe(job.id);
     expect(optOutOf(day(1))).toBeNull(); // waiting on the person
-    completeTask(ctx, t.id, {}, day(1));
+    completeTask(asPerson(), t.id, {}, day(1));
     expect(statusOf(listingId)).toBe("submitted");
     const req = ctx.db.select().from(removalRequest).where(eq(removalRequest.id, job.id)).get()!;
     expect(req.result).toBe("submitted");
@@ -176,7 +179,7 @@ describe("opt-out jobs", () => {
     const r = reportOptOutJob(a.id, { result: "blocked" }, day(0));
     const t = listTasks(ctx).find((x) => x.id === r.tasks[0])!;
     expect(t.kind).toBe("captcha");
-    completeTask(ctx, t.id, { decision: "skip" }, day(0));
+    completeTask(asPerson(), t.id, { decision: "skip" }, day(0));
     expect(statusOf(listingId)).toBe("failed");
   });
 
@@ -271,7 +274,7 @@ describe("people-only steps and IDs", () => {
     expect(statusOf(listingId)).toBe("needs_human");
     expect(optOutOf(day(0))).toBeNull();
     expect(listTasks(ctx)).toHaveLength(1); // queued once
-    completeTask(ctx, t.id, { decision: "done" }, day(0));
+    completeTask(asPerson(), t.id, { decision: "done" }, day(0));
     expect(statusOf(listingId)).toBe("submitted");
   });
 
@@ -284,8 +287,8 @@ describe("people-only steps and IDs", () => {
     expect(ask.kind).toBe("approve");
     expect(ask.notes).toContain("optout.send_id_without_asking");
     expect(statusOf(listingId)).toBe("pending_approval");
-    expect(() => completeTask(ctx, ask.id)).toThrow("needs --decision");
-    completeTask(ctx, ask.id, { decision: "yes" }, day(0));
+    expect(() => completeTask(asPerson(), ask.id)).toThrow("needs --decision");
+    completeTask(asPerson(), ask.id, { decision: "yes" }, day(0));
 
     const waiting = nextJob(ctx, { kind: "optout" }, day(0));
     expect(waiting.job).toBeNull();
@@ -308,17 +311,17 @@ describe("people-only steps and IDs", () => {
     const p = jane();
     const { listingId } = findListing("idco");
     optOutOf(day(0));
-    completeTask(ctx, listTasks(ctx)[0]!.id, { decision: "no" }, day(0));
+    completeTask(asPerson(), listTasks(ctx)[0]!.id, { decision: "no" }, day(0));
     expect(statusOf(listingId)).toBe("failed");
 
     const idFile = join(paths.dataDir, "..", "id.png");
     writeFileSync(idFile, "fake-id");
     setIdDocument(ctx, p.id, idFile);
-    setUserSetting(ctx, "optout.send_id_without_asking", "true");
+    setUserSetting(asPerson(), "optout.send_id_without_asking", "true");
     ctx.db.update(listing).set({ status: "found" }).where(eq(listing.id, listingId)).run();
     // The earlier "no" still stands for this listing.
     expect(optOutOf(day(0))).toBeNull();
-    expect(() => setUserSetting(ctx, "optout.send_id_without_asking", "maybe")).toThrow("true or false");
+    expect(() => setUserSetting(asPerson(), "optout.send_id_without_asking", "maybe")).toThrow("true or false");
   });
 
   test("brokers nobody can search get one opt-out per person, filed again after recheck_days", () => {
@@ -382,5 +385,109 @@ describe("tricky sites", () => {
     const b = optOutOf(day(0))!;
     expect(a.fields.optout_email).toBe("jane.optout@example.com");
     expect(b.fields.optout_email).toBe(`jane.optout+${b.listingId!.replace("_", "")}@example.com`);
+  });
+});
+
+describe("review fixes", () => {
+  test("agents can't answer tasks or turn on ID auto-send", () => {
+    catalog({ idco: yaml("idco", `${FORM("idco")}\n  needs_id: true`) });
+    jane();
+    findListing("idco");
+    queueHumanSteps(ctx, day(0));
+    const ask = listTasks(ctx)[0]!;
+    expect(ask.notes).not.toContain("pd settings");
+    expect(() => completeTask(ctx, ask.id, { decision: "yes" })).toThrow("Only a person");
+    expect(() => setUserSetting(ctx, "optout.send_id_without_asking", "true")).toThrow("Only a person");
+  });
+
+  test("human steps are queued even when no agent job is due", () => {
+    catalog({ mailco: yaml("mailco", "  method: mail\n  needs: [name, address]", "", false) });
+    jane();
+    expect(countDue(ctx, day(0))).toBe(0);
+    queueHumanSteps(ctx, day(0));
+    expect(listTasks(ctx).map((t) => t.kind)).toEqual(["manual"]);
+    queueHumanSteps(ctx, day(0));
+    expect(listTasks(ctx)).toHaveLength(1);
+  });
+
+  test("awaiting confirmation asks a person to click the link, and rechecks after", () => {
+    jane();
+    const { listingId } = findListing();
+    const job = optOutOf(day(0))!;
+    const r = reportOptOutJob(job.id, { result: "awaiting_confirmation" }, day(0));
+    expect(statusOf(listingId)).toBe("awaiting_confirmation");
+    expect(nextJob(ctx, { kind: "recheck" }, day(10)).job).toBeNull(); // not before the click
+    completeTask(asPerson(), r.tasks[0]!, { decision: "done" }, day(1));
+    expect(statusOf(listingId)).toBe("submitted");
+    expect((nextJob(ctx, { kind: "recheck" }, day(4)).job as ScanJob).purpose).toBe("recheck");
+  });
+
+  test("skipping a broker-wide step holds until recheck_days instead of looping daily", () => {
+    catalog({ mktco: yaml("mktco", "  method: form\n  url: https://mktco.com/optout\n  needs: [name]", "", false) });
+    jane();
+    const a = optOutOf(day(0))!;
+    const r = reportOptOutJob(a.id, { result: "blocked" }, day(0));
+    completeTask(asPerson(), r.tasks[0]!, { decision: "skip" }, day(0));
+    expect(optOutOf(day(2))).toBeNull();
+    expect(optOutOf(day(31))?.broker.slug).toBe("mktco");
+  });
+
+  test("records behind an account are rechecked by a person", () => {
+    catalog({
+      acctco: yaml("acctco", FORM("acctco")).replace("  by: [name]", "  by: [name]\n  requires_account: true"),
+    });
+    const p = jane();
+    const l = addListing(ctx, p.id, "acctco", "https://acctco.com/record/1");
+    reportOptOutJob(optOutOf(day(0))!.id, { result: "submitted" }, day(0));
+    expect(nextJob(ctx, {}, day(5)).job).toBeNull();
+    const t = listTasks(ctx).find((x) => x.kind === "recheck")!;
+    expect(() => completeTask(asPerson(), t.id)).toThrow("needs --decision");
+    completeTask(asPerson(), t.id, { decision: "removed" }, day(5));
+    expect(statusOf(l.id)).toBe("removed");
+  });
+
+  test("an expired job's redacted ID is deleted before the next job", () => {
+    catalog({ idco: yaml("idco", `${FORM("idco")}\n  needs_id: true`) });
+    const p = jane();
+    findListing("idco");
+    const idFile = join(paths.dataDir, "..", "id.png");
+    writeFileSync(idFile, "fake-id");
+    setIdDocument(ctx, p.id, idFile);
+    setUserSetting(asPerson(), "optout.send_id_without_asking", "true");
+    const a = optOutOf(day(0))!;
+    expect(existsSync(a.files!.redactedId!)).toBe(true);
+    const later = new Date(day(0).getTime() + 3 * 3_600_000);
+    const b = optOutOf(later)!;
+    expect(existsSync(a.files!.redactedId!)).toBe(false);
+    expect(() => reportOptOutJob(a.id, { result: "submitted" }, later)).toThrow("expired");
+    expect(existsSync(b.files!.redactedId!)).toBe(true); // b is still open
+  });
+
+  test("a form that needs a field the person doesn't have waits and says which", () => {
+    catalog({
+      dobco: yaml("dobco", "  method: form\n  url: https://dobco.com/optout\n  needs: [name, address]", "", false),
+    });
+    jane();
+    const r = nextJob(ctx, { kind: "optout" }, day(0));
+    expect(r.job).toBeNull();
+    expect(r.skipped?.find((s) => s.broker === "dobco")?.reason).toContain("address");
+  });
+
+  test("brands a parent lists under covers are spot-checked too; broker-wide brokers reject listing add", () => {
+    catalog({
+      parentco: yaml("parentco", FORM("parentco"), "covers: [brandco.com]"),
+      brandco: yaml("brandco", FORM("brandco")),
+      mktco: yaml("mktco", "  method: form\n  url: https://mktco.com/optout\n  needs: [name]", "", false),
+    });
+    const p = jane();
+    expect(() => addListing(ctx, p.id, "mktco", "https://mktco.com/x")).toThrow("can't be searched");
+    findListing("parentco");
+    reportScanJob(scanOf(day(0)).id, { result: "not_found" }, day(0));
+    const o = nextJob(ctx, { kind: "optout" }, day(0)).job as OptOutJob;
+    expect(o.broker.slug).toBe("parentco"); // parents first
+    reportOptOutJob(o.id, { result: "submitted" }, day(0));
+    reportScanJob((nextJob(ctx, { kind: "recheck" }, day(3)).job as ScanJob).id, { result: "not_found" }, day(3));
+    const spot = scanOf(day(3));
+    expect([spot.broker.slug, spot.purpose]).toEqual(["brandco", "spot_check"]);
   });
 });

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4317c884-defb-40d2-8fc8-5fde5fc7faa9",
+  "id": "480362ed-6627-4971-9ba7-a1b02775390f",
   "prevId": "6b9f7075-9d89-4e41-b3df-a2f7555ecb5a",
   "tables": {
     "broker": {
@@ -1005,7 +1005,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },

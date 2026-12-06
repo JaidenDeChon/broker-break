@@ -36,14 +36,16 @@ If `job` is `null`, stop. Otherwise you have a job like this (values are example
 }
 ```
 
-`fields` holds everything you may type into the form, and nothing else. Some jobs also have `files.redactedId`: a redacted photo ID the person approved sending to this site. Finish before `leaseExpiresAt`.
+`fields` holds everything you may type into the form, and nothing else. Some jobs also have `files.redactedId`: a redacted photo ID the person approved sending to this site. It's deleted when you report the job or its lease runs out, so finish before `leaseExpiresAt`.
+
+If you run `pd next --files-dir <dir>`, handed-out files go in that folder: pass the same `--files-dir` to `pd report`. Through `bin/pd`, paths are inside the container, so a browser running on your computer can't open `files` or hand back evidence; jobs that need a file are best left to the built-in agent (`pd agent run`).
 
 ## 2. File the request
 
 1. Open `broker.optOut.url` (or, for `method: email`, see step 4).
 2. Follow `broker.optOut.steps` in order, and read `broker.notes` and `agents/broker-notes/<slug>.md` for quirks.
 3. Fill only what the form requires, using `fields`. Leave optional fields empty. If a required field asks for something `fields` doesn't have, **stop** and report `needs_human` with `step: manual`.
-4. For `method: email`, you can't send email. Report `needs_human` with `step: manual`; the person sends it.
+4. Brokers that take opt-outs by email, phone, letter or account never become agent jobs; the person gets a task.
 5. Where the form has a free-text reason, use the site's own policy, not the law. Arizona has no general privacy law, so don't claim one. This wording works:
 
    > Please remove this listing and suppress my information under your published opt-out policy. I don't want my personal information shown on your site.
@@ -71,11 +73,11 @@ pd --actor <your-agent-name> report opt_4m2k8q1x7c --result submitted --ref A123
 ```
 
 - `submitted`: the site accepted the request.
-- `awaiting_confirmation`: the site accepted it but sends an email with a link to click. The confirm-email job handles that.
+- `awaiting_confirmation`: the site accepted it but sends an email with a link to click. For now a person clicks it (they get a task); the recheck is scheduled after that.
 - `needs_human --step <step>`: see the table above. A task goes to the person; when they finish it, the request counts as sent.
 - `refused`, `blocked` or `error`.
 
-`--ref` is the confirmation or ticket number the site showed, if any (letters, digits, `-`, `_`, `.` and `#` only). Pass the confirmation screenshot with `--evidence`; it's sealed into the vault.
+`--ref` is the confirmation or ticket number the site showed, if any (letters, digits, `-`, `_`, `.` and `#` only). Pass the confirmation screenshot with `--evidence`; it's sealed into the vault. Delete your own copy afterward (files inside `--files-dir` are deleted for you).
 
 After a submission, Broker Break schedules a recheck once the broker's usual turnaround has passed. If the listing is still there, it's filed again, up to three times.
 

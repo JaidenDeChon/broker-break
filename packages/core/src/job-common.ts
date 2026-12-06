@@ -3,9 +3,12 @@ import { resolve, sep } from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import type { BrokerEntry } from "./catalog/schema";
 import type { Context } from "./context";
-import { type broker, type IdentifierKind, identifier, person } from "./db/schema";
+import type { Tx } from "./db";
+import { type broker, type IdentifierKind, identifier, type ListingStatus, listing, person, task } from "./db/schema";
 import { PdError } from "./errors";
 import { removeEvidence, storeEvidence } from "./evidence";
+import { newId } from "./ids";
+import { assertTransition } from "./listing-status";
 
 /** Shared by scan and opt-out jobs. */
 
@@ -20,6 +23,24 @@ export const leaseExpiry = (now: Date) => new Date(now.getTime() + LEASE_MINUTES
 
 export type BrokerRow = typeof broker.$inferSelect;
 export const entryOf = (b: BrokerRow) => b.entry as unknown as BrokerEntry;
+
+/**
+ * A parent company's brands in the catalog, best first: entries that name it
+ * as `parent`, and entries whose domain it lists under `covers`.
+ */
+export function childrenOf(brokers: BrokerRow[], parent: BrokerRow): BrokerRow[] {
+  const covers = new Set(entryOf(parent).covers ?? []);
+  return brokers
+    .filter((b) => b.slug !== parent.slug && (b.parentSlug === parent.slug || covers.has(b.domain)))
+    .sort((a, b) => a.tier - b.tier || a.slug.localeCompare(b.slug));
+}
+
+/** Brokers whose one opt-out covers other brands, so they go first. */
+export function parentSlugs(brokers: BrokerRow[]): Set<string> {
+  return new Set(
+    brokers.filter((b) => (entryOf(b).covers ?? []).length > 0 || childrenOf(brokers, b).length > 0).map((b) => b.slug),
+  );
+}
 
 export interface Ident {
   kind: IdentifierKind;
@@ -153,4 +174,21 @@ export function withEvidence<T>(
 function removeIfInside(file: string, dir: string) {
   const full = resolve(file);
   if (full.startsWith(resolve(dir) + sep)) rmSync(full, { force: true });
+}
+
+export function addTask(tx: Tx, stamp: string, values: Omit<typeof task.$inferInsert, "id" | "createdAt">): string {
+  const id = newId("tsk");
+  tx.insert(task)
+    .values({ ...values, id, createdAt: stamp })
+    .run();
+  return id;
+}
+
+/** Moves a listing along, checking the transition. Does nothing without a listing or when it's already there. */
+export function setListingStatus(tx: Tx, listingId: string | null, to: ListingStatus) {
+  if (!listingId) return;
+  const l = tx.select({ status: listing.status }).from(listing).where(eq(listing.id, listingId)).get();
+  if (!l || l.status === to) return;
+  assertTransition(l.status, to);
+  tx.update(listing).set({ status: to }).where(eq(listing.id, listingId)).run();
 }

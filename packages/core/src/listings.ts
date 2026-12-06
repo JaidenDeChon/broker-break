@@ -1,10 +1,11 @@
 import { and, desc, eq } from "drizzle-orm";
 import { audit } from "./audit";
+import { syncCatalogIfChanged } from "./catalog/sync";
 import type { Context } from "./context";
 import { broker, listing, person } from "./db/schema";
 import { PdError } from "./errors";
 import { newId } from "./ids";
-import { normalizeListingUrl, onDomain } from "./job-common";
+import { entryOf, normalizeListingUrl, onDomain } from "./job-common";
 
 /** Listings for the board. URLs contain names, so they're decrypted only with `reveal`, which is logged. */
 export function listListings(ctx: Context, opts: { personId?: string; reveal?: boolean } = {}) {
@@ -41,8 +42,16 @@ export function addListing(ctx: Context, personId: string, brokerSlug: string, r
   if (!ctx.db.select({ id: person.id }).from(person).where(eq(person.id, personId)).get()) {
     throw new PdError("person_not_found", `No person with id ${personId}.`);
   }
-  const b = ctx.db.select().from(broker).where(eq(broker.slug, brokerSlug)).get();
-  if (!b) throw new PdError("broker_not_found", `No broker ${brokerSlug}; run pd brokers sync.`);
+  syncCatalogIfChanged(ctx);
+  const b = ctx.db
+    .select()
+    .from(broker)
+    .where(and(eq(broker.slug, brokerSlug), eq(broker.inCatalog, true)))
+    .get();
+  if (!b) throw new PdError("broker_not_found", `No broker ${brokerSlug} in the catalog.`);
+  if (!entryOf(b).search) {
+    throw new PdError("broker_wide", `${b.name} can't be searched; every person gets one opt-out there already.`);
+  }
   const url = normalizeListingUrl(rawUrl);
   if (!onDomain(new URL(url).hostname, b.domain)) {
     throw new PdError("invalid_listing_url", `The listing isn't on ${b.domain}.`);

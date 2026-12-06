@@ -20,4 +20,6 @@ pd --actor <your-agent-name> report scn_8x2k... --result not_found
 
 Each rechecked listing that you didn't report is marked removed. One you did report is filed again, up to three times; after that it's marked failed for a person to look at.
 
+Records that only show to signed-in accounts aren't rechecked by agents; the person gets a task to check them.
+
 If this broker is a parent company, Broker Break also re-searches two of its brands once the removal is confirmed (a "spot_check" scan). Those are ordinary scans.
