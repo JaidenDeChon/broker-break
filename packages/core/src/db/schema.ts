@@ -20,7 +20,11 @@ export const person = sqliteTable("person", {
   updatedAt: now("updated_at"),
 });
 
-export const IDENTIFIER_KINDS = ["name", "alias", "email", "phone", "address", "dob", "relative"] as const;
+/**
+ * "city" is "Tempe, AZ": what people-search sites search and display. Full
+ * addresses stay separate and are handed out only when a form needs one.
+ */
+export const IDENTIFIER_KINDS = ["name", "alias", "email", "phone", "address", "city", "dob", "relative"] as const;
 export type IdentifierKind = (typeof IDENTIFIER_KINDS)[number];
 
 export const identifier = sqliteTable(
@@ -54,6 +58,10 @@ export const broker = sqliteTable("broker", {
   needsId: integer("needs_id", { mode: "boolean" }).notNull().default(false),
   recheckDays: integer("recheck_days").notNull(),
   catalogVersion: text("catalog_version").notNull(),
+  /** False once the broker leaves the catalog; kept only because history points at it. Never scanned again. */
+  inCatalog: integer("in_catalog", { mode: "boolean" }).notNull().default(true),
+  /** The whole validated catalog entry, so jobs can hand agents the search and opt-out details. */
+  entry: text("entry", { mode: "json" }).$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: now("updated_at"),
 });
 
@@ -86,6 +94,8 @@ export const LISTING_STATUSES = [
   "reappeared",
   "needs_human",
   "failed",
+  /** A person reviewed it and said it isn't them. Never opted out or asked about again. */
+  "dismissed",
 ] as const;
 export type ListingStatus = (typeof LISTING_STATUSES)[number];
 

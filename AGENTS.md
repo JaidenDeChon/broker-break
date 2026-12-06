@@ -8,7 +8,7 @@ Broker Break finds a household's personal information on data broker and people-
 
 ## Part 1: Running opt-outs
 
-> Phase 1 status: `pd init`, `pd person`, `pd status` and `pd brokers validate` exist. `pd next`, `pd report` and `pd task` arrive in phases 2 and 3. Until then, there are no jobs to run.
+> Status: scan jobs work (phase 2). Opt-out and email-confirmation jobs arrive in phase 3.
 
 ### Rules
 
@@ -22,18 +22,23 @@ Broker Break finds a household's personal information on data broker and people-
 8. **Only act for active people.** Anyone without recorded consent is inactive and `pd` won't hand out jobs for them.
 9. **Never print, paste or send identifier values anywhere except the broker form they were issued for.** That includes chat, issues, logs and commit messages.
 
-### The loop (phase 2 onward)
+### The loop
 
 ```sh
 pd next                      # the next due job, with only the fields it needs
-# ...do the job in the browser...
-pd report <job-id> --result found|not_found|submitted|needs_human|failed --evidence <file>
+# ...do the job in the browser, following its playbook...
+pd report <job-id> --result not_found          # or blocked, error
+pd report <job-id> --input report.json         # when you found listings
 # repeat until `pd next` returns nothing
 ```
 
 Every command prints JSON. Failures print `{"error": {"code": "...", "message": "..."}}` and exit 1. Pass `--actor <your-agent-name>` so the audit log records who acted.
 
-Job-specific playbooks will live in `agents/skills/` (scan, opt-out, confirm-email, recheck), and site quirks in `agents/broker-notes/<slug>.md`.
+Each job names its playbook: [`agents/skills/scan.md`](agents/skills/scan.md) for scans (opt-out, confirm-email and recheck come in phase 3). Site quirks live in `agents/broker-notes/<slug>.md`; add what you learn there, without any personal data.
+
+Other commands: `pd task list` (steps waiting on a person), `pd listings` (what's been found), `pd status`.
+
+If your agent prefers tools to a shell, `pd mcp` serves the same commands over MCP (stdio).
 
 ## Part 2: Working on this codebase
 

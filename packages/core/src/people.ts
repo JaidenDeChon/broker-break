@@ -48,6 +48,11 @@ export function normalizeIdentifier(kind: IdentifierKind, raw: string): string {
       }
       return value;
     }
+    case "city": {
+      const m = value.match(/^(.+?),\s*([A-Za-z]{2})$/);
+      if (!m) throw new PdError("invalid_identifier", 'Cities use "City, ST", like "Tempe, AZ".');
+      return `${m[1]!.trim().replace(/\s+/g, " ")}, ${m[2]!.toUpperCase()}`;
+    }
     default:
       return value.replace(/\s+/g, " ");
   }

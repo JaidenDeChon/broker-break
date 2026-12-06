@@ -8,7 +8,24 @@ import { JURISDICTIONS } from "../jurisdictions";
  * under `sources`, but their wording is not copied.
  */
 
-const placeholder = z.enum(["first", "middle", "last", "full_name", "city", "state", "phone", "email", "zip"]);
+/**
+ * Placeholders a search URL may use. Values are URL-encoded. The *_slug forms
+ * are lowercase and dash-joined ("jane-doe", "tempe-az") for sites that put
+ * names in the path.
+ */
+export const SEARCH_PLACEHOLDERS = [
+  "first",
+  "middle",
+  "last",
+  "full_name",
+  "name_slug",
+  "city",
+  "city_slug",
+  "state",
+  "phone",
+  "email",
+] as const;
+const placeholder = z.enum(SEARCH_PLACEHOLDERS);
 
 const step = z.discriminatedUnion("action", [
   z.object({ action: z.literal("navigate"), url: z.url() }),
@@ -49,12 +66,16 @@ export const brokerSchema = z
     parent: z.string().optional(),
     /** Brand sites covered by this broker's opt-out. */
     covers: z.array(z.string()).default([]),
-    search: z.object({
-      url: z.string().describe("May contain {placeholders}"),
-      by: z.array(z.enum(["name", "phone", "email", "address"])).min(1),
-      match_hints: z.array(z.string()).default([]),
-      requires_account: z.boolean().default(false),
-    }),
+    /** How to look for a listing. Omit for brokers that can't be searched (marketing data); they get opt-outs only. */
+    search: z
+      .object({
+        url: z.string().describe("May contain {placeholders}"),
+        by: z.array(z.enum(["name", "phone", "email", "address"])).min(1),
+        match_hints: z.array(z.string()).default([]),
+        /** Searching needs a login. Agents don't create or use accounts, so these aren't scanned automatically. */
+        requires_account: z.boolean().default(false),
+      })
+      .optional(),
     opt_out: z.object({
       method: z.enum(OPT_OUT_METHODS),
       url: z.url().optional(),
@@ -67,6 +88,11 @@ export const brokerSchema = z
       one_per_email: z.boolean().default(false),
       captcha: z.boolean().default(false),
       legal_basis: z.enum(["voluntary", "state_law"]).default("voluntary"),
+      /**
+       * Whose opt-outs the site honors. "privacy_law_states" means it has been
+       * seen refusing residents of states without a privacy law, like Arizona.
+       */
+      honors: z.enum(["everyone", "privacy_law_states"]).default("everyone"),
       steps: z.array(step).default([]),
     }),
     recheck_days: z.number().int().min(1).max(90),
@@ -86,7 +112,7 @@ export const brokerSchema = z
     if (b.opt_out.method === "email" && !b.opt_out.email) {
       ctx.addIssue({ code: "custom", path: ["opt_out", "email"], message: "email opt-outs need an email" });
     }
-    const placeholders = [...b.search.url.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    const placeholders = [...(b.search?.url ?? "").matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
     for (const p of placeholders) {
       if (!placeholder.safeParse(p).success) {
         ctx.addIssue({ code: "custom", path: ["search", "url"], message: `unknown placeholder {${p}}` });

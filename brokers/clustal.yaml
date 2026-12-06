@@ -1,0 +1,27 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: clustal
+name: "Clustal"
+domain: clustal.org
+category: people_search
+tier: 1
+search:
+  url: "https://www.clustal.org/"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://www.clustal.org/privacy-control"
+  needs: [listing_url, optout_email]
+  needs_email_confirm: true
+  one_per_email: true
+  steps:
+    - action: wait_for_email
+recheck_days: 30
+turnaround_days: 3
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Submit the URL of the full record. One email address per listing."

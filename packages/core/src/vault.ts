@@ -146,6 +146,39 @@ export class Vault {
     return `${FORMAT}.${sodium.to_base64(packed, sodium.base64_variants.URLSAFE_NO_PADDING)}`;
   }
 
+  /**
+   * Keyed hash for lookups (like "have we seen this listing URL?") without
+   * storing the value. Same input and context, same hash; unreadable without the key.
+   */
+  hash(value: string, context: string): string {
+    return sodium.to_hex(sodium.crypto_generichash(32, `${context}\0${value}`, this.#key));
+  }
+
+  /** Binary variant for evidence files: nonce followed by ciphertext. */
+  sealBytes(data: Uint8Array, context: string): Uint8Array {
+    const nonce = sodium.randombytes_buf(sodium.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
+    const ct = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(data, context, null, nonce, this.#key);
+    const packed = new Uint8Array(nonce.length + ct.length);
+    packed.set(nonce);
+    packed.set(ct, nonce.length);
+    return packed;
+  }
+
+  openBytes(packed: Uint8Array, context: string): Uint8Array {
+    const n = sodium.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES;
+    try {
+      return sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
+        null,
+        packed.slice(n),
+        context,
+        packed.slice(0, n),
+        this.#key,
+      );
+    } catch {
+      throw new PdError("vault_decrypt_failed", "Couldn't decrypt a stored file. Is this the right vault key?");
+    }
+  }
+
   open(sealed: string, context: string): string {
     const [format, payload] = sealed.split(".");
     if (format !== FORMAT || !payload) throw new PdError("vault_format", "Unknown encrypted value format.");

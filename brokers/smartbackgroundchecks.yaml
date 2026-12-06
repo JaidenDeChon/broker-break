@@ -1,0 +1,24 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: smartbackgroundchecks
+name: "SmartBackgroundChecks"
+domain: smartbackgroundchecks.com
+category: people_search
+tier: 1
+covers: [peoplefinders.com]
+search:
+  url: "https://www.smartbackgroundchecks.com/"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://www.smartbackgroundchecks.com/optout"
+  needs: [listing_url]
+recheck_days: 30
+turnaround_days: 3
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Removing a listing here likely clears it from PeopleFinders as well."

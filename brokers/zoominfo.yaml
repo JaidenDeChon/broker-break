@@ -1,0 +1,22 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: zoominfo
+name: "ZoomInfo"
+domain: zoominfo.com
+category: b2b
+tier: 3
+opt_out:
+  method: form
+  url: "https://privacyrequest.zoominfo.com/remove/verify"
+  needs: [email]
+  needs_email_confirm: true
+  steps:
+    - action: wait_for_email
+recheck_days: 90
+turnaround_days: 7
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Business contact data keyed on work email. The form emails a code to the address you're removing, so it only works for addresses the person can read."

@@ -1,28 +1,42 @@
 #!/usr/bin/env bun
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import {
   addIdentifier,
   addPerson,
+  completeTask,
+  defaultBrokersDir,
   editPerson,
   generateKey,
   getPerson,
   type IdentifierInput,
   initialize,
   listJurisdictions,
+  listListings,
   listPeople,
+  listTasks,
+  listUserSettings,
   loadCatalog,
+  type MatchDecision,
+  nextJob,
   openContext,
   PdError,
   parseIdentifierKind,
   removeIdentifier,
   removePerson,
+  reportJob,
   resolvePaths,
+  type ScanReport,
+  schema,
+  setUserSetting,
   sodiumReady,
   status,
+  syncCatalog,
   toRecoveryCode,
   writeKeyFile,
 } from "@broker-break/core";
 import { Command, Option } from "commander";
+import { runAgent } from "./agent";
+import { serveMcp } from "./mcp";
 
 /**
  * pd: the one interface agents, the scheduler and people share.
@@ -118,6 +132,8 @@ personCmd
   .option("--phone <phone>", "phone number (repeatable)", collect)
   .option("--address <address>", "current address (repeatable)", collect)
   .option("--past-address <address>", "a previous address (repeatable)", collect)
+  .option("--city <city>", 'current city as "City, ST" (repeatable)', collect)
+  .option("--past-city <city>", 'a previous city as "City, ST" (repeatable)', collect)
   .option("--dob <date>", "date of birth, YYYY-MM-DD")
   .option("--relative <name>", "a relative's name, to help judge matches (repeatable)", collect)
   .action(
@@ -130,6 +146,8 @@ personCmd
         ...(opts.phone ?? []).map((value: string) => ({ kind: "phone" as const, value })),
         ...(opts.address ?? []).map((value: string) => ({ kind: "address" as const, value })),
         ...(opts.pastAddress ?? []).map((value: string) => ({ kind: "address" as const, value, current: false })),
+        ...(opts.city ?? []).map((value: string) => ({ kind: "city" as const, value })),
+        ...(opts.pastCity ?? []).map((value: string) => ({ kind: "city" as const, value, current: false })),
         ...(opts.dob ? [{ kind: "dob" as const, value: opts.dob as string }] : []),
         ...(opts.relative ?? []).map((value: string) => ({ kind: "relative" as const, value })),
       ];
@@ -186,7 +204,7 @@ const identifierCmd = personCmd.command("identifier").description("Add or remove
 
 identifierCmd
   .command("add <personId>")
-  .requiredOption("--kind <kind>", "name, alias, email, phone, address, dob or relative")
+  .requiredOption("--kind <kind>", "name, alias, email, phone, address, city, dob or relative")
   .requiredOption("--value <value>", "the value")
   .option("--past", "a previous value, like an old address", false)
   .action(
@@ -218,12 +236,11 @@ program
   .action(run(() => listJurisdictions()));
 
 const brokersCmd = program.command("brokers").description("The broker catalog");
-const defaultBrokersDir = process.env.PD_BROKERS_DIR ?? join(import.meta.dir, "..", "..", "..", "brokers");
 
 brokersCmd
   .command("validate")
   .description("Check every broker YAML file against the schema")
-  .option("--dir <dir>", "catalog folder", defaultBrokersDir)
+  .option("--dir <dir>", "catalog folder", defaultBrokersDir())
   .action(
     run((opts: { dir: string }) => {
       const { brokers, problems } = loadCatalog(opts.dir);
@@ -233,5 +250,145 @@ brokersCmd
       return { ok: true, brokers: brokers.length };
     }),
   );
+
+brokersCmd
+  .command("sync")
+  .description("Load the broker catalog into the database (pd next also does this when files change)")
+  .option("--dir <dir>", "catalog folder", defaultBrokersDir())
+  .action(run(async (opts: { dir: string }) => syncCatalog(await context(), opts.dir)));
+
+brokersCmd
+  .command("list")
+  .description("Brokers in the database")
+  .action(
+    run(async () => {
+      const ctx = await context();
+      return ctx.db
+        .select()
+        .from(schema.broker)
+        .orderBy(schema.broker.tier, schema.broker.slug)
+        .all()
+        .map(({ entry: _entry, ...b }) => b);
+    }),
+  );
+
+/* jobs -------------------------------------------------------------- */
+
+program
+  .command("next")
+  .description("Get the next due job, with only the data it needs. Prints {job: null} when nothing is due.")
+  .option("--person <id>", "only jobs for this person")
+  .addOption(new Option("--kind <kind>", "only this kind of job").choices(["scan", "optout", "confirm"]))
+  .action(
+    run(async (opts: { person?: string; kind?: "scan" | "optout" | "confirm" }) =>
+      nextJob(await context(), { personId: opts.person, kind: opts.kind }),
+    ),
+  );
+
+program
+  .command("report <jobId>")
+  .description("Record a job's outcome. Use --input for listings, or --result alone for not_found, blocked or error.")
+  .option(
+    "--input <file>",
+    'JSON report: {"result": "found", "listings": [{"url", "matched", "confidence", "evidence"}]}; "-" reads stdin',
+  )
+  .addOption(new Option("--result <result>", "outcome without listings").choices(["not_found", "blocked", "error"]))
+  .action(
+    run(async (jobId: string, opts: { input?: string; result?: ScanReport["result"] }) => {
+      if (Boolean(opts.input) === Boolean(opts.result)) {
+        throw new PdError("invalid_report", "Pass exactly one of --input or --result.");
+      }
+      let report: ScanReport;
+      if (opts.input) {
+        const text = opts.input === "-" ? await Bun.stdin.text() : readFileSync(opts.input, "utf8");
+        try {
+          report = JSON.parse(text);
+        } catch {
+          throw new PdError("invalid_report", "The report isn't valid JSON.");
+        }
+      } else {
+        report = { result: opts.result! };
+      }
+      return reportJob(await context(), jobId, report);
+    }),
+  );
+
+/* tasks and listings ------------------------------------------------- */
+
+const taskCmd = program.command("task").description("Steps that need a person");
+
+taskCmd
+  .command("list")
+  .option("--all", "include finished tasks", false)
+  .option("--person <id>", "only this person's tasks")
+  .action(
+    run(async (opts: { all: boolean; person?: string }) =>
+      listTasks(await context(), { all: opts.all, personId: opts.person }),
+    ),
+  );
+
+taskCmd
+  .command("done <taskId>")
+  .addOption(new Option("--decision <decision>", "for match reviews").choices(["match", "not_match"]))
+  .action(
+    run(async (taskId: string, opts: { decision?: MatchDecision }) =>
+      completeTask(await context(), taskId, { decision: opts.decision }),
+    ),
+  );
+
+program
+  .command("listings")
+  .description("Listings found so far. --reveal decrypts their URLs and is logged.")
+  .option("--person <id>", "only this person")
+  .option("--reveal", "include listing URLs", false)
+  .action(
+    run(async (opts: { person?: string; reveal: boolean }) =>
+      listListings(await context(), { personId: opts.person, reveal: opts.reveal }),
+    ),
+  );
+
+/* settings ----------------------------------------------------------- */
+
+const settingsCmd = program.command("settings").description("Check frequencies and their token usage");
+
+settingsCmd
+  .command("list")
+  .option("--person <id>", "show one person's effective values")
+  .action(run(async (opts: { person?: string }) => listUserSettings(await context(), opts.person)));
+
+settingsCmd
+  .command("set <key> <value>")
+  .option("--person <id>", "override for one person instead of the household")
+  .action(
+    run(async (key: string, value: string, opts: { person?: string }) =>
+      setUserSetting(await context(), key, value, opts.person),
+    ),
+  );
+
+program
+  .command("agent")
+  .description("Agents")
+  .command("run")
+  .description("Start Claude Code in this container to work through due jobs (needs secrets/claude_token)")
+  .option("--max-jobs <n>", "stop after this many jobs", "10")
+  .option("--dry-run", "show what would run without starting the agent", false)
+  .action(
+    run(async (opts: { maxJobs: string; dryRun: boolean }) =>
+      runAgent(await context(), { maxJobs: Math.max(1, Number(opts.maxJobs) || 10), dryRun: opts.dryRun }),
+    ),
+  );
+
+program
+  .command("mcp")
+  .description("Serve these commands as MCP tools over stdio, for agents that prefer tools to a shell")
+  .option("--max-jobs <n>", "hand out at most this many jobs in this session")
+  .action(async (opts: { maxJobs?: string }) => {
+    try {
+      await serveMcp(actor(), { maxJobs: opts.maxJobs ? Math.max(1, Number(opts.maxJobs) || 1) : undefined });
+    } catch (e) {
+      print({ error: { code: e instanceof PdError ? e.code : "internal", message: (e as Error).message } });
+      process.exitCode = 1;
+    }
+  });
 
 await program.parseAsync();

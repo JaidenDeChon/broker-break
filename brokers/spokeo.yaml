@@ -1,0 +1,27 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: spokeo
+name: "Spokeo"
+domain: spokeo.com
+category: people_search
+tier: 1
+covers: [freepeopledirectory.com]
+search:
+  url: "https://www.spokeo.com/search?q={full_name}"
+  by: [name, phone, email]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://www.spokeo.com/optout"
+  needs: [listing_url, optout_email]
+  needs_email_confirm: true
+  steps:
+    - action: wait_for_email
+recheck_days: 30
+turnaround_days: 3
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Paid accounts may see data the free view hides. Checking that needs a small paid trial, which needs the person's approval."

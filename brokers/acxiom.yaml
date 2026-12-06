@@ -1,0 +1,19 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: acxiom
+name: "Acxiom"
+domain: acxiom.com
+category: marketing
+tier: 1
+opt_out:
+  method: form
+  url: "https://www.acxiom.com/optout/"
+  needs: [name, address, optout_email]
+recheck_days: 90
+turnaround_days: 45
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Marketing data that people can't search, so there's nothing to scan. Every person gets an opt-out."

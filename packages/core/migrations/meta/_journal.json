@@ -8,6 +8,20 @@
       "when": 1796506478256,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796517392129,
+      "tag": "0001_broker_entry",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796518324227,
+      "tag": "0002_broker_in_catalog",
+      "breakpoints": true
     }
   ]
 }

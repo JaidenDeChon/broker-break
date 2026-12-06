@@ -1,0 +1,23 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: lexisnexis
+name: "LexisNexis"
+domain: lexisnexis.com
+category: public_records
+tier: 2
+opt_out:
+  method: form
+  url: "https://optout.lexisnexis.com/"
+  needs: [name, address, dob]
+  steps:
+    - action: human
+      task: id_upload
+      say: "Public-records suppression may ask for documents. Get the person's approval first."
+recheck_days: 90
+turnaround_days: 30
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Not searchable by the public. Every person gets an opt-out."

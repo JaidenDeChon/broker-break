@@ -1,0 +1,39 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: intelius
+name: "Intelius (PeopleConnect)"
+domain: intelius.com
+category: people_search
+tier: 1
+covers:
+  [
+    addresses.com,
+    anywho.com,
+    classmates.com,
+    instantcheckmate.com,
+    peoplefinder.com,
+    peoplelookup.com,
+    publicrecords.com,
+    truthfinder.com,
+    ussearch.com,
+    zabasearch.com,
+  ]
+search:
+  url: "https://www.intelius.com/"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://suppression.peopleconnect.us/login"
+  needs: [optout_email, name, dob]
+  needs_email_confirm: true
+  steps:
+    - action: wait_for_email
+recheck_days: 30
+turnaround_days: 21
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "One suppression through the PeopleConnect portal is meant to cover its family of brands. Afterward, spot-check two of them. Classmates is the exception: it needs the membership itself cancelled."
