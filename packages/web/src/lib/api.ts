@@ -24,6 +24,8 @@ export type Message = Out<typeof core.listMessages>[number];
 export type Messages = { discord: boolean; messages: Message[] };
 export type Setting = Out<typeof core.listUserSettings>[number];
 export type ActivityEvent = Out<typeof core.recentActivity>[number];
+export type FreezeRow = Out<typeof core.freezeStatus>[number];
+export type PersonReport = Out<typeof core.personReport>;
 export type ListingStatus = core.schema.ListingStatus;
 export type IdentifierKind = core.schema.IdentifierKind;
 

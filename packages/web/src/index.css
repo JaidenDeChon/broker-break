@@ -335,3 +335,37 @@
 [data-theme^="hc"] .recharts-area-area {
   fill: none;
 }
+
+/* Printing (the Report page): black on white whatever the theme, without the page's glow. */
+@media print {
+  html[data-theme] {
+    color-scheme: light;
+    --background: #ffffff;
+    --foreground: #000000;
+    --card: #ffffff;
+    --muted: #f2f2f2;
+    --muted-foreground: #3d3d3d;
+    --border: #c8c8c8;
+    --input: #5c5c5c;
+    --ring: #000000;
+    --primary: #3730a3;
+    --primary-foreground: #ffffff;
+    --primary-soft: #eeeeee;
+    --destructive: #991b1b;
+    --lane-found: #1d4ed8;
+    --lane-submitted: #6d28d9;
+    --lane-needs: #8a3d00;
+    --lane-removed: #137a3a;
+    --lane-reappeared: #be185d;
+    --lane-failed: #991b1b;
+    --glow: transparent;
+    --glow-2: transparent;
+    --elev-1: none;
+    --elev-2: none;
+    --elev-3: none;
+    --elev-4: none;
+  }
+  body {
+    background: #ffffff;
+  }
+}

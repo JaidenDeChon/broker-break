@@ -1,5 +1,15 @@
 import { Link, Outlet } from "@tanstack/react-router";
-import { Activity, Columns3, Gauge, List, MessageSquare, Settings, SlidersHorizontal } from "lucide-react";
+import {
+  Activity,
+  Columns3,
+  FileText,
+  Gauge,
+  List,
+  MessageSquare,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+} from "lucide-react";
 import { type Status, type Task, useApi } from "../lib/api";
 import { cn, dateTime } from "../lib/utils";
 import { Wordmark } from "./brand";
@@ -10,6 +20,8 @@ const NAV = [
   { to: "/listings", label: "Listings", icon: List },
   { to: "/messages", label: "Messages", icon: MessageSquare },
   { to: "/campaign", label: "Campaign", icon: SlidersHorizontal },
+  { to: "/freeze", label: "Credit freeze", icon: ShieldCheck },
+  { to: "/report", label: "Report", icon: FileText },
   { to: "/activity", label: "Activity", icon: Activity },
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
@@ -22,13 +34,13 @@ export function Shell() {
     <div className="flex min-h-screen flex-col md:flex-row">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:m-2 focus:rounded-md focus:bg-card focus:p-2"
+        className="sr-only print:hidden focus:not-sr-only focus:absolute focus:m-2 focus:rounded-md focus:bg-card focus:p-2"
       >
         Skip to content
       </a>
       <nav
         aria-label="Main"
-        className="flex shrink-0 flex-col gap-1 border-b bg-card/70 p-3 backdrop-blur-md md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-b-0 md:p-4"
+        className="flex shrink-0 print:hidden flex-col gap-1 border-b bg-card/70 p-3 backdrop-blur-md md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-b-0 md:p-4"
       >
         <p className="px-1 pb-4">
           <Wordmark />

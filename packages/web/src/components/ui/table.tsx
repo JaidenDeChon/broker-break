@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { cn } from "../../lib/utils";
 
 export const Table = ({ className, ...props }: ComponentProps<"table">) => (
-  <div className="w-full overflow-x-auto rounded-xl border bg-card shadow-sm">
+  <div className="w-full overflow-x-auto rounded-xl border bg-card shadow-sm print:overflow-visible print:shadow-none">
     <table
       className={cn("w-full text-sm [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-muted/40", className)}
       {...props}

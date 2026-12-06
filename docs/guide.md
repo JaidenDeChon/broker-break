@@ -171,6 +171,14 @@ The app keeps its own encrypted copy.
 
 By default you're asked each time a site wants it. To send it without asking, turn on **Send the redacted ID without asking** under Campaign.
 
+## Credit freeze
+
+Listings on broker sites make it easier for someone to open credit in a person's name. The **Credit freeze** page explains how to freeze each person's file at Equifax, Experian and TransUnion, plus three extras (Innovis, NCTUE for phone and utility accounts, ChexSystems for bank accounts), with links and phone numbers. A freeze is in place within a business day, and a bureau has to lift it within an hour when asked online or by phone. Placing and lifting it is free: by US law at the three main bureaus, and by their own policies at the extras. Each person does it themselves; tick each bureau off as it's done so the household can see where things stand. From the command line: `pd freeze list <person-id>` and `pd freeze set <person-id> equifax`.
+
+## Report
+
+The **Report** page shows one person's record: every opt-out request with its date, method, confirmation number and outcome, every listing and its status, breaches and credit freezes. **Print** gives a clean black-on-white page (or save it as a PDF from the print dialog). It has no listing links or personal details beyond the name, but it does show confirmation numbers, which some sites accept for checking on a request. `pd person report <person-id>` prints the same as JSON.
+
 ## Breach watch
 
 Broker Break can check each person's email addresses against [Have I Been Pwned](https://haveibeenpwned.com) and tell them which data breaches exposed them, with what was taken (passwords, phone numbers and so on). It's a plain lookup, so no agent runs and it uses no Claude tokens, but HIBP charges for an API key.

@@ -11,6 +11,7 @@ import {
   completeTask,
   defaultBrokersDir,
   editPerson,
+  freezeStatus,
   fromRecoveryCode,
   generateKey,
   getPerson,
@@ -33,6 +34,7 @@ import {
   openContext,
   PdError,
   parseIdentifierKind,
+  personReport,
   queueHumanSteps,
   REPORT_RESULTS,
   type Report,
@@ -46,6 +48,7 @@ import {
   restApi,
   restoreBackup,
   setDiscordSetup,
+  setFrozen,
   setIdDocument,
   setMailbox,
   setOptOutEmail,
@@ -395,6 +398,30 @@ program
   .command("jurisdictions")
   .description("US states and which are enabled")
   .action(run(() => listJurisdictions()));
+
+const freezeCmd = program
+  .command("freeze")
+  .description("Credit freezes: which bureaus a person has frozen (they place freezes themselves)");
+
+freezeCmd
+  .command("list <personId>")
+  .description("Bureaus, how to freeze at each, and which are done")
+  .action(run(async (personId: string) => freezeStatus(await context(), personId)));
+
+freezeCmd
+  .command("set <personId> <bureau>")
+  .description("Record that the person froze their file at a bureau (--off if they lifted it for good)")
+  .option("--off", "record that it's no longer frozen")
+  .action(
+    run(async (personId: string, bureau: string, opts: { off?: boolean }) =>
+      setFrozen(await context(), personId, bureau, !opts.off),
+    ),
+  );
+
+personCmd
+  .command("report <personId>")
+  .description("One person's listings, every request sent and its outcome, breaches and freezes")
+  .action(run(async (personId: string) => personReport(await context(), personId)));
 
 const breachesCmd = program
   .command("breaches")

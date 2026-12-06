@@ -197,6 +197,20 @@ describe("dashboard API", () => {
     expect(ev.headers.get("content-security-policy")).toBe("sandbox");
     expect(await ev.text()).toBe("png-bytes");
 
+    // The credit freeze checklist and the printable report.
+    expect((await c.json("PUT", `/api/people/${p.id}/freeze/equifax`, { frozen: "yes" })).error.code).toBe(
+      "bad_request",
+    );
+    const frozen = await c.json("PUT", `/api/people/${p.id}/freeze/equifax`, { frozen: true });
+    expect(frozen.find((b: { id: string }) => b.id === "equifax").frozenAt).toBeTruthy();
+    expect((await c.json("PUT", `/api/people/${p.id}/freeze/nope`, { frozen: true })).error.code).toBe(
+      "unknown_bureau",
+    );
+    expect((await c.call("GET", "/api/people/per_missing/report")).status).toBe(404);
+    const report = await c.json("GET", `/api/people/${p.id}/report`);
+    expect(report.totals.listings).toBe(1);
+    expect(JSON.stringify(report)).not.toContain("https://");
+
     const [t] = await c.json("GET", "/api/tasks");
     expect((await c.json("POST", `/api/tasks/${t.id}/done`, {})).error.code).toBe("decision_required");
     expect((await c.json("POST", `/api/tasks/${t.id}/done`, { decision: "match" })).decision).toBe("match");

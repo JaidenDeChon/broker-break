@@ -11,6 +11,7 @@ import {
   editPerson,
   evidenceFor,
   exposureTrend,
+  freezeStatus,
   getDiscordSetup,
   getPerson,
   householdOverview,
@@ -25,11 +26,13 @@ import {
   listUserSettings,
   PdError,
   parseIdentifierKind,
+  personReport,
   readEvidence,
   recentActivity,
   removeIdentifier,
   removePerson,
   resendTaskMessage,
+  setFrozen,
   setOptOutEmail,
   setUserSetting,
   status,
@@ -81,6 +84,7 @@ const EditPersonBody = z.object({
   active: z.boolean().optional(),
   optOutEmail: z.string().optional(),
 });
+const FreezeBody = z.object({ frozen: z.boolean() });
 const DoneBody = z.object({ decision: z.string().optional() });
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
@@ -254,6 +258,15 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   });
   api.get("/messages", (c) => c.json({ discord: Boolean(getDiscordSetup(ctx)), messages: listMessages(ctx) }));
   api.post("/tasks/:id/resend", (c) => c.json(resendTaskMessage(ctx, c.req.param("id"))));
+
+  /* Credit freezes and the printable report ------------------------------ */
+
+  api.get("/people/:id/freeze", (c) => c.json(freezeStatus(ctx, c.req.param("id"))));
+  api.put("/people/:id/freeze/:bureau", async (c) => {
+    const { frozen } = await body(c, FreezeBody);
+    return c.json(setFrozen(ctx, c.req.param("id"), c.req.param("bureau"), frozen));
+  });
+  api.get("/people/:id/report", (c) => c.json(personReport(ctx, c.req.param("id"))));
 
   /* Settings ------------------------------------------------------------- */
 
