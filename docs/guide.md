@@ -90,6 +90,21 @@ The built-in agent is Claude Code, running inside the container with only two to
 
 Then the app checks every hour for due work and starts the agent when there is some. **Check now** on the Overview page starts a check right away. Without a token, the app still tracks everything and queues the steps that need you, but nothing searches or files opt-outs.
 
+### Use a local model (Ollama) instead of Claude
+
+The agent can use a model running on your own computer through [Ollama](https://docs.ollama.com/integrations/claude-code), so searches and personal details never go to a cloud model and no Claude token is needed. Claude Code still drives it, with the same tools and limits; Ollama answers in Claude's place.
+
+1. Install Ollama and pull a model that can call tools and has a large context window (64k tokens or more), such as `ollama pull qwen3.5`. Models ending in `:cloud` run on Ollama's servers, not yours.
+2. Let the container reach it: Ollama listens only on this computer by default. On Linux, start it with `OLLAMA_HOST=0.0.0.0` (Docker Desktop on macOS and Windows reaches it without this).
+3. Add two lines to `.env` next to `compose.yaml`, then run `docker compose up -d`:
+
+   ```sh
+   PD_OLLAMA_URL=http://host.docker.internal:11434
+   PD_AGENT_MODEL=qwen3.5
+   ```
+
+Remove them to go back to Claude. Smaller models make more mistakes: expect more matches sent to you for review and more jobs reported as needing a person. With the agent on your computer (below), set the same two variables when running the script instead, with Ollama's local address: `PD_OLLAMA_URL=http://localhost:11434 PD_AGENT_MODEL=qwen3.5 ./scripts/host-agent.sh` (`-OllamaUrl` and `-Model` on Windows).
+
 ### Run the agent on your computer instead
 
 If you'd rather Claude Code ran on your own computer, signed in as you (no token in `secrets/`), turn on **Settings > Run the agent on my computer**. The app then stops starting agent runs, and you run `scripts/host-agent.sh` (`scripts\host-agent.ps1` on Windows) from the Broker Break folder whenever you like. It asks the app what's due, starts Claude Code with the same limits as the built-in agent, and points both of its tools into the container, so your data, the key and the browser stay there. Claude Code runs in an empty folder with only those tools: your own Claude Code settings, hooks and plugins aren't loaded, and it keeps no transcript, since one would hold personal details. One run goes at a time; a run that died is cleaned up after an hour. It needs Claude Code installed and the app running.

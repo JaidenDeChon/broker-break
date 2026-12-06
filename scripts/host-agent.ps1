@@ -6,7 +6,8 @@
 # The data, the vault key and the browser stay in the container: Claude Code
 # here only gets the two tools the container starts for it, and keeps no
 # transcript.
-param([int]$MaxJobs = 10, [string]$Claude = "claude")
+# -Model picks a model; -OllamaUrl (like http://localhost:11434) uses a local Ollama and needs -Model.
+param([int]$MaxJobs = 10, [string]$Claude = "claude", [string]$Model = $env:PD_AGENT_MODEL, [string]$OllamaUrl = $env:PD_OLLAMA_URL)
 $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 # Claude Code runs in an empty folder; its tools reach the app through this file.
@@ -33,6 +34,12 @@ try {
   [System.IO.File]::WriteAllText($files["{mcp_file}"], (Pd agent host-part $plan.work mcp), $utf8)
   $claudeArgs = (Pd agent host-part $plan.work args).TrimEnd() -split "`r?`n" |
     ForEach-Object { if ($files.ContainsKey($_)) { $files[$_] } else { $_ } }
+  if ($OllamaUrl) {
+    if (-not $Model) { throw "With Ollama, set -Model too." }
+    $env:ANTHROPIC_BASE_URL = $OllamaUrl; $env:ANTHROPIC_AUTH_TOKEN = "ollama"; $env:ANTHROPIC_API_KEY = ""
+    Remove-Item Env:CLAUDE_CODE_OAUTH_TOKEN -ErrorAction SilentlyContinue
+  }
+  if ($Model) { $claudeArgs = @($claudeArgs) + @("--model", $Model) }
   Push-Location (Join-Path $tmp "run")
   try { & $Claude @claudeArgs; $code = $LASTEXITCODE } finally { Pop-Location }
 } finally {

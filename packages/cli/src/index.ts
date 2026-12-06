@@ -758,7 +758,7 @@ agentCmd
 
 agentCmd
   .command("run")
-  .description("Start Claude Code in this container to work through due jobs (needs secrets/claude_token)")
+  .description("Start Claude Code in this container to work through due jobs (needs secrets/claude_token, or Ollama)")
   .option("--max-jobs <n>", "stop after this many jobs", "10")
   .option("--dry-run", "show what would run without starting the agent", false)
   .action(

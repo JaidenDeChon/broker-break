@@ -8,8 +8,10 @@
 # here only gets the two tools the container starts for it, and keeps no
 # transcript.
 #
-#   MAX_JOBS   jobs per run (default 10)
-#   CLAUDE     the claude command (default: claude)
+#   MAX_JOBS        jobs per run (default 10)
+#   CLAUDE          the claude command (default: claude)
+#   PD_AGENT_MODEL  a model to use instead of the default
+#   PD_OLLAMA_URL   a local Ollama, like http://localhost:11434 (needs PD_AGENT_MODEL)
 set -eu
 cd "$(dirname "$0")/.."
 MAX_JOBS="${MAX_JOBS:-10}"
@@ -52,6 +54,13 @@ while IFS= read -r arg || [ -n "$arg" ]; do
   esac
   set -- "$@" "$arg"
 done < "$tmp/args"
+
+if [ -n "${PD_OLLAMA_URL:-}" ]; then
+  [ -n "${PD_AGENT_MODEL:-}" ] || { echo "With Ollama, set PD_AGENT_MODEL too." >&2; exit 1; }
+  export ANTHROPIC_BASE_URL="$PD_OLLAMA_URL" ANTHROPIC_AUTH_TOKEN=ollama ANTHROPIC_API_KEY=""
+  unset CLAUDE_CODE_OAUTH_TOKEN
+fi
+[ -z "${PD_AGENT_MODEL:-}" ] || set -- "$@" --model "$PD_AGENT_MODEL"
 
 cd "$tmp/run"
 "$CLAUDE" "$@"
