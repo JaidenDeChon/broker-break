@@ -315,14 +315,37 @@ export interface ScanReport {
   listings?: ReportedListing[];
 }
 
+/**
+ * Checks a scan-style report: result is one of SCAN_REPORT_RESULTS, and only
+ * "found" carries items (at least one, at most `max`). Returns the items.
+ */
+export function checkFoundReport<T>(result: string, items: T[] | undefined, what: string, max = Infinity): T[] {
+  if (!(SCAN_REPORT_RESULTS as readonly string[]).includes(result)) {
+    throw new PdError("invalid_report", `result must be one of ${SCAN_REPORT_RESULTS.join(", ")}.`);
+  }
+  const list = items ?? [];
+  if (result === "found" && list.length === 0) {
+    throw new PdError("invalid_report", `A "found" report needs at least one ${what}.`);
+  }
+  if (result !== "found" && list.length > 0) {
+    throw new PdError("invalid_report", `Only a "found" report can include ${what}s.`);
+  }
+  if (list.length > max) throw new PdError("invalid_report", `Report at most ${max} ${what}s.`);
+  return list;
+}
+
 /** Signals an agent may name in `matched`. Free text could carry personal values, so nothing else is accepted. */
 export const MATCH_SIGNALS = ["name", "alias", "age", "city", "address", "phone", "email", "relative"] as const;
 
 export type PreparedListing = ReturnType<typeof prepareListings>[number];
 
-/** Checks reported listings and finds the ones already recorded for this person. */
+/**
+ * Checks reported listings and finds the ones already recorded for this person.
+ * The same page reported twice (www. or a trailing slash apart) is kept once,
+ * with the higher confidence and every signal that matched.
+ */
 export function prepareListings(ctx: Context, personId: string, listings: ReportedListing[]) {
-  return listings.map((l) => {
+  const checked = listings.map((l) => {
     if (!Number.isFinite(l.confidence) || l.confidence < 0 || l.confidence > 100) {
       throw new PdError("invalid_report", "confidence must be 0 to 100.");
     }
@@ -339,6 +362,21 @@ export function prepareListings(ctx: Context, personId: string, listings: Report
       .get();
     return { ...l, matched: [...new Set(l.matched)], url, urlHash, existing, id: existing?.id ?? newId("lst") };
   });
+  const byHash = new Map<string, (typeof checked)[number]>();
+  for (const l of checked) {
+    const seen = byHash.get(l.urlHash);
+    if (!seen) byHash.set(l.urlHash, l);
+    else {
+      const best = l.confidence > seen.confidence ? l : seen;
+      byHash.set(l.urlHash, {
+        ...best,
+        id: seen.id,
+        matched: [...new Set([...seen.matched, ...l.matched])],
+        evidence: best.evidence ?? seen.evidence ?? l.evidence,
+      });
+    }
+  }
+  return [...byHash.values()];
 }
 
 /**
@@ -366,7 +404,7 @@ export function recordListing(
       notes,
     });
   const offNotes = (lead: string) =>
-    `${lead} ${off?.domain} isn't in the catalog, so no agent can opt out there. Open the page (confidence ${l.confidence}); if it's this person, use the site's own opt-out and answer done. Otherwise answer not_me.`;
+    `${lead} ${off?.domain} isn't in the catalog, so no agent can opt out there. Open the page (confidence ${l.confidence}); if it's this person, use the site's own opt-out and answer done. Otherwise answer not_me. Don't give the site anything it doesn't already show, and skip it if it asks for payment or a login.`;
 
   if (l.existing) {
     let status = l.existing.status;
@@ -447,16 +485,7 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
   if (reissued) {
     throw new PdError("lease_expired", `Job ${jobId} expired and was handed out again as ${reissued.id}.`);
   }
-  if (!(SCAN_REPORT_RESULTS as readonly string[]).includes(report.result)) {
-    throw new PdError("invalid_report", `result must be one of ${SCAN_REPORT_RESULTS.join(", ")}.`);
-  }
-  const listings = report.listings ?? [];
-  if (report.result === "found" && listings.length === 0) {
-    throw new PdError("invalid_report", 'A "found" report needs at least one listing.');
-  }
-  if (report.result !== "found" && listings.length > 0) {
-    throw new PdError("invalid_report", 'Only a "found" report can include listings.');
-  }
+  const listings = checkFoundReport(report.result, report.listings, "listing");
   const brokerRow = ctx.db.select().from(broker).where(eq(broker.slug, job.brokerSlug)).get();
   const prepared = prepareListings(ctx, job.personId, listings);
   for (const l of prepared) {

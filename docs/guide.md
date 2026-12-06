@@ -102,7 +102,7 @@ When a removed listing comes back, it moves to **Reappeared** and a new opt-out 
 
 ### Sites outside the catalog
 
-The web search can find a person on a site the catalog doesn't cover. The agent can't opt out there, because nobody has written down how that site's opt-out works. You get a **Not in the catalog** step instead: open the link from the card, and if it's them, use the site's own opt-out and answer **Done**; otherwise answer **Not me**. If a later search finds the page again, you hear about it.
+The web search can find a person on a site the catalog doesn't cover. The agent can't opt out there, because nobody has written down how that site's opt-out works. You get a **Not in the catalog** step instead: open the link from the card, and if it's them, use the site's own opt-out and answer **Done**; otherwise answer **Not me**. If a later search finds the page again, you hear about it. If the catalog later adds the site, the page moves there and the step becomes an ordinary "Is this them?" question, after which an agent files the opt-out.
 
 When the new-broker check finds data brokers the catalog is missing, you get a heads-up listing them. Adding a site to the catalog is a file in `brokers/` (see `brokers/README.md`); a pull request is welcome.
 

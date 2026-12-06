@@ -1,5 +1,7 @@
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
+import { OFF_CATALOG_VERSION } from "./catalog/sync";
 import type { Context } from "./context";
 import { broker, webJob } from "./db/schema";
 import { PdError } from "./errors";
@@ -17,11 +19,12 @@ import {
   onDomain,
   RETRY_AFTER_HOURS,
   type RunnerOptions,
+  removeIfInside,
   searchablePeople,
   searchTerms,
   withEvidence,
 } from "./job-common";
-import { type PreparedListing, prepareListings, recordListing, SCAN_REPORT_RESULTS, type ScanReport } from "./scans";
+import { checkFoundReport, type PreparedListing, prepareListings, recordListing, type ScanReport } from "./scans";
 import { getSetting, setSetting } from "./settings";
 import { resolveSetting } from "./settings-keys";
 
@@ -194,31 +197,34 @@ function openJob(ctx: Context, jobId: string, kind: Kind) {
         gt(webJob.startedAt, job.startedAt),
       ),
     )
-    .orderBy(desc(webJob.startedAt))
     .get();
   if (reissued) throw new PdError("lease_expired", `Job ${jobId} expired and was handed out again as ${reissued.id}.`);
   return job;
 }
 
-function checkResult<T>(result: string, items: T[] | undefined, what: string, max: number): T[] {
-  if (!(SCAN_REPORT_RESULTS as readonly string[]).includes(result)) {
-    throw new PdError("invalid_report", `result must be one of ${SCAN_REPORT_RESULTS.join(", ")}.`);
-  }
-  const list = items ?? [];
-  if (result === "found" && list.length === 0) {
-    throw new PdError("invalid_report", `A "found" report needs at least one of ${what}.`);
-  }
-  if (result !== "found" && list.length > 0) {
-    throw new PdError("invalid_report", `Only a "found" report can include ${what}.`);
-  }
-  if (list.length > max) throw new PdError("invalid_report", `Report at most ${max} ${what}.`);
-  return list;
+const LABEL = "(?!-)[a-z0-9-]{1,63}(?<!-)";
+/** A public host name: labels and a top-level domain of letters. No IP addresses or single-label names. */
+const DOMAIN = new RegExp(`^${LABEL}(\\.${LABEL})*\\.[a-z]{2,63}$`);
+/** Country-code second levels, as in co.uk or com.au: the site's own name is one label further left. */
+const SECOND_LEVELS = new Set(["co", "com", "org", "net", "gov", "edu", "ac", "ne", "or", "go"]);
+
+/**
+ * The site a host belongs to, without subdomains: example.com for
+ * people.example.com, and blogspot.com for jane-doe.blogspot.com. Subdomains
+ * can carry a name, and this value is stored unsealed. Null for hosts that
+ * aren't public names (IP addresses, localhost).
+ */
+export function siteOf(host: string): string | null {
+  const h = host.toLowerCase().replace(/^www\./, "");
+  if (!DOMAIN.test(h)) return null;
+  const labels = h.split(".");
+  const keep = labels.length >= 3 && labels.at(-1)!.length === 2 && SECOND_LEVELS.has(labels.at(-2)!) ? 3 : 2;
+  return labels.slice(-keep).join(".");
 }
 
-const bareHost = (host: string) => host.toLowerCase().replace(/^www\./, "");
-
-/** Slug for a site outside the catalog. The prefix keeps it apart from catalog slugs. */
-const offCatalogSlug = (domain: string) => `site-${domain.replace(/[^a-z0-9]+/g, "-")}`;
+/** Slug for a site outside the catalog. The prefix keeps it apart from catalog slugs; the hash keeps a-b.com and a.b-c.com apart. */
+const offCatalogSlug = (site: string) =>
+  `site-${site.replace(/[^a-z0-9]+/g, "-")}-${createHash("sha256").update(site).digest("hex").slice(0, 6)}`;
 
 /**
  * A web search's pages. Each page on a catalog broker is recorded like a scan's
@@ -228,26 +234,33 @@ const offCatalogSlug = (domain: string) => `site-${domain.replace(/[^a-z0-9]+/g,
 export function reportDiscover(ctx: Context, jobId: string, report: ScanReport, now: Date, opts: RunnerOptions = {}) {
   const job = openJob(ctx, jobId, "discover");
   const personId = job.personId!;
-  const listings = checkResult(report.result, report.listings, "listings", MAX_WEB_HITS);
+  const listings = checkFoundReport(report.result, report.listings, "listing", MAX_WEB_HITS);
   const brokers = ctx.db.select().from(broker).all();
   const catalog = brokers.filter((b) => b.inCatalog);
   const offCatalog = brokers.filter((b) => !b.inCatalog);
 
-  type Hit = { l: PreparedListing; broker?: BrokerRow; domain: string };
+  type Hit = { l: PreparedListing; broker?: BrokerRow; site: string };
   const hits: Hit[] = [];
+  /** Catalog brokers whose one opt-out covers everyone, so a page there needs nothing. */
   const ignored: string[] = [];
+  /** Pages that aren't on a public site, like an IP address or a port. */
+  let rejected = 0;
+  const skippedEvidence: string[] = [];
   for (const l of prepareListings(ctx, personId, listings)) {
-    const host = bareHost(new URL(l.url).hostname);
-    // A page seen before stays with the broker it was recorded under.
+    const u = new URL(l.url);
+    const site = u.port ? null : siteOf(u.hostname);
+    // A page seen before stays with the broker it was recorded under (a catalog sync moves
+    // pages off a placeholder once the catalog covers the site).
     const b = l.existing
       ? brokers.find((x) => x.slug === l.existing!.brokerSlug)
-      : catalog.find((x) => onDomain(host, x.domain));
-    if (b?.inCatalog && !entryOf(b).search) {
-      // A broker-wide opt-out already covers everyone there.
-      ignored.push(b.slug);
+      : catalog.find((x) => onDomain(u.hostname, x.domain));
+    if (!b && !site) rejected++;
+    else if (b?.inCatalog && !entryOf(b).search) ignored.push(b.slug);
+    else {
+      hits.push({ l, broker: b ?? offCatalog.find((x) => x.domain === site), site: b?.domain ?? site! });
       continue;
     }
-    hits.push({ l, broker: b ?? offCatalog.find((x) => x.domain === host), domain: host });
+    if (l.evidence) skippedEvidence.push(l.evidence);
   }
 
   const stamp = now.toISOString();
@@ -264,17 +277,17 @@ export function reportDiscover(ctx: Context, jobId: string, report: ScanReport, 
           const off = !h.broker?.inCatalog;
           let slug = h.broker?.slug;
           if (!slug) {
-            slug = offCatalogSlug(h.domain);
+            slug = offCatalogSlug(h.site);
             tx.insert(broker)
               .values({
                 slug,
-                name: h.domain,
-                domain: h.domain,
+                name: h.site,
+                domain: h.site,
                 category: "people_search",
                 tier: 3,
                 optOutMethod: "form",
                 recheckDays: 30,
-                catalogVersion: "off-catalog",
+                catalogVersion: OFF_CATALOG_VERSION,
                 inCatalog: false,
               })
               .onConflictDoNothing()
@@ -283,7 +296,7 @@ export function reportDiscover(ctx: Context, jobId: string, report: ScanReport, 
           const r = recordListing(
             ctx,
             tx,
-            { personId, brokerSlug: slug, ...(off ? { offCatalog: { domain: h.domain } } : {}) },
+            { personId, brokerSlug: slug, ...(off ? { offCatalog: { domain: h.site } } : {}) },
             h.l,
             stored,
             stamp,
@@ -296,10 +309,18 @@ export function reportDiscover(ctx: Context, jobId: string, report: ScanReport, 
           result: report.result,
           listings: outcome.listings,
           ignored: ignored.length,
+          rejected,
           tasks: outcome.tasks.length,
         });
       });
-      return { job: jobId, result: report.result, ...outcome, ...(ignored.length ? { ignored } : {}) };
+      if (opts.filesDir) for (const f of skippedEvidence) removeIfInside(f, opts.filesDir);
+      return {
+        job: jobId,
+        result: report.result,
+        ...outcome,
+        ...(ignored.length ? { ignored } : {}),
+        ...(rejected ? { rejected } : {}),
+      };
     },
     opts,
   );
@@ -315,16 +336,15 @@ function knownDomains(ctx: Context): Set<string> {
   return known;
 }
 
-const DOMAIN = /^[a-z0-9.-]+\.[a-z]{2,}$/;
-
 /** New brokers become one notice for the household, and are remembered so it's said once. */
 export function reportWatch(ctx: Context, jobId: string, report: WatchReport, now: Date) {
   openJob(ctx, jobId, "watch");
-  const reported = checkResult(report.result, report.brokers, "brokers", MAX_WATCH_BROKERS).map((b) => {
-    const domain = bareHost(String(b.domain ?? "").trim());
-    if (!DOMAIN.test(domain))
-      throw new PdError("invalid_report", "Each broker's domain is a bare domain like example.com.");
+  const reported = checkFoundReport(report.result, report.brokers, "broker", MAX_WATCH_BROKERS).map((b) => {
+    const domain = siteOf(String(b.domain ?? "").trim());
+    if (!domain) throw new PdError("invalid_report", "Each broker's domain is a bare domain like example.com.");
+    // Shown to people and agents: one plain line.
     const name = String(b.name ?? "")
+      .replace(/\p{C}+/gu, " ")
       .trim()
       .slice(0, 80);
     if (!name) throw new PdError("invalid_report", "Each broker needs a name.");

@@ -1,16 +1,19 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { eq, notInArray } from "drizzle-orm";
+import { and, eq, isNull, ne, notInArray } from "drizzle-orm";
 import { audit } from "../audit";
 import type { Context } from "../context";
-import { broker, listing, scan } from "../db/schema";
+import { broker, listing, scan, task } from "../db/schema";
 import { PdError } from "../errors";
+import { onDomain } from "../job-common";
 import { getSetting, setSetting } from "../settings";
 import { loadCatalog } from "./load";
 import type { BrokerEntry } from "./schema";
 
 const DIGEST = "catalog.digest";
+/** catalog_version of a placeholder broker: a site outside the catalog that a web search found a page on. */
+export const OFF_CATALOG_VERSION = "off-catalog";
 
 /** Where the broker YAML files live: PD_BROKERS_DIR, or brokers/ at the repo root. */
 export function defaultBrokersDir(env: Record<string, string | undefined> = process.env): string {
@@ -31,6 +34,8 @@ export interface SyncResult {
   updated: string[];
   removed: string[];
   kept: string[];
+  /** Placeholders whose site the catalog now covers: their pages moved to the catalog broker. */
+  adopted: string[];
   unchanged: number;
 }
 
@@ -51,7 +56,7 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
       .all()
       .map((b) => [b.slug, b]),
   );
-  const result: SyncResult = { added: [], updated: [], removed: [], kept: [], unchanged: 0 };
+  const result: SyncResult = { added: [], updated: [], removed: [], kept: [], adopted: [], unchanged: 0 };
   const versions: string[] = [];
 
   ctx.db.transaction((tx) => {
@@ -85,11 +90,31 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
         result.unchanged++;
       }
     }
+    // Pages a web search found on a site the catalog has since added move to the catalog
+    // broker, so agents opt out there. An open off-catalog question becomes a match review.
+    for (const ph of tx.select().from(broker).where(eq(broker.catalogVersion, OFF_CATALOG_VERSION)).all()) {
+      const home = brokers.find((b) => onDomain(ph.domain, b.domain) || onDomain(b.domain, ph.domain));
+      if (!home) continue;
+      tx.update(listing).set({ brokerSlug: home.slug }).where(eq(listing.brokerSlug, ph.slug)).run();
+      tx.update(task)
+        .set({
+          kind: "review_match",
+          notes: `${home.name} is in the catalog now, so an agent can opt out there. Is this listing this person?`,
+        })
+        .where(and(eq(task.brokerSlug, ph.slug), eq(task.kind, "off_catalog"), isNull(task.doneAt)))
+        .run();
+      tx.update(task).set({ brokerSlug: home.slug }).where(eq(task.brokerSlug, ph.slug)).run();
+      tx.delete(broker).where(eq(broker.slug, ph.slug)).run();
+      result.adopted.push(ph.slug);
+    }
     const slugs = brokers.map((b) => b.slug);
+    // Placeholders aren't catalog entries that left; they stay while pages point at them.
     const gone = tx
       .select({ slug: broker.slug })
       .from(broker)
-      .where(slugs.length ? notInArray(broker.slug, slugs) : undefined)
+      .where(
+        and(slugs.length ? notInArray(broker.slug, slugs) : undefined, ne(broker.catalogVersion, OFF_CATALOG_VERSION)),
+      )
       .all();
     for (const { slug } of gone) {
       const used =
@@ -106,11 +131,12 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
   });
 
   setSetting(ctx.db, DIGEST, catalogDigest(versions));
-  if (result.added.length || result.updated.length || result.removed.length) {
+  if (result.added.length || result.updated.length || result.removed.length || result.adopted.length) {
     audit(ctx.db, ctx.actor, "catalog.sync", "broker", null, {
       added: result.added.length,
       updated: result.updated.length,
       removed: result.removed.length,
+      adopted: result.adopted.length,
     });
   }
   return result;

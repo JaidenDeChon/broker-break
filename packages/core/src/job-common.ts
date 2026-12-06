@@ -189,7 +189,8 @@ export function withEvidence<T>(
   }
 }
 
-function removeIfInside(file: string, dir: string) {
+/** Deletes a file only when it is inside `dir`, the runner's own folder. */
+export function removeIfInside(file: string, dir: string) {
   const full = resolve(file);
   if (full.startsWith(resolve(dir) + sep)) rmSync(full, { force: true });
 }

@@ -15,11 +15,13 @@ import {
   type reportDiscover,
   reportJob,
   type reportWatch,
+  siteOf,
   type WatchJob,
 } from "../src/jobs";
 import { listListings } from "../src/listings";
 import { addPerson } from "../src/people";
 import { listUserSettings, setUserSetting, tokenUsage } from "../src/settings-keys";
+import { status } from "../src/status";
 import { completeTask, listTasks } from "../src/tasks";
 import { tempPaths } from "./helpers";
 
@@ -143,10 +145,10 @@ describe("web search", () => {
     ]);
     const tasks = listTasks(ctx);
     const off = tasks.find((t) => t.kind === "off_catalog")!;
-    expect(off.brokerSlug).toBe("site-otherlookup-net");
+    expect(off.brokerSlug).toMatch(/^site-otherlookup-net-[0-9a-f]{6}$/);
     expect(off.notes).toContain("otherlookup.net isn't in the catalog");
     expect(off.notes).not.toContain("jane");
-    const row = ctx.db.select().from(brokerTable).where(eq(brokerTable.slug, "site-otherlookup-net")).get()!;
+    const row = ctx.db.select().from(brokerTable).where(eq(brokerTable.slug, off.brokerSlug!)).get()!;
     expect(row).toMatchObject({ inCatalog: false, domain: "otherlookup.net" });
 
     // Nothing scans or files opt-outs on a site outside the catalog.
@@ -154,13 +156,14 @@ describe("web search", () => {
     for (let i = 0; i < 3; i++) {
       const o = nextJob(ctx, { kind: "optout" }, day(0)).job;
       if (!o) break;
-      expect((o as { broker: { slug: string } }).broker.slug).not.toBe("site-otherlookup-net");
+      expect((o as { broker: { slug: string } }).broker.slug).not.toBe(off.brokerSlug);
       reportJob(ctx, o.id, { result: "submitted" } as never, day(0));
     }
 
     // A catalog sync keeps the placeholder, because a listing points at it.
     syncCatalog(ctx, catalogDir);
-    expect(ctx.db.select().from(brokerTable).where(eq(brokerTable.slug, "site-otherlookup-net")).get()).toBeDefined();
+    expect(ctx.db.select().from(brokerTable).where(eq(brokerTable.slug, off.brokerSlug!)).get()).toBeDefined();
+    expect(status(ctx).brokers).toBe(2); // placeholders aren't catalog sites
   });
 
   test("off-catalog answers: done counts as removed until it's seen again; not_me dismisses", () => {
@@ -190,21 +193,69 @@ describe("web search", () => {
     expect(taskFor(a!.id).notes).toContain("is back");
   });
 
-  test("a page seen before stays with its broker, even after the catalog adds the site", () => {
+  test("once the catalog adds a site, its pages move there and open questions become match reviews", () => {
     jane();
     const first = report(
       discoverOf(day(0))!.id,
-      { result: "found", listings: [hit("https://newsite.com/p/1")] },
+      { result: "found", listings: [hit("https://people.newsite.com/p/1")] },
       day(0),
     );
+    const id = first.listings[0]!.id;
     writeFileSync(join(catalogDir, "newsite.yaml"), yaml("newsite"));
-    syncCatalog(ctx, catalogDir);
-    const again = report(
-      discoverOf(day(31))!.id,
-      { result: "found", listings: [hit("https://newsite.com/p/1")] },
-      day(31),
+    expect(syncCatalog(ctx, catalogDir).adopted).toHaveLength(1);
+    expect(listListings(ctx).find((l) => l.id === id)?.broker).toBe("newsite");
+    const t = listTasks(ctx).find((x) => x.listingId === id)!;
+    expect(t).toMatchObject({ kind: "review_match", brokerSlug: "newsite" });
+    expect(ctx.db.select().from(brokerTable).where(eq(brokerTable.inCatalog, false)).all()).toHaveLength(0);
+    completeTask(asPerson(), t.id, { decision: "match" }, day(1));
+    expect(statusOf(id)).toBe("found");
+    const slugs: string[] = [];
+    for (let o = nextJob(ctx, { kind: "optout" }, day(1)).job; o; o = nextJob(ctx, { kind: "optout" }, day(1)).job) {
+      slugs.push((o as { broker: { slug: string } }).broker.slug);
+      reportJob(ctx, o.id, { result: "submitted" } as never, day(1));
+    }
+    expect(slugs).toContain("newsite");
+  });
+
+  test("stores the site, never a subdomain, and skips pages that aren't on a public site", () => {
+    jane();
+    const r = report(
+      discoverOf(day(0))!.id,
+      {
+        result: "found",
+        listings: [
+          hit("https://jane-q-doe.tempe.blogspot.com/about"),
+          hit("http://127.0.0.1:8080/x"),
+          hit("http://localhost/x"),
+          hit("https://example.com:8443/x"),
+        ],
+      },
+      day(0),
     );
-    expect(again.listings[0]).toMatchObject({ id: first.listings[0]!.id, offCatalog: true });
+    expect(r.listings).toHaveLength(1);
+    expect(r.rejected).toBe(3);
+    const t = listTasks(ctx).find((x) => x.kind === "off_catalog")!;
+    expect(t.brokerSlug).toMatch(/^site-blogspot-com-/);
+    expect(t.notes).not.toContain("jane");
+    expect(siteOf("www.shop.example.co.uk")).toBe("example.co.uk");
+    expect(siteOf("-bad.com")).toBeNull();
+  });
+
+  test("the same page reported twice is kept once", () => {
+    jane();
+    const r = report(
+      discoverOf(day(0))!.id,
+      {
+        result: "found",
+        listings: [
+          { url: "https://www.x.net/p/1", matched: ["name"], confidence: 50 },
+          { url: "https://x.net/p/1/", matched: ["city"], confidence: 80 },
+        ],
+      },
+      day(0),
+    );
+    expect(r.listings).toHaveLength(1);
+    expect(listListings(ctx)[0]).toMatchObject({ confidence: 80, matched: ["name", "city"] });
   });
 
   test("rejects bad reports", () => {
@@ -247,6 +298,7 @@ describe("new-broker watch", () => {
         brokers: [
           { name: "Fresh Lookup", domain: "www.FreshLookup.com" },
           { name: "Fresh Lookup again", domain: "freshlookup.com" },
+          { name: "Fresh\nLookup subdomain", domain: "people.freshlookup.com" },
           { name: "Known", domain: "people.lookupco.com" },
           { name: "Brand", domain: "brandco.com" },
         ],
@@ -254,7 +306,7 @@ describe("new-broker watch", () => {
       day(0),
     );
     expect(r.newBrokers).toEqual([{ name: "Fresh Lookup", domain: "freshlookup.com" }]);
-    expect(r.alreadyKnown).toBe(3);
+    expect(r.alreadyKnown).toBe(4);
     const notice = listTasks(ctx).find((t) => t.id === r.task)!;
     expect(notice).toMatchObject({ kind: "notice", personId: null });
     expect(notice.notes).toContain("Fresh Lookup (freshlookup.com)");
@@ -269,9 +321,9 @@ describe("new-broker watch", () => {
   test("rejects bad brokers", () => {
     jane();
     const job = watchOf(day(0))!;
-    expect(() =>
-      report(job.id, { result: "found", brokers: [{ name: "X", domain: "https://x.com/a" }] }, day(0)),
-    ).toThrow("bare domain");
+    expect(() => report(job.id, { result: "found", brokers: [{ name: "X", domain: "-x.com" }] }, day(0))).toThrow(
+      "bare domain",
+    );
     expect(() => report(job.id, { result: "found", brokers: [{ name: " ", domain: "x.com" }] }, day(0))).toThrow(
       "needs a name",
     );
