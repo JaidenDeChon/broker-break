@@ -204,6 +204,8 @@ describe("dashboard API", () => {
     expect(card).toMatchObject({ displayName: "Jane", openListings: 1, waitingOnYou: 0 });
     const trend = await c.json("GET", "/api/trend?days=3");
     expect(trend.points.at(-1)[p.id]).toBe(1);
+    const stats = await c.json("GET", "/api/stats");
+    expect(stats).toMatchObject({ open: 1, removed: 0, waitingOnYou: 0, byStatus: { found: 1 } });
     expect((await c.json("GET", "/api/activity")).some((e: { action: string }) => e.action === "listing.reveal")).toBe(
       true,
     );

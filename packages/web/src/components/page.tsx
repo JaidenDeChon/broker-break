@@ -12,10 +12,10 @@ export function Page({
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 p-4 md:p-8">
+    <div className="mx-auto flex w-full max-w-7xl animate-rise flex-col gap-6 p-4 md:p-8 md:pt-10">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">{title}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
           {intro ? <p className="mt-1 max-w-prose text-muted-foreground">{intro}</p> : null}
         </div>
         {actions}

@@ -6,6 +6,7 @@ import {
   type Context,
   completeTask,
   createBackup,
+  dashboardStats,
   editPerson,
   evidenceFor,
   exposureTrend,
@@ -171,6 +172,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
 
   api.get("/status", (c) => c.json({ ...status(ctx), schedulerLastTick: lastTick(ctx) }));
   api.get("/overview", (c) => c.json(householdOverview(ctx)));
+  api.get("/stats", (c) => c.json(dashboardStats(ctx)));
   api.get("/trend", (c) => c.json(exposureTrend(ctx, Math.min(365, Number(c.req.query("days") ?? 90) || 90))));
   api.get("/jurisdictions", (c) => c.json(listJurisdictions()));
   api.get("/brokers", (c) => c.json(listBrokers(ctx)));

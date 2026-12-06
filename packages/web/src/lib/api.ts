@@ -12,6 +12,7 @@ export type Session = { signedIn: boolean; needsPassword: boolean };
 export type Status = Out<typeof core.status> & { schedulerLastTick: string | null };
 export type PersonCard = Out<typeof core.householdOverview>[number];
 export type Trend = Out<typeof core.exposureTrend>;
+export type Stats = Out<typeof core.dashboardStats>;
 export type Person = Out<typeof core.listPeople>[number];
 export type PersonDetail = Out<typeof core.getPerson>;
 export type Listing = Out<typeof core.listListings>[number];

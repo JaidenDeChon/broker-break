@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { Wordmark } from "../components/brand";
 import { FirstRunNotice } from "../components/first-run-notice";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
@@ -6,7 +7,12 @@ import { FormError, Input, Label } from "../components/ui/form";
 import { api, useChange } from "../lib/api";
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <main className="flex min-h-screen items-center justify-center p-4">{children}</main>;
+  return (
+    <main className="flex min-h-screen animate-rise flex-col items-center justify-center gap-6 p-4">
+      <Wordmark className="scale-125" />
+      {children}
+    </main>
+  );
 }
 
 function PasswordForm({ path, label, minLength }: { path: "/login" | "/setup"; label: string; minLength?: number }) {
@@ -42,7 +48,7 @@ export function SignIn() {
     <Centered>
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle>Broker Break</CardTitle>
+          <CardTitle>Welcome back</CardTitle>
           <CardDescription>Sign in with the dashboard password.</CardDescription>
         </CardHeader>
         <CardContent>

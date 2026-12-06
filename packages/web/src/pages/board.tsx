@@ -27,7 +27,10 @@ export function BoardPage() {
               <section key={lane.id} aria-labelledby={`lane-${lane.id}`} className="flex min-w-0 flex-col gap-2">
                 <h2
                   id={`lane-${lane.id}`}
-                  className={cn("flex items-center justify-between border-b-2 pb-1 font-semibold", lane.color)}
+                  className={cn(
+                    "flex items-center justify-between border-b-2 pb-1.5 text-sm font-semibold",
+                    lane.color,
+                  )}
                 >
                   {lane.title}
                   <span className="text-sm tabular-nums">{cards.length}</span>
@@ -39,7 +42,7 @@ export function BoardPage() {
                         type="button"
                         onClick={() => open(l.id)}
                         className={cn(
-                          "flex w-full cursor-pointer flex-col gap-1 rounded-md border border-l-4 bg-card p-2 text-left text-sm hover:bg-muted",
+                          "flex w-full cursor-pointer flex-col gap-1 rounded-lg border border-l-4 bg-card p-2.5 text-left text-sm shadow-xs transition-[box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 hover:shadow-md",
                           lane.accent,
                         )}
                       >

@@ -46,6 +46,16 @@ describe("theme contrast", () => {
         const ratio = contrast(v.ring!, v[bg]!);
         if (ratio < 3) failures.push(`ring on ${bg}: ${ratio.toFixed(2)}`);
       }
+      // The active nav item and soft chips: text and primary on primary-soft.
+      for (const fg of ["foreground", "primary"]) {
+        const ratio = contrast(v[fg]!, v["primary-soft"]!);
+        if (ratio < min) failures.push(`${fg} on primary-soft: ${ratio.toFixed(2)}`);
+      }
+      // The logo glyph on both ends of its gradient is a graphic: 3:1 (WCAG 1.4.11).
+      for (const end of ["brand-from", "brand-to"]) {
+        const ratio = contrast(v["brand-ink"]!, v[end]!);
+        if (ratio < 3) failures.push(`brand-ink on ${end}: ${ratio.toFixed(2)}`);
+      }
       const button = contrast(v["primary-foreground"]!, v.primary!);
       if (button < min) failures.push(`primary-foreground on primary: ${button.toFixed(2)}`);
       // Control borders (inputs, checkboxes) need 3:1 to be seen (WCAG 1.4.11).
