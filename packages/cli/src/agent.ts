@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { playwrightMcpServer, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
-import { type Context, checkMail, countDue, PdError, queueHumanSteps } from "@broker-break/core";
+import { type Context, checkMail, countDue, PdError, queueHumanSteps, syncCatalogIfChanged } from "@broker-break/core";
 
 /**
  * Runs Claude Code inside the container to work through due jobs. The agent
@@ -60,8 +60,10 @@ function agentInstructions(): string {
 
 export async function runAgent(ctx: Context, opts: AgentRunOptions) {
   // Confirmation links become jobs; steps only a person can do are queued even when no agent job is due.
-  const mail = await checkMail(ctx).catch(() => null);
-  queueHumanSteps(ctx);
+  // A dry run only reads.
+  syncCatalogIfChanged(ctx);
+  const mail = opts.dryRun ? null : await checkMail(ctx).catch(() => null);
+  if (!opts.dryRun) queueHumanSteps(ctx);
   const due = countDue(ctx);
   if (due === 0) return { ran: false, reason: "Nothing is due.", due, ...(mail ? { mail } : {}) };
 

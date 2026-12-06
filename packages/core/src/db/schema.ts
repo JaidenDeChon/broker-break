@@ -250,6 +250,8 @@ export const emailConfirmation = sqliteTable(
       .notNull()
       .references(() => removalRequest.id, { onDelete: "cascade" }),
     linkSealed: text("link_sealed").notNull(),
+    /** Keyed hash of the email's Message-ID, so one email never confirms two requests. */
+    emailHash: text("email_hash").notNull(),
     foundAt: now("found_at"),
     issuedAt: text("issued_at"),
     agent: text("agent"),

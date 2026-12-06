@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a47e9a31-c811-4ab3-9610-5137f9e87a04",
+  "id": "cde23897-bdcd-44e8-b1f7-8624fc704ad0",
   "prevId": "480362ed-6627-4971-9ba7-a1b02775390f",
   "tables": {
     "broker": {
@@ -136,6 +136,13 @@
         },
         "link_sealed": {
           "name": "link_sealed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "email_hash": {
+          "name": "email_hash",
           "type": "text",
           "primaryKey": false,
           "notNull": true,

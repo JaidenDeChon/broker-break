@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
 import {
@@ -6,9 +6,11 @@ import {
   type IdentifierKind,
   identifier,
   listing,
+  message,
   person,
   removalRequest,
   settings,
+  task,
 } from "./db/schema";
 import { PdError } from "./errors";
 import { removeEvidence, removeEvidenceFor, storeEvidence } from "./evidence";
@@ -266,6 +268,14 @@ export function removePerson(ctx: Context, id: string) {
   ];
   const res = ctx.db.transaction((tx) => {
     tx.delete(settings).where(eq(settings.personId, id)).run();
+    // Messages about their tasks hold their display name; tasks cascade, messages would only lose the link.
+    const taskIds = tx
+      .select({ id: task.id })
+      .from(task)
+      .where(eq(task.personId, id))
+      .all()
+      .map((t) => t.id);
+    if (taskIds.length) tx.delete(message).where(inArray(message.taskId, taskIds)).run();
     return tx.delete(person).where(eq(person.id, id)).returning({ id: person.id }).all();
   });
   if (res.length === 0) throw new PdError("person_not_found", `No person with id ${id}.`);
@@ -348,6 +358,7 @@ export function setMailbox(ctx: Context, personId: string, mailbox: Mailbox) {
 }
 
 export function removeMailbox(ctx: Context, personId: string) {
+  getPerson(ctx, personId, { reveal: false });
   ctx.db
     .delete(settings)
     .where(and(eq(settings.personId, personId), eq(settings.key, MAILBOX_KEY)))

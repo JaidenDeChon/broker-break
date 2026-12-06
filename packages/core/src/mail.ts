@@ -8,7 +8,7 @@ import { PdError } from "./errors";
 import { newId } from "./ids";
 import { type BrokerRow, HOUR, leaseCutoff, leaseExpiry, onDomain, RETRY_AFTER_HOURS } from "./job-common";
 import { askToClickLink, markSent } from "./optouts";
-import { getMailbox, type Mailbox } from "./people";
+import { getMailbox, hasMailbox, type Mailbox } from "./people";
 
 /**
  * Email confirmations. Some brokers only act once a link they email is
@@ -18,17 +18,33 @@ import { getMailbox, type Mailbox } from "./people";
  * the person gets a task to click it themselves.
  */
 
+/** After this many failed attempts at a link, the person is asked to click it. */
+export const MAX_CONFIRM_ERRORS = 3;
 /** Without a link by then, the person is asked to click it themselves. */
 export const CONFIRM_WAIT_HOURS = 48;
 /** How far back to look before a request was sent, for clock skew between us and the mail server. */
 const LOOKBACK_MS = HOUR;
 
 export interface InboxMessage {
+  /** The Message-ID header, or another value unique to this email. */
+  id: string;
   from: string;
+  /** When the mail server received it (not the sender-controlled Date header). */
   date: Date;
   subject?: string;
   html?: string;
   text?: string;
+  /** Domains with a passing DKIM signature, from the receiving server's Authentication-Results. */
+  dkimPass: string[];
+}
+
+/** Domains with dkim=pass in Authentication-Results headers, like ["mail.spokeo.com"]. */
+export function dkimPassDomains(authResults: string[]): string[] {
+  const out: string[] = [];
+  for (const header of authResults) {
+    for (const m of header.matchAll(/dkim=pass[^;]*?header\.(?:d|i)=@?([a-z0-9.-]+)/gi)) out.push(m[1]!.toLowerCase());
+  }
+  return out;
 }
 
 /** Reads messages received since a time. Tests pass their own; the default speaks IMAP. */
@@ -39,9 +55,16 @@ export const imapFetcher: MailFetcher = async (mailbox, since) => {
     host: mailbox.host,
     port: mailbox.port,
     secure: mailbox.secure,
+    // Never fall back to a plain-text login when the server doesn't offer STARTTLS.
+    doSTARTTLS: !mailbox.secure,
     auth: { user: mailbox.user, pass: mailbox.password },
     logger: false,
+    connectionTimeout: 30_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 60_000,
   });
+  // imapflow emits "error" on socket problems; without a listener that would crash the process.
+  client.on("error", () => {});
   await client.connect();
   const out: InboxMessage[] = [];
   try {
@@ -49,15 +72,20 @@ export const imapFetcher: MailFetcher = async (mailbox, since) => {
     try {
       const uids = (await client.search({ since }, { uid: true })) || [];
       if (uids.length) {
-        for await (const msg of client.fetch(uids, { source: true }, { uid: true })) {
+        for await (const msg of client.fetch(uids, { source: true, internalDate: true }, { uid: true })) {
           if (!msg.source) continue;
           const mail = await simpleParser(msg.source);
+          const auth = mail.headerLines
+            .filter((h) => h.key === "authentication-results")
+            .map((h) => h.line.replace(/\r?\n\s+/g, " "));
           out.push({
+            id: mail.messageId ?? `${msg.uid}@${mailbox.host}`,
             from: mail.from?.value[0]?.address ?? "",
-            date: mail.date ?? new Date(0),
+            date: msg.internalDate ? new Date(msg.internalDate) : (mail.date ?? new Date(0)),
             subject: mail.subject,
             html: typeof mail.html === "string" ? mail.html : undefined,
             text: mail.text,
+            dkimPass: dkimPassDomains(auth),
           });
         }
       }
@@ -70,33 +98,42 @@ export const imapFetcher: MailFetcher = async (mailbox, since) => {
   return out;
 };
 
-const LINK_WORDS = /confirm|verif|opt-?out|remov|suppress|delete|privacy/i;
-const NOT_THESE = /unsubscribe|login|sign-?in|account|terms|help|support/i;
+const LINK_WORDS = /confirm|verif|opt-?out|remov|suppress|delete|activate|complete/i;
+const NOT_THESE = /unsubscribe|log-?in|sign-?in|account|terms|privacy|help|support|faq|contact/i;
 
 /**
- * Confirmation links in an email: https links on the broker's own domain,
- * best guess first. Links elsewhere are ignored, so a forged email can't
- * send the agent to another site.
+ * Confirmation links in an email: https links on the broker's own domain
+ * whose path or link text reads like a confirmation, best first. Links
+ * elsewhere, or carrying another URL in their query (a redirect), are
+ * ignored, so a crafted email can't send the agent off the broker's site.
  */
 export function extractConfirmLinks(msg: Pick<InboxMessage, "html" | "text">, domain: string): string[] {
-  const found = new Set<string>();
-  const raw = [
-    ...[...(msg.html ?? "").matchAll(/href\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1]!),
-    ...[...(msg.text ?? "").matchAll(/https:\/\/[^\s<>"')\]]+/g)].map((m) => m[0]),
+  const candidates: { href: string; label: string }[] = [
+    ...[...(msg.html ?? "").matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({
+      href: m[1]!,
+      label: m[2]!.replace(/<[^>]+>/g, " "),
+    })),
+    ...[...(msg.text ?? "").matchAll(/https:\/\/[^\s<>"')\]]+/g)].map((m) => ({ href: m[0], label: "" })),
   ];
-  for (const r of raw) {
+  const scored = new Map<string, number>();
+  for (const c of candidates) {
     let u: URL;
     try {
-      u = new URL(r.replace(/&amp;/g, "&"));
+      u = new URL(c.href.replace(/&amp;/g, "&"));
     } catch {
       continue;
     }
     if (u.protocol !== "https:" || !onDomain(u.hostname.toLowerCase(), domain)) continue;
-    found.add(u.toString());
+    if (/https?(:|%3a)/i.test(u.search) || /%2f%2f|\/\//i.test(u.search)) continue;
+    const words = `${decodeURIComponent(u.pathname)} ${c.label}`;
+    const score = (LINK_WORDS.test(words) ? 2 : 0) - (NOT_THESE.test(u.pathname) ? 3 : 0);
+    if (score > 0) scored.set(u.toString(), Math.max(score, scored.get(u.toString()) ?? 0));
   }
-  const score = (l: string) => (LINK_WORDS.test(l) ? 2 : 0) - (NOT_THESE.test(l) ? 3 : 0);
-  return [...found].filter((l) => score(l) >= 0).sort((a, b) => score(b) - score(a));
+  return [...scored.entries()].sort((a, b) => b[1] - a[1]).map(([l]) => l);
 }
+
+/** The email really came from the broker: a DKIM signature from its domain passed. */
+const signedBy = (m: InboxMessage, domain: string) => m.dkimPass.some((d) => onDomain(d, domain));
 
 /** Requests waiting on a confirmation email that has no link yet. */
 function waitingForLink(ctx: Context) {
@@ -148,15 +185,22 @@ export async function checkMail(ctx: Context, now = new Date(), fetch: MailFetch
       continue;
     }
     result.checked++;
-    // Oldest request first: with two listings on one broker, each email confirms one of them.
-    const used = new Set<string>();
+    // Oldest request first: with two listings on one broker, each email confirms one of them,
+    // and an email that already gave a link (this run or an earlier one) is never used again.
+    const used = new Set(
+      ctx.db
+        .select({ h: emailConfirmation.emailHash })
+        .from(emailConfirmation)
+        .all()
+        .map((r) => r.h),
+    );
     for (const r of requests.sort((a, b) => a.request.submittedAt!.localeCompare(b.request.submittedAt!))) {
       const sent = Date.parse(r.request.submittedAt!) - LOOKBACK_MS;
       for (const m of messages.sort((a, b) => a.date.getTime() - b.date.getTime())) {
-        const key = `${m.from}|${m.date.toISOString()}|${m.subject ?? ""}`;
+        const key = ctx.vault.hash(m.id, `email:${personId}`);
         if (used.has(key) || m.date.getTime() < sent) continue;
         const fromDomain = m.from.split("@")[1]?.toLowerCase() ?? "";
-        if (!onDomain(fromDomain, r.broker.domain)) continue;
+        if (!onDomain(fromDomain, r.broker.domain) || !signedBy(m, r.broker.domain)) continue;
         const link = extractConfirmLinks(m, r.broker.domain)[0];
         if (!link) continue;
         used.add(key);
@@ -167,6 +211,7 @@ export async function checkMail(ctx: Context, now = new Date(), fetch: MailFetch
             id,
             requestId: r.request.id,
             linkSealed: ctx.vault.seal(link, "confirmation.link"),
+            emailHash: key,
             foundAt: now.toISOString(),
           })
           .run();
@@ -187,14 +232,9 @@ export function queueConfirmFallbacks(ctx: Context, now: Date) {
   const stamp = now.toISOString();
   for (const w of waitingForLink(ctx)) {
     const waited = now.getTime() - Date.parse(w.request.submittedAt!);
-    if (getMailbox(ctx, w.request.personId) && waited < CONFIRM_WAIT_HOURS * HOUR) continue;
-    if (hasOpenTask(ctx, w.request.id)) continue;
-    const asked = ctx.db
-      .select({ id: task.id })
-      .from(task)
-      .where(and(eq(task.requestId, w.request.id), eq(task.kind, "manual")))
-      .get();
-    if (asked) continue;
+    if (hasMailbox(ctx, w.request.personId) && waited < CONFIRM_WAIT_HOURS * HOUR) continue;
+    // Asked before (answered or not): don't ask again.
+    if (ctx.db.select({ id: task.id }).from(task).where(eq(task.requestId, w.request.id)).get()) continue;
     ctx.db.transaction((tx) => askToClickLink(tx, w.request, w.broker.name, stamp));
   }
 }
@@ -267,13 +307,22 @@ export function issueConfirm(ctx: Context, c: ConfirmCandidate, now: Date): Conf
       }
       id = newId("cnf");
       tx.insert(emailConfirmation)
-        .values({ id, requestId: c.request.id, linkSealed: c.row.linkSealed, foundAt: c.row.foundAt })
+        .values({
+          id,
+          requestId: c.request.id,
+          linkSealed: c.row.linkSealed,
+          emailHash: c.row.emailHash,
+          foundAt: c.row.foundAt,
+        })
         .run();
     }
-    tx.update(emailConfirmation)
+    const taken = tx
+      .update(emailConfirmation)
       .set({ issuedAt: stamp, agent: ctx.actor })
       .where(and(eq(emailConfirmation.id, id), isNull(emailConfirmation.issuedAt)))
-      .run();
+      .returning({ id: emailConfirmation.id })
+      .all();
+    if (!taken.length) throw new PdError("job_taken", "Another agent took this job; ask for the next one.");
     audit(tx, ctx.actor, "job.issue", "email_confirmation", id, {
       personId: c.request.personId,
       broker: c.broker.slug,
@@ -315,8 +364,18 @@ export function reportConfirm(ctx: Context, jobId: string, report: ConfirmReport
       .where(eq(emailConfirmation.id, jobId))
       .run();
     if (report.result === "confirmed") markSent(tx, req.id, now);
-    // A bot check or a dead link: the person can click a fresh one.
-    if (report.result === "blocked" || report.result === "expired") tasks.push(askToClickLink(tx, req, b.name, stamp));
+    const errors =
+      report.result === "error"
+        ? tx
+            .select({ n: sql<number>`count(*)` })
+            .from(emailConfirmation)
+            .where(and(eq(emailConfirmation.requestId, req.id), eq(emailConfirmation.result, "error")))
+            .get()!.n
+        : 0;
+    // A bot check, a dead link or repeated failures: the person can click it themselves.
+    if (report.result === "blocked" || report.result === "expired" || errors >= MAX_CONFIRM_ERRORS) {
+      tasks.push(askToClickLink(tx, req, b.name, stamp));
+    }
     audit(tx, ctx.actor, "job.report", "email_confirmation", jobId, { broker: b.slug, result: report.result });
   });
   return { job: jobId, result: report.result, requestId: req.id, listingId: req.listingId, tasks };

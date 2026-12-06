@@ -10,7 +10,7 @@ Broker Break stores sensitive personal details about the people it protects. Ple
 - Inside it, each personal value is encrypted again with XChaCha20-Poly1305 (libsodium) under a separate key and bound to its column, so it can't be moved elsewhere and still decrypt.
 - The key is shown once as a recovery code. Without the key file or the code, the data can't be recovered.
 - Every reveal of identifier values is written to an audit log, which never holds the values themselves.
-- The opt-out inbox's IMAP password and the confirmation links found there are sealed; emails themselves are never stored.
+- The opt-out inbox's IMAP password and the confirmation links found there are sealed; emails themselves are never stored. IMAP always uses TLS (or required STARTTLS). Only emails with a passing DKIM signature from the broker's domain are used, and only https links on that domain without an embedded redirect reach an agent.
 - Discord messages carry a person's display name, the site and what's needed, never identifier values. Only replies from the Discord user ids you list can answer a task.
 - Screenshots, confirmation pages and the optional redacted ID are sealed with XChaCha20-Poly1305 before they're written to the data folder.
 - Agents get one job's fields at a time. A redacted ID is decrypted only for an opt-out the person approved (or after they turned on auto-send), into that job's own folder, and deleted when the job is reported. The built-in agent's browser can upload files only from its output folder.

@@ -299,27 +299,39 @@ discordCmd
     }),
   );
 
+const printError = (e: unknown) =>
+  print({ error: { code: e instanceof PdError ? e.code : "internal", message: (e as Error).message } });
+
 discordCmd
   .command("run")
-  .description("Keep posting tasks and reading replies (the discord service in compose.yaml)")
+  .description(
+    "Keep posting tasks and reading replies, and check opt-out inboxes (the discord service in compose.yaml)",
+  )
   .option("--interval <seconds>", "seconds between passes", "30")
-  .action(async (opts: { interval: string }) => {
+  .option("--mail-every <minutes>", "minutes between opt-out inbox checks", "10")
+  .action(async (opts: { interval: string; mailEvery: string }) => {
     const every = Math.max(10, Number(opts.interval) || 30) * 1000;
+    const mailEvery = Math.max(1, Number(opts.mailEvery) || 10) * 60_000;
+    let lastMail = 0;
     try {
       const ctx = await context();
       const api = restApi(readDiscordToken());
       for (;;) {
         try {
+          if (Date.now() - lastMail >= mailEvery) {
+            lastMail = Date.now();
+            await checkMail(ctx);
+          }
           queueHumanSteps(ctx);
           const r = await syncDiscord(ctx, api);
-          if (r.posted || r.answered) print({ at: new Date().toISOString(), ...r });
+          if (r.posted || r.answered || r.failed) print({ at: new Date().toISOString(), ...r });
         } catch (e) {
-          print({ error: { code: e instanceof PdError ? e.code : "internal", message: (e as Error).message } });
+          printError(e);
         }
         await Bun.sleep(every);
       }
     } catch (e) {
-      print({ error: { code: e instanceof PdError ? e.code : "internal", message: (e as Error).message } });
+      printError(e);
       process.exitCode = 1;
     }
   });

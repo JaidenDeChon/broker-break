@@ -5,10 +5,18 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { type Context, initialize, openContext } from "../src/context";
 import { listing, message } from "../src/db/schema";
-import { type DiscordApi, type DiscordMessage, parseReply, setDiscordSetup, syncDiscord } from "../src/discord";
+import {
+  type DiscordApi,
+  type DiscordMessage,
+  parseReply,
+  setDiscordSetup,
+  snowflakeAt,
+  syncDiscord,
+} from "../src/discord";
 import {
   type ConfirmJob,
   checkMail,
+  dkimPassDomains,
   extractConfirmLinks,
   type InboxMessage,
   nextJob,
@@ -87,7 +95,10 @@ function awaiting(mailbox = true) {
   return { person: p, listingId: found.listings[0]!.id };
 }
 
+let emailN = 0;
 const email = (over: Partial<InboxMessage> = {}): InboxMessage => ({
+  id: `<${++emailN}@mail.confirmco.com>`,
+  dkimPass: ["mail.confirmco.com"],
   from: "privacy@mail.confirmco.com",
   date: hours(1),
   subject: "Confirm your request",
@@ -155,28 +166,107 @@ describe("confirmation links", () => {
   });
 });
 
+describe("confirmation review fixes", () => {
+  test("links: redirects, footer links and tracking words", () => {
+    expect(
+      extractConfirmLinks(
+        { html: '<a href="https://confirmco.com/r?url=https://evil.example/x">Confirm</a>' },
+        "confirmco.com",
+      ),
+    ).toEqual([]);
+    expect(
+      extractConfirmLinks({ html: '<a href="https://confirmco.com/privacy">Privacy policy</a>' }, "confirmco.com"),
+    ).toEqual([]);
+    expect(
+      extractConfirmLinks(
+        { html: '<a href="https://confirmco.com/c/9?utm_campaign=account">Yes, remove my listing</a>' },
+        "confirmco.com",
+      ),
+    ).toEqual(["https://confirmco.com/c/9?utm_campaign=account"]);
+  });
+
+  test("unsigned or spoofed email is ignored", async () => {
+    awaiting();
+    const r = await checkMail(ctx, hours(2), async () => [
+      email({ dkimPass: [] }),
+      email({ dkimPass: ["evil.example"] }),
+    ]);
+    expect(r.linksFound).toBe(0);
+    expect(
+      dkimPassDomains(["mx.example.com; dkim=pass (2048-bit key) header.d=mail.confirmco.com header.s=s1; spf=pass"]),
+    ).toEqual(["mail.confirmco.com"]);
+  });
+
+  test("a receipt before the confirmation email isn't taken as the link", async () => {
+    awaiting();
+    await checkMail(ctx, hours(2), async () => [
+      email({ date: hours(1), html: '<a href="https://confirmco.com/privacy">Privacy</a>' }),
+      email({ date: hours(1.5) }),
+    ]);
+    const job = nextJob(ctx, { kind: "confirm" }, hours(2)).job as ConfirmJob;
+    expect(job.link).toContain("/optout/confirm");
+  });
+
+  test("one email never confirms two requests, across checks", async () => {
+    const { person } = awaiting();
+    // A second listing on the same broker, also waiting.
+    const s = nextJob(ctx, { kind: "scan" }, day(31)).job as ScanJob;
+    reportJob(
+      ctx,
+      s.id,
+      { result: "found", listings: [{ url: "https://confirmco.com/p/2", matched: ["name", "age"], confidence: 90 }] },
+      day(31),
+    );
+    const o = nextJob(ctx, { kind: "optout", personId: person.id }, day(31)).job as OptOutJob;
+    reportJob(ctx, o.id, { result: "awaiting_confirmation" }, day(31));
+    const first = email({ date: hours(1) });
+    await checkMail(ctx, hours(2), async () => [first]);
+    expect((await checkMail(ctx, day(31), async () => [first])).linksFound).toBe(0);
+    expect((await checkMail(ctx, day(31), async () => [first, email({ date: day(31) })])).linksFound).toBe(1);
+  });
+
+  test("repeated errors on a link ask the person", async () => {
+    awaiting();
+    await checkMail(ctx, hours(2), async () => [email()]);
+    for (let i = 0; i < 3; i++) {
+      const when = new Date(hours(2).getTime() + i * 25 * 3_600_000);
+      const job = nextJob(ctx, { kind: "confirm" }, when).job as ConfirmJob;
+      reportJob(ctx, job.id, { result: "error" }, when);
+    }
+    expect(listTasks(ctx).map((t) => t.kind)).toEqual(["manual"]);
+    expect(nextJob(ctx, { kind: "confirm" }, day(10)).job).toBeNull();
+  });
+});
+
 describe("discord", () => {
-  function fakeDiscord() {
+  function fakeDiscord(opts: { reactFails?: boolean } = {}) {
     const sent: { id: string; content: string; replyTo?: string }[] = [];
     const reactions: string[] = [];
-    let inbox: DiscordMessage[] = [];
-    let n = 1000;
+    const channel: DiscordMessage[] = [];
+    // Ids grow with time, like Discord's; these are all after the passes below start.
+    let n = BigInt(snowflakeAt(day(1)));
+    const nextId = () => String(++n);
     const api: DiscordApi = {
       send: async (_c, content, replyTo) => {
-        const id = String(n++);
+        const id = nextId();
         sent.push({ id, content, replyTo });
+        channel.push({ id, content, author: { id: "1", bot: true } });
         return { id };
       },
-      messagesAfter: async () => {
-        const out = inbox;
-        inbox = [];
-        return out;
-      },
+      messagesAfter: async (_c, after) => channel.filter((m) => !after || BigInt(m.id) > BigInt(after)),
       react: async (_c, id, emoji) => {
+        if (opts.reactFails) throw new Error("403");
         reactions.push(`${id}:${emoji}`);
       },
     };
-    return { api, sent, reactions, push: (m: DiscordMessage[]) => (inbox = m) };
+    const say = (content: string, user: string, replyTo?: string) =>
+      channel.push({
+        id: nextId(),
+        content,
+        author: { id: user },
+        ...(replyTo ? { message_reference: { message_id: replyTo } } : {}),
+      });
+    return { api, sent, reactions, say };
   }
 
   test("parses everyday answers", () => {
@@ -187,30 +277,36 @@ describe("discord", () => {
     expect(parseReply("yes please send everything", ["yes", "no"])).toBeNull();
   });
 
-  test("posts each task once and finishes it from an allowed reply", async () => {
+  test("posts each task once and finishes it from an allowed reply, on a fresh channel", async () => {
     awaiting(false); // a "click the link" task
     const discord = { ...ctx, actor: "discord" };
     setDiscordSetup(discord, { channelId: "123456789", allowedUserIds: ["555555555"] });
-    const fake = fakeDiscord();
-    fake.push([{ id: "900", content: "old chatter", author: { id: "555555555" } }]);
-    expect(await syncDiscord(discord, fake.api, hours(1))).toEqual({ posted: 1, answered: 0, ignored: 0 });
+    const fake = fakeDiscord({ reactFails: true });
+    expect(await syncDiscord(discord, fake.api, hours(1))).toMatchObject({ posted: 1, answered: 0 });
     expect(fake.sent[0]!.content).toContain("**Jane** · confirmco");
     expect(fake.sent[0]!.content).not.toContain("jane.optout");
-    expect(await syncDiscord(discord, fake.api, hours(1))).toEqual({ posted: 0, answered: 0, ignored: 0 });
+    expect(await syncDiscord(discord, fake.api, hours(1))).toMatchObject({ posted: 0 });
 
     const postId = fake.sent[0]!.id;
-    fake.push([
-      { id: "901", content: "done", author: { id: "666666666" }, message_reference: { message_id: postId } },
-      { id: "902", content: "huh?", author: { id: "555555555" }, message_reference: { message_id: postId } },
-    ]);
+    fake.say("done", "666666666", postId); // not allowed
+    fake.say("huh?", "555555555", postId);
     expect((await syncDiscord(discord, fake.api, hours(2))).ignored).toBe(1);
-    expect(fake.sent.at(-1)!.content).toContain("didn't catch");
-    fake.push([{ id: "903", content: "Done", author: { id: "555555555" }, message_reference: { message_id: postId } }]);
-    expect((await syncDiscord(discord, fake.api, hours(3))).answered).toBe(1);
-    expect(fake.reactions).toEqual(["903:✅"]);
+    const nudge = fake.sent.at(-1)!;
+    expect(nudge.content).toContain("didn't catch");
+    // Replying to the bot's nudge works too, and a failed reaction doesn't undo the answer.
+    fake.say("Done", "555555555", nudge.id);
+    const r = await syncDiscord(discord, fake.api, hours(3));
+    expect(r).toMatchObject({ answered: 1, failed: 0 });
+    expect(fake.sent.at(-1)!.content).not.toContain("didn't work");
     expect(listTasks(ctx)).toHaveLength(0);
-    const m = ctx.db.select().from(message).get()!;
-    expect(m.replyTextSealed).not.toContain("Done");
+    expect(await syncDiscord(discord, fake.api, hours(4))).toMatchObject({ answered: 0, failed: 0 });
+    const replies = ctx.db
+      .select()
+      .from(message)
+      .all()
+      .filter((m) => m.replyTextSealed);
+    expect(replies.length).toBe(2);
+    expect(replies.some((m) => m.replyTextSealed!.includes("Done"))).toBe(false);
   });
 
   test("setup needs real ids", () => {

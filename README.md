@@ -44,13 +44,13 @@ docker compose exec app pd task list     # anything that needs you
 docker compose exec app pd task done <task-id> --decision match   # or not_match, yes, no, done, skip, removed, still_listed
 ```
 
-**Confirmation emails.** Many sites email a link to click. To have them clicked for you, give Broker Break the opt-out inbox's IMAP login (an app password, not your main one). It reads only that inbox and keeps only the link:
+**Confirmation emails.** Many sites email a link to click. To have them clicked for you, give Broker Break the opt-out inbox's IMAP login (an app password, not your main one). It reads only that inbox, trusts only emails signed (DKIM) by the broker's own domain, and keeps only the link. `pd agent run` and the Discord bot check it; `pd mail check` checks it by hand:
 
 ```sh
 docker compose exec -T app pd person mailbox set <id> --host imap.fastmail.com --user jane.optout@example.com --password-file - < app-password.txt
 ```
 
-**Discord.** Create a bot in the Discord developer portal, invite it to a private channel, and save its token to `secrets/discord_token`. Then run `docker compose exec app pd discord setup --channel <channel-id> --user <your-user-id>` and start the bot with `docker compose --profile discord up -d`. Each task arrives as a message. Reply to it with an answer like "done", "skip", "yes", "no", "match" or "not match". Only replies from the user ids you list count. Messages include the person's display name, the site and what's needed, never their details.
+**Discord.** Create a bot in the Discord developer portal and turn on its Message Content intent. Invite it to a private channel with View Channel, Send Messages, Read Message History and Add Reactions, and save its token to `secrets/discord_token`. Then run `docker compose exec app pd discord setup --channel <channel-id> --user <your-user-id>` and start the bot with `docker compose --profile discord up -d`. Each task arrives as a message. Reply to it with an answer like "done", "skip", "yes", "no", "match" or "not match". Only replies from the user ids you list count. Messages include the person's display name, the site and what's needed, never their details. Removing a person deletes the stored copies, but not the posts already in Discord. The bot also checks opt-out inboxes every 10 minutes.
 
 Some sites only remove a listing after a phone call, a letter or a photo ID. Those become tasks for you instead of failures. A site that asks for ID gets your redacted ID (`pd person id set <id> --file redacted.png`) only after you answer yes, unless you turn on `optout.send_id_without_asking`.
 

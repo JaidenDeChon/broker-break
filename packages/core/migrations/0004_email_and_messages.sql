@@ -2,6 +2,7 @@ CREATE TABLE `email_confirmation` (
 	`id` text PRIMARY KEY NOT NULL,
 	`request_id` text NOT NULL,
 	`link_sealed` text NOT NULL,
+	`email_hash` text NOT NULL,
 	`found_at` text DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')) NOT NULL,
 	`issued_at` text,
 	`agent` text,
