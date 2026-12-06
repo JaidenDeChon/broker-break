@@ -1,14 +1,25 @@
 import { and, eq, sql } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
-import { IDENTIFIER_KINDS, type IdentifierKind, identifier, person } from "./db/schema";
+import {
+  IDENTIFIER_KINDS,
+  type IdentifierKind,
+  identifier,
+  listing,
+  person,
+  removalRequest,
+  settings,
+} from "./db/schema";
 import { PdError } from "./errors";
+import { removeEvidence, removeEvidenceFor, storeEvidence } from "./evidence";
 import { newId } from "./ids";
 import { requireEnabledJurisdiction } from "./jurisdictions";
+import { getSetting, setSetting } from "./settings";
 
 /** Context strings bind each sealed value to its column. */
 const CTX = {
   displayName: "person.display_name",
+  optOutEmail: "settings.optout_email",
   identifier: (kind: IdentifierKind) => `identifier.value.${kind}`,
 };
 
@@ -108,6 +119,8 @@ export interface PersonSummary {
   active: boolean;
   consentGivenAt: string | null;
   identifierCounts: Partial<Record<IdentifierKind, number>>;
+  hasIdDocument: boolean;
+  hasOptOutEmail: boolean;
   createdAt: string;
 }
 
@@ -118,6 +131,14 @@ export function listPeople(ctx: Context): PersonSummary[] {
     .from(identifier)
     .groupBy(identifier.personId, identifier.kind)
     .all();
+  const withOptOutEmail = new Set(
+    ctx.db
+      .select({ p: settings.personId })
+      .from(settings)
+      .where(eq(settings.key, OPT_OUT_EMAIL_KEY))
+      .all()
+      .map((r) => r.p),
+  );
   return rows.map((p) => ({
     id: p.id,
     displayName: ctx.vault.open(p.displayNameSealed, CTX.displayName),
@@ -125,6 +146,8 @@ export function listPeople(ctx: Context): PersonSummary[] {
     active: p.active,
     consentGivenAt: p.consentGivenAt,
     identifierCounts: Object.fromEntries(counts.filter((c) => c.personId === p.id).map((c) => [c.kind, c.n])),
+    hasIdDocument: Boolean(p.idDocumentPath),
+    hasOptOutEmail: withOptOutEmail.has(p.id),
     createdAt: p.createdAt,
   }));
 }
@@ -218,10 +241,70 @@ export function removeIdentifier(ctx: Context, personId: string, identifierId: s
   return { removed: identifierId };
 }
 
-/** Deletes a person and, through cascades, their identifiers, listings, scans and tasks. */
+/** Deletes a person, their sealed files and settings, and through cascades their identifiers, listings, scans, requests and tasks. */
 export function removePerson(ctx: Context, id: string) {
-  const res = ctx.db.delete(person).where(eq(person.id, id)).returning({ id: person.id }).all();
+  const owners = [
+    id,
+    ...ctx.db
+      .select({ id: listing.id })
+      .from(listing)
+      .where(eq(listing.personId, id))
+      .all()
+      .map((r) => r.id),
+    ...ctx.db
+      .select({ id: removalRequest.id })
+      .from(removalRequest)
+      .where(eq(removalRequest.personId, id))
+      .all()
+      .map((r) => r.id),
+  ];
+  const res = ctx.db.transaction((tx) => {
+    tx.delete(settings).where(eq(settings.personId, id)).run();
+    return tx.delete(person).where(eq(person.id, id)).returning({ id: person.id }).all();
+  });
   if (res.length === 0) throw new PdError("person_not_found", `No person with id ${id}.`);
+  for (const owner of owners) removeEvidenceFor(ctx, owner);
   audit(ctx.db, ctx.actor, "person.remove", "person", id);
   return { removed: id };
+}
+
+/* Opt-out email and redacted ID -------------------------------------------- */
+
+const OPT_OUT_EMAIL_KEY = "optout.email";
+
+/** The address opt-out forms get instead of the person's own: one alias per person. */
+export function getOptOutEmail(ctx: Context, personId: string): string | undefined {
+  const sealed = getSetting<string>(ctx.db, OPT_OUT_EMAIL_KEY, personId);
+  return sealed ? ctx.vault.open(sealed, CTX.optOutEmail) : undefined;
+}
+
+export function setOptOutEmail(ctx: Context, personId: string, email: string) {
+  getPerson(ctx, personId, { reveal: false });
+  const value = normalizeIdentifier("email", email);
+  setSetting(ctx.db, OPT_OUT_EMAIL_KEY, ctx.vault.seal(value, CTX.optOutEmail), personId);
+  audit(ctx.db, ctx.actor, "person.optout_email", "person", personId);
+}
+
+/**
+ * Stores a redacted photo ID (name and photo visible; ID number, address and
+ * barcode blacked out), sealed like evidence. It's handed to an opt-out only
+ * with the person's approval or the auto-send setting.
+ */
+export function setIdDocument(ctx: Context, personId: string, file: string) {
+  const p = ctx.db.select().from(person).where(eq(person.id, personId)).get();
+  if (!p) throw new PdError("person_not_found", `No person with id ${personId}.`);
+  const stored = storeEvidence(ctx, file, personId);
+  ctx.db.update(person).set({ idDocumentPath: stored }).where(eq(person.id, personId)).run();
+  if (p.idDocumentPath) removeEvidence(ctx, p.idDocumentPath);
+  audit(ctx.db, ctx.actor, "person.id_document.set", "person", personId);
+  return { personId, hasIdDocument: true };
+}
+
+export function removeIdDocument(ctx: Context, personId: string) {
+  const p = ctx.db.select().from(person).where(eq(person.id, personId)).get();
+  if (!p) throw new PdError("person_not_found", `No person with id ${personId}.`);
+  if (p.idDocumentPath) removeEvidence(ctx, p.idDocumentPath);
+  ctx.db.update(person).set({ idDocumentPath: null }).where(eq(person.id, personId)).run();
+  audit(ctx.db, ctx.actor, "person.id_document.remove", "person", personId);
+  return { personId, hasIdDocument: false };
 }

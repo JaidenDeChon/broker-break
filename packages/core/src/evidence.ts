@@ -41,3 +41,9 @@ export function readEvidence(ctx: Context, storedPath: string, ownerId: string):
 export function removeEvidence(ctx: Context, storedPath: string): void {
   rmSync(evidenceFile(ctx, storedPath), { force: true });
 }
+
+/** Removes every sealed file stored for one owner (a listing, request or person). */
+export function removeEvidenceFor(ctx: Context, ownerId: string): void {
+  if (!/^[a-z]+_[a-z0-9]+$/i.test(ownerId)) return;
+  rmSync(join(ctx.paths.dataDir, "evidence", ownerId), { recursive: true, force: true });
+}

@@ -1,10 +1,14 @@
 import { join } from "node:path";
 
 /**
- * The browser tools an agent may use. Everything else the server offers is
- * left out on purpose: browser_run_code_unsafe and browser_evaluate run code
- * in or beside the server, browser_file_upload reads local files, and the
- * storage, cookie, route and recording tools aren't needed to read a page.
+ * The browser tools an agent may use to read and fill pages. Everything else
+ * the server offers is left out on purpose: browser_run_code_unsafe and
+ * browser_evaluate run code in or beside the server, and the storage, cookie,
+ * route and recording tools aren't needed. browser_file_upload is added only
+ * by the built-in agent (see packages/cli/src/agent.ts): Playwright limits it
+ * to the output folder and workspace, which pd keeps empty except for the
+ * current job's files. Playwright calls that limit a guardrail, not a
+ * security boundary.
  */
 export const SAFE_BROWSER_TOOLS = [
   "browser_navigate",

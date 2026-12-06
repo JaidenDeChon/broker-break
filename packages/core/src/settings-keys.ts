@@ -1,36 +1,38 @@
 import { eq, sql } from "drizzle-orm";
-import { audit } from "./audit";
+import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import { broker } from "./db/schema";
 import { PdError } from "./errors";
 import { getSetting, setSetting } from "./settings";
 
 /**
- * Settings a person may change, with their token-usage label. Labels are
- * rough: they scale with how many browser jobs a setting creates per month.
+ * Settings a person may change. Check frequencies show a token-usage label,
+ * which scales roughly with how many browser jobs a setting creates per month.
  */
 export const USER_SETTINGS = {
   /** Re-search brokers where the person has an open listing. */
-  "frequency.known_listing_days": { default: 7 },
+  "frequency.known_listing_days": { type: "days", default: 7 },
   /** Search every catalog broker. */
-  "frequency.full_sweep_days": { default: 30 },
+  "frequency.full_sweep_days": { type: "days", default: 30 },
+  /** Send the redacted ID on file to sites that ask for one, without asking each time. */
+  "optout.send_id_without_asking": { type: "boolean", default: false },
 } as const;
 
 export type UserSettingKey = keyof typeof USER_SETTINGS;
+type ValueOf<K extends UserSettingKey> = (typeof USER_SETTINGS)[K]["type"] extends "days" ? number : boolean;
+type DaysKey = { [K in UserSettingKey]: (typeof USER_SETTINGS)[K]["type"] extends "days" ? K : never }[UserSettingKey];
 
 export type TokenUsage = "low" | "medium" | "high" | "very high";
 
 /** A setting's value for a person: their override, else the household's, else the default. */
-export function resolveSetting(ctx: Context, key: UserSettingKey, personId = ""): number {
-  return (
-    (personId ? getSetting<number>(ctx.db, key, personId) : undefined) ??
-    getSetting<number>(ctx.db, key) ??
-    USER_SETTINGS[key].default
-  );
+export function resolveSetting<K extends UserSettingKey>(ctx: Context, key: K, personId = ""): ValueOf<K> {
+  return ((personId ? getSetting(ctx.db, key, personId) : undefined) ??
+    getSetting(ctx.db, key) ??
+    USER_SETTINGS[key].default) as ValueOf<K>;
 }
 
 /** Browser jobs per month per person, at a given frequency, for a catalog of `brokers` sites. */
-export function tokenUsage(key: UserSettingKey, days: number, brokers: number): TokenUsage {
+export function tokenUsage(key: DaysKey, days: number, brokers: number): TokenUsage {
   const perMonth = (30 / days) * (key === "frequency.full_sweep_days" ? brokers : Math.ceil(brokers / 3));
   if (perMonth <= 40) return "low";
   if (perMonth <= 150) return "medium";
@@ -44,31 +46,46 @@ function assertKey(key: string): asserts key is UserSettingKey {
   }
 }
 
+const isDays = (key: UserSettingKey): key is DaysKey => USER_SETTINGS[key].type === "days";
+
 function catalogSize(ctx: Context): number {
   return ctx.db.select({ n: sql<number>`count(*)` }).from(broker).where(eq(broker.inCatalog, true)).get()?.n ?? 0;
 }
 
+function describe(key: UserSettingKey, value: number | boolean, brokers: number, personId: string) {
+  return {
+    key,
+    value,
+    default: USER_SETTINGS[key].default,
+    ...(isDays(key) ? { tokenUsage: tokenUsage(key, value as number, brokers) } : {}),
+    scope: personId || "household",
+  };
+}
+
 export function listUserSettings(ctx: Context, personId = "") {
   const brokers = catalogSize(ctx);
-  return (Object.keys(USER_SETTINGS) as UserSettingKey[]).map((key) => {
-    const value = resolveSetting(ctx, key, personId);
-    return {
-      key,
-      value,
-      default: USER_SETTINGS[key].default,
-      tokenUsage: tokenUsage(key, value, brokers),
-      scope: personId || "household",
-    };
-  });
+  return (Object.keys(USER_SETTINGS) as UserSettingKey[]).map((key) =>
+    describe(key, resolveSetting(ctx, key, personId), brokers, personId),
+  );
+}
+
+function parse(key: UserSettingKey, raw: string): number | boolean {
+  if (isDays(key)) {
+    const days = Number(raw);
+    if (!Number.isInteger(days) || days < 1 || days > 90) {
+      throw new PdError("invalid_setting", "Check frequencies are whole days from 1 to 90.");
+    }
+    return days;
+  }
+  if (raw === "true" || raw === "false") return raw === "true";
+  throw new PdError("invalid_setting", `${key} is true or false.`);
 }
 
 export function setUserSetting(ctx: Context, key: string, raw: string, personId = "") {
   assertKey(key);
-  const days = Number(raw);
-  if (!Number.isInteger(days) || days < 1 || days > 90) {
-    throw new PdError("invalid_setting", "Check frequencies are whole days from 1 to 90.");
-  }
-  setSetting(ctx.db, key, days, personId);
-  audit(ctx.db, ctx.actor, "settings.set", "settings", key, { value: days, personId: personId || null });
-  return { key, value: days, tokenUsage: tokenUsage(key, days, catalogSize(ctx)), scope: personId || "household" };
+  if (key.startsWith("optout.")) requirePerson(ctx.actor, `change ${key}`);
+  const value = parse(key, raw);
+  setSetting(ctx.db, key, value, personId);
+  audit(ctx.db, ctx.actor, "settings.set", "settings", key, { value, personId: personId || null });
+  return describe(key, value, catalogSize(ctx), personId);
 }

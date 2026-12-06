@@ -1,11 +1,11 @@
 # Scan playbook
 
-A scan job asks one question: does this broker show a listing for this person? Read [AGENTS.md](../../AGENTS.md) first; its rules apply here.
+A scan job asks one question: does this broker show a listing for this person? A job with `"purpose": "recheck"` follows the [recheck playbook](recheck.md) instead; `spot_check` is an ordinary scan, run after a parent company's opt-out was confirmed. Read [AGENTS.md](../../AGENTS.md) first; its rules apply here.
 
 ## 1. Get a job
 
 ```sh
-pd --actor <your-agent-name> next --kind scan
+pd --actor <your-agent-name> next --kind scan   # or no --kind for whatever is due
 ```
 
 If `job` is `null`, stop: nothing is due. Otherwise you have a job like this (values are examples):

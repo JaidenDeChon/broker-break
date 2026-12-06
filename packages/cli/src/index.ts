@@ -1,32 +1,42 @@
 #!/usr/bin/env bun
 import { readFileSync } from "node:fs";
 import {
+  ALL_DECISIONS,
   addIdentifier,
+  addListing,
   addPerson,
   completeTask,
   defaultBrokersDir,
   editPerson,
   generateKey,
   getPerson,
+  HUMAN_STEPS,
   type IdentifierInput,
   initialize,
+  JOB_KINDS,
+  type JobKind,
   listJurisdictions,
   listListings,
   listPeople,
   listTasks,
   listUserSettings,
   loadCatalog,
-  type MatchDecision,
   nextJob,
+  normalizeIdentifier,
   openContext,
   PdError,
   parseIdentifierKind,
+  queueHumanSteps,
+  REPORT_RESULTS,
+  type Report,
+  removeIdDocument,
   removeIdentifier,
   removePerson,
   reportJob,
   resolvePaths,
-  type ScanReport,
   schema,
+  setIdDocument,
+  setOptOutEmail,
   setUserSetting,
   sodiumReady,
   status,
@@ -183,16 +193,34 @@ personCmd
   .option("--no-consent", "withdraw consent (also deactivates)")
   .addOption(new Option("--activate", "resume work for this person").conflicts("deactivate"))
   .option("--deactivate", "pause work for this person")
+  .option("--optout-email <email>", "the alias opt-out forms get instead of their own address")
   .action(
-    run(async (id: string, opts) =>
-      editPerson(await context(), id, {
+    run(async (id: string, opts) => {
+      const ctx = await context();
+      // Check the address before changing anything, so a bad one leaves no partial edit.
+      if (opts.optoutEmail) normalizeIdentifier("email", opts.optoutEmail);
+      const out = editPerson(ctx, id, {
         displayName: opts.name,
         jurisdiction: opts.state,
         consent: opts.consent,
         active: opts.activate ? true : opts.deactivate ? false : undefined,
-      }),
-    ),
+      });
+      if (!opts.optoutEmail) return out;
+      setOptOutEmail(ctx, id, opts.optoutEmail);
+      return { ...out, hasOptOutEmail: true };
+    }),
   );
+
+const idCmd = personCmd
+  .command("id")
+  .description("A redacted photo ID for sites that ask for one (sent only with approval or the auto-send setting)");
+
+idCmd
+  .command("set <personId>")
+  .requiredOption("--file <path>", "image or PDF with the ID number, address and barcode blacked out")
+  .action(run(async (personId: string, opts: { file: string }) => setIdDocument(await context(), personId, opts.file)));
+
+idCmd.command("remove <personId>").action(run(async (personId: string) => removeIdDocument(await context(), personId)));
 
 personCmd
   .command("remove <id>")
@@ -278,39 +306,56 @@ program
   .command("next")
   .description("Get the next due job, with only the data it needs. Prints {job: null} when nothing is due.")
   .option("--person <id>", "only jobs for this person")
-  .addOption(new Option("--kind <kind>", "only this kind of job").choices(["scan", "optout", "confirm"]))
+  .addOption(new Option("--kind <kind>", "only this kind of job").choices(JOB_KINDS))
+  .option("--files-dir <dir>", "where to put files a job hands out (default <data>/jobs)")
   .action(
-    run(async (opts: { person?: string; kind?: "scan" | "optout" | "confirm" }) =>
-      nextJob(await context(), { personId: opts.person, kind: opts.kind }),
+    run(async (opts: { person?: string; kind?: JobKind; filesDir?: string }) =>
+      nextJob(await context(), { personId: opts.person, kind: opts.kind, filesDir: opts.filesDir }),
     ),
   );
 
+const RESULTS = REPORT_RESULTS.filter((r) => r !== "found");
+
 program
   .command("report <jobId>")
-  .description("Record a job's outcome. Use --input for listings, or --result alone for not_found, blocked or error.")
+  .description("Record a job's outcome. Use --input for a JSON report, or --result and its options.")
   .option(
     "--input <file>",
-    'JSON report: {"result": "found", "listings": [{"url", "matched", "confidence", "evidence"}]}; "-" reads stdin',
+    'JSON report, like {"result": "found", "listings": [{"url", "matched", "confidence", "evidence"}]}; "-" reads stdin',
   )
-  .addOption(new Option("--result <result>", "outcome without listings").choices(["not_found", "blocked", "error"]))
+  .addOption(new Option("--result <result>", "the outcome (found needs --input)").choices(RESULTS))
+  .option("--ref <code>", "opt-outs: the confirmation number the site showed")
+  .option("--evidence <file>", "opt-outs: screenshot of the confirmation page")
+  .addOption(new Option("--step <step>", "opt-outs with needs_human: what the person has to do").choices(HUMAN_STEPS))
+  .option("--files-dir <dir>", "the folder passed to pd next, so handed-out files are cleaned up")
   .action(
-    run(async (jobId: string, opts: { input?: string; result?: ScanReport["result"] }) => {
-      if (Boolean(opts.input) === Boolean(opts.result)) {
-        throw new PdError("invalid_report", "Pass exactly one of --input or --result.");
-      }
-      let report: ScanReport;
-      if (opts.input) {
-        const text = opts.input === "-" ? await Bun.stdin.text() : readFileSync(opts.input, "utf8");
-        try {
-          report = JSON.parse(text);
-        } catch {
-          throw new PdError("invalid_report", "The report isn't valid JSON.");
+    run(
+      async (
+        jobId: string,
+        opts: { input?: string; result?: string; ref?: string; evidence?: string; step?: string; filesDir?: string },
+      ) => {
+        if (Boolean(opts.input) === Boolean(opts.result)) {
+          throw new PdError("invalid_report", "Pass exactly one of --input or --result.");
         }
-      } else {
-        report = { result: opts.result! };
-      }
-      return reportJob(await context(), jobId, report);
-    }),
+        let report: Report;
+        if (opts.input) {
+          const text = opts.input === "-" ? await Bun.stdin.text() : readFileSync(opts.input, "utf8");
+          try {
+            report = JSON.parse(text);
+          } catch {
+            throw new PdError("invalid_report", "The report isn't valid JSON.");
+          }
+        } else {
+          report = {
+            result: opts.result,
+            ...(opts.ref ? { confirmationRef: opts.ref } : {}),
+            ...(opts.evidence ? { evidence: opts.evidence } : {}),
+            ...(opts.step ? { step: opts.step } : {}),
+          } as Report;
+        }
+        return reportJob(await context(), jobId, report, new Date(), { filesDir: opts.filesDir });
+      },
+    ),
   );
 
 /* tasks and listings ------------------------------------------------- */
@@ -322,16 +367,19 @@ taskCmd
   .option("--all", "include finished tasks", false)
   .option("--person <id>", "only this person's tasks")
   .action(
-    run(async (opts: { all: boolean; person?: string }) =>
-      listTasks(await context(), { all: opts.all, personId: opts.person }),
-    ),
+    run(async (opts: { all: boolean; person?: string }) => {
+      const ctx = await context();
+      queueHumanSteps(ctx);
+      return listTasks(ctx, { all: opts.all, personId: opts.person });
+    }),
   );
 
 taskCmd
   .command("done <taskId>")
-  .addOption(new Option("--decision <decision>", "for match reviews").choices(["match", "not_match"]))
+  .description("Finish a task. Reviews take match/not_match, ID approvals yes/no, other steps done (default)/skip.")
+  .addOption(new Option("--decision <decision>", "the answer").choices(ALL_DECISIONS))
   .action(
-    run(async (taskId: string, opts: { decision?: MatchDecision }) =>
+    run(async (taskId: string, opts: { decision?: string }) =>
       completeTask(await context(), taskId, { decision: opts.decision }),
     ),
   );
@@ -347,9 +395,22 @@ program
     ),
   );
 
+program
+  .command("listing")
+  .description("One listing")
+  .command("add <personId> <broker> <url>")
+  .description("Record a listing a person found themselves (for example on a site that needs an account)")
+  .action(
+    run(async (personId: string, brokerSlug: string, url: string) =>
+      addListing(await context(), personId, brokerSlug, url),
+    ),
+  );
+
 /* settings ----------------------------------------------------------- */
 
-const settingsCmd = program.command("settings").description("Check frequencies and their token usage");
+const settingsCmd = program
+  .command("settings")
+  .description("Check frequencies (with their token usage) and opt-out preferences");
 
 settingsCmd
   .command("list")
@@ -382,9 +443,13 @@ program
   .command("mcp")
   .description("Serve these commands as MCP tools over stdio, for agents that prefer tools to a shell")
   .option("--max-jobs <n>", "hand out at most this many jobs in this session")
-  .action(async (opts: { maxJobs?: string }) => {
+  .option("--files-dir <dir>", "where jobs put handed-out files; evidence inside it is deleted once sealed")
+  .action(async (opts: { maxJobs?: string; filesDir?: string }) => {
     try {
-      await serveMcp(actor(), { maxJobs: opts.maxJobs ? Math.max(1, Number(opts.maxJobs) || 1) : undefined });
+      await serveMcp(actor(), {
+        maxJobs: opts.maxJobs ? Math.max(1, Number(opts.maxJobs) || 1) : undefined,
+        filesDir: opts.filesDir,
+      });
     } catch (e) {
       print({ error: { code: e instanceof PdError ? e.code : "internal", message: (e as Error).message } });
       process.exitCode = 1;
