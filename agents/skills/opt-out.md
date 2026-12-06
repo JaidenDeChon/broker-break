@@ -73,7 +73,7 @@ pd --actor <your-agent-name> report opt_4m2k8q1x7c --result submitted --ref A123
 ```
 
 - `submitted`: the site accepted the request.
-- `awaiting_confirmation`: the site accepted it but sends an email with a link to click. For now a person clicks it (they get a task); the recheck is scheduled after that.
+- `awaiting_confirmation`: the site accepted it but sends an email with a link to click. If the person's opt-out inbox is connected, a confirm job opens the link; otherwise (or if nothing arrives within two days) the person gets a task to click it. The recheck is scheduled after that.
 - `needs_human --step <step>`: see the table above. A task goes to the person; when they finish it, the request counts as sent.
 - `refused`, `blocked` or `error`.
 

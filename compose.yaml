@@ -23,6 +23,19 @@ services:
     # The dashboard arrives in phase 4. It will listen on localhost only:
     # ports:
     #   - "127.0.0.1:4321:4321"
+  # Optional: posts tasks to Discord and takes answers from replies.
+  # Start it with: docker compose --profile discord up -d
+  discord:
+    image: broker-break:local
+    profiles: [discord]
+    restart: unless-stopped
+    command: ["pd", "--actor", "discord", "discord", "run"]
+    volumes:
+      - ${BROKER_BREAK_DATA:-broker-break-data}:/data
+    secrets:
+      - vault_key
+      - discord_token
+    depends_on: [app]
 
 secrets:
   vault_key:
@@ -34,6 +47,10 @@ secrets:
     # A Claude Code token from "claude setup-token", used by "pd agent run".
     # Leave the file empty to run agents outside the container instead.
     file: ./secrets/claude_token
+
+  discord_token:
+    # A Discord bot token, only needed with the discord profile.
+    file: ./secrets/discord_token
 
 volumes:
   broker-break-data:

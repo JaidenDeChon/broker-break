@@ -57,7 +57,29 @@ describe("pd", () => {
     expect(set.json.tokenUsage).toBeUndefined();
     expect(pd("person", "id", "remove", id).json.hasIdDocument).toBe(false);
     expect(pd("report", "opt_nope", "--result", "submitted").json.error.code).toBe("unknown_job");
-  });
+    const pw = join(root, "pw.txt");
+    writeFileSync(pw, "app-password\n");
+    const mb = pd(
+      "person",
+      "mailbox",
+      "set",
+      id,
+      "--host",
+      "imap.example.com",
+      "--user",
+      "jane",
+      "--password-file",
+      pw,
+    );
+    expect(mb.json).toEqual({ personId: id, hasMailbox: true });
+    expect(JSON.stringify(pd("person", "show", id, "--reveal").json)).not.toContain("app-password");
+    expect(pd("discord", "setup", "--channel", "123456789", "--user", "555555555").json.allowedUserIds).toEqual([
+      "555555555",
+    ]);
+    expect(
+      pd("--actor", "claude-code", "settings", "set", "optout.send_id_without_asking", "true").json.error.code,
+    ).toBe("person_only");
+  }, 30_000);
 
   test("errors are JSON with a code and exit 1", () => {
     const r = pd("person", "add", "--name", "X", "--state", "TX");

@@ -5,6 +5,7 @@ import {
   addIdentifier,
   addListing,
   addPerson,
+  checkMail,
   completeTask,
   defaultBrokersDir,
   editPerson,
@@ -29,18 +30,24 @@ import {
   queueHumanSteps,
   REPORT_RESULTS,
   type Report,
+  readDiscordToken,
   removeIdDocument,
   removeIdentifier,
+  removeMailbox,
   removePerson,
   reportJob,
   resolvePaths,
+  restApi,
   schema,
+  setDiscordSetup,
   setIdDocument,
+  setMailbox,
   setOptOutEmail,
   setUserSetting,
   sodiumReady,
   status,
   syncCatalog,
+  syncDiscord,
   toRecoveryCode,
   writeKeyFile,
 } from "@broker-break/core";
@@ -221,6 +228,101 @@ idCmd
   .action(run(async (personId: string, opts: { file: string }) => setIdDocument(await context(), personId, opts.file)));
 
 idCmd.command("remove <personId>").action(run(async (personId: string) => removeIdDocument(await context(), personId)));
+
+const mailboxCmd = personCmd
+  .command("mailbox")
+  .description("IMAP login for the person's opt-out inbox, so confirmation links are clicked for them");
+
+mailboxCmd
+  .command("set <personId>")
+  .requiredOption("--host <host>", "IMAP server, like imap.fastmail.com")
+  .option("--port <port>", "IMAP port", "993")
+  .requiredOption("--user <user>", "login name")
+  .requiredOption("--password-file <file>", 'file holding an app password; "-" reads stdin')
+  .option("--starttls", "use STARTTLS instead of TLS from the start", false)
+  .action(
+    run(
+      async (
+        personId: string,
+        opts: { host: string; port: string; user: string; passwordFile: string; starttls: boolean },
+      ) => {
+        const raw = opts.passwordFile === "-" ? await Bun.stdin.text() : readFileSync(opts.passwordFile, "utf8");
+        return setMailbox(await context(), personId, {
+          host: opts.host,
+          port: Number(opts.port),
+          user: opts.user,
+          password: raw.trim(),
+          secure: !opts.starttls,
+        });
+      },
+    ),
+  );
+
+mailboxCmd
+  .command("remove <personId>")
+  .action(run(async (personId: string) => removeMailbox(await context(), personId)));
+
+program
+  .command("mail")
+  .description("Opt-out inboxes")
+  .command("check")
+  .description("Look for confirmation emails and queue confirm jobs (or tasks when none arrive)")
+  .action(
+    run(async () => {
+      const ctx = await context();
+      const result = await checkMail(ctx);
+      queueHumanSteps(ctx);
+      return result;
+    }),
+  );
+
+const discordCmd = program.command("discord").description("Send tasks to Discord and take answers from replies");
+
+discordCmd
+  .command("setup")
+  .requiredOption("--channel <id>", "the channel the bot posts in")
+  .requiredOption("--user <id>", "a Discord user id whose replies count (repeatable)", collect)
+  .action(
+    run(async (opts: { channel: string; user: string[] }) =>
+      setDiscordSetup(await context(), { channelId: opts.channel, allowedUserIds: opts.user }),
+    ),
+  );
+
+discordCmd
+  .command("sync")
+  .description("Post new tasks and read replies once")
+  .action(
+    run(async () => {
+      const ctx = await context();
+      queueHumanSteps(ctx);
+      return syncDiscord(ctx, restApi(readDiscordToken()));
+    }),
+  );
+
+discordCmd
+  .command("run")
+  .description("Keep posting tasks and reading replies (the discord service in compose.yaml)")
+  .option("--interval <seconds>", "seconds between passes", "30")
+  .action(async (opts: { interval: string }) => {
+    const every = Math.max(10, Number(opts.interval) || 30) * 1000;
+    try {
+      const ctx = await context();
+      const api = restApi(readDiscordToken());
+      for (;;) {
+        try {
+          queueHumanSteps(ctx);
+          const r = await syncDiscord(ctx, api);
+          if (r.posted || r.answered) print({ at: new Date().toISOString(), ...r });
+        } catch (e) {
+          print({ error: { code: e instanceof PdError ? e.code : "internal", message: (e as Error).message } });
+        }
+        await Bun.sleep(every);
+      }
+    } catch (e) {
+      print({ error: { code: e instanceof PdError ? e.code : "internal", message: (e as Error).message } });
+      process.exitCode = 1;
+    }
+  });
 
 personCmd
   .command("remove <id>")

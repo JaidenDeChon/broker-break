@@ -46,7 +46,7 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
     {
       title: "Get the next due job",
       description:
-        "Returns the next due job with only the data it needs, or {job: null} when nothing is due. Follow the playbook the job names: scan.md, recheck.md or opt-out.md in agents/skills.",
+        "Returns the next due job with only the data it needs, or {job: null} when nothing is due. Follow the playbook the job names: scan.md, recheck.md, opt-out.md or confirm-email.md in agents/skills.",
       inputSchema: {
         person: z.string().optional().describe("only jobs for this person id"),
         kind: z.enum(JOB_KINDS).optional(),
@@ -68,7 +68,7 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
     {
       title: "Report a job's outcome",
       description:
-        "Record what a job did. Scans and rechecks (scn_...): result found, not_found, blocked (CAPTCHA, login wall, bot check) or error; found needs listings with url, matched (kinds like name, city, age; never values), confidence 0-100, and optional evidence (a screenshot path). Opt-outs (opt_...): result submitted, awaiting_confirmation (the site emails a link), needs_human (with step), refused, blocked or error, with optional confirmationRef and evidence.",
+        "Record what a job did. Scans and rechecks (scn_...): result found, not_found, blocked (CAPTCHA, login wall, bot check) or error; found needs listings with url, matched (kinds like name, city, age; never values), confidence 0-100, and optional evidence (a screenshot path). Opt-outs (opt_...): result submitted, awaiting_confirmation (the site emails a link), needs_human (with step), refused, blocked or error, with optional confirmationRef and evidence. Confirm jobs (cnf_...): confirmed, blocked, expired (the link no longer works) or error.",
       inputSchema: {
         job: z.string().describe("the job id, like scn_... or opt_..."),
         result: z.enum(REPORT_RESULTS as [string, ...string[]]),

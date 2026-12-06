@@ -1,0 +1,220 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { eq } from "drizzle-orm";
+import { type Context, initialize, openContext } from "../src/context";
+import { listing, message } from "../src/db/schema";
+import { type DiscordApi, type DiscordMessage, parseReply, setDiscordSetup, syncDiscord } from "../src/discord";
+import {
+  type ConfirmJob,
+  checkMail,
+  extractConfirmLinks,
+  type InboxMessage,
+  nextJob,
+  type OptOutJob,
+  queueHumanSteps,
+  reportJob,
+  type ScanJob,
+} from "../src/jobs";
+import { addPerson, setMailbox, setOptOutEmail } from "../src/people";
+import { listTasks } from "../src/tasks";
+import { tempPaths } from "./helpers";
+
+const SPOKEO = `
+slug: confirmco
+name: ConfirmCo
+domain: confirmco.com
+category: people_search
+tier: 1
+search:
+  url: https://confirmco.com/name/{name_slug}
+  by: [name]
+opt_out:
+  method: form
+  url: https://confirmco.com/optout
+  needs: [listing_url, optout_email]
+  needs_email_confirm: true
+recheck_days: 30
+turnaround_days: 3
+sources:
+  - title: test
+    url: https://example.org
+`;
+
+let paths: ReturnType<typeof tempPaths>;
+let catalogDir: string;
+let ctx: Context;
+const day = (n: number) => new Date(Date.UTC(2026, 11, 6 + n, 12));
+const hours = (n: number) => new Date(day(0).getTime() + n * 3_600_000);
+
+beforeEach(async () => {
+  paths = tempPaths();
+  catalogDir = mkdtempSync(join(tmpdir(), "pd-brokers-"));
+  writeFileSync(join(catalogDir, "confirmco.yaml"), SPOKEO);
+  process.env.PD_BROKERS_DIR = catalogDir;
+  await initialize(paths, { actor: "test" });
+  ctx = await openContext(paths, "claude-code");
+});
+
+afterEach(() => {
+  paths.cleanup();
+  rmSync(catalogDir, { recursive: true, force: true });
+  delete process.env.PD_BROKERS_DIR;
+});
+
+/** Jane, with a listing on confirmco whose opt-out is waiting for its email. */
+function awaiting(mailbox = true) {
+  const p = addPerson(ctx, {
+    displayName: "Jane",
+    jurisdiction: "AZ",
+    consent: true,
+    identifiers: [{ kind: "name", value: "Jane Q Doe" }],
+  });
+  setOptOutEmail(ctx, p.id, "jane.optout@example.com");
+  if (mailbox) {
+    setMailbox(ctx, p.id, { host: "imap.example.com", port: 993, user: "jane", password: "pw", secure: true });
+  }
+  const s = nextJob(ctx, { kind: "scan" }, day(0)).job as ScanJob;
+  const found = reportJob(
+    ctx,
+    s.id,
+    { result: "found", listings: [{ url: "https://confirmco.com/p/1", matched: ["name", "age"], confidence: 90 }] },
+    day(0),
+  ) as { listings: { id: string }[] };
+  const o = nextJob(ctx, { kind: "optout" }, day(0)).job as OptOutJob;
+  reportJob(ctx, o.id, { result: "awaiting_confirmation" }, day(0));
+  return { person: p, listingId: found.listings[0]!.id };
+}
+
+const email = (over: Partial<InboxMessage> = {}): InboxMessage => ({
+  from: "privacy@mail.confirmco.com",
+  date: hours(1),
+  subject: "Confirm your request",
+  html: '<a href="https://confirmco.com/help">Help</a> <a href="https://www.confirmco.com/optout/confirm?t=abc&amp;x=1">Confirm</a> <a href="https://evil.example/confirm">x</a>',
+  ...over,
+});
+
+describe("confirmation links", () => {
+  test("only https links on the broker's domain, confirm-ish ones first", () => {
+    expect(extractConfirmLinks(email(), "confirmco.com")).toEqual([
+      "https://www.confirmco.com/optout/confirm?t=abc&x=1",
+    ]);
+    expect(
+      extractConfirmLinks({ text: "Go to http://confirmco.com/confirm or https://evil.example" }, "confirmco.com"),
+    ).toEqual([]);
+  });
+
+  test("a link from the opt-out inbox becomes a confirm job; confirmed schedules the recheck", async () => {
+    const { listingId } = awaiting();
+    expect(listTasks(ctx)).toHaveLength(0); // a mailbox is set, so no task yet
+    const r = await checkMail(ctx, hours(2), async () => [
+      email({ from: "someone@else.com" }),
+      email({ date: hours(-5) }), // before the request
+      email(),
+    ]);
+    expect(r).toEqual({ checked: 1, linksFound: 1, failed: [] });
+    const job = nextJob(ctx, { kind: "confirm" }, hours(2)).job as ConfirmJob;
+    expect(job.link).toBe("https://www.confirmco.com/optout/confirm?t=abc&x=1");
+    expect(job.playbook).toBe("agents/skills/confirm-email.md");
+    expect(nextJob(ctx, { kind: "confirm" }, hours(2)).job).toBeNull(); // leased
+    reportJob(ctx, job.id, { result: "confirmed" }, hours(3));
+    expect(ctx.db.select().from(listing).where(eq(listing.id, listingId)).get()!.status).toBe("submitted");
+    expect(nextJob(ctx, { kind: "recheck" }, day(4)).job).not.toBeNull();
+    // Checking again doesn't find the same link twice.
+    expect((await checkMail(ctx, hours(4), async () => [email()])).linksFound).toBe(0);
+  });
+
+  test("an expired lease is handed out again and the old job can't report", async () => {
+    awaiting();
+    await checkMail(ctx, hours(2), async () => [email()]);
+    const a = nextJob(ctx, { kind: "confirm" }, hours(2)).job as ConfirmJob;
+    const b = nextJob(ctx, { kind: "confirm" }, hours(5)).job as ConfirmJob;
+    expect(b.id).not.toBe(a.id);
+    expect(() => reportJob(ctx, a.id, { result: "confirmed" }, hours(5))).toThrow("expired");
+    reportJob(ctx, b.id, { result: "expired" }, hours(5));
+    expect(listTasks(ctx).map((t) => t.kind)).toEqual(["manual"]);
+  });
+
+  test("no email within two days, or no mailbox, asks the person to click", async () => {
+    awaiting();
+    await checkMail(ctx, hours(2), async () => []);
+    queueHumanSteps(ctx, hours(47));
+    expect(listTasks(ctx)).toHaveLength(0);
+    queueHumanSteps(ctx, hours(49));
+    queueHumanSteps(ctx, hours(50));
+    expect(listTasks(ctx).map((t) => t.kind)).toEqual(["manual"]);
+  });
+
+  test("a mailbox that fails is reported by person id only", async () => {
+    const { person } = awaiting();
+    const r = await checkMail(ctx, hours(2), async () => {
+      throw new Error("login failed for jane");
+    });
+    expect(r.failed).toEqual([person.id]);
+  });
+});
+
+describe("discord", () => {
+  function fakeDiscord() {
+    const sent: { id: string; content: string; replyTo?: string }[] = [];
+    const reactions: string[] = [];
+    let inbox: DiscordMessage[] = [];
+    let n = 1000;
+    const api: DiscordApi = {
+      send: async (_c, content, replyTo) => {
+        const id = String(n++);
+        sent.push({ id, content, replyTo });
+        return { id };
+      },
+      messagesAfter: async () => {
+        const out = inbox;
+        inbox = [];
+        return out;
+      },
+      react: async (_c, id, emoji) => {
+        reactions.push(`${id}:${emoji}`);
+      },
+    };
+    return { api, sent, reactions, push: (m: DiscordMessage[]) => (inbox = m) };
+  }
+
+  test("parses everyday answers", () => {
+    expect(parseReply("Yes!", ["yes", "no"])).toBe("yes");
+    expect(parseReply("not me", ["match", "not_match"])).toBe("not_match");
+    expect(parseReply("That’s me", ["match", "not_match"])).toBe("match");
+    expect(parseReply("done", ["yes", "no"])).toBeNull();
+    expect(parseReply("yes please send everything", ["yes", "no"])).toBeNull();
+  });
+
+  test("posts each task once and finishes it from an allowed reply", async () => {
+    awaiting(false); // a "click the link" task
+    const discord = { ...ctx, actor: "discord" };
+    setDiscordSetup(discord, { channelId: "123456789", allowedUserIds: ["555555555"] });
+    const fake = fakeDiscord();
+    fake.push([{ id: "900", content: "old chatter", author: { id: "555555555" } }]);
+    expect(await syncDiscord(discord, fake.api, hours(1))).toEqual({ posted: 1, answered: 0, ignored: 0 });
+    expect(fake.sent[0]!.content).toContain("**Jane** · confirmco");
+    expect(fake.sent[0]!.content).not.toContain("jane.optout");
+    expect(await syncDiscord(discord, fake.api, hours(1))).toEqual({ posted: 0, answered: 0, ignored: 0 });
+
+    const postId = fake.sent[0]!.id;
+    fake.push([
+      { id: "901", content: "done", author: { id: "666666666" }, message_reference: { message_id: postId } },
+      { id: "902", content: "huh?", author: { id: "555555555" }, message_reference: { message_id: postId } },
+    ]);
+    expect((await syncDiscord(discord, fake.api, hours(2))).ignored).toBe(1);
+    expect(fake.sent.at(-1)!.content).toContain("didn't catch");
+    fake.push([{ id: "903", content: "Done", author: { id: "555555555" }, message_reference: { message_id: postId } }]);
+    expect((await syncDiscord(discord, fake.api, hours(3))).answered).toBe(1);
+    expect(fake.reactions).toEqual(["903:✅"]);
+    expect(listTasks(ctx)).toHaveLength(0);
+    const m = ctx.db.select().from(message).get()!;
+    expect(m.replyTextSealed).not.toContain("Done");
+  });
+
+  test("setup needs real ids", () => {
+    expect(() => setDiscordSetup(ctx, { channelId: "general", allowedUserIds: ["1"] })).toThrow("channel id");
+    expect(() => setDiscordSetup(ctx, { channelId: "123456789", allowedUserIds: [] })).toThrow("user id");
+  });
+});

@@ -8,7 +8,7 @@ Broker Break finds a household's personal information on data broker and people-
 
 ## Part 1: Running opt-outs
 
-> Status: scans, opt-outs and rechecks work. Email-confirmation jobs and Discord messages are next.
+> Status: scans, opt-outs, email confirmations and rechecks work. The dashboard and scheduler arrive in phase 4.
 
 ### Rules
 
@@ -34,7 +34,7 @@ pd report <job-id> --input report.json         # when you found listings
 
 Every command prints JSON. Failures print `{"error": {"code": "...", "message": "..."}}` and exit 1. Pass `--actor <your-agent-name>` so the audit log records who acted.
 
-Each job names its playbook: [`scan.md`](agents/skills/scan.md) for scans, [`recheck.md`](agents/skills/recheck.md) for rechecks and [`opt-out.md`](agents/skills/opt-out.md) for opt-outs, all in `agents/skills/`. Site quirks live in `agents/broker-notes/<slug>.md`; add what you learn there, without any personal data.
+Each job names its playbook: [`scan.md`](agents/skills/scan.md) for scans, [`recheck.md`](agents/skills/recheck.md) for rechecks and [`opt-out.md`](agents/skills/opt-out.md) for opt-outs and [`confirm-email.md`](agents/skills/confirm-email.md) for confirmation links, all in `agents/skills/`. Site quirks live in `agents/broker-notes/<slug>.md`; add what you learn there, without any personal data.
 
 Other commands: `pd task list` (steps waiting on a person), `pd listings` (what's been found), `pd status`. Only people finish tasks (`pd task done`); agents don't.
 

@@ -4,7 +4,7 @@ import type { Context } from "./context";
 import { listing, type TaskKind, task } from "./db/schema";
 import { PdError } from "./errors";
 import { setListingStatus } from "./job-common";
-import { markSkippedByPerson, markSubmittedByPerson } from "./optouts";
+import { markSent, markSkippedByPerson } from "./optouts";
 import { settleRecheck } from "./scans";
 
 /** Things only a person can do: review a match, approve sending an ID, take a call. */
@@ -60,7 +60,7 @@ export function completeTask(ctx: Context, id: string, opts: { decision?: string
     else if (t.kind === "recheck" && t.requestId && t.listingId) {
       const l = tx.select().from(listing).where(eq(listing.id, t.listingId)).get();
       if (l) settleRecheck(tx, t.requestId, l, decision === "still_listed", now.toISOString());
-    } else if (t.requestId && decision === "done") markSubmittedByPerson(tx, t.requestId, now);
+    } else if (t.requestId && decision === "done") markSent(tx, t.requestId, now);
     else if (t.requestId && decision === "skip") markSkippedByPerson(tx, t.requestId, now);
     tx.update(task).set({ doneAt: now.toISOString(), decision }).where(eq(task.id, id)).run();
   });

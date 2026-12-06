@@ -4,6 +4,15 @@ import { PdError } from "./errors";
 import type { RunnerOptions } from "./job-common";
 import { searchablePeople } from "./job-common";
 import {
+  CONFIRM_REPORT_RESULTS,
+  type ConfirmJob,
+  type ConfirmReport,
+  dueConfirmations,
+  issueConfirm,
+  queueConfirmFallbacks,
+  reportConfirm,
+} from "./mail";
+import {
   AGENT_RESULTS,
   dueOptOuts,
   issueOptOut,
@@ -36,15 +45,16 @@ export {
   RETRY_AFTER_HOURS,
   type RunnerOptions,
 } from "./job-common";
+export * from "./mail";
 export * from "./optouts";
 export * from "./scans";
 
 /** Every result an agent may report, for scans and opt-outs. */
-export const REPORT_RESULTS = [...new Set([...SCAN_REPORT_RESULTS, ...AGENT_RESULTS])];
+export const REPORT_RESULTS = [...new Set([...SCAN_REPORT_RESULTS, ...AGENT_RESULTS, ...CONFIRM_REPORT_RESULTS])];
 
-export const JOB_KINDS = ["optout", "recheck", "scan"] as const;
+export const JOB_KINDS = ["optout", "confirm", "recheck", "scan"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
-export type Job = ScanJob | OptOutJob;
+export type Job = ScanJob | OptOutJob | ConfirmJob;
 
 export interface NextResult {
   job: Job | null;
@@ -56,11 +66,11 @@ export interface NextResult {
 
 export interface NextOptions extends RunnerOptions {
   personId?: string;
-  /** optout, recheck (a scan that checks submitted listings) or scan (sweeps and spot checks). */
+  /** optout, confirm (open an emailed link), recheck (a scan that checks submitted listings) or scan (sweeps and spot checks). */
   kind?: JobKind;
 }
 
-/** Opt-outs first (they're the point), then rechecks, then sweeps. */
+/** Opt-outs first (they're the point), then confirmation links, then rechecks, then sweeps. */
 export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()): NextResult {
   if (opts.kind && !(JOB_KINDS as readonly string[]).includes(opts.kind)) {
     throw new PdError("invalid_kind", `kind is one of ${JOB_KINDS.join(", ")}.`);
@@ -68,6 +78,7 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
   const synced = syncCatalogIfChanged(ctx);
   sweepJobFiles(ctx, now, opts);
   queuePersonRechecks(ctx, now);
+  queueConfirmFallbacks(ctx, now);
   const skipped: Skip[] = searchablePeople(ctx, opts.personId).unnamed.map((p) => ({
     personId: p.id,
     reason: "no legal name recorded; add one with --legal-name",
@@ -81,6 +92,10 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     const c = o.due[0];
     if (c) return { job: issueOptOut(ctx, c, now, opts), ...extras() };
   }
+  if (wants("confirm")) {
+    const c = dueConfirmations(ctx, opts, now)[0];
+    if (c) return { job: issueConfirm(ctx, c, now), ...extras() };
+  }
   if (wants("recheck") || wants("scan")) {
     const c = dueScans(ctx, opts, now).find((s) => (s.purpose === "recheck" ? wants("recheck") : wants("scan")));
     if (c) return { job: issueScan(ctx, c, now), ...extras() };
@@ -88,22 +103,24 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
   return { job: null, reason: "Nothing is due.", ...extras() };
 }
 
-export type Report = ScanReport | OptOutReport;
+export type Report = ScanReport | OptOutReport | ConfirmReport;
 
 export function reportJob(ctx: Context, jobId: string, report: Report, now = new Date(), opts: RunnerOptions = {}) {
   if (jobId.startsWith("scn_")) return reportScan(ctx, jobId, report as ScanReport, now, opts);
   if (jobId.startsWith("opt_")) return reportOptOut(ctx, jobId, report as OptOutReport, now, opts);
+  if (jobId.startsWith("cnf_")) return reportConfirm(ctx, jobId, report as ConfirmReport, now);
   throw new PdError("unknown_job", `${jobId} isn't a job id.`);
 }
 
 /**
  * Creates the tasks for work only a person can do: calls, letters, ID
- * approvals, rechecks behind an account. nextJob does this too; call it on
+ * approvals, rechecks behind an account, links nobody could click. nextJob does this too; call it on
  * its own when no agent will run (the scheduler, pd task list).
  */
 export function queueHumanSteps(ctx: Context, now = new Date()) {
   syncCatalogIfChanged(ctx);
   queuePersonRechecks(ctx, now);
+  queueConfirmFallbacks(ctx, now);
   return { skipped: dueOptOuts(ctx, {}, now, true).skipped };
 }
 
@@ -112,5 +129,7 @@ export function queueHumanSteps(ctx: Context, now = new Date()) {
  * Lets the scheduler skip starting an agent.
  */
 export function countDue(ctx: Context, now = new Date()): number {
-  return dueOptOuts(ctx, {}, now, false).due.length + dueScans(ctx, {}, now).length;
+  return (
+    dueOptOuts(ctx, {}, now, false).due.length + dueConfirmations(ctx, {}, now).length + dueScans(ctx, {}, now).length
+  );
 }

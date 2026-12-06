@@ -35,7 +35,7 @@ import {
   setListingStatus,
   withEvidence,
 } from "./job-common";
-import { getOptOutEmail } from "./people";
+import { getOptOutEmail, hasMailbox } from "./people";
 import { resolveSetting } from "./settings-keys";
 
 /**
@@ -509,16 +509,9 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
           .run();
         if (sent) setListingStatus(tx, req.listingId, report.result as ListingStatus);
         if (report.result === "refused") setListingStatus(tx, req.listingId, "failed");
-        if (report.result === "awaiting_confirmation") {
-          // Until confirm-email jobs arrive, a person clicks the link.
-          tasks.push(
-            addTask(tx, stamp, {
-              kind: "manual",
-              ...target,
-              requestId: jobId,
-              notes: `${b.name} sent a confirmation email to the opt-out address. Open it and click the link, then mark this task done, or skip it.`,
-            }),
-          );
+        // With a mailbox on file, a confirm-email job clicks the link; without one, the person does.
+        if (report.result === "awaiting_confirmation" && !hasMailbox(ctx, req.personId)) {
+          tasks.push(askToClickLink(tx, { ...req, result: "awaiting_confirmation" }, b.name, stamp));
         }
         if (report.result === "needs_human" || report.result === "blocked") {
           const step: HumanStep = report.result === "blocked" ? "captcha" : report.step!;
@@ -545,8 +538,11 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
   );
 }
 
-/** A person finished an opt-out step by hand (a task done): the request counts as sent, with a recheck after the turnaround. */
-export function markSubmittedByPerson(tx: Tx, requestId: string, now: Date) {
+/**
+ * The opt-out went through: a person finished its step by hand, or a
+ * confirmation link was clicked. Counts as sent, with a recheck after the turnaround.
+ */
+export function markSent(tx: Tx, requestId: string, now: Date) {
   const req = tx.select().from(removalRequest).where(eq(removalRequest.id, requestId)).get();
   if (!req) return;
   const b = tx.select().from(broker).where(eq(broker.slug, req.brokerSlug)).get();
@@ -566,4 +562,16 @@ export function markSkippedByPerson(tx: Tx, requestId: string, now: Date) {
     .where(eq(removalRequest.id, requestId))
     .run();
   setListingStatus(tx, req.listingId, "failed");
+}
+
+/** A task for the person to click a confirmation link themselves. */
+export function askToClickLink(tx: Tx, req: typeof removalRequest.$inferSelect, brokerName: string, stamp: string) {
+  return addTask(tx, stamp, {
+    kind: "manual",
+    personId: req.personId,
+    brokerSlug: req.brokerSlug,
+    listingId: req.listingId,
+    requestId: req.id,
+    notes: `${brokerName} sent a confirmation email to the opt-out address. Open it and click the link, then mark this task done, or skip it.`,
+  });
 }

@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /**
- * Ten tables in one local SQLite file. Personal values are encrypted per
+ * Eleven tables in one local SQLite file. Personal values are encrypted per
  * field by the vault before they reach these tables, so the shapes are safe
  * to publish. Columns that hold sealed values end in "_sealed".
  */
@@ -235,6 +235,30 @@ export const settings = sqliteTable(
   (t) => [uniqueIndex("settings_scope_key_idx").on(t.personId, t.key)],
 );
 
+/** How a confirm-email job ended. "superseded" means its lease ran out and it was handed out again. */
+export const CONFIRM_RESULTS = ["confirmed", "blocked", "expired", "error", "superseded"] as const;
+
+/**
+ * A confirmation link found in the opt-out inbox, and the job that opens it.
+ * Only the link is kept (sealed); the email itself is never stored.
+ */
+export const emailConfirmation = sqliteTable(
+  "email_confirmation",
+  {
+    id: id(),
+    requestId: text("request_id")
+      .notNull()
+      .references(() => removalRequest.id, { onDelete: "cascade" }),
+    linkSealed: text("link_sealed").notNull(),
+    foundAt: now("found_at"),
+    issuedAt: text("issued_at"),
+    agent: text("agent"),
+    finishedAt: text("finished_at"),
+    result: text("result", { enum: CONFIRM_RESULTS }),
+  },
+  (t) => [index("confirmation_request_idx").on(t.requestId)],
+);
+
 export const MESSAGE_CHANNELS = ["discord", "sms", "email"] as const;
 
 export const message = sqliteTable("message", {
@@ -242,6 +266,8 @@ export const message = sqliteTable("message", {
   taskId: text("task_id").references(() => task.id, { onDelete: "set null" }),
   channel: text("channel", { enum: MESSAGE_CHANNELS }).notNull(),
   sentAt: now("sent_at"),
+  /** The message's id on the channel, such as a Discord message id, so replies can be matched. */
+  externalId: text("external_id"),
   bodySealed: text("body_sealed"),
   replyTextSealed: text("reply_text_sealed"),
   repliedAt: text("replied_at"),
