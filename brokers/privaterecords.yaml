@@ -1,0 +1,23 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: privaterecords
+name: "PrivateRecords"
+domain: privaterecords.net
+category: public_records
+tier: 3
+search:
+  url: "https://www.privaterecords.net/name/landing"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://www.privaterecords.net/api/helper/optOutLight/search"
+  needs: [name, city]
+recheck_days: 60
+turnaround_days: 7
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Search by name and the city's state. The opt-out page runs the same search and removes the matching record."

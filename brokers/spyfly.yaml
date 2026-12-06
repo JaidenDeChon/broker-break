@@ -1,0 +1,23 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: spyfly
+name: "SpyFly"
+domain: spyfly.com
+category: background_check
+tier: 3
+search:
+  url: "https://www.spyfly.com/"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://www.spyfly.com/help-center/privacy-requests"
+  needs: [listing_url, name, address, optout_email]
+recheck_days: 60
+turnaround_days: 14
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "The request asks for name, age, address and email, so file it only after a scan found a listing that already shows them, and copy the age from that listing. support@spyfly.com is a fallback."

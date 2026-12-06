@@ -1,0 +1,23 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: propertyrecs
+name: "PropertyRecs"
+domain: propertyrecs.com
+category: public_records
+tier: 3
+search:
+  url: "https://dashboard.propertyrecs.com/opt-out"
+  by: [name]
+  match_hints: [age, city, address]
+opt_out:
+  method: form
+  url: "https://dashboard.propertyrecs.com/opt-out"
+  needs: [name, city]
+recheck_days: 60
+turnaround_days: 7
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "The opt-out page is also where you search, by name and the city's state. When scanning, only search; never submit the opt-out from a scan."

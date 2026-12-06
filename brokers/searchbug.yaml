@@ -1,0 +1,24 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: searchbug
+name: "Searchbug"
+domain: searchbug.com
+category: people_search
+tier: 3
+search:
+  url: "https://www.searchbug.com/"
+  by: [name, phone]
+  match_hints: [age, city, relatives]
+  requires_account: true
+opt_out:
+  method: phone
+  url: "https://www.searchbug.com/contact-us.aspx"
+  phone: "(760) 454-7301"
+recheck_days: 90
+turnaround_days: 14
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Searching needs an account with a card on file, so agents can't check it. There's no opt-out form: a person asks them to block the listing by phone or text, or through the contact form or chat on the linked page."

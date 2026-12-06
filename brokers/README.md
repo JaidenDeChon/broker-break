@@ -13,9 +13,11 @@ One YAML file per data broker. Agents and the dashboard both read these files, a
 ## Status of the v1 catalog (Dec 2026)
 
 - 30 sites from the opt-out playbook, written fresh. Opt-out addresses come from BADBOOL (updated Dec 5 2026) where it lists them.
+- 15 tier 3 long-tail sites added from BADBOOL's remaining people search entries (Dec 6 2026). FreePeopleDirectory isn't a file of its own: Spokeo's opt-out covers it. PeopleByName is left out because its directory was retired and BADBOOL found no way to opt out of its phone search. Classmates.com has no file of its own either: Intelius's opt-out already lists it.
+- Archives.com, FamilySearch and Searchbug need an account (or a trial or card) to search, so a person collects the record links, as with Ancestry. Searchbug has no dedicated opt-out form; a person asks them by phone, text, its contact form or chat. FaceCheck.ID, like PimEyes, is searched by face and needs a redacted ID or a selfie.
 - **Not yet checked on the live sites.** No entry has `verified` set. Search URLs in particular are best guesses; agents fall back to each site's search box and record what worked in `agents/broker-notes/`. Turnaround times are estimates until real runs replace them.
 - **Arizona caveat.** On Dec 5 2026 BADBOOL dropped FastPeopleSearch, FamilyTreeNow, USPhoneBook, Cyber Background Checks and TruePeopleSearch, because they had stopped removing addresses for people in states without a privacy law. Those entries carry `honors: privacy_law_states`: they're still scanned so the exposure is visible, but expect their opt-outs to be refused for Arizona residents.
-- Acxiom, LexisNexis, ZoomInfo and PimEyes can't be searched by an agent, and Ancestry and Google Results About You need the person's own account. These skip scanning and go straight to opt-outs or human steps in phase 3.
+- Acxiom, LexisNexis, ZoomInfo, PimEyes and FaceCheck.ID can't be searched by an agent, and Ancestry and Google Results About You need the person's own account. These skip scanning and go straight to opt-outs or human steps in phase 3.
 
 ## Credits
 

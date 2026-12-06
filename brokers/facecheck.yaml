@@ -1,0 +1,23 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: facecheck
+name: "FaceCheck.ID"
+domain: facecheck.id
+category: face_search
+tier: 3
+opt_out:
+  method: form
+  url: "https://facecheck.id/Face-Search/RemoveMyPhotos"
+  needs_id: true
+  steps:
+    - action: human
+      task: id_upload
+      say: "FaceCheck.ID starts from a search with a photo of the face, then wants a photo ID with everything but the name and photo hidden, or a selfie with two fingers on the chin. Send a redacted ID only with the person's approval."
+recheck_days: 90
+turnaround_days: 14
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Searched by face photo, which agents don't handle. Removal only hides the face from its search, not from the sites where it was found."

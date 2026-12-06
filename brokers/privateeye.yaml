@@ -1,0 +1,24 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: privateeye
+name: "PrivateEye"
+domain: privateeye.com
+category: background_check
+tier: 3
+search:
+  url: "https://www.privateeye.com/"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://www.privateeye.com/removal"
+  needs: [name, optout_email]
+  needs_email_confirm: true
+recheck_days: 60
+turnaround_days: 14
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Starting the opt-out emails a link to a second form, the record removal form, which finishes it."
