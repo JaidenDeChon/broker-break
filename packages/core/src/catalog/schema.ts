@@ -112,6 +112,10 @@ export const brokerSchema = z
     if (b.opt_out.method === "email" && !b.opt_out.email) {
       ctx.addIssue({ code: "custom", path: ["opt_out", "email"], message: "email opt-outs need an email" });
     }
+    if (b.category === "face_search" && b.search) {
+      // Agents don't search by face, so these sites get one person-run opt-out and no scans or rechecks.
+      ctx.addIssue({ code: "custom", path: ["search"], message: "face search sites can't have a search" });
+    }
     const placeholders = [...(b.search?.url ?? "").matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
     for (const p of placeholders) {
       if (!placeholder.safeParse(p).success) {

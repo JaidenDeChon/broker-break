@@ -12,7 +12,7 @@ opt_out:
   steps:
     - action: human
       task: id_upload
-      say: "PimEyes wants a face photo and a photo ID. Send a redacted ID only with the person's approval."
+      say: "PimEyes starts from a photo of your face, then asks for a photo ID with everything but your name and photo hidden."
 recheck_days: 90
 turnaround_days: 21
 jurisdictions: [AZ]
