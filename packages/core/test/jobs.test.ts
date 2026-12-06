@@ -196,6 +196,7 @@ describe("pd report", () => {
       ],
     });
     const [t1, t2] = listTasks(ctx);
+    expect(t1!.decisions).toEqual(["match", "not_match"]);
     expect(() => completeTask(asPerson(), t1!.id)).toThrow(/decision/);
     completeTask(asPerson(), t1!.id, { decision: "match" });
     completeTask(asPerson(), t2!.id, { decision: "not_match" });
@@ -362,6 +363,29 @@ describe("review fixes", () => {
   });
 });
 
+describe("days in a lane", () => {
+  test("a status change stamps when it happened; listings without one count from first seen", () => {
+    jane();
+    const found = new Date("2026-11-01T00:00:00Z");
+    const job = nextJob(ctx, {}, found).job!;
+    reportJob(
+      ctx,
+      job.id,
+      { result: "found", listings: [{ url: "https://parentco.com/p/a", matched: ["name"], confidence: 30 }] },
+      found,
+    );
+    const [before] = listListings(ctx);
+    expect(before!.status).toBe("needs_human");
+    expect(before!.statusChangedAt).toBe(before!.firstSeen);
+
+    const reviewed = new Date("2026-11-20T12:00:00Z");
+    completeTask(asPerson(), listTasks(ctx)[0]!.id, { decision: "match" }, reviewed);
+    const [after] = listListings(ctx);
+    expect(after!.status).toBe("found");
+    expect(after!.statusChangedAt).toBe(reviewed.toISOString());
+  });
+});
+
 describe("helpers", () => {
   test("fillTemplate encodes values and refuses missing ones", () => {
     expect(fillTemplate("https://x.com/?n={full_name}", { full_name: "Jane Doe" })).toBe("https://x.com/?n=Jane%20Doe");
@@ -378,6 +402,15 @@ describe("helpers", () => {
     expect(tokenUsage("frequency.full_sweep_days", 7, 30)).toBe("medium");
     expect(tokenUsage("frequency.full_sweep_days", 1, 30)).toBe("very high");
     expect(listUserSettings(ctx).map((s) => s.key)).toContain("frequency.full_sweep_days");
+  });
+
+  test("frequency settings list their choices, including a value set by hand", () => {
+    const sweep = () => listUserSettings(ctx).find((s) => s.key === "frequency.full_sweep_days")!;
+    expect(sweep().choices?.map((c) => c.days)).toEqual([1, 3, 7, 14, 30, 60, 90]);
+    expect(sweep().choices?.every((c) => typeof c.tokenUsage === "string")).toBe(true);
+    setUserSetting(ctx, "frequency.full_sweep_days", "5");
+    expect(sweep().choices?.map((c) => c.days)).toEqual([1, 3, 5, 7, 14, 30, 60, 90]);
+    expect(listUserSettings(ctx).find((s) => s.key === "optout.send_id_without_asking")).not.toHaveProperty("choices");
   });
 
   test("syncCatalog removes a broker that left the catalog, keeps one with history", () => {

@@ -15,7 +15,7 @@ import { PersonFilter, usePersonFilter } from "../components/person-filter";
 import { Badge } from "../components/ui/badge";
 import { Input, Label, Select } from "../components/ui/form";
 import { Table, Td, Th } from "../components/ui/table";
-import { type Listing, useApi } from "../lib/api";
+import { type Listing, useListings } from "../lib/api";
 import { laneOf, STATUS_LABEL } from "../lib/lanes";
 import { useNames } from "../lib/people";
 import { humanize, shortDate } from "../lib/utils";
@@ -24,20 +24,16 @@ type Row = Listing & { domain: string; person: string };
 
 export function ListingsPage() {
   const person = usePersonFilter();
-  const listings = useApi<Listing[]>(person ? `/listings?person=${encodeURIComponent(person)}` : "/listings");
+  const listings = useListings(person);
   const { personName, broker } = useNames();
   const open = useOpenListing();
   const [sorting, setSorting] = useState<SortingState>([{ id: "lastSeen", desc: true }]);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
 
-  const rows = useMemo<Row[]>(
-    () =>
-      (listings.data ?? [])
-        .filter((l) => !status || l.status === status)
-        .map((l) => ({ ...l, domain: broker(l.broker)?.domain ?? l.broker, person: personName(l.personId) })),
-    [listings.data, status, broker, personName],
-  );
+  const rows: Row[] = (listings.data ?? [])
+    .filter((l) => !status || l.status === status)
+    .map((l) => ({ ...l, domain: broker(l.broker)?.domain ?? l.broker, person: personName(l.personId) }));
 
   const columns = useMemo<ColumnDef<Row>[]>(
     () => [
@@ -155,6 +151,10 @@ export function ListingsPage() {
                     onClick={() => open(r.original.id)}
                   >
                     Details
+                    <span className="sr-only">
+                      {" "}
+                      for {r.original.domain}, {r.original.person}
+                    </span>
                   </button>
                 </Td>
               </tr>

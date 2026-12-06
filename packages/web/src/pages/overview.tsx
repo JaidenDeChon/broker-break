@@ -4,6 +4,7 @@ import { lazy, Suspense } from "react";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { Loading, Page } from "../components/page";
 import { TaskCard } from "../components/task-card";
+import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
@@ -62,14 +63,14 @@ export function OverviewPage() {
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {cards.data.map((p) => (
             <li key={p.id}>
-              <Card className={p.active ? "" : "opacity-70"}>
+              <Card>
                 <CardHeader>
                   <CardTitle>
                     <Link to="/board" search={{ person: p.id }} className="hover:underline">
                       {p.displayName}
                     </Link>
                   </CardTitle>
-                  {!p.active ? <p className="text-xs text-muted-foreground">Paused</p> : null}
+                  {!p.active ? <Badge className="self-start">Paused</Badge> : null}
                 </CardHeader>
                 <CardContent className="grid grid-cols-2 gap-3">
                   <Stat label="Open listings" value={p.openListings} />

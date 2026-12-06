@@ -36,7 +36,7 @@ export function Shell() {
               <Link
                 to={to}
                 activeOptions={{ exact: to === "/" }}
-                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted aria-[current=page]:bg-muted aria-[current=page]:font-semibold"
+                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:underline aria-[current=page]:underline-offset-4"
               >
                 <Icon className="size-4" aria-hidden />
                 {label}

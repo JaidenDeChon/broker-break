@@ -5,7 +5,7 @@ import { Loading } from "./page";
 
 /** One line per person; colors come from the theme, so they meet its contrast. */
 const SERIES = ["found", "removed", "reappeared", "submitted", "needs", "failed"].map((l) => `var(--lane-${l})`);
-const DASHES = [undefined, "6 3", "2 3", "8 3 2 3"];
+const DASHES = [undefined, "6 3", "2 3", "8 3 2 3", "12 4", "2 2 6 2"];
 
 export function TrendChart({ days = 90 }: { days?: number }) {
   const trend = useApi<Trend>(`/trend?days=${days}`);
@@ -46,11 +46,13 @@ export function TrendChart({ days = 90 }: { days?: number }) {
                 dataKey={p.id}
                 name={p.name}
                 type="stepAfter"
+                legendType="plainline"
                 dot={false}
                 strokeWidth={2}
                 stroke={SERIES[i % SERIES.length]}
                 // Dashes tell the lines apart without relying on color.
                 strokeDasharray={DASHES[i % DASHES.length]}
+                // The legend draws each line's dash too, so it doesn't rely on color.
                 isAnimationActive={false}
               />
             ))}

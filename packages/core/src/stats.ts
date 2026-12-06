@@ -1,11 +1,10 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, notLike } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
 import { event, listing, removalRequest, task } from "./db/schema";
 import { PdError } from "./errors";
 import { EXPOSED } from "./listing-status";
 import { listPeople } from "./people";
-import { withDecisions } from "./tasks";
 
 /** Numbers for the dashboard. Nothing here decrypts identifier values. */
 
@@ -84,13 +83,12 @@ export function listingDetail(ctx: Context, id: string) {
   const history = ctx.db
     .select()
     .from(event)
-    .where(inArray(event.entityId, ids))
+    // Opening the drawer is itself logged as a reveal; the history shows what happened to the listing.
+    .where(and(inArray(event.entityId, ids), notLike(event.action, "%.reveal")))
     .orderBy(desc(event.id))
     .limit(100)
     .all();
-  const tasks = withDecisions(
-    ctx.db.select().from(task).where(eq(task.listingId, id)).orderBy(desc(task.createdAt)).all(),
-  );
+  const tasks = ctx.db.select().from(task).where(eq(task.listingId, id)).orderBy(desc(task.createdAt)).all();
   audit(ctx.db, ctx.actor, "listing.reveal", "listing", id, { count: 1, personId: l.personId });
   return {
     id: l.id,

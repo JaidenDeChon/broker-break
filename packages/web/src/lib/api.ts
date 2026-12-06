@@ -61,11 +61,36 @@ export function useApi<T>(path: string | null, opts: { refetchInterval?: number 
   });
 }
 
-/** A change. Afterward every query refreshes: the numbers on each page depend on each other. */
+/**
+ * GET a path that decrypts personal details (a listing's URL, a person's
+ * identifiers). The server logs each such read, so it's fetched once when
+ * asked for, never refetched in the background, and dropped from memory as
+ * soon as it's off screen.
+ */
+export function useReveal<T>(path: string | null) {
+  return useQuery<T, ApiError>({
+    queryKey: ["reveal", path] as QueryKey,
+    queryFn: () => api<T>(path!),
+    enabled: path !== null,
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
+/**
+ * A change. Afterward every ordinary query refreshes, since the numbers on
+ * each page depend on each other. Reveals aren't refetched (see useReveal).
+ */
 export function useChange<V, T = unknown>(fn: (vars: V) => Promise<T>) {
   const client = useQueryClient();
   return useMutation<T, ApiError, V>({
     mutationFn: fn,
     onSuccess: () => client.invalidateQueries({ queryKey: ["api"] }),
   });
+}
+
+/** Listings for everyone, or for the person picked in the page's filter. */
+export function useListings(person: string | undefined) {
+  return useApi<Listing[]>(person ? `/listings?person=${encodeURIComponent(person)}` : "/listings");
 }

@@ -14,6 +14,7 @@ import {
   type Setting,
   useApi,
   useChange,
+  useReveal,
 } from "../lib/api";
 import { humanize } from "../lib/utils";
 
@@ -254,12 +255,17 @@ function PersonRow({ p }: { p: Person }) {
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [rows, setRows] = useState<{ kind: IdentifierKind; value: string }[]>([]);
   // Showing values decrypts them, which is logged, so it happens only on request.
-  const detail = useApi<PersonDetail>(showDetails ? `/people/${p.id}?reveal=1` : `/people/${p.id}`);
+  const detail = useReveal<PersonDetail>(showDetails ? `/people/${p.id}?reveal=1` : null);
   const edit = useChange((body: unknown) => api(`/people/${p.id}`, { method: "PATCH", body }));
   const remove = useChange(() => api(`/people/${p.id}`, { method: "DELETE" }));
-  const dropIdentifier = useChange((id: string) => api(`/people/${p.id}/identifiers/${id}`, { method: "DELETE" }));
+  // The shown details are refetched after a change to them (a reveal isn't refetched on its own).
+  const dropIdentifier = useChange(async (id: string) => {
+    await api(`/people/${p.id}/identifiers/${id}`, { method: "DELETE" });
+    await detail.refetch();
+  });
   const addIdentifiers = useChange(async (list: { kind: IdentifierKind; value: string }[]) => {
     for (const i of list) await api(`/people/${p.id}/identifiers`, { method: "POST", body: i });
+    await detail.refetch();
   });
   return (
     <li className="flex flex-col gap-3 border-b py-4 last:border-b-0">
@@ -310,12 +316,12 @@ function PersonRow({ p }: { p: Person }) {
             {detail.data.identifiers.map((i) => (
               <li key={i.id} className="flex items-center gap-3">
                 <span className="w-32 text-muted-foreground">{kindLabel(i.kind)}</span>
-                <span>{"value" in i ? i.value : "•••"}</span>
+                <span>{"value" in i ? i.value : null}</span>
                 {!i.current ? <Badge>Past</Badge> : null}
                 <Button
                   size="sm"
                   variant="ghost"
-                  aria-label={`Remove ${kindLabel(i.kind).toLowerCase()}`}
+                  aria-label={`Remove ${kindLabel(i.kind).toLowerCase()} ${"value" in i ? i.value : ""}`.trim()}
                   onClick={() => dropIdentifier.mutate(i.id)}
                 >
                   <Trash2 aria-hidden />

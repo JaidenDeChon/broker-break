@@ -41,6 +41,11 @@ describe("theme contrast", () => {
           const ratio = contrast(v[fg]!, v[bg]!);
           if (ratio < min) failures.push(`${fg} on ${bg}: ${ratio.toFixed(2)}`);
         }
+      // The focus ring must stand out from every surface (WCAG 1.4.11).
+      for (const bg of SURFACES) {
+        const ratio = contrast(v.ring!, v[bg]!);
+        if (ratio < 3) failures.push(`ring on ${bg}: ${ratio.toFixed(2)}`);
+      }
       const button = contrast(v["primary-foreground"]!, v.primary!);
       if (button < min) failures.push(`primary-foreground on primary: ${button.toFixed(2)}`);
       // Control borders (inputs, checkboxes) need 3:1 to be seen (WCAG 1.4.11).

@@ -262,6 +262,8 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   if (opts.webDir && existsSync(join(opts.webDir, "index.html"))) {
     const index = readFileSync(join(opts.webDir, "index.html"), "utf8");
     app.use("/*", serveStatic({ root: opts.webDir }));
+    // A missing script (an old tab after an upgrade) is a 404, not the page, which would fail to load as a module.
+    app.get("/assets/*", (c) => c.text("Not found", 404));
     // Every other path is a page of the dashboard; the app routes it in the browser.
     app.get("*", (c) => c.html(index));
   }

@@ -14,7 +14,7 @@ function MessageCard({ m }: { m: Message }) {
   const canResend = m.taskId && !m.taskDone && !m.superseded;
   return (
     <li>
-      <Card className={m.superseded ? "opacity-70" : ""}>
+      <Card>
         <CardContent className="flex flex-col gap-2 pt-4">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium">{personName(m.personId)}</span>

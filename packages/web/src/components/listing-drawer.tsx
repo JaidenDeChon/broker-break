@@ -1,6 +1,6 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
-import { type ListingDetail, useApi } from "../lib/api";
+import { type ListingDetail, type Task, useApi, useReveal } from "../lib/api";
 import { laneOf, STATUS_LABEL } from "../lib/lanes";
 import { useNames } from "../lib/people";
 import { dateTime, humanize, shortDate } from "../lib/utils";
@@ -21,8 +21,11 @@ export function useOpenListing() {
 export function ListingDrawer() {
   const { listing: id } = useSearch({ strict: false }) as { listing?: string };
   const open = useOpenListing();
-  // Opening the drawer decrypts the URL, which is logged, so it's fetched only while open.
-  const detail = useApi<ListingDetail>(id ? `/listings/${id}` : null);
+  // Opening the drawer decrypts the URL, which is logged: once per opening.
+  const detail = useReveal<ListingDetail>(id ? `/listings/${encodeURIComponent(id)}` : null);
+  // Open steps come from the task list, so answering one here updates it at once.
+  const tasks = useApi<Task[]>(id ? "/tasks" : null);
+  const openTasks = (tasks.data ?? []).filter((t) => t.listingId === id);
   const { personName, broker } = useNames();
   const d = detail.data;
   const b = d ? broker(d.broker) : undefined;
@@ -84,14 +87,12 @@ export function ListingDrawer() {
             </section>
           ) : null}
 
-          {d.tasks.some((t) => !t.doneAt) ? (
+          {openTasks.length ? (
             <section className="flex flex-col gap-2">
               <h3 className="font-semibold">Waiting on you</h3>
-              {d.tasks
-                .filter((t) => !t.doneAt)
-                .map((t) => (
-                  <TaskCard key={t.id} task={t} />
-                ))}
+              {openTasks.map((t) => (
+                <TaskCard key={t.id} task={t} />
+              ))}
             </section>
           ) : null}
 

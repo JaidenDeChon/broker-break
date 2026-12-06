@@ -10,9 +10,12 @@ import { SettingsPage } from "./pages/settings";
 
 /** Pages that open a listing's drawer take ?listing=<id>, so a drawer can be linked to. */
 export type DrawerSearch = { listing?: string; person?: string };
+/** Ids are a prefix and letters or digits (lst_…, per_…); anything else in the URL is ignored. */
+const idOf = (v: unknown, prefix: string) =>
+  typeof v === "string" && new RegExp(`^${prefix}_[a-z0-9]+$`).test(v) ? v : undefined;
 const drawerSearch = (s: Record<string, unknown>): DrawerSearch => ({
-  listing: typeof s.listing === "string" ? s.listing : undefined,
-  person: typeof s.person === "string" ? s.person : undefined,
+  listing: idOf(s.listing, "lst"),
+  person: idOf(s.person, "per"),
 });
 
 const root = createRootRoute({ component: Shell });

@@ -59,15 +59,17 @@ export function completeTask(ctx: Context, id: string, opts: { decision?: string
     throw new PdError("invalid_decision", `A ${t.kind} task takes --decision ${allowed.join(" or ")}.`);
   }
 
+  const stamp = now.toISOString();
   ctx.db.transaction((tx) => {
-    if (t.kind === "review_match") setListingStatus(tx, t.listingId, decision === "match" ? "found" : "dismissed");
-    else if (t.kind === "approve" && decision === "no") setListingStatus(tx, t.listingId, "failed");
+    if (t.kind === "review_match") {
+      setListingStatus(tx, t.listingId, decision === "match" ? "found" : "dismissed", stamp);
+    } else if (t.kind === "approve" && decision === "no") setListingStatus(tx, t.listingId, "failed", stamp);
     else if (t.kind === "recheck" && t.requestId && t.listingId) {
       const l = tx.select().from(listing).where(eq(listing.id, t.listingId)).get();
-      if (l) settleRecheck(tx, t.requestId, l, decision === "still_listed", now.toISOString());
+      if (l) settleRecheck(tx, t.requestId, l, decision === "still_listed", stamp);
     } else if (t.requestId && decision === "done") markSent(tx, t.requestId, now);
     else if (t.requestId && decision === "skip") markSkippedByPerson(tx, t.requestId, now);
-    tx.update(task).set({ doneAt: now.toISOString(), decision }).where(eq(task.id, id)).run();
+    tx.update(task).set({ doneAt: stamp, decision }).where(eq(task.id, id)).run();
   });
   audit(ctx.db, ctx.actor, "task.done", "task", id, { kind: t.kind, decision });
   return ctx.db.select().from(task).where(eq(task.id, id)).get();

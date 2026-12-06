@@ -82,7 +82,7 @@
   --background: #ffffff;
   --foreground: #000000;
   --card: #ffffff;
-  --muted: #ffffff;
+  --muted: #e6e6e6;
   --muted-foreground: #1a1a1a;
   --border: #000000;
   --input: #000000;
@@ -145,7 +145,7 @@
   --background: #000000;
   --foreground: #ffffff;
   --card: #000000;
-  --muted: #000000;
+  --muted: #2b2b2b;
   --muted-foreground: #f0f0f0;
   --border: #ffffff;
   --input: #ffffff;
@@ -159,6 +159,15 @@
   --lane-removed: #8cff9f;
   --lane-reappeared: #ffbfe0;
   --lane-failed: #ffb3b3;
+}
+
+/* Before the theme script runs, follow the system so dark-theme users don't see a white flash. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --background: #1e1f22;
+    --foreground: #e8e8ea;
+  }
 }
 
 @layer base {

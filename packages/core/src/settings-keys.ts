@@ -63,7 +63,10 @@ function describe(key: UserSettingKey, value: number | boolean, brokers: number,
     ...(isDays(key)
       ? {
           tokenUsage: tokenUsage(key, value as number, brokers),
-          choices: DAY_CHOICES.map((days) => ({ days, tokenUsage: tokenUsage(key, days, brokers) })),
+          // A value set with pd that isn't a usual choice is listed too, so a screen shows it as it is.
+          choices: [...new Set([...DAY_CHOICES, value as number])]
+            .sort((a, b) => a - b)
+            .map((days) => ({ days, tokenUsage: tokenUsage(key, days, brokers) })),
         }
       : {}),
     scope: personId || "household",

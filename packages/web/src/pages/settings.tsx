@@ -1,3 +1,4 @@
+import { useMutation } from "@tanstack/react-query";
 import { Download, LogOut } from "lucide-react";
 import { useState } from "react";
 import { FirstRunNotice } from "../components/first-run-notice";
@@ -5,7 +6,8 @@ import { Page } from "../components/page";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
-import { api, type Status, useApi, useChange } from "../lib/api";
+import { api, type Status, useApi } from "../lib/api";
+import { endSession } from "../lib/query";
 import { applyTheme, currentTheme, THEMES, type ThemeId } from "../lib/themes";
 import { cn } from "../lib/utils";
 
@@ -46,7 +48,7 @@ function ThemePicker() {
 
 export function SettingsPage() {
   const status = useApi<Status>("/status");
-  const signOut = useChange(() => api("/logout", { method: "POST" }));
+  const signOut = useMutation({ mutationFn: () => api("/logout", { method: "POST" }), onSuccess: endSession });
   return (
     <Page title="Settings">
       <Card>

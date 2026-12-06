@@ -122,6 +122,7 @@ describe("dashboard API", () => {
     await c.call("POST", "/api/setup", { password: "correct horse battery" });
     expect(await (await c.call("GET", "/board")).text()).toContain('id="root"');
     expect(await (await c.call("GET", "/assets/app.js")).text()).toBe("console.log(1)");
+    expect((await c.call("GET", "/assets/old-build.js")).status).toBe(404);
     const missing = await c.call("GET", "/api/nope");
     expect(missing.status).toBe(404);
     expect(((await missing.json()) as { error: { code: string } }).error.code).toBe("not_found");
@@ -186,6 +187,9 @@ describe("dashboard API", () => {
     const detail = await c.json("GET", `/api/listings/${l.id}`);
     expect(detail.url).toBe("https://testco.com/p/1");
     expect(detail.tasks).toHaveLength(1);
+    // Opening it again is logged, but reveals stay out of the listing's own history.
+    const again = await c.json("GET", `/api/listings/${l.id}`);
+    expect(again.history.some((h: { action: string }) => h.action.endsWith(".reveal"))).toBe(false);
     const ev = await c.call("GET", `/api/evidence/${l.id}`);
     expect(ev.headers.get("content-type")).toBe("image/png");
     expect(ev.headers.get("content-security-policy")).toBe("sandbox");

@@ -1,14 +1,14 @@
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { Loading, Page } from "../components/page";
 import { PersonFilter, usePersonFilter } from "../components/person-filter";
-import { type Listing, useApi } from "../lib/api";
+import { useListings } from "../lib/api";
 import { LANES } from "../lib/lanes";
 import { useNames } from "../lib/people";
 import { cn, daysSince, shortDate } from "../lib/utils";
 
 export function BoardPage() {
   const person = usePersonFilter();
-  const listings = useApi<Listing[]>(person ? `/listings?person=${encodeURIComponent(person)}` : "/listings");
+  const listings = useListings(person);
   const open = useOpenListing();
   const { personName, broker } = useNames();
   return (
