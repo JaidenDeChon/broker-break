@@ -566,7 +566,16 @@ program
   .description("Start the dashboard (localhost) and the scheduler, which runs due work every hour")
   .option("--port <port>", "port", process.env.PD_PORT ?? "4321")
   .option("--host <host>", "address to listen on", process.env.PD_LISTEN_HOST ?? "127.0.0.1")
-  .option("--allow-host <name>", "another hostname the dashboard answers to (repeatable)", collect)
+  .option(
+    "--allow-host <name>",
+    "another hostname the dashboard answers to (repeatable; also PD_ALLOWED_HOSTS, comma-separated)",
+    collect,
+  )
+  .option(
+    "--secure-cookies",
+    "mark the session cookie Secure, for https through a proxy",
+    process.env.PD_SECURE_COOKIES === "1",
+  )
   .option("--every <minutes>", "minutes between scheduler ticks", "60")
   .option("--max-jobs <n>", "jobs per agent run", "10")
   .option("--no-agent", "don't start agent runs (only queue tasks and check mail)")
@@ -576,6 +585,7 @@ program
       port: string;
       host: string;
       allowHost?: string[];
+      secureCookies: boolean;
       every: string;
       maxJobs: string;
       agent: boolean;
@@ -586,13 +596,18 @@ program
         const s = serve(ctx, {
           port: Number(opts.port),
           hostname: opts.host,
-          allowedHosts: opts.allowHost,
+          allowedHosts: [
+            ...(opts.allowHost ?? []),
+            ...(process.env.PD_ALLOWED_HOSTS ?? "")
+              .split(",")
+              .map((h) => h.trim().toLowerCase())
+              .filter(Boolean),
+          ],
+          secureCookies: opts.secureCookies,
           scheduler: opts.scheduler && {
             everyMinutes: Number(opts.every) || 60,
             maxJobsPerRun: Math.max(1, Number(opts.maxJobs) || 10),
-            runAgent: opts.agent
-              ? (c, o) => runAgent({ ...c, actor: "scheduler" }, o).catch((e) => ({ error: (e as Error).message }))
-              : undefined,
+            runAgent: opts.agent ? (c, o) => runAgent(c, { ...o, prepared: true }) : undefined,
           },
         });
         print({ serving: s.url, scheduler: opts.scheduler });

@@ -275,4 +275,6 @@ export const message = sqliteTable("message", {
   bodySealed: text("body_sealed"),
   replyTextSealed: text("reply_text_sealed"),
   repliedAt: text("replied_at"),
+  /** Set when the task's message is sent again (resend, or a new channel); the row stays as history. */
+  supersededAt: text("superseded_at"),
 });

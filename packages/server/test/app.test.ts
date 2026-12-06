@@ -14,7 +14,8 @@ import {
   type ScanJob,
 } from "@broker-break/core";
 import { createApp } from "../src/app";
-import { tick } from "../src/scheduler";
+import { Sessions, setPassword } from "../src/auth";
+import { startScheduler, tick } from "../src/scheduler";
 
 let root: string;
 let ctx: Context;
@@ -95,6 +96,55 @@ describe("dashboard API", () => {
     expect(res.status).toBe(403);
   });
 
+  test("only the exact open paths skip sign-in, and other sites are refused", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const anon = client();
+    expect((await anon.call("GET", "/api/people/session")).status).toBe(401);
+    expect((await anon.call("GET", "/api/x/login")).status).toBe(401);
+    const crossSite: Record<string, string>[] = [
+      { "Sec-Fetch-Site": "cross-site" },
+      { Origin: "https://evil.example" },
+    ];
+    for (const headers of crossSite) {
+      expect((await c.call("GET", "/api/people", undefined, headers)).status).toBe(403);
+    }
+    expect((await c.call("GET", "/api/people", undefined, { "Sec-Fetch-Site": "same-origin" })).status).toBe(200);
+    expect((await c.call("GET", "/api/people", undefined, { Origin: "http://localhost:4321" })).status).toBe(200);
+  });
+
+  test("bad bodies are a 400, not a crash", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const res = await c.call("POST", "/api/people", undefined, { "Content-Type": "application/json" });
+    expect(res.status).toBe(400);
+    expect((await c.json("POST", "/api/people", { displayName: 5 })).error.code).toBe("bad_request");
+    expect((await c.call("POST", "/api/login", undefined)).status).toBe(400);
+  });
+
+  test("first-run setup can't be won twice, and a new password ends old sessions", async () => {
+    const [a, b] = [client(), client()];
+    const results = await Promise.all([
+      a.call("POST", "/api/setup", { password: "first long password" }),
+      b.call("POST", "/api/setup", { password: "second long password" }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
+    const winner = results[0]!.status === 200 ? a : b;
+    expect((await winner.call("GET", "/api/people")).status).toBe(200);
+    await setPassword({ ...ctx, actor: "cli" }, "a brand new password");
+    expect((await winner.call("GET", "/api/people")).status).toBe(401);
+  });
+
+  test("wrong passwords lock sign-in after five tries, even sent at once", async () => {
+    await setPassword({ ...ctx, actor: "cli" }, "correct horse battery");
+    const s = new Sessions(ctx);
+    const tries = await Promise.allSettled(Array.from({ length: 7 }, () => s.login("wrong password!")));
+    const codes = tries.map((t) => (t.status === "rejected" ? (t.reason as { code: string }).code : "ok"));
+    expect(codes.filter((c) => c === "bad_password")).toHaveLength(5);
+    expect(codes.filter((c) => c === "locked")).toHaveLength(2);
+    await expect(s.login("correct horse battery")).rejects.toThrow("Too many tries");
+  });
+
   test("people, listings, the drawer, evidence and tasks", async () => {
     const c = client();
     await c.call("POST", "/api/setup", { password: "correct horse battery" });
@@ -124,6 +174,7 @@ describe("dashboard API", () => {
     expect(detail.tasks).toHaveLength(1);
     const ev = await c.call("GET", `/api/evidence/${l.id}`);
     expect(ev.headers.get("content-type")).toBe("image/png");
+    expect(ev.headers.get("content-security-policy")).toBe("sandbox");
     expect(await ev.text()).toBe("png-bytes");
 
     const [t] = await c.json("GET", "/api/tasks");
@@ -166,6 +217,11 @@ describe("dashboard API", () => {
     const back = await openContext(restored, "test");
     expect((await import("@broker-break/core")).listPeople(back).map((p) => p.displayName)).toEqual(["Jane"]);
     await expect(restoreBackup(restored, archive)).rejects.toThrow("already has a database");
+    // A folder with only a leftover -wal file is in use too.
+    const walOnly = { dataDir: join(root, "wal-only"), keyFile: join(root, "vault.key") };
+    Bun.spawnSync(["mkdir", "-p", walOnly.dataDir]);
+    writeFileSync(join(walOnly.dataDir, "broker-break.db-wal"), "");
+    await expect(restoreBackup(walOnly, archive)).rejects.toThrow("already has a database");
     expect(createBackup(ctx).length).toBeGreaterThan(100);
   });
 });
@@ -184,5 +240,34 @@ describe("scheduler", () => {
     const r = await tick(ctx, { runAgent, maxJobsPerRun: 3 });
     expect(r.due).toBe(1);
     expect(runs).toEqual([3]);
+  });
+
+  test("an agent failure is recorded apart from the tick, and runs don't overlap", async () => {
+    addPerson(ctx, {
+      displayName: "Jane",
+      jurisdiction: "AZ",
+      consent: true,
+      identifiers: [{ kind: "name", value: "Jane Doe" }],
+    });
+    const r = await tick(ctx, {
+      runAgent: async () => {
+        throw new Error("No Claude credential.");
+      },
+    });
+    expect(r).toMatchObject({ due: 1, agentError: "No Claude credential." });
+    expect(r.error).toBeUndefined();
+
+    let release = () => {};
+    const s = startScheduler(
+      { ...ctx, actor: "scheduler" },
+      { runAgent: () => new Promise<void>((res) => (release = res)) },
+    );
+    try {
+      expect(await s.runNow()).toEqual({ started: true });
+      expect(await s.runNow()).toEqual({ started: false, reason: "already_running" });
+    } finally {
+      release();
+      s.stop();
+    }
   });
 });

@@ -33,6 +33,9 @@ RUN printf '#!/bin/sh\nexec bun /app/packages/cli/src/index.ts "$@"\n' > /usr/lo
  && chown bun:bun /data
 VOLUME /data
 EXPOSE 4321
+# Healthy once the dashboard answers (it waits for "pd init" on a first run).
+HEALTHCHECK --interval=1m --timeout=10s --start-period=30s \
+  CMD ["bun", "-e", "fetch('http://127.0.0.1:4321/api/session').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 # The dashboard and the hourly scheduler. Compose publishes the port on localhost only.
 CMD ["pd", "serve"]
 

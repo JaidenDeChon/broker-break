@@ -1,20 +1,13 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
-import { event, type ListingStatus, listing, removalRequest, task } from "./db/schema";
+import { event, listing, removalRequest, task } from "./db/schema";
 import { PdError } from "./errors";
+import { EXPOSED } from "./listing-status";
 import { listPeople } from "./people";
 
 /** Numbers for the dashboard. Nothing here decrypts identifier values. */
 
-const OPEN: ListingStatus[] = [
-  "found",
-  "pending_approval",
-  "submitted",
-  "awaiting_confirmation",
-  "reappeared",
-  "needs_human",
-];
 const DAY = 86_400_000;
 
 /** A card per person: open listings, removals this month, steps waiting on them. */
@@ -32,7 +25,7 @@ export function householdOverview(ctx: Context, now = new Date()) {
     displayName: p.displayName,
     active: p.active,
     jurisdiction: p.jurisdiction,
-    openListings: listings.filter((l) => l.p === p.id && OPEN.includes(l.status)).length,
+    openListings: listings.filter((l) => l.p === p.id && EXPOSED.includes(l.status)).length,
     removedThisMonth: removed.filter((r) => r.p === p.id && (r.at ?? "") >= monthStart).length,
     removedTotal: listings.filter((l) => l.p === p.id && l.status === "removed").length,
     waitingOnYou: tasks.filter((t) => t.p === p.id).length,
@@ -54,7 +47,7 @@ export function exposureTrend(ctx: Context, days = 90, now = new Date()) {
   }
   const rows = ctx.db.select().from(listing).all();
   const closedAt = (l: (typeof rows)[number]) =>
-    OPEN.includes(l.status) ? null : l.status === "removed" ? (removedAt.get(l.id) ?? l.lastSeen) : l.lastSeen;
+    EXPOSED.includes(l.status) ? null : l.status === "removed" ? (removedAt.get(l.id) ?? l.lastSeen) : l.lastSeen;
   const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const people = listPeople(ctx).map((p) => ({ id: p.id, name: p.displayName }));
   const points = [];

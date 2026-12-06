@@ -18,7 +18,9 @@ export interface ServeOptions extends AppOptions {
 
 /** Starts the dashboard and, unless turned off, the scheduler. */
 export function serve(ctx: Context, opts: ServeOptions = {}) {
-  const scheduler = opts.scheduler === false ? null : startScheduler(ctx, opts.scheduler ?? {});
+  // The scheduler isn't a person: it can't finish tasks or change opt-out settings.
+  const scheduler =
+    opts.scheduler === false ? null : startScheduler({ ...ctx, actor: "scheduler" }, opts.scheduler ?? {});
   const app = createApp(ctx, { webDir: DEFAULT_WEB_DIR, ...opts, runNow: scheduler?.runNow });
   const server = Bun.serve({ port: opts.port ?? 4321, hostname: opts.hostname ?? "127.0.0.1", fetch: app.fetch });
   return {

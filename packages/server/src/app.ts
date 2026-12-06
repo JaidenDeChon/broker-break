@@ -34,7 +34,8 @@ import {
 import { Hono, type Context as HonoContext } from "hono";
 import { serveStatic } from "hono/bun";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import { hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setPassword } from "./auth";
+import { z } from "zod";
+import { hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
 import { lastTick } from "./scheduler";
 
 /**
@@ -50,16 +51,47 @@ export interface AppOptions {
   /** The built dashboard, served at /. */
   webDir?: string;
   /** Runs the scheduler once, now. */
-  runNow?: () => Promise<unknown>;
+  runNow?: () => Promise<{ started: boolean; reason?: string }>;
   /** Mark cookies Secure (when served over https by a proxy). */
   secureCookies?: boolean;
 }
 
 const NOT_FOUND = /not_found$/;
+/** API paths open without a session. */
+const OPEN_PATHS = new Set(["/api/session", "/api/login", "/api/setup"]);
+const CSP =
+  "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+const PasswordBody = z.object({ password: z.string() });
+const IdentifierBody = z.object({ kind: z.string(), value: z.string(), current: z.boolean().optional() });
+const NewPersonBody = z.object({
+  displayName: z.string(),
+  jurisdiction: z.string(),
+  consent: z.boolean(),
+  identifiers: z.array(IdentifierBody).optional(),
+  optOutEmail: z.string().optional(),
+});
+const EditPersonBody = z.object({
+  displayName: z.string().optional(),
+  jurisdiction: z.string().optional(),
+  consent: z.boolean().optional(),
+  active: z.boolean().optional(),
+  optOutEmail: z.string().optional(),
+});
+const DoneBody = z.object({ decision: z.string().optional() });
+const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
+
+/** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
+async function body<T>(c: HonoContext, schema: z.ZodType<T>, optional = false): Promise<T> {
+  const raw = await c.req.json().catch(() => (optional ? {} : undefined));
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) throw new PdError("bad_request", "The request body isn't valid.");
+  return parsed.data;
+}
 
 export function createApp(ctx: Context, opts: AppOptions = {}) {
   const sessions = new Sessions(ctx);
-  const hosts = new Set(["localhost", "127.0.0.1", "[::1]", ...(opts.allowedHosts ?? [])]);
+  const hosts = new Set(["localhost", "127.0.0.1", "[::1]", ...(opts.allowedHosts ?? []).map((h) => h.toLowerCase())]);
   const app = new Hono();
 
   app.onError((e, c) => {
@@ -77,19 +109,26 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "no-referrer");
     c.header("X-Frame-Options", "DENY");
-    c.header(
-      "Content-Security-Policy",
-      "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-    );
+    // A route that set its own policy (evidence files are sandboxed) keeps it.
+    if (!c.res.headers.has("Content-Security-Policy")) c.header("Content-Security-Policy", CSP);
   });
 
   const api = new Hono();
   api.use("*", async (c, next) => {
+    // Only the dashboard's own pages may call the API: not another site, not even for a GET.
+    const site = c.req.header("sec-fetch-site");
+    const origin = c.req.header("origin");
+    const originHost = origin ? (URL.parse(origin)?.hostname ?? "").toLowerCase() : null;
+    if (
+      (site && site !== "same-origin" && site !== "none") ||
+      (originHost !== null && !hosts.has(originHost) && !hosts.has(`[${originHost}]`))
+    ) {
+      return c.json({ error: { code: "cross_site", message: "Requests from other sites aren't allowed." } }, 403);
+    }
     if (c.req.method !== "GET" && c.req.header("x-broker-break") !== "1") {
       return c.json({ error: { code: "csrf", message: "Missing X-Broker-Break header." } }, 403);
     }
-    const open = c.req.path.endsWith("/session") || c.req.path.endsWith("/login") || c.req.path.endsWith("/setup");
-    if (!open && !sessions.valid(getCookie(c, SESSION_COOKIE))) {
+    if (!OPEN_PATHS.has(c.req.path) && !sessions.valid(getCookie(c, SESSION_COOKIE))) {
       return c.json({ error: { code: "unauthorized", message: "Sign in first." } }, 401);
     }
     await next();
@@ -112,15 +151,14 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   );
   // First run only: set the password from the dashboard. Afterward it's changed with pd.
   api.post("/setup", async (c) => {
-    if (hasPassword(ctx)) throw new PdError("already_set", "A password is already set.");
-    const { password } = await c.req.json<{ password: string }>();
-    await setPassword(ctx, String(password ?? ""));
-    startSession(c, await sessions.login(String(password)));
+    const { password } = await body(c, PasswordBody);
+    await setFirstPassword(ctx, password);
+    startSession(c, await sessions.login(password));
     return c.json({ signedIn: true });
   });
   api.post("/login", async (c) => {
-    const { password } = await c.req.json<{ password: string }>();
-    startSession(c, await sessions.login(String(password ?? "")));
+    const { password } = await body(c, PasswordBody);
+    startSession(c, await sessions.login(password));
     return c.json({ signedIn: true });
   });
   api.post("/logout", (c) => {
@@ -141,8 +179,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   );
   api.post("/scheduler/run", async (c) => {
     if (!opts.runNow) throw new PdError("no_scheduler", "The scheduler isn't running in this process.");
-    void opts.runNow();
-    return c.json({ started: true });
+    return c.json(await opts.runNow());
   });
   api.get("/backup", (c) => {
     const data = createBackup(ctx);
@@ -157,40 +194,28 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
 
   api.get("/people", (c) => c.json(listPeople(ctx)));
   api.post("/people", async (c) => {
-    const body = await c.req.json<{
-      displayName: string;
-      jurisdiction: string;
-      consent: boolean;
-      identifiers?: { kind: string; value: string; current?: boolean }[];
-      optOutEmail?: string;
-    }>();
+    const b = await body(c, NewPersonBody);
     const p = addPerson(ctx, {
-      displayName: body.displayName,
-      jurisdiction: body.jurisdiction,
-      consent: Boolean(body.consent),
-      identifiers: (body.identifiers ?? []).map((i) => ({ ...i, kind: parseIdentifierKind(i.kind) })),
+      displayName: b.displayName,
+      jurisdiction: b.jurisdiction,
+      consent: b.consent,
+      identifiers: (b.identifiers ?? []).map((i) => ({ ...i, kind: parseIdentifierKind(i.kind) })),
     });
-    if (body.optOutEmail) setOptOutEmail(ctx, p.id, body.optOutEmail);
+    if (b.optOutEmail) setOptOutEmail(ctx, p.id, b.optOutEmail);
     return c.json(getPerson(ctx, p.id, { reveal: false }), 201);
   });
   api.get("/people/:id", (c) => c.json(getPerson(ctx, c.req.param("id"), { reveal: c.req.query("reveal") === "1" })));
   api.patch("/people/:id", async (c) => {
-    const body = await c.req.json<{
-      displayName?: string;
-      jurisdiction?: string;
-      consent?: boolean;
-      active?: boolean;
-      optOutEmail?: string;
-    }>();
+    const b = await body(c, EditPersonBody);
     const id = c.req.param("id");
-    const out = editPerson(ctx, id, body);
-    if (body.optOutEmail) setOptOutEmail(ctx, id, body.optOutEmail);
-    return c.json(body.optOutEmail ? { ...out, hasOptOutEmail: true } : out);
+    const out = editPerson(ctx, id, b);
+    if (b.optOutEmail) setOptOutEmail(ctx, id, b.optOutEmail);
+    return c.json(b.optOutEmail ? { ...out, hasOptOutEmail: true } : out);
   });
   api.delete("/people/:id", (c) => c.json(removePerson(ctx, c.req.param("id"))));
   api.post("/people/:id/identifiers", async (c) => {
-    const body = await c.req.json<{ kind: string; value: string; current?: boolean }>();
-    return c.json(addIdentifier(ctx, c.req.param("id"), { ...body, kind: parseIdentifierKind(body.kind) }), 201);
+    const b = await body(c, IdentifierBody);
+    return c.json(addIdentifier(ctx, c.req.param("id"), { ...b, kind: parseIdentifierKind(b.kind) }), 201);
   });
   api.delete("/people/:id/identifiers/:identifierId", (c) =>
     c.json(removeIdentifier(ctx, c.req.param("id"), c.req.param("identifierId"))),
@@ -217,8 +242,8 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     c.json(listTasks(ctx, { all: c.req.query("all") === "1", personId: c.req.query("person") })),
   );
   api.post("/tasks/:id/done", async (c) => {
-    const body = await c.req.json<{ decision?: string }>().catch(() => ({}) as { decision?: string });
-    return c.json(completeTask(ctx, c.req.param("id"), { decision: body.decision }));
+    const { decision } = await body(c, DoneBody, true);
+    return c.json(completeTask(ctx, c.req.param("id"), { decision }));
   });
   api.get("/messages", (c) => c.json({ discord: Boolean(getDiscordSetup(ctx)), messages: listMessages(ctx) }));
   api.post("/tasks/:id/resend", (c) => c.json(resendTaskMessage(ctx, c.req.param("id"))));
@@ -227,7 +252,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
 
   api.get("/settings", (c) => c.json(listUserSettings(ctx, c.req.query("person") ?? "")));
   api.put("/settings/:key", async (c) => {
-    const { value, person } = await c.req.json<{ value: string | number | boolean; person?: string }>();
+    const { value, person } = await body(c, SettingBody);
     return c.json(setUserSetting(ctx, c.req.param("key"), String(value), person ?? ""));
   });
 

@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@broker-break/core": "workspace:*",
-    "hono": "^4"
+    "hono": "^4",
+    "zod": "^4.6.7"
   }
 }

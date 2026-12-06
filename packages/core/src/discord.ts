@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
 import { message, person, settings, task } from "./db/schema";
@@ -70,9 +70,16 @@ export function setDiscordSetup(ctx: Context, setup: DiscordSetup) {
         .all()
         .map((t) => t.id),
     );
-    for (const m of ctx.db.select().from(message).where(eq(message.channel, "discord")).all()) {
-      if (m.taskId && open.has(m.taskId)) ctx.db.delete(message).where(eq(message.id, m.id)).run();
-    }
+    supersede(
+      ctx,
+      ctx.db
+        .select({ id: message.id, taskId: message.taskId })
+        .from(message)
+        .where(and(eq(message.channel, "discord"), isNull(message.supersededAt)))
+        .all()
+        .filter((m) => m.taskId && open.has(m.taskId))
+        .map((m) => m.id),
+    );
   }
   setSetting(ctx.db, SETUP_KEY, setup);
   audit(ctx.db, ctx.actor, "discord.setup", "settings", SETUP_KEY, { users: setup.allowedUserIds.length });
@@ -159,6 +166,8 @@ const SYNONYMS: Record<string, string> = {
   still_listed: "still_listed",
 };
 
+const ACKS = new Set(["ok", "okay", "k", "got it", "thanks", "thank you", "seen", "noted"]);
+
 /** Reads an answer from a reply, given the answers this task takes. */
 export function parseReply(text: string, allowed: readonly string[]): string | null {
   const t = text
@@ -167,8 +176,12 @@ export function parseReply(text: string, allowed: readonly string[]): string | n
     .replace(/[^a-z_' ]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  if (allowed.includes(t)) return t;
   const answer = SYNONYMS[t];
-  return answer && allowed.includes(answer) ? answer : null;
+  if (answer && allowed.includes(answer)) return answer;
+  // A notice takes any acknowledgement.
+  if (allowed.includes("ok") && (ACKS.has(t) || answer === "yes" || answer === "done")) return "ok";
+  return null;
 }
 
 const HUMAN_ANSWERS: Record<string, string> = {
@@ -243,7 +256,7 @@ export async function syncDiscord(ctx: Context, api: DiscordApi, now = new Date(
     ctx.db
       .select({ t: message.taskId })
       .from(message)
-      .where(eq(message.channel, "discord"))
+      .where(and(eq(message.channel, "discord"), isNull(message.supersededAt)))
       .all()
       .map((r) => r.t),
   );
@@ -326,18 +339,30 @@ export function listMessages(ctx: Context, limit = 200) {
       body: m.bodySealed ? ctx.vault.open(m.bodySealed, "message.body") : null,
       reply: m.replyTextSealed ? ctx.vault.open(m.replyTextSealed, "message.reply") : null,
       repliedAt: m.repliedAt,
+      superseded: Boolean(m.supersededAt),
     }));
 }
 
-/** Sends a task's message again on the next pass, by forgetting it was sent. */
+/** Marks messages as replaced, so their tasks are posted again; the old rows stay as history. */
+function supersede(ctx: Context, ids: string[]) {
+  if (ids.length === 0) return;
+  ctx.db.update(message).set({ supersededAt: new Date().toISOString() }).where(inArray(message.id, ids)).run();
+}
+
+/** Sends a task's message again on the next pass. */
 export function resendTaskMessage(ctx: Context, taskId: string) {
   const t = ctx.db.select().from(task).where(eq(task.id, taskId)).get();
   if (!t) throw new PdError("task_not_found", `No task ${taskId}.`);
   if (t.doneAt) throw new PdError("task_done", "That task is already done.");
-  ctx.db
-    .delete(message)
-    .where(and(eq(message.taskId, taskId), eq(message.channel, "discord")))
-    .run();
+  supersede(
+    ctx,
+    ctx.db
+      .select({ id: message.id })
+      .from(message)
+      .where(and(eq(message.taskId, taskId), eq(message.channel, "discord"), isNull(message.supersededAt)))
+      .all()
+      .map((m) => m.id),
+  );
   audit(ctx.db, ctx.actor, "message.resend", "task", taskId);
   return { taskId, queued: true };
 }

@@ -8,7 +8,7 @@ Broker Break finds a household's personal information on data broker and people-
 
 ## Part 1: Running opt-outs
 
-> Status: scans, opt-outs, email confirmations and rechecks work. The dashboard and scheduler arrive in phase 4.
+> Status: scans, opt-outs, email confirmations and rechecks work, and `pd serve` runs the scheduler and the dashboard's API. The dashboard pages arrive next.
 
 ### Rules
 

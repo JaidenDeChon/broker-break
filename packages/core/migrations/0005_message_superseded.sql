@@ -1,0 +1,1 @@
+ALTER TABLE `message` ADD `superseded_at` text;
