@@ -35,6 +35,8 @@ import {
   writeKeyFile,
 } from "@broker-break/core";
 import { Command, Option } from "commander";
+import { runAgent } from "./agent";
+import { serveMcp } from "./mcp";
 
 /**
  * pd: the one interface agents, the scheduler and people share.
@@ -362,5 +364,30 @@ settingsCmd
       setUserSetting(await context(), key, value, opts.person),
     ),
   );
+
+program
+  .command("agent")
+  .description("Agents")
+  .command("run")
+  .description("Start Claude Code in this container to work through due jobs (needs secrets/claude_token)")
+  .option("--max-jobs <n>", "stop after this many jobs", "10")
+  .option("--dry-run", "show what would run without starting the agent", false)
+  .action(
+    run(async (opts: { maxJobs: string; dryRun: boolean }) =>
+      runAgent(await context(), { maxJobs: Math.max(1, Number(opts.maxJobs) || 10), dryRun: opts.dryRun }),
+    ),
+  );
+
+program
+  .command("mcp")
+  .description("Serve these commands as MCP tools over stdio, for agents that prefer tools to a shell")
+  .action(async () => {
+    try {
+      await serveMcp(actor());
+    } catch (e) {
+      print({ error: { code: e instanceof PdError ? e.code : "internal", message: (e as Error).message } });
+      process.exitCode = 1;
+    }
+  });
 
 await program.parseAsync();

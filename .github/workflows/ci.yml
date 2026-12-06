@@ -26,26 +26,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Build image
+      - name: Build image (pd, Chromium, Playwright MCP, Claude Code)
         run: docker build -t broker-break:local .
-      - name: Phase 1 smoke test (key, init, one person, restart)
+      - name: Browser smoke tests under Bun, as the unprivileged user
         run: |
-          mkdir -p secrets && sudo chown 1000:1000 secrets
+          docker run --rm broker-break:local bun packages/browser/src/smoke.ts
+          docker run --rm broker-break:local bun packages/browser/src/mcp-smoke.ts
+      - name: Phase 1 and 2 smoke test (key, init, person, restart, jobs)
+        run: |
+          mkdir -p secrets && touch secrets/claude_token && sudo chown -R 1000:1000 secrets
           docker run --rm -v "$PWD/secrets:/keys" broker-break:local pd keygen --out /keys/vault.key > /dev/null
           docker compose up -d --no-build
           docker compose exec -T app pd init > /dev/null
-          docker compose exec -T app pd person add --name CI --state AZ --consent --email ci@example.com > /dev/null
+          docker compose exec -T app pd person add --name CI --state AZ --consent --legal-name "Casey Example" --city "Tempe, AZ" > /dev/null
           docker compose restart app
           docker compose exec -T app pd status | tee status.json
           grep -q '"active":1' status.json
+          docker compose exec -T app pd brokers sync
+          docker compose exec -T app pd agent run --dry-run | tee agent.json
+          grep -q -e '"dryRun":true' -e '"Nothing is due."' agent.json
+          docker compose exec -T app claude --version
       - if: always()
         run: docker compose down -v
-
-  browser:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - name: Build image with Chromium
-        run: docker build --target app-browser -t broker-break:browser .
-      - name: Browser smoke test under Bun, as the unprivileged user
-        run: docker run --rm broker-break:browser bun packages/browser/src/smoke.ts

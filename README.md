@@ -12,24 +12,37 @@ An all-in-one, Docker-based dashboard and agentic toolkit that finds your person
 - Show every listing on a dashboard, with evidence and history, and flag listings that come back.
 - Keep all personal data on your own machine, encrypted, never in this repo.
 
-## Try phase 1
+## Try it
 
-Phase 1 stores people, encrypted, through the `pd` CLI. There's nothing to scan yet.
+Phases 1 and 2 are in: people are stored encrypted, and an agent can search the broker catalog for them. Opt-outs come in phase 3.
 
 **With Docker** (the supported way):
 
 ```sh
 git clone https://github.com/JaidenDeChon/broker-break.git && cd broker-break
 docker compose build
-mkdir -p secrets
+mkdir -p secrets && touch secrets/claude_token
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/secrets:/keys" broker-break:local pd keygen --out /keys/vault.key
 docker compose up -d
 docker compose exec app pd init
-docker compose exec app pd person add --name "Jane" --state AZ --consent --email jane@example.com
+docker compose exec app pd person add --name "Jane" --state AZ --consent \
+  --legal-name "Jane Q Doe" --city "Tempe, AZ" --past-city "Mesa, AZ" --dob 1990-06-15
 docker compose exec app pd status
 ```
 
 `keygen` prints a recovery code once. Save it in a password manager: without it or `secrets/vault.key`, the data can't be recovered. The install scripts in phase 4 will do all of this in one step.
+
+**Let the built-in agent search.** Run `claude setup-token` on your computer, paste the token into `secrets/claude_token`, restart (`docker compose up -d`), then:
+
+```sh
+docker compose exec app pd agent run --max-jobs 5
+docker compose exec app pd listings      # what it found
+docker compose exec app pd task list     # anything that needs you
+```
+
+The agent gets two tools and nothing else: the job loop and a headless browser. It never sees more than one broker's search fields at a time.
+
+**Or use your own agent.** `bin/pd` (or `bin\pd.ps1` on Windows) runs `pd` in the container from your computer. To give Claude Code the job loop as tools: `claude mcp add broker-break -- /path/to/broker-break/bin/pd mcp`. Agents follow [`AGENTS.md`](AGENTS.md).
 
 **Data location.** Data lives in a Docker volume by default. To keep it in a folder instead, put `BROKER_BREAK_DATA=/path/to/folder` in a `.env` file next to `compose.yaml`. On macOS and Windows a volume is faster and more reliable.
 
@@ -38,20 +51,22 @@ docker compose exec app pd status
 ```sh
 bun install
 bun run pd init          # key in ./secrets, data in ./.pd-data (both git-ignored)
-bun run pd person add --name "Jane" --state AZ --consent --email jane@example.com
+bun run pd person add --name "Jane" --state AZ --consent --legal-name "Jane Doe" --city "Tempe, AZ"
+bun run pd next          # the next scan job, as an agent would see it
 bun test
 ```
 
 ## How it's built
 
-| Piece                                                                          | Where                    |
-| ------------------------------------------------------------------------------ | ------------------------ |
-| Core library: vault, data model, people, catalog schema                        | `packages/core`          |
-| `pd` CLI (JSON in, JSON out)                                                   | `packages/cli`           |
-| Agent browser (Playwright, Chromium)                                           | `packages/browser`       |
-| Broker catalog, one YAML file per site                                         | `brokers/`               |
-| Agent contract                                                                 | [`AGENTS.md`](AGENTS.md) |
-| Roadmap as data, and the script that seeds GitHub issues and the Project board | `scripts/tracker/`       |
+| Piece                                                                          | Where                                      |
+| ------------------------------------------------------------------------------ | ------------------------------------------ |
+| Core library: vault, data model, people, catalog schema                        | `packages/core`                            |
+| `pd` CLI (JSON in, JSON out)                                                   | `packages/cli`                             |
+| Agent browser (Playwright, Chromium)                                           | `packages/browser`                         |
+| Broker catalog, one YAML file per site                                         | `brokers/`                                 |
+| Agent contract and playbooks                                                   | [`AGENTS.md`](AGENTS.md), `agents/skills/` |
+| Host wrapper for agents on your computer                                       | `bin/pd`, `bin/pd.ps1`                     |
+| Roadmap as data, and the script that seeds GitHub issues and the Project board | `scripts/tracker/`                         |
 
 TypeScript on Bun, an encrypted SQLite file (SQLite3 Multiple Ciphers) through Drizzle, libsodium, Playwright, Zod, Docker. The dashboard (React, shadcn/ui, TanStack Table, Recharts) comes in phase 4.
 

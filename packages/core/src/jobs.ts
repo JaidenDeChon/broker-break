@@ -460,3 +460,8 @@ export function reportJob(ctx: Context, jobId: string, report: ScanReport, now =
   });
   return { job: jobId, result: report.result, ...outcome };
 }
+
+/** How many scans are due right now, without leasing any. Lets the scheduler skip starting an agent. */
+export function countDue(ctx: Context, now = new Date()): number {
+  return dueCandidates(ctx, {}, now).length;
+}

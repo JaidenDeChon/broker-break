@@ -12,13 +12,14 @@ services:
   app:
     build:
       context: .
-      target: app
+      target: app-browser
     image: broker-break:local
     restart: unless-stopped
     volumes:
       - ${BROKER_BREAK_DATA:-broker-break-data}:/data
     secrets:
       - vault_key
+      - claude_token
     # The dashboard arrives in phase 4. It will listen on localhost only:
     # ports:
     #   - "127.0.0.1:4321:4321"
@@ -28,6 +29,11 @@ secrets:
     # Created before the first start; see the README. Kept outside the data
     # volume so a copy of the volume alone can't be decrypted.
     file: ./secrets/vault.key
+
+  claude_token:
+    # A Claude Code token from "claude setup-token", used by "pd agent run".
+    # Leave the file empty to run agents outside the container instead.
+    file: ./secrets/claude_token
 
 volumes:
   broker-break-data:

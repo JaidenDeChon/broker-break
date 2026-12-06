@@ -8,3 +8,5 @@ scripts
 **/test
 *.md
 !brokers/README.md
+!AGENTS.md
+!agents/**/*.md

@@ -15,7 +15,8 @@
     "db:generate": "drizzle-kit generate",
     "catalog:check": "bun packages/cli/src/index.ts brokers validate",
     "tracker:seed": "bun scripts/tracker/seed.ts",
-    "browser:smoke": "bun packages/browser/src/smoke.ts"
+    "browser:smoke": "bun packages/browser/src/smoke.ts",
+    "browser:mcp-smoke": "bun packages/browser/src/mcp-smoke.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

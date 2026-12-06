@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs pd inside the Broker Break container, for agents on this computer
+# (Claude Code in a terminal, an Ollama agent, a cron job).
+#
+#   bin/pd status
+#   claude mcp add broker-break -- /path/to/broker-break/bin/pd mcp
+#
+# Set PD_ACTOR to your agent's name so the audit log records who acted.
+set -eu
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+if [ -n "${PD_ACTOR:-}" ]; then
+  exec docker compose -f "$repo/compose.yaml" exec -T -e "PD_ACTOR=$PD_ACTOR" app pd "$@"
+fi
+exec docker compose -f "$repo/compose.yaml" exec -T app pd "$@"

@@ -1,8 +1,8 @@
 # Broker Break: one image with Bun inside. Users only install Docker.
 #
 # Targets:
-#   app          the default today: pd CLI, no browser
-#   app-browser  app plus headless Chromium for agents (phase 2 makes this the default)
+#   app-browser  the default: pd, headless Chromium, the Playwright MCP server and Claude Code
+#   app          pd only, for running agents elsewhere
 
 FROM oven/bun:1.4-slim AS deps
 WORKDIR /app
@@ -17,12 +17,14 @@ WORKDIR /app
 ENV NODE_ENV=production \
     PD_DATA_DIR=/data \
     PD_VAULT_KEY_FILE=/run/secrets/vault_key \
+    PD_CLAUDE_TOKEN_FILE=/run/secrets/claude_token \
     PD_BROKERS_DIR=/app/brokers \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY --from=deps /app/node_modules ./node_modules
-COPY package.json ./
+COPY package.json AGENTS.md ./
 COPY packages ./packages
 COPY brokers ./brokers
+COPY agents ./agents
 RUN printf '#!/bin/sh\nexec bun /app/packages/cli/src/index.ts "$@"\n' > /usr/local/bin/pd \
  && chmod 755 /usr/local/bin/pd \
  && mkdir -p /data \
@@ -32,12 +34,22 @@ VOLUME /data
 # container stays up so `docker compose exec app pd ...` works.
 CMD ["sleep", "infinity"]
 
-FROM base AS app-browser
-# Headless Chromium and its system libraries, installed by the Playwright
-# version pinned in packages/browser.
-RUN bunx playwright install --with-deps --only-shell chromium \
- && rm -rf /var/lib/apt/lists/*
-USER bun
-
 FROM base AS app
 USER bun
+
+FROM base AS app-browser
+ARG CLAUDE_CODE_VERSION=2.1.337
+# Headless Chromium and its system libraries, from the Playwright version pinned
+# in packages/browser. The symlink gives the Playwright MCP server a fixed path.
+RUN bunx playwright install --with-deps --only-shell chromium \
+ && apt-get install -y --no-install-recommends curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && ln -s "$(find /ms-playwright -type f -name headless_shell | head -n 1)" /usr/local/bin/chromium-headless \
+ && test -x /usr/local/bin/chromium-headless
+ENV PLAYWRIGHT_CHROMIUM=/usr/local/bin/chromium-headless \
+    PATH=/home/bun/.local/bin:$PATH \
+    DISABLE_AUTOUPDATER=1
+USER bun
+# Claude Code, pinned, from Anthropic's official installer.
+RUN curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_CODE_VERSION" \
+ && claude --version
