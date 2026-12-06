@@ -44,7 +44,7 @@ ARG CLAUDE_CODE_VERSION=2.1.337
 RUN bunx playwright install --with-deps --only-shell chromium \
  && apt-get install -y --no-install-recommends curl ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
- && ln -s "$(find /ms-playwright -type f -name headless_shell | head -n 1)" /usr/local/bin/chromium-headless \
+ && ln -s "$(find /ms-playwright \( -name chrome-headless-shell -o -name headless_shell \) \( -type f -o -type l \) | head -n 1)" /usr/local/bin/chromium-headless \
  && test -x /usr/local/bin/chromium-headless
 ENV PLAYWRIGHT_CHROMIUM=/usr/local/bin/chromium-headless \
     PATH=/home/bun/.local/bin:$PATH \
