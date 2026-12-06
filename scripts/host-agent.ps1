@@ -27,6 +27,8 @@ if (-not $plan.work) { Write-Host "Nothing is due."; exit 0 }
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ([System.IO.Path]::GetRandomFileName())
 New-Item -ItemType Directory (Join-Path $tmp "run") | Out-Null
 $code = 1
+# Model variables are set for this run only, and put back afterwards.
+$savedEnv = Get-ChildItem Env: | Where-Object { $_.Name -like "ANTHROPIC_*" -or $_.Name -like "CLAUDE_CODE_*" }
 try {
   $utf8 = New-Object System.Text.UTF8Encoding $false
   $files = @{ "{system_file}" = (Join-Path $tmp "system.md"); "{mcp_file}" = (Join-Path $tmp "mcp.json") }
@@ -34,15 +36,29 @@ try {
   [System.IO.File]::WriteAllText($files["{mcp_file}"], (Pd agent host-part $plan.work mcp), $utf8)
   $claudeArgs = (Pd agent host-part $plan.work args).TrimEnd() -split "`r?`n" |
     ForEach-Object { if ($files.ContainsKey($_)) { $files[$_] } else { $_ } }
-  if ($OllamaUrl) {
-    if (-not $Model) { throw "With Ollama, set -Model too." }
-    $env:ANTHROPIC_BASE_URL = $OllamaUrl; $env:ANTHROPIC_AUTH_TOKEN = "ollama"; $env:ANTHROPIC_API_KEY = ""
-    Remove-Item Env:CLAUDE_CODE_OAUTH_TOKEN -ErrorAction SilentlyContinue
+  # Checked in the container, so the rules live in one place.
+  $model = (& docker compose exec -T -e "PD_OLLAMA_URL=$OllamaUrl" -e "PD_AGENT_MODEL=$Model" app pd --actor host-agent agent host-model | Out-String)
+  if ($LASTEXITCODE -ne 0) { throw "Model settings: $model" }
+  $lines = $model.TrimEnd() -split "`r?`n" | Where-Object { $_ }
+  if ($lines | Where-Object { $_ -like "env=*" }) {
+    # Ollama: no Claude login or endpoint from this session reaches it.
+    $savedEnv | ForEach-Object { Remove-Item "Env:$($_.Name)" }
   }
-  if ($Model) { $claudeArgs = @($claudeArgs) + @("--model", $Model) }
+  foreach ($line in $lines) {
+    if ($line -like "env=*") {
+      $name, $value = $line.Substring(4) -split "=", 2
+      # An empty value removes the variable, which Claude Code treats the same.
+      [Environment]::SetEnvironmentVariable($name, $value)
+    } elseif ($line -like "arg=*") {
+      $claudeArgs = @($claudeArgs) + $line.Substring(4)
+    }
+  }
   Push-Location (Join-Path $tmp "run")
   try { & $Claude @claudeArgs; $code = $LASTEXITCODE } finally { Pop-Location }
 } finally {
+  Get-ChildItem Env: | Where-Object { $_.Name -like "ANTHROPIC_*" -or $_.Name -like "CLAUDE_CODE_*" } |
+    ForEach-Object { Remove-Item "Env:$($_.Name)" }
+  $savedEnv | ForEach-Object { [Environment]::SetEnvironmentVariable($_.Name, $_.Value) }
   Remove-Item -Recurse -Force $tmp
   try { Pd agent host-done $plan.work | Out-Null } catch {}
 }

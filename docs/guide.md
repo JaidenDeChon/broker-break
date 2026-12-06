@@ -94,16 +94,17 @@ Then the app checks every hour for due work and starts the agent when there is s
 
 The agent can use a model running on your own computer through [Ollama](https://docs.ollama.com/integrations/claude-code), so searches and personal details never go to a cloud model and no Claude token is needed. Claude Code still drives it, with the same tools and limits; Ollama answers in Claude's place.
 
-1. Install Ollama and pull a model that can call tools and has a large context window (64k tokens or more), such as `ollama pull qwen3.5`. Models ending in `:cloud` run on Ollama's servers, not yours.
-2. Let the container reach it: Ollama listens only on this computer by default. On Linux, start it with `OLLAMA_HOST=0.0.0.0` (Docker Desktop on macOS and Windows reaches it without this).
-3. Add two lines to `.env` next to `compose.yaml`, then run `docker compose up -d`:
+1. Install Ollama and pull a model that can call tools, such as `ollama pull qwen3.5`. Cloud models (names ending in `cloud`) run on Ollama's servers, so Broker Break refuses them.
+2. Give it a large context window: Ollama's default is too small for the agent's instructions and web pages, and it drops the overflow without saying so. Set `OLLAMA_CONTEXT_LENGTH=65536` (or more) where Ollama starts. With the usual Linux install that's `sudo systemctl edit ollama`, adding `Environment="OLLAMA_CONTEXT_LENGTH=65536"` under `[Service]`; on macOS and Windows, set it as a user environment variable and restart Ollama.
+3. Let the container reach it. Docker Desktop (macOS and Windows) does this already. On Linux, Ollama listens only on `127.0.0.1`, which the container can't reach: in the same `systemctl edit ollama`, add `Environment="OLLAMA_HOST=172.17.0.1"` (Docker's bridge address; `ip addr show docker0` shows yours). Avoid `0.0.0.0`: Ollama has no password, so that lets anyone on your network use it.
+4. Add two lines to `.env` next to `compose.yaml`, then run `docker compose up -d`:
 
    ```sh
    PD_OLLAMA_URL=http://host.docker.internal:11434
    PD_AGENT_MODEL=qwen3.5
    ```
 
-Remove them to go back to Claude. Smaller models make more mistakes: expect more matches sent to you for review and more jobs reported as needing a person. With the agent on your computer (below), set the same two variables when running the script instead, with Ollama's local address: `PD_OLLAMA_URL=http://localhost:11434 PD_AGENT_MODEL=qwen3.5 ./scripts/host-agent.sh` (`-OllamaUrl` and `-Model` on Windows).
+Remove them to go back to Claude. Claude Code's own error reports and telemetry are turned off in this mode too. Smaller models make more mistakes: expect more matches sent to you for review and more jobs reported as needing a person. With the agent on your computer (below), set the same two variables when running the script instead, with Ollama's local address: `PD_OLLAMA_URL=http://localhost:11434 PD_AGENT_MODEL=qwen3.5 ./scripts/host-agent.sh` (`-OllamaUrl` and `-Model` on Windows).
 
 ### Run the agent on your computer instead
 

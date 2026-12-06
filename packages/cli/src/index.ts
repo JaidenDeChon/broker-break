@@ -70,7 +70,7 @@ import {
 } from "@broker-break/core";
 import { serve, setPassword } from "@broker-break/server";
 import { Command, Option } from "commander";
-import { finishHostRun, hostPart, planHostRun, runAgent } from "./agent";
+import { finishHostRun, hostModelLines, hostPart, planHostRun, runAgent } from "./agent";
 import { serveMcp } from "./mcp";
 
 /**
@@ -745,6 +745,18 @@ agentCmd
   .action((work: string, part: string) => {
     try {
       process.stdout.write(hostPart(work, part));
+    } catch (e) {
+      printError(e);
+      process.exitCode = 1;
+    }
+  });
+
+agentCmd
+  .command("host-model")
+  .description("For scripts/host-agent.sh: the model settings from PD_OLLAMA_URL and PD_AGENT_MODEL, as lines")
+  .action(() => {
+    try {
+      process.stdout.write(hostModelLines(process.env));
     } catch (e) {
       printError(e);
       process.exitCode = 1;

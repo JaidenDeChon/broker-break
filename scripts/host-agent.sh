@@ -11,7 +11,8 @@
 #   MAX_JOBS        jobs per run (default 10)
 #   CLAUDE          the claude command (default: claude)
 #   PD_AGENT_MODEL  a model to use instead of the default
-#   PD_OLLAMA_URL   a local Ollama, like http://localhost:11434 (needs PD_AGENT_MODEL)
+#   PD_OLLAMA_URL   a local Ollama, like http://localhost:11434 (needs PD_AGENT_MODEL;
+#                   this computer's address, not the container's)
 set -eu
 cd "$(dirname "$0")/.."
 MAX_JOBS="${MAX_JOBS:-10}"
@@ -44,6 +45,12 @@ trap 'exit 130' INT HUP TERM
 pd agent host-part "$work" system > "$tmp/system.md"
 pd agent host-part "$work" mcp > "$tmp/mcp.json"
 pd agent host-part "$work" args > "$tmp/args"
+# Checked in the container, so the rules live in one place.
+docker compose exec -T -e PD_OLLAMA_URL="${PD_OLLAMA_URL:-}" -e PD_AGENT_MODEL="${PD_AGENT_MODEL:-}" \
+  app pd --actor host-agent agent host-model < /dev/null > "$tmp/model" || {
+  cat "$tmp/model" >&2
+  exit 1
+}
 mkdir "$tmp/run"
 
 set --
@@ -55,12 +62,16 @@ while IFS= read -r arg || [ -n "$arg" ]; do
   set -- "$@" "$arg"
 done < "$tmp/args"
 
-if [ -n "${PD_OLLAMA_URL:-}" ]; then
-  [ -n "${PD_AGENT_MODEL:-}" ] || { echo "With Ollama, set PD_AGENT_MODEL too." >&2; exit 1; }
-  export ANTHROPIC_BASE_URL="$PD_OLLAMA_URL" ANTHROPIC_AUTH_TOKEN=ollama ANTHROPIC_API_KEY=""
-  unset CLAUDE_CODE_OAUTH_TOKEN
+if grep -q '^env=' "$tmp/model"; then
+  # Ollama: no Claude login or endpoint from this shell reaches it.
+  for v in $(env | sed -n 's/^\(ANTHROPIC_[A-Z_]*\)=.*/\1/p') CLAUDE_CODE_OAUTH_TOKEN; do unset "$v"; done
 fi
-[ -z "${PD_AGENT_MODEL:-}" ] || set -- "$@" --model "$PD_AGENT_MODEL"
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in
+    env=*) export "${line#env=}" ;;
+    arg=*) set -- "$@" "${line#arg=}" ;;
+  esac
+done < "$tmp/model"
 
 cd "$tmp/run"
 "$CLAUDE" "$@"
