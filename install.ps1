@@ -5,43 +5,85 @@
 #
 # It checks for Docker, asks where to keep the data, creates the vault key
 # (and shows its recovery code once), builds and starts the app, and opens
-# the dashboard. It's safe to run again: it keeps an existing key and data.
+# the dashboard. It's safe to run again, and it's how you update: it keeps an
+# existing key and data.
 #
-# Options (when run as a file):
+# Options:
 #   -Yes            don't ask; keep the data in a Docker volume, skip the Claude token
-#   -Data <folder>  keep the data in this folder instead of a Docker volume
+#   -Data <folder>  keep the data in this folder (new or empty) instead of a Docker volume
 #   -Dir <folder>   where to put the app when not run from a clone (default ~\broker-break)
+#   -Recover        rebuild a lost secrets\vault.key from its recovery code
 #   -NoOpen         don't open the browser at the end
 param(
   [switch]$Yes,
   [string]$Data = "",
   [string]$Dir = (Join-Path $HOME "broker-break"),
+  [switch]$Recover,
   [switch]$NoOpen
 )
 $ErrorActionPreference = "Stop"
 $RepoUrl = "https://github.com/JaidenDeChon/broker-break.git"
 $Url = "http://localhost:4321"
+$Volume = "broker-break_broker-break-data"
+$Image = "broker-break:local"
 
 function Say($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
-function Fail($text) { Write-Host "`nError: $text" -ForegroundColor Red; exit 1 }
+# Throws rather than exits, so a window started for the one-line install stays open to read the error.
+function Fail($text) { Write-Host "`nError: $text" -ForegroundColor Red; throw "Broker Break install stopped." }
 function Ask($text) { if ($Yes) { return "" } else { return Read-Host $text } }
-# Runs a native command and stops if it fails (PowerShell 5.1 doesn't on its own).
-function Run { & $args[0] @($args | Select-Object -Skip 1); if ($LASTEXITCODE -ne 0) { Fail "$($args -join ' ') failed." } }
+function AskSecret($text) {
+  if ($Yes) { return "" }
+  $secure = Read-Host $text -AsSecureString
+  return [System.Net.NetworkCredential]::new("", $secure).Password
+}
+# Runs a native command and returns its output (stdout and stderr) and exit code,
+# without PowerShell 5.1 turning its error output into an exception.
+function Native {
+  $saved = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $out = (& $args[0] @($args | Select-Object -Skip 1) 2>&1 | Out-String).Trim()
+  } finally {
+    $ErrorActionPreference = $saved
+  }
+  return [pscustomobject]@{ Ok = ($LASTEXITCODE -eq 0); Out = $out }
+}
+# Runs a native command, showing its output, and stops if it fails.
+function Run {
+  & $args[0] @($args | Select-Object -Skip 1)
+  if ($LASTEXITCODE -ne 0) { Fail "$($args -join ' ') failed." }
+}
+function WriteText($path, $text) {
+  # UTF-8 without a byte-order mark: Docker Compose and the app read these files as plain text.
+  [System.IO.File]::WriteAllText($path, $text, (New-Object System.Text.UTF8Encoding $false))
+}
+# Writes the key file from pd keygen's JSON.
+function WriteKey($json) {
+  $key = $null
+  try { $key = ($json | ConvertFrom-Json).key } catch { }
+  if (-not $key) { Fail "Couldn't create the key: $json" }
+  WriteText (Join-Path $Repo "secrets\vault.key") "$key`n"
+}
+function IsRepo($path) {
+  $compose = Join-Path $path "compose.yaml"
+  return (Test-Path (Join-Path $path "Dockerfile")) -and (Test-Path $compose) -and
+    (Select-String -Path $compose -Pattern "^name: broker-break" -Quiet)
+}
 
 Say "Checking for Docker"
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
   Fail "Docker isn't installed. Get Docker Desktop from https://docs.docker.com/desktop/setup/install/windows-install/ and run this again."
 }
-docker compose version *> $null
-if ($LASTEXITCODE -ne 0) { Fail "Docker Compose v2 isn't available. Update Docker Desktop and run this again." }
-docker info *> $null
-if ($LASTEXITCODE -ne 0) { Fail "Docker Desktop is installed but not running. Start it, wait for it to finish starting, and run this again." }
+if (-not (Native docker compose version).Ok) { Fail "Docker Compose v2 isn't available. Update Docker Desktop and run this again." }
+if (-not (Native docker info).Ok) { Fail "Docker Desktop is installed but not running. Start it, wait until it's running, and run this again." }
 
-# Run from a clone, or fetch one.
-$here = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
-if ((Test-Path (Join-Path $here "compose.yaml")) -and (Test-Path (Join-Path $here "Dockerfile"))) {
-  Set-Location $here
-} elseif (Test-Path (Join-Path $Dir "compose.yaml")) {
+$start = (Get-Location).Path
+if ($Data) { $Data = [System.IO.Path]::GetFullPath((Join-Path $start $Data)) }
+
+# Run from a clone, or fetch one. The one-line install has no script folder to start from.
+if ($PSScriptRoot -and (IsRepo $PSScriptRoot)) {
+  Set-Location $PSScriptRoot
+} elseif (IsRepo $Dir) {
   Say "Using the copy in $Dir"
   Set-Location $Dir
 } else {
@@ -52,78 +94,105 @@ if ((Test-Path (Join-Path $here "compose.yaml")) -and (Test-Path (Join-Path $her
   Run git clone --depth 1 $RepoUrl $Dir
   Set-Location $Dir
 }
+$Repo = (Get-Location).Path
 
 # Where the data lives: a Docker volume unless a folder is chosen. Kept in .env.
-$envFile = Join-Path (Get-Location) ".env"
+$envFile = Join-Path $Repo ".env"
 $envLines = if (Test-Path $envFile) { @(Get-Content $envFile) } else { @() }
-$saved = $envLines | Where-Object { $_ -like "BROKER_BREAK_DATA=*" } | Select-Object -First 1
+$savedLine = $envLines | Where-Object { $_ -like "BROKER_BREAK_DATA=*" } | Select-Object -First 1
+$saved = if ($savedLine) { $savedLine.Substring("BROKER_BREAK_DATA=".Length).Trim("'") -replace "/", "\" } else { "" }
 if (-not $Data -and $saved) {
-  $Data = $saved.Substring("BROKER_BREAK_DATA=".Length)
+  $Data = $saved
   Say "Keeping the data in $Data, as before"
 } elseif (-not $Data) {
   Write-Host "`nWhere should Broker Break keep its data?"
   Write-Host "  1) A Docker volume (recommended)"
-  Write-Host "  2) A folder you choose"
+  Write-Host "  2) A new or empty folder you choose"
   if ((Ask "Choose 1 or 2 [1]") -eq "2") {
     Write-Host "Note: on Windows a folder is slower than a volume and its file locking is less reliable."
-    $Data = Ask "Folder path"
-    if (-not $Data) { Fail "No folder given." }
+    $answer = Ask "Folder path"
+    if (-not $answer) { Fail "No folder given." }
+    $Data = [System.IO.Path]::GetFullPath((Join-Path $start $answer))
   }
 }
 if ($Data) {
+  if (($Data + "\").StartsWith($Repo + "\", [System.StringComparison]::OrdinalIgnoreCase)) {
+    Fail "Choose a folder outside $Repo; the app is built from that folder."
+  }
+  $isOurs = Test-Path (Join-Path $Data "broker-break.db")
+  $hasFiles = (Test-Path $Data) -and (Get-ChildItem -Force $Data | Select-Object -First 1)
+  if ($Data -ne $saved -and $hasFiles -and -not $isOurs) { Fail "$Data isn't empty. Choose a new or empty folder." }
   New-Item -ItemType Directory -Force -Path $Data | Out-Null
-  $Data = (Resolve-Path $Data).Path
   # Compose reads forward slashes on Windows too.
-  $line = "BROKER_BREAK_DATA=$($Data -replace '\\', '/')"
   $kept = @($envLines | Where-Object { $_ -notlike "BROKER_BREAK_DATA=*" })
-  Set-Content -Path $envFile -Value ($kept + $line) -Encoding ascii
+  WriteText $envFile ((($kept + "BROKER_BREAK_DATA='$($Data -replace '\\', '/')'") -join "`n") + "`n")
 }
 
-New-Item -ItemType Directory -Force -Path "secrets" | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $Repo "secrets") | Out-Null
 foreach ($f in "claude_token", "discord_token") {
-  $p = Join-Path "secrets" $f
+  $p = Join-Path $Repo "secrets\$f"
   if (-not (Test-Path $p)) { New-Item -ItemType File -Path $p | Out-Null }
 }
 
 Say "Building the app (the first build takes a few minutes)"
 Run docker compose build
 
-$keyFile = Join-Path "secrets" "vault.key"
-if (-not ((Test-Path $keyFile) -and (Get-Item $keyFile).Length -gt 0)) {
-  Say "Creating the vault key"
-  $keys = Join-Path (Get-Location) "secrets"
-  $out = docker run --rm -v "${keys}:/keys" broker-break:local pd keygen --out /keys/vault.key
-  if ($LASTEXITCODE -ne 0) { Fail "Couldn't create the key: $out" }
-  $code = ($out | ConvertFrom-Json).recoveryCode
-  Write-Host ""
-  Write-Host "  Your recovery code:"
-  Write-Host ""
-  Write-Host "      $code" -ForegroundColor Yellow
-  Write-Host ""
-  Write-Host "  Save it in a password manager now. It's the only way back in if"
-  Write-Host "  secrets\vault.key is lost, and it won't be shown again."
-  Ask "Press Enter once it's saved" | Out-Null
-} else {
-  Say "Keeping the existing vault key"
+$keyFile = Join-Path $Repo "secrets\vault.key"
+$hasKey = (Test-Path $keyFile) -and (Get-Item $keyFile).Length -gt 0
+if (-not $hasKey) {
+  if (Test-Path $keyFile) { Remove-Item $keyFile }
+  $hasData = if ($Data) { Test-Path (Join-Path $Data "broker-break.db") } else { (Native docker volume inspect $Volume).Ok }
+  if ($Recover) {
+    Say "Rebuilding the vault key from its recovery code"
+    $code = AskSecret "Recovery code"
+    if (-not $code) { Fail "No recovery code given." }
+    $eap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+      $out = ($code | docker run --rm -i $Image pd keygen --stdout --recover 2>&1 | Out-String).Trim()
+    } finally {
+      $ErrorActionPreference = $eap
+    }
+    if ($LASTEXITCODE -ne 0) { Fail "That recovery code didn't work: $out" }
+    WriteKey $out
+  } elseif ($hasData) {
+    Fail "secrets\vault.key is missing, but there's Broker Break data already. A new key can't open it. Put the old secrets\vault.key back, or run: .\install.ps1 -Recover (it asks for the recovery code)."
+  } else {
+    Say "Creating the vault key"
+    $made = Native docker run --rm $Image pd keygen --stdout
+    if (-not $made.Ok) { Fail "Couldn't create the key: $($made.Out)" }
+    WriteKey $made.Out
+    $code = ($made.Out | ConvertFrom-Json).recoveryCode
+    Write-Host ""
+    Write-Host "  Your recovery code:"
+    Write-Host ""
+    Write-Host "      $code" -ForegroundColor Yellow
+    Write-Host ""
+    Write-Host "  Save it in a password manager now. It's the only way back in if"
+    Write-Host "  secrets\vault.key is lost, and it won't be shown again."
+    Ask "Press Enter once it's saved" | Out-Null
+  }
+} elseif ($Recover) {
+  Fail "secrets\vault.key already exists. Move it aside first if you mean to replace it."
 }
 
-$tokenFile = Join-Path "secrets" "claude_token"
+$tokenFile = Join-Path $Repo "secrets\claude_token"
 if ((Get-Item $tokenFile).Length -eq 0 -and -not $Yes) {
   Write-Host "`nOptional: let the built-in agent search and file opt-outs. Run"
   Write-Host "`"claude setup-token`" on this computer and paste the token here."
-  Write-Host "You can also add it later to secrets\claude_token."
-  $secure = Read-Host "Token (Enter to skip)" -AsSecureString
-  $token = [System.Net.NetworkCredential]::new("", $secure).Password
+  Write-Host "You can also add it later to secrets\claude_token and run this again."
+  $token = AskSecret "Token (Enter to skip)"
   if ($token) {
-    # No byte-order mark: the app reads the file as plain text.
-    [System.IO.File]::WriteAllText((Join-Path (Get-Location) $tokenFile), $token)
+    WriteText $tokenFile $token
     Write-Host "Saved."
   }
 }
 
 Say "Starting Broker Break"
-Run docker compose up -d
-Run docker compose exec -T app pd init
+# --force-recreate picks up a changed key or token file.
+Run docker compose up -d --force-recreate app
+$init = Native docker compose exec -T app pd init
+if (-not $init.Ok) { Fail "Setup didn't finish: $($init.Out)" }
 
 Say "Waiting for the dashboard"
 $ready = $false

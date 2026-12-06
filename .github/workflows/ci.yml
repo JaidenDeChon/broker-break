@@ -59,5 +59,12 @@ jobs:
           ./install.sh --yes --no-open
           [ "$before" = "$(sha256sum secrets/vault.key)" ]
           docker compose exec -T app pd status | grep -q '"active":1'
+      - name: Without its key, install.sh won't make a new one over existing data
+        run: |
+          mv secrets/vault.key "$RUNNER_TEMP/vault.key"
+          if ./install.sh --yes --no-open > refuse.log 2>&1; then cat refuse.log; exit 1; fi
+          grep -q "there's Broker Break data already" refuse.log
+          [ ! -e secrets/vault.key ]
+          mv "$RUNNER_TEMP/vault.key" secrets/vault.key
       - if: always()
         run: docker compose down -v

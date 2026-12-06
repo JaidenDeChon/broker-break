@@ -15,6 +15,20 @@ function pd(...args: string[]) {
 }
 
 describe("pd", () => {
+  test("keygen --stdout prints a key, and --recover rebuilds the same key from its code on stdin", () => {
+    const made = pd("keygen", "--stdout");
+    expect(made.code).toBe(0);
+    expect(made.json.key).toBeString();
+    const p = Bun.spawnSync(["bun", CLI, "keygen", "--stdout", "--recover"], {
+      env,
+      stdin: new TextEncoder().encode(`${made.json.recoveryCode}\n`),
+    });
+    const recovered = JSON.parse(p.stdout.toString());
+    expect(recovered.key).toBe(made.json.key);
+    expect(recovered).not.toHaveProperty("recoveryCode");
+    expect(pd("keygen").json.error.code).toBe("invalid_args");
+  });
+
   test("phase 1 gate: one person stored, encrypted, via the CLI", () => {
     expect(pd("status").json.error.code).toBe("not_initialized");
 

@@ -43,12 +43,15 @@ export function readKeyFile(path: string): Uint8Array {
   return parseKey(readFileSync(path, "utf8"));
 }
 
+/** The key file's contents. */
+export const keyFileText = (key: Uint8Array) => `${sodium.to_base64(key, sodium.base64_variants.ORIGINAL)}\n`;
+
 export function writeKeyFile(path: string, key: Uint8Array): void {
   if (existsSync(path)) {
     throw new PdError("vault_key_exists", `A vault key already exists at ${path}. Refusing to overwrite it.`, { path });
   }
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${sodium.to_base64(key, sodium.base64_variants.ORIGINAL)}\n`, { mode: 0o600, flag: "wx" });
+  writeFileSync(path, keyFileText(key), { mode: 0o600, flag: "wx" });
   chmodSync(path, 0o600);
 }
 

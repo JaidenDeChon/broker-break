@@ -86,7 +86,7 @@ export function writeBackup(ctx: Context, out: string) {
  * Restores an archive into an empty data folder. Run with the key file the
  * backup was made with (restore it from the recovery code first if needed).
  */
-export async function restoreBackup(paths: Paths, archive: string) {
+export async function restoreBackup(paths: Paths, archive: string | Uint8Array) {
   const db = dbFile(paths);
   // The database and its -wal/-shm/-journal companions: any of them means the folder is in use.
   const dbName = basename(db);
@@ -96,7 +96,7 @@ export async function restoreBackup(paths: Paths, archive: string) {
   ) {
     throw new PdError("data_exists", "The data folder already has a database. Restore into an empty folder.");
   }
-  const raw = readFileSync(archive);
+  const raw = Buffer.from(typeof archive === "string" ? readFileSync(archive) : archive);
   if (!raw.subarray(0, MAGIC.length).equals(MAGIC))
     throw new PdError("not_a_backup", "That file isn't a Broker Break backup.");
   await sodiumReady;

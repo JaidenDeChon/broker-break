@@ -2,7 +2,14 @@
 
 This guide covers installing Broker Break, adding the people it protects, and the optional extras: an agent token, an opt-out email inbox, Discord messages and a redacted ID. It ends with backups, updates and troubleshooting.
 
-Broker Break runs on your own computer in Docker. Nothing is sent to a company: the only things that reach the internet are the agent's browser (visiting data broker sites) and, if you set one up, the check of your opt-out inbox. This isn't legal advice.
+Broker Break runs on your own computer in Docker, and the data stays there, encrypted. There's no Broker Break account or server. What does leave your computer:
+
+- **The agent's work goes to Anthropic.** The built-in agent is Claude Code on your own Claude account. For each job it sees the details that one site's search or form needs (for example a name and city), and the pages it visits. That's processed by Anthropic under your account's terms.
+- **The agent's browser visits data broker sites**, which see what's typed into their forms, as they would if you did it yourself.
+- **Discord messages**, if you set them up, include a person's display name and the site, never their details.
+- **Your opt-out inbox** is read over IMAP, if you set that up.
+
+This isn't legal advice.
 
 ## Install
 
@@ -35,7 +42,15 @@ The installer:
 5. Optionally asks for a Claude token (see [Let the agent work](#let-the-agent-work)).
 6. Starts the app and opens http://localhost:4321.
 
-Run the installer again at any time. It keeps the existing key and data. It takes `--yes` to skip the questions, `--data <folder>` to choose a folder, and `--no-open` to leave the browser closed (`-Yes`, `-Data` and `-NoOpen` on Windows).
+Run the installer again at any time. It keeps the existing key and data. Options (Windows names in brackets):
+
+- `--yes` (`-Yes`): don't ask anything; use a Docker volume and skip the token.
+- `--data <folder>` (`-Data`): keep the data in a new or empty folder.
+- `--dir <folder>` (`-Dir`): where to download the app when the installer isn't run from a clone.
+- `--recover` (`-Recover`): rebuild a lost `secrets/vault.key` from the recovery code (see [Backups](#backups)).
+- `--no-open` (`-NoOpen`): leave the browser closed.
+
+If the window closed before you saved the recovery code, show it again with `docker compose exec app pd init --show-recovery-code` (this is noted in the activity log).
 
 The dashboard only answers on this computer. It's not reachable from your network.
 
@@ -69,7 +84,7 @@ Each choice shows **Token usage: low, medium, high or very high**. That's a roug
 The built-in agent is Claude Code, running inside the container with only two tools: the job list and a headless browser. To turn it on:
 
 1. Install Claude Code on your computer and run `claude setup-token`.
-2. Paste the token when the installer asks, or put it in `secrets/claude_token` yourself and run `docker compose up -d`.
+2. Paste the token when the installer asks, or put it in `secrets/claude_token` yourself and run the installer again so the app picks it up.
 
 Then the app checks every hour for due work and starts the agent when there is some. **Check now** on the Overview page starts a check right away. Without a token, the app still tracks everything and queues the steps that need you, but nothing searches or files opt-outs.
 
@@ -104,6 +119,14 @@ docker compose exec -T app pd person mailbox set <person-id> \
   --host imap.fastmail.com --user jane.optout@example.com --password-file - < app-password.txt
 ```
 
+On Windows (PowerShell):
+
+```powershell
+Get-Content app-password.txt | docker compose exec -T app pd person mailbox set <person-id> --host imap.fastmail.com --user jane.optout@example.com --password-file -
+```
+
+Then delete `app-password.txt`.
+
 The app reads only that inbox. It trusts only emails signed (DKIM) by the broker's own domain, and it keeps only the link. If a link can't be clicked within two days, it becomes a step for you instead.
 
 ## Discord messages
@@ -112,7 +135,7 @@ Steps that need you can arrive as Discord messages, which you answer by replying
 
 1. In the [Discord developer portal](https://discord.com/developers/applications), create an application and a bot. Under **Bot**, turn on **Message Content Intent**, then copy the bot's token.
 2. Invite the bot to a private server or channel with these permissions: View Channel, Send Messages, Read Message History and Add Reactions.
-3. Paste the token into `secrets/discord_token`.
+3. Paste the token into `secrets/discord_token`, and run the installer again so the app can read it.
 4. In Discord, turn on Developer Mode (Settings > Advanced). Then right-click the channel and your own name to copy their ids, and run:
 
    ```sh
@@ -129,7 +152,10 @@ A few sites only remove a listing if they get a photo ID. If you want to allow t
 ```sh
 docker compose cp redacted-id.png app:/tmp/id.png
 docker compose exec app pd person id set <person-id> --file /tmp/id.png
+docker compose exec app rm /tmp/id.png
 ```
+
+The app keeps its own encrypted copy.
 
 By default you're asked each time a site wants it. To send it without asking, turn on **Send the redacted ID without asking** under Campaign.
 
@@ -144,23 +170,22 @@ docker compose cp app:/data/backups/today.bbbackup .
 
 A backup can only be restored with the same vault key (or its recovery code). Keep the key and the backups in different places.
 
-**To restore** into a fresh install, start from the same `secrets/vault.key`, then:
+**To restore a backup** (on a new computer, or after losing the data):
 
-```sh
-docker compose down
-docker volume rm broker-break_broker-break-data   # only if you're replacing the data
-docker compose run --rm --no-deps -v "$PWD:/restore:ro" app pd restore /restore/today.bbbackup
-docker compose up -d
-```
+1. Put the old `secrets/vault.key` in the `secrets` folder of the clone _before_ running the installer. If you only have the recovery code, run the installer with `--recover` (`-Recover`) instead; it asks for the code.
+2. Run the installer as usual. It starts the app with an empty database.
+3. Replace that empty database with the backup:
 
-**If `secrets/vault.key` is lost** but the data is still there, rebuild the key from the recovery code:
+   ```sh
+   docker compose down
+   docker volume rm broker-break_broker-break-data
+   docker compose run --rm --no-deps -T app pd restore - < today.bbbackup
+   docker compose up -d
+   ```
 
-```sh
-docker run --rm -v broker-break_broker-break-data:/data -v "$PWD/secrets:/keys" \
-  -e PD_VAULT_KEY_FILE=/keys/vault.key broker-break:local pd init --recover "<recovery code>"
-```
+   On Windows, run the same commands in PowerShell, but restore with `cmd /c "docker compose run --rm --no-deps -T app pd restore - < today.bbbackup"`, since PowerShell can't pass a file's raw bytes through `<`. If you keep the data in a folder, empty that folder instead of removing the volume.
 
-On Linux, the container user (uid 1000) needs write access to `secrets/` for that one command. Run `chmod 777 secrets` first and `chmod 700 secrets` afterward.
+**If `secrets/vault.key` is lost** but the data is still there, run the installer with `--recover` (`-Recover`). It asks for the recovery code, rebuilds the key file, and checks that it opens the data. The installer refuses to make a new key while old data exists, because a new key can't open it.
 
 ## Updating
 
@@ -185,7 +210,22 @@ The installer rebuilds the app and restarts it. Database changes apply on their 
   read -rs pw && printf '%s' "$pw" | docker compose exec -T app pd dashboard password
   ```
 
+  On Windows (PowerShell):
+
+  ```powershell
+  $pw = Read-Host -AsSecureString; [Net.NetworkCredential]::new("", $pw).Password | docker compose exec -T app pd dashboard password
+  ```
+
 - **"Too many tries":** after five wrong passwords, sign-in waits a minute.
 - **Nothing is happening:** check that `secrets/claude_token` holds a token, then look at **Activity** for the latest checks. "Agent couldn't start" usually means the token is missing or expired.
-- **A site keeps failing:** after three tries a listing moves to **Failed**. Open it on the Board to see the screenshots and what the site said.
-- **Port 4321 is taken:** change the left-hand port in `compose.yaml` (`"127.0.0.1:4322:4321"`) and run `docker compose up -d`.
+- **A listing is marked Failed:** that happens when a site refused the opt-out, when you skipped a step, or when the listing was still there after three opt-outs. Open it on the Board to see the screenshots and what the site said. Site errors and timeouts are retried on their own and don't count.
+- **Port 4321 is taken:** create `compose.override.yaml` next to `compose.yaml` with the port you want, then run `docker compose up -d`. The installer still checks port 4321, so ignore its wait if you changed it.
+
+  ```yaml
+  services:
+    app:
+      ports: !override
+        - "127.0.0.1:4322:4321"
+  ```
+
+- **Permission denied on Fedora or RHEL:** SELinux blocks Docker from reading `secrets/` and a data folder. Run `chcon -Rt container_file_t secrets` (and the same for a data folder), then run the installer again.

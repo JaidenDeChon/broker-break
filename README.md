@@ -21,7 +21,7 @@ git clone https://github.com/JaidenDeChon/broker-break.git && cd broker-break
 ./install.sh
 ```
 
-On Windows, run `.\install.ps1` in PowerShell instead. The installer checks Docker, asks where to keep the data, creates the vault key and shows its recovery code once (save it in a password manager), starts the app, and opens the dashboard at http://localhost:4321. It's safe to run again, and it's how you update after `git pull`.
+On Windows, run `.\install.ps1` in PowerShell instead (if scripts are blocked, run `Set-ExecutionPolicy -Scope Process Bypass` first). The installer checks Docker, asks where to keep the data, creates the vault key and shows its recovery code once (save it in a password manager), starts the app, and opens the dashboard at http://localhost:4321. It's safe to run again, and it's how you update after `git pull`.
 
 The [user guide](docs/guide.md) covers adding people, the Claude token for the built-in agent, opt-out email aliases and confirmation emails, Discord messages, a redacted ID, backups and troubleshooting.
 
