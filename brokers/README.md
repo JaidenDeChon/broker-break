@@ -9,7 +9,7 @@ One YAML file per data broker. Agents and the dashboard both read these files, a
 - `opt_out.needs` lists the only identifiers an agent is given for that broker. Keep it to what the form asks for.
 - Mark an entry `verified` only after checking it on the live site.
 - Leave `jurisdictions` out for a site that serves the whole country: it then covers every enabled state, including ones enabled later. List states only when a site is limited to some of them.
-- `legal_basis` is what an opt-out rests on in states without a privacy law: almost always `voluntary`, the site's own policy. For residents of a state with one, `pd` cites that law instead; see `PRIVACY_LAWS` in `packages/core/src/jurisdictions.ts`.
+- `legal_basis` is what an opt-out rests on where the person's state has no law to cite: almost always `voluntary`, the site's own policy. For residents of a state with one, `pd` cites that law instead; see `PRIVACY_LAWS` in `packages/core/src/jurisdictions.ts`.
 
 ## Status of the v1 catalog (Dec 2026)
 

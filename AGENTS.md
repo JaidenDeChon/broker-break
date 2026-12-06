@@ -17,7 +17,7 @@ Broker Break finds a household's personal information on data broker and people-
 3. **Never solve or bypass a CAPTCHA**, and never use a solving service. Report it as a human step.
 4. **Stop on any request for ID, payment, a phone call or account creation** that the job doesn't explicitly allow. Report it as a human step.
 5. **Log everything through `pd`.** Every search and submission is reported with `pd report`, with evidence. Don't keep your own notes containing personal data.
-6. **Don't claim legal rights the person doesn't have.** Cite a law only when the job has `legal` (residents of California and the other states with a privacy law), and then use `legal.reason` as given. Otherwise, as for Arizona residents, ask for removal under the site's own published opt-out policy.
+6. **Don't claim legal rights the person doesn't have.** Cite a law only when the job has `legal` (residents of a state with a privacy law, like California or Texas), and then use `legal.reason` as given. Otherwise, as for Arizona residents, ask for removal under the site's own published opt-out policy.
 7. **When a match is uncertain, don't opt it out.** Report it with a low confidence score so a person reviews it. Opting out a stranger's listing is worse than missing one.
 8. **Only act for active people.** Anyone without recorded consent is inactive and `pd` won't hand out jobs for them.
 9. **Never print, paste or send identifier values anywhere except the broker form they were issued for.** That includes chat, issues, logs and commit messages.
@@ -49,5 +49,5 @@ If your agent prefers tools to a shell, `pd mcp` serves the same commands over M
 - **Personal data:** any column holding a personal value ends in `_sealed` and is written through `Vault.seal` with a context string. Never put personal values in the `event` table, logs, test snapshots or fixtures; tests use obvious fakes like `jane@example.com` and `602-555-01xx`.
 - **Broker catalog:** one file per broker in `brokers/`, written in your own words with `sources` cited. See `brokers/README.md`. Do not copy text from BADBOOL or other lists.
 - **CLI output:** JSON only on stdout, errors as `PdError` with a stable `code`.
-- **Jurisdictions:** Arizona and every state with a privacy law in effect are enabled (`ENABLED_JURISDICTIONS`); the laws, their citations and the request wording are in `PRIVACY_LAWS` in `packages/core/src/jurisdictions.ts`. Catalog entries without `jurisdictions` cover every enabled state. Other states are tracked as "State plan" issues and stay disabled until their plan is done.
+- **Jurisdictions:** every state and DC is enabled (`ENABLED_JURISDICTIONS`). State privacy laws, their citations and the request wording are in `PRIVACY_LAWS` in `packages/core/src/jurisdictions.ts`; a law that takes effect later is added on its effective date (its "State plan" issue stays open until then). Catalog entries without `jurisdictions` cover every enabled state.
 - **Planning:** the plan lives in `scripts/tracker/plan.ts` and in the GitHub issues and Project it seeds. Reference the issue a PR closes.

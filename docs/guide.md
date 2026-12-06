@@ -63,7 +63,7 @@ The first visit to http://localhost:4321 shows a short notice about what the app
 Open **Campaign** and use **Add someone**:
 
 - **Name to show here** is what the dashboard and messages call them. It doesn't need to be their full name.
-- **Where they live:** Arizona and the states with a privacy law are supported in this version. Other states are listed but can't be picked yet. See [States with a privacy law](#states-with-a-privacy-law) for what changes there.
+- **Where they live:** any state or DC. See [States with a privacy law](#states-with-a-privacy-law) for what changes where there's one.
 - **What to search for:** their full legal name and their current city at least. Add other names, past cities, phone numbers, emails, their date of birth and relatives' names if you have them. More details mean better matches and fewer listings to review by hand.
 - **Email for opt-out forms:** see [Opt-out email](#opt-out-email).
 - **Consent:** only add people who have said yes. Someone added without the box ticked is stored but paused, and isn't searched.
@@ -139,7 +139,11 @@ Each person also gets a one-time step to turn on Google's free [Results about yo
 
 ### States with a privacy law
 
-Nineteen states have a consumer privacy law in effect: California, Colorado, Connecticut, Delaware, Indiana, Iowa, Kentucky, Maryland, Minnesota, Montana, Nebraska, New Hampshire, New Jersey, Oregon, Rhode Island, Tennessee, Texas, Utah and Virginia. Their residents can make brokers stop selling their information, and the app also asks for it to be deleted. The laws have limits: none covers information a broker treats as public records, small businesses are left out, and in some states the right to delete doesn't reach data a broker bought elsewhere. For residents of these states, every opt-out cites their state's law: agents give it as the reason on forms, and steps you do by hand tell you what to say. Sites that refuse people in states without a privacy law are more likely to accept them. Florida's law only covers very large tech companies, so Florida isn't in this list yet.
+Nineteen states have a consumer privacy law in effect: California, Colorado, Connecticut, Delaware, Indiana, Iowa, Kentucky, Maryland, Minnesota, Montana, Nebraska, New Hampshire, New Jersey, Oregon, Rhode Island, Tennessee, Texas, Utah and Virginia. Their residents can make brokers stop selling their information, and the app also asks for it to be deleted. The laws have limits: none covers information a broker treats as public records, small businesses are left out, and in some states the right to delete doesn't reach data a broker bought elsewhere. For residents of these states, every opt-out cites their state's law: agents give it as the reason on forms, and steps you do by hand tell you what to say. Sites that refuse people in states without a privacy law are more likely to accept them. Florida's law only covers very large tech companies, so Florida is treated like a state without one.
+
+Nevada has no full privacy law, but its residents can tell a data broker not to sell their information (NRS 603A.346), so their opt-outs at people search and other data broker sites cite that. It doesn't reach other kinds of site, like face search or genealogy sites, and showing a listing usually isn't a "sale" under it, so expect less from it than from a full privacy law. Oklahoma and Louisiana (January 2027), Alabama (May 2027) and Vermont (January 2028) have laws on the way; they'll be added as each takes effect.
+
+In every other state, as in Arizona, brokers don't have to remove anyone. Most do when asked under their own published policy, and that's what the app asks for.
 
 ### California
 
