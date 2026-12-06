@@ -1,0 +1,1 @@
+ALTER TABLE `broker` ADD `entry` text DEFAULT '{}' NOT NULL;

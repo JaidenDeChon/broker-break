@@ -8,7 +8,24 @@ import { JURISDICTIONS } from "../jurisdictions";
  * under `sources`, but their wording is not copied.
  */
 
-const placeholder = z.enum(["first", "middle", "last", "full_name", "city", "state", "phone", "email", "zip"]);
+/**
+ * Placeholders a search URL may use. Values are URL-encoded. The *_slug forms
+ * are lowercase and dash-joined ("jane-doe", "tempe-az") for sites that put
+ * names in the path.
+ */
+export const SEARCH_PLACEHOLDERS = [
+  "first",
+  "middle",
+  "last",
+  "full_name",
+  "name_slug",
+  "city",
+  "city_slug",
+  "state",
+  "phone",
+  "email",
+] as const;
+const placeholder = z.enum(SEARCH_PLACEHOLDERS);
 
 const step = z.discriminatedUnion("action", [
   z.object({ action: z.literal("navigate"), url: z.url() }),

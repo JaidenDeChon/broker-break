@@ -4,7 +4,7 @@ import { PdError } from "./errors";
 /**
  * How a listing moves: found → pending_approval → submitted →
  * awaiting_confirmation → removed. A removed listing found again becomes
- * reappeared and starts over. Any open step can end in needs_human or failed,
+ * reappeared and starts over. A listing a person says isn't them is dismissed. Any open step can end in needs_human or failed,
  * and a person can send needs_human or failed back into the loop.
  */
 const OPEN: ListingStatus[] = ["found", "pending_approval", "submitted", "awaiting_confirmation", "reappeared"];
@@ -16,8 +16,9 @@ const NEXT: Record<ListingStatus, readonly ListingStatus[]> = {
   awaiting_confirmation: ["submitted", "removed"],
   removed: ["reappeared"],
   reappeared: ["pending_approval", "submitted"],
-  needs_human: ["found", "pending_approval", "submitted", "awaiting_confirmation"],
+  needs_human: ["found", "pending_approval", "submitted", "awaiting_confirmation", "dismissed"],
   failed: ["found", "submitted"],
+  dismissed: [],
 };
 
 export function allowedTransitions(from: ListingStatus): ListingStatus[] {

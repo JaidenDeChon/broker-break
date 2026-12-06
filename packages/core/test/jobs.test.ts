@@ -1,0 +1,292 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { recentEvents } from "../src/audit";
+import { syncCatalog } from "../src/catalog/sync";
+import { type Context, initialize, openContext } from "../src/context";
+import { readEvidence } from "../src/evidence";
+import { fillTemplate, nextJob, normalizeListingUrl, reportJob } from "../src/jobs";
+import { listListings } from "../src/listings";
+import { addPerson } from "../src/people";
+import { listUserSettings, setUserSetting, tokenUsage } from "../src/settings-keys";
+import { completeTask, listTasks } from "../src/tasks";
+import { tempPaths } from "./helpers";
+
+const broker = (slug: string, extra = "") => `
+slug: ${slug}
+name: ${slug}
+domain: ${slug}.com
+category: people_search
+tier: 1
+${extra}
+search:
+  url: https://${slug}.com/name/{name_slug}/{city_slug}
+  by: [name]
+opt_out:
+  method: form
+  url: https://${slug}.com/optout
+recheck_days: 30
+sources:
+  - title: test
+    url: https://example.org
+`;
+
+let paths: ReturnType<typeof tempPaths>;
+let catalogDir: string;
+let ctx: Context;
+
+beforeEach(async () => {
+  paths = tempPaths();
+  catalogDir = mkdtempSync(join(tmpdir(), "pd-brokers-"));
+  writeFileSync(join(catalogDir, "parentco.yaml"), broker("parentco"));
+  writeFileSync(join(catalogDir, "childco.yaml"), broker("childco", "parent: parentco"));
+  process.env.PD_BROKERS_DIR = catalogDir;
+  await initialize(paths, { actor: "test" });
+  ctx = await openContext(paths, "claude-code");
+});
+
+afterEach(() => {
+  paths.cleanup();
+  rmSync(catalogDir, { recursive: true, force: true });
+  delete process.env.PD_BROKERS_DIR;
+});
+
+const jane = () =>
+  addPerson(ctx, {
+    displayName: "Jane",
+    jurisdiction: "AZ",
+    consent: true,
+    identifiers: [
+      { kind: "name", value: "Jane Q Doe" },
+      { kind: "city", value: "Tempe, AZ" },
+      { kind: "city", value: "Mesa, AZ", current: false },
+      { kind: "dob", value: "1990-06-15" },
+      { kind: "email", value: "jane@example.com" },
+      { kind: "phone", value: "6025550100" },
+      { kind: "relative", value: "John Doe" },
+    ],
+  });
+
+describe("pd next", () => {
+  test("syncs the catalog and hands out a parent company first, with only the data the search uses", () => {
+    const p = jane();
+    const { job, catalogSynced } = nextJob(ctx, {}, new Date("2026-12-06T12:00:00Z"));
+    expect(catalogSynced).toBe(true);
+    expect(job?.broker.slug).toBe("parentco");
+    expect(job?.personId).toBe(p.id);
+    expect(job?.search.names).toEqual(["Jane Q Doe"]);
+    expect(job?.search.cities).toEqual(["Tempe, AZ"]);
+    expect(job?.search.urls).toEqual(["https://parentco.com/name/jane-q-doe/tempe-az"]);
+    expect(job?.search.emails).toBeUndefined();
+    expect(job?.search.phones).toBeUndefined();
+    expect(job?.match).toEqual({ age: 36, pastCities: ["Mesa, AZ"], relatives: ["John Doe"] });
+    expect(JSON.stringify(job)).not.toContain("1990");
+  });
+
+  test("leases a job so it isn't handed out twice, then nothing is due", () => {
+    jane();
+    const now = new Date("2026-12-06T12:00:00Z");
+    const a = nextJob(ctx, {}, now).job!;
+    const b = nextJob(ctx, {}, now).job!;
+    expect(new Set([a.broker.slug, b.broker.slug])).toEqual(new Set(["parentco", "childco"]));
+    expect(nextJob(ctx, {}, now).job).toBeNull();
+  });
+
+  test("an expired lease is handed out again", () => {
+    jane();
+    nextJob(ctx, {}, new Date("2026-12-06T12:00:00Z"));
+    nextJob(ctx, {}, new Date("2026-12-06T12:00:00Z"));
+    expect(nextJob(ctx, {}, new Date("2026-12-06T15:00:00Z")).job).not.toBeNull();
+  });
+
+  test("re-scans after the sweep interval, sooner when a listing is open", () => {
+    jane();
+    const day = (n: number) => new Date(Date.UTC(2026, 11, 6 + n, 12));
+    const a = nextJob(ctx, {}, day(0)).job!;
+    reportJob(
+      ctx,
+      a.id,
+      { result: "found", listings: [{ url: `https://${a.broker.slug}.com/p/1`, matched: ["name"], confidence: 90 }] },
+      day(0),
+    );
+    const b = nextJob(ctx, {}, day(0)).job!;
+    reportJob(ctx, b.id, { result: "not_found" }, day(0));
+    expect(nextJob(ctx, {}, day(6)).job).toBeNull();
+    const recheck = nextJob(ctx, {}, day(7)).job!;
+    expect(recheck.broker.slug).toBe(a.broker.slug);
+    reportJob(ctx, recheck.id, { result: "not_found" }, day(7));
+    setUserSetting(ctx, "frequency.full_sweep_days", "10");
+    expect(nextJob(ctx, {}, day(10)).job?.broker.slug).toBe(b.broker.slug);
+  });
+
+  test("skips people without a legal name and says why", () => {
+    addPerson(ctx, { displayName: "Nick", jurisdiction: "AZ", consent: true });
+    const r = nextJob(ctx, {}, new Date());
+    expect(r.job).toBeNull();
+    expect(r.skipped?.[0]?.reason).toContain("legal name");
+  });
+
+  test("inactive people get no jobs", () => {
+    addPerson(ctx, {
+      displayName: "Sam",
+      jurisdiction: "AZ",
+      consent: false,
+      identifiers: [{ kind: "name", value: "Sam Roe" }],
+    });
+    expect(nextJob(ctx, {}, new Date()).job).toBeNull();
+  });
+
+  test("logs what kinds of data were handed out, never the values", () => {
+    jane();
+    nextJob(ctx);
+    const issued = recentEvents(ctx.db).find((e) => e.action === "job.issue");
+    expect(issued?.actor).toBe("claude-code");
+    expect(JSON.stringify(issued)).not.toContain("Jane");
+    expect(issued?.details).toMatchObject({ handedOut: { names: 1, cities: 1, age: true } });
+  });
+});
+
+describe("pd report", () => {
+  test("confident listings are found; uncertain ones become review tasks", () => {
+    jane();
+    const job = nextJob(ctx).job!;
+    const r = reportJob(ctx, job.id, {
+      result: "found",
+      listings: [
+        { url: "https://www.PARENTCO.com/p/jane-doe/#top", matched: ["name", "city", "age"], confidence: 92 },
+        { url: "https://parentco.com/p/jane-doe-2", matched: ["name"], confidence: 40 },
+      ],
+    });
+    expect(r.listings.map((l) => l.status)).toEqual(["found", "needs_human"]);
+    expect(r.tasks).toHaveLength(1);
+    const listed = listListings(ctx, { reveal: true });
+    expect(listed.map((l) => l.url).sort()).toEqual([
+      "https://parentco.com/p/jane-doe",
+      "https://parentco.com/p/jane-doe-2",
+    ]);
+    expect(listListings(ctx)[0]).not.toHaveProperty("url");
+  });
+
+  test("a review decides between found and dismissed", () => {
+    jane();
+    const job = nextJob(ctx).job!;
+    reportJob(ctx, job.id, {
+      result: "found",
+      listings: [
+        { url: "https://parentco.com/p/a", matched: ["name"], confidence: 30 },
+        { url: "https://parentco.com/p/b", matched: ["name"], confidence: 30 },
+      ],
+    });
+    const [t1, t2] = listTasks(ctx);
+    expect(() => completeTask(ctx, t1!.id)).toThrow(/decision/);
+    completeTask(ctx, t1!.id, { decision: "match" });
+    completeTask(ctx, t2!.id, { decision: "not_match" });
+    expect(
+      listListings(ctx)
+        .map((l) => l.status)
+        .sort(),
+    ).toEqual(["dismissed", "found"]);
+    expect(listTasks(ctx)).toEqual([]);
+  });
+
+  test("a removed listing found again becomes reappeared", () => {
+    jane();
+    const day = (n: number) => new Date(Date.UTC(2026, 11, 6 + n, 12));
+    const first = nextJob(ctx, {}, day(0)).job!;
+    const url = `https://${first.broker.slug}.com/p/1`;
+    const { listings } = reportJob(
+      ctx,
+      first.id,
+      { result: "found", listings: [{ url, matched: ["name"], confidence: 90 }] },
+      day(0),
+    );
+    ctx.db.$client.prepare("UPDATE listing SET status = 'removed' WHERE id = ?").run(listings[0]!.id);
+    reportJob(ctx, nextJob(ctx, {}, day(0)).job!.id, { result: "not_found" }, day(0));
+    const again = nextJob(ctx, {}, day(31)).job!;
+    const r = reportJob(
+      ctx,
+      again.id,
+      { result: "found", listings: [{ url, matched: ["name"], confidence: 90 }] },
+      day(31),
+    );
+    expect(r.listings[0]).toMatchObject({ id: listings[0]!.id, status: "reappeared", isNew: false });
+  });
+
+  test("stores evidence encrypted", () => {
+    jane();
+    const job = nextJob(ctx).job!;
+    const shot = join(catalogDir, "shot.png");
+    writeFileSync(shot, "PNG-BYTES-Jane-Q-Doe");
+    const r = reportJob(ctx, job.id, {
+      result: "found",
+      listings: [{ url: "https://parentco.com/p/1", matched: ["name"], confidence: 90, evidence: shot }],
+    });
+    const row = ctx.db.$client.prepare("SELECT snapshot_path FROM listing").get() as { snapshot_path: string };
+    const raw = Bun.file(join(paths.dataDir, row.snapshot_path));
+    expect(raw.size).toBeGreaterThan(0);
+    expect(new TextDecoder().decode(readEvidence(ctx, row.snapshot_path, r.listings[0]!.id))).toBe(
+      "PNG-BYTES-Jane-Q-Doe",
+    );
+  });
+
+  test("a blocked search becomes a captcha task", () => {
+    jane();
+    const job = nextJob(ctx).job!;
+    reportJob(ctx, job.id, { result: "blocked" });
+    expect(listTasks(ctx).map((t) => t.kind)).toEqual(["captcha"]);
+  });
+
+  test("rejects bad reports", () => {
+    jane();
+    const job = nextJob(ctx).job!;
+    expect(() => reportJob(ctx, job.id, { result: "found" })).toThrow(/at least one listing/);
+    expect(() =>
+      reportJob(ctx, job.id, {
+        result: "found",
+        listings: [{ url: "https://other.com/x", matched: [], confidence: 90 }],
+      }),
+    ).toThrow(/isn't on/);
+    expect(() =>
+      reportJob(ctx, job.id, {
+        result: "found",
+        listings: [{ url: "https://parentco.com/x", matched: [], confidence: 900 }],
+      }),
+    ).toThrow(/0 to 100/);
+    expect(() => reportJob(ctx, "scn_nope", { result: "not_found" })).toThrow(/No job/);
+    reportJob(ctx, job.id, { result: "not_found" });
+    expect(() => reportJob(ctx, job.id, { result: "not_found" })).toThrow(/already reported/);
+  });
+});
+
+describe("helpers", () => {
+  test("fillTemplate encodes values and refuses missing ones", () => {
+    expect(fillTemplate("https://x.com/?n={full_name}", { full_name: "Jane Doe" })).toBe("https://x.com/?n=Jane%20Doe");
+    expect(fillTemplate("https://x.com/{phone}", {})).toBeNull();
+  });
+
+  test("normalizeListingUrl", () => {
+    expect(normalizeListingUrl("HTTPS://WWW.Example.com/a/b/#x")).toBe("https://example.com/a/b");
+    expect(() => normalizeListingUrl("ftp://x")).toThrow();
+  });
+
+  test("token usage labels", () => {
+    expect(tokenUsage("frequency.full_sweep_days", 30)).toBe("low");
+    expect(tokenUsage("frequency.full_sweep_days", 7)).toBe("medium");
+    expect(tokenUsage("frequency.full_sweep_days", 1)).toBe("very high");
+    expect(listUserSettings(ctx).map((s) => s.key)).toContain("frequency.full_sweep_days");
+  });
+
+  test("syncCatalog removes a broker that left the catalog, keeps one with history", () => {
+    jane();
+    syncCatalog(ctx, catalogDir);
+    const job = nextJob(ctx).job!;
+    reportJob(ctx, job.id, { result: "not_found" });
+    rmSync(join(catalogDir, "parentco.yaml"));
+    writeFileSync(join(catalogDir, "childco.yaml"), broker("childco"));
+    rmSync(join(catalogDir, "childco.yaml"));
+    const r = syncCatalog(ctx, catalogDir);
+    expect(r.kept).toEqual(["parentco"]);
+    expect(r.removed).toEqual(["childco"]);
+  });
+});
