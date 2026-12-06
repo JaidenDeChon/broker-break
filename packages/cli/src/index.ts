@@ -44,6 +44,7 @@ import {
   type Report,
   readDiscordToken,
   readKey,
+  readTwilioCredentials,
   removeIdDocument,
   removeIdentifier,
   removeMailbox,
@@ -58,12 +59,15 @@ import {
   setIdDocument,
   setMailbox,
   setOptOutEmail,
+  setSmsSetup,
   setUserSetting,
   sodiumReady,
   status,
   syncCatalog,
   syncDiscord,
+  syncSms,
   toRecoveryCode,
+  twilioApi,
   unlockVault,
   writeBackup,
   writeKeyFile,
@@ -473,6 +477,52 @@ discordCmd
           queueHumanSteps(ctx);
           const r = await syncDiscord(ctx, api);
           if (r.posted || r.answered || r.failed) print({ at: new Date().toISOString(), ...r });
+        } catch (e) {
+          printError(e);
+        }
+        await Bun.sleep(every);
+      }
+    } catch (e) {
+      printError(e);
+      process.exitCode = 1;
+    }
+  });
+
+const smsCmd = program.command("sms").description("Text tasks through Twilio and take answers from replies (paid)");
+
+smsCmd
+  .command("setup")
+  .requiredOption("--from <number>", "your Twilio number, like +16025550100")
+  .requiredOption("--to <number>", "a number to text, whose replies count (repeatable)", collect)
+  .action(
+    run(async (opts: { from: string; to: string[] }) => setSmsSetup(await context(), { from: opts.from, to: opts.to })),
+  );
+
+smsCmd
+  .command("sync")
+  .description("Text new tasks and read replies once")
+  .action(
+    run(async () => {
+      const ctx = await context();
+      queueHumanSteps(ctx);
+      return syncSms(ctx, twilioApi(readTwilioCredentials()));
+    }),
+  );
+
+smsCmd
+  .command("run")
+  .description("Keep texting tasks and reading replies (the sms service in compose.yaml)")
+  .option("--interval <seconds>", "seconds between passes", "60")
+  .action(async (opts: { interval: string }) => {
+    const every = Math.max(15, Number(opts.interval) || 60) * 1000;
+    try {
+      const ctx = await waitForContext(actor());
+      const api = twilioApi(readTwilioCredentials());
+      for (;;) {
+        try {
+          queueHumanSteps(ctx);
+          const r = await syncSms(ctx, api);
+          if (r.sent || r.answered || r.failed) print({ at: new Date().toISOString(), ...r });
         } catch (e) {
           printError(e);
         }

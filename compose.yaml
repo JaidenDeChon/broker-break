@@ -52,6 +52,24 @@ services:
       - discord_token
     depends_on: [app]
 
+  # Optional, paid: texts tasks through Twilio and takes answers from replies.
+  # Start it with: docker compose --profile sms up -d
+  sms:
+    image: broker-break:local
+    profiles: [sms]
+    restart: unless-stopped
+    init: true
+    command: ["pd", "--actor", "sms", "sms", "run"]
+    environment:
+      PD_TWILIO_FILE: /run/secrets/twilio
+    volumes:
+      - ${BROKER_BREAK_DATA:-broker-break-data}:/data
+      - unlocked:/run/broker-break
+    secrets:
+      - vault_key
+      - twilio
+    depends_on: [app]
+
 secrets:
   vault_key:
     # Created before the first start; see the README. Kept outside the data
@@ -66,6 +84,10 @@ secrets:
   discord_token:
     # A Discord bot token, only needed with the discord profile.
     file: ./secrets/discord_token
+
+  twilio:
+    # "ACCOUNT_SID:AUTH_TOKEN" from the Twilio console, only needed with the sms profile.
+    file: ./secrets/twilio
 
   hibp_key:
     # Optional: a Have I Been Pwned API key for breach watch. Leave the file

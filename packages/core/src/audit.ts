@@ -7,7 +7,7 @@ import { PdError } from "./errors";
 export type Actor = string;
 
 /** Actors that stand for a person. Agents pass their own name with --actor. */
-export const PERSON_ACTORS = ["cli", "dashboard", "discord"] as const;
+export const PERSON_ACTORS = ["cli", "dashboard", "discord", "sms"] as const;
 
 /**
  * Refuses actions only a person may take, such as answering a task or

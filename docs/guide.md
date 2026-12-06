@@ -184,6 +184,21 @@ Steps that need you can arrive as Discord messages, which you answer by replying
 
 Each step arrives as one message. Reply to that message with an answer such as "done", "skip", "yes", "no", "match", "not me" or "ok". Only replies from the user ids you listed count. Messages name the person by their display name and the site, never their details. The **Messages** page shows what was sent and your replies, with **Send again** if a message got lost.
 
+## Text messages (optional, paid)
+
+Steps can also arrive as text messages through [Twilio](https://www.twilio.com/), which charges per text and for the number. In the US, texting from an ordinary number needs A2P 10DLC registration (or toll-free verification for a toll-free number) before carriers deliver it; Twilio walks you through it, and it can take days.
+
+1. Buy a number in the Twilio console and finish its registration.
+2. Put `ACCOUNT_SID:AUTH_TOKEN` (both from the console's front page) into `secrets/twilio`, and run the installer again so the app can read it.
+3. Run, with your Twilio number and the numbers to text (each can answer):
+
+   ```sh
+   docker compose exec app pd sms setup --from +16025550100 --to +16025550111
+   docker compose --profile sms up -d
+   ```
+
+Each step arrives as a text with a short number, like "#12". Reply with the number and your answer, like "12 done" or "12 skip"; the text lists the answers it takes. Only replies from the numbers you listed count. Since a text's sender can be faked, sending your redacted ID is never approved by text: those steps say to answer on the dashboard or in Discord. Replies are fetched from Twilio every minute, so nothing on the internet has to reach your computer. Texts carry the person's display name, the site and the step's short note, which go through Twilio and your carrier, so keep display names to first names or nicknames. Once a text is delivered or a reply handled, its words are removed from Twilio's message log (a removal that keeps failing for three days is noted in the activity log). Carriers' STOP and HELP words are left to Twilio. Run either the `sms` service or `pd sms sync`, not both at once.
+
 ## Redacted ID
 
 A few sites only remove a listing if they get a photo ID. If you want to allow that, make a copy of the ID with the number, address and barcode blacked out, then:
