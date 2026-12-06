@@ -99,6 +99,13 @@ function personOnlyStep(entry: BrokerEntry): { step: HumanStep; say: string } | 
   if (o.method === "phone") return { step: "phone", say: `Call ${o.phone ?? "the number on the site"} to opt out.` };
   if (o.method === "mail") return { step: "manual", say: "This site takes opt-outs by letter only." };
   if (o.method === "account") return { step: "manual", say: "This opt-out runs in the person's own account." };
+  // Work contact sites are keyed on a work email, which only the person knows; agents hold personal addresses.
+  if (entry.category === "b2b") {
+    return {
+      step: "manual",
+      say: "This site lists work contact details, found by work email address, so use the work address it may hold.",
+    };
+  }
   // Face search sites start from a photo of the person's face, which agents don't handle.
   if (entry.category === "face_search") {
     const id = o.steps.find((s) => s.action === "human" && s.task === "id_upload");

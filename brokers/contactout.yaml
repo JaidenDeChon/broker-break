@@ -7,7 +7,7 @@ tier: 3
 search:
   url: "https://contactout.com/"
   by: [name]
-  match_hints: [employer, city]
+  match_hints: [city]
   requires_account: true
 opt_out:
   method: form
@@ -23,4 +23,4 @@ sources:
     url: https://joindeleteme.com/opt-out-guides/contactout-opt-out-guide/
   - title: "Opt-out manual 2026"
     url: https://github.com/thumpersecure/opt-out-manual-2026
-notes: 'Work contact details found through its browser extension. Profiles only show to signed-in users, so a person finds the link (a web search for the name plus contactout.com often works). The form is also linked as "Do Not Sell My Info" in the site footer; support@contactout.com takes requests by email if it fails. Listings have been seen coming back.'
+notes: 'Work contact details found through its browser extension. Profiles only show to signed-in users, so a person finds the link (a web search for the name plus contactout.com often works). The form is also linked as "Do Not Sell My Info" in the site footer, and it may ask you to verify and claim the profile first; support@contactout.com takes requests by email. Listings have been seen coming back.'

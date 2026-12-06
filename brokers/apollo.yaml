@@ -20,4 +20,4 @@ sources:
     url: https://joindeleteme.com/opt-out-guides/apollo-opt-out-guide/
   - title: "Opt-out manual 2026"
     url: https://github.com/thumpersecure/opt-out-manual-2026
-notes: 'Business contact data keyed on work email, like ZoomInfo. The form sends a verification link to the address being removed, so it only works for addresses the person can read. Also linked as "Don''t Sell My Info" in the site footer.'
+notes: 'Same flow as ZoomInfo: a verification link goes to the work address being removed. Also linked as "Don''t Sell My Info" in the site footer.'

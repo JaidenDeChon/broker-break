@@ -20,4 +20,4 @@ sources:
     url: https://joindeleteme.com/opt-out-guides/peopledatalabs-opt-out-guide/
   - title: "Opt-out manual 2026"
     url: https://github.com/thumpersecure/opt-out-manual-2026
-notes: 'Sells profiles built from work and social data to other companies. The privacy request (also "Make a Privacy Request" in the site footer) asks who you are (pick Consumer), what you want (Delete my data), an email address and the state you live in, then emails a verification link. If the job has no legal field to name the state, report needs_human with step manual. Deletion runs within 14 days. privacy@peopledatalabs.com takes requests by email.'
+notes: 'Sells profiles built from work and social data to other companies. The privacy request (also "Make a Privacy Request" in the site footer) asks who you are (pick Consumer), what you want (Delete my data) and an email address, then emails a verification link; the page it opens asks for your state of residence. Deletion runs within 14 days. privacy@peopledatalabs.com takes requests by email.'
