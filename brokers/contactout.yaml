@@ -1,0 +1,26 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: contactout
+name: "ContactOut"
+domain: contactout.com
+category: b2b
+tier: 3
+search:
+  url: "https://contactout.com/"
+  by: [name]
+  match_hints: [employer, city]
+  requires_account: true
+opt_out:
+  method: form
+  url: "https://contactout.com/optout"
+  needs: [listing_url, name, optout_email]
+  captcha: true
+recheck_days: 90
+turnaround_days: 2
+sources:
+  - title: "California data broker registry, 2026 (CPPA)"
+    url: https://cppa.ca.gov/data_broker_registry
+  - title: "DeleteMe, ContactOut opt-out guide"
+    url: https://joindeleteme.com/opt-out-guides/contactout-opt-out-guide/
+  - title: "Opt-out manual 2026"
+    url: https://github.com/thumpersecure/opt-out-manual-2026
+notes: 'Work contact details found through its browser extension. Profiles only show to signed-in users, so a person finds the link (a web search for the name plus contactout.com often works). The form is also linked as "Do Not Sell My Info" in the site footer; support@contactout.com takes requests by email if it fails. Listings have been seen coming back.'

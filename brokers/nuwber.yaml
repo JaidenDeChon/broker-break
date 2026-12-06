@@ -1,0 +1,28 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: nuwber
+name: "Nuwber"
+domain: nuwber.com
+category: people_search
+tier: 2
+search:
+  url: "https://nuwber.com/"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://nuwber.com/removal/link"
+  needs: [listing_url, optout_email]
+  needs_email_confirm: true
+  captcha: true
+  steps:
+    - action: wait_for_email
+recheck_days: 60
+turnaround_days: 7
+sources:
+  - title: "California data broker registry, 2026 (CPPA)"
+    url: https://cppa.ca.gov/data_broker_registry
+  - title: "Recording Law, How to Opt Out of Nuwber (2026)"
+    url: https://www.recordinglaw.com/us-laws/data-privacy-laws/data-broker-opt-out/nuwber-opt-out/
+  - title: "Opt-out manual 2026"
+    url: https://github.com/thumpersecure/opt-out-manual-2026
+notes: "Search by name and state, then file each profile link separately. nuwber.com/removal (without /link) is a dead page. The form has a reCAPTCHA checkbox."
