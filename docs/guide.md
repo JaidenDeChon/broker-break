@@ -1,10 +1,10 @@
 # Broker Break user guide
 
-This guide covers installing Broker Break, adding the people it protects, and the optional extras: an agent token, an opt-out email inbox, Discord messages and a redacted ID. It ends with backups, updates and troubleshooting.
+This guide covers installing Broker Break, adding the people it protects, and the optional extras: the AI the agent uses, an opt-out email inbox, Discord messages and a redacted ID. It ends with backups, updates and troubleshooting.
 
 Broker Break runs on your own computer in Docker, and the data stays there, encrypted. There's no Broker Break account or server. What does leave your computer:
 
-- **The agent's work goes to Anthropic.** The built-in agent is Claude Code on your own Claude account. For each job it sees the details that one site's search or form needs (for example a name and city), and the pages it visits. That's processed by Anthropic under your account's terms.
+- **The agent's work goes to the AI you choose**: Claude, ChatGPT, Gemini, another provider, or a model on your own computer, in which case it stays there. For each job the AI sees the details that one site's search or form needs (for example a name and city), and the pages the agent visits. A cloud AI processes that under your account's terms with it. [Let the agent work](#let-the-agent-work) lists who sees what for each choice.
 - **The agent's browser visits data broker sites**, which see what's typed into their forms, as they would if you did it yourself.
 - **Discord messages**, if you set them up, include a person's display name and the site, never their details.
 - **Your opt-out inbox** is read over IMAP, if you set that up.
@@ -39,12 +39,12 @@ The installer:
 2. Asks where to keep the data. A Docker volume is the default and the best choice on every system. A folder you choose also works, but on macOS and Windows it's slower and its file locking is less reliable.
 3. Builds the app. The first build takes a few minutes.
 4. Creates the vault key in `secrets/vault.key` and shows its **recovery code** once. Save the code in a password manager. Without the key file or the code, the data can't be decrypted by anyone, you included.
-5. Optionally asks for a Claude token (see [Let the agent work](#let-the-agent-work)).
-6. Starts the app and opens http://localhost:4321.
+5. Starts the app and optionally asks which AI the agent should use, with its key (see [Let the agent work](#let-the-agent-work)).
+6. Opens http://localhost:4321.
 
 Run the installer again at any time. It keeps the existing key and data. Options (Windows names in brackets):
 
-- `--yes` (`-Yes`): don't ask anything; use a Docker volume and skip the token.
+- `--yes` (`-Yes`): don't ask anything; use a Docker volume and choose the AI later in the dashboard.
 - `--data <folder>` (`-Data`): keep the data in a new or empty folder.
 - `--dir <folder>` (`-Dir`): where to download the app when the installer isn't run from a clone.
 - `--recover` (`-Recover`): rebuild a lost `secrets/vault.key` from the recovery code (see [Backups](#backups)).
@@ -79,36 +79,72 @@ Also under **Campaign**:
 - **Search the web:** how often the agent searches the open web for each person, to find sites the catalog doesn't cover. Monthly is the default.
 - **Look for new data brokers:** how often the agent checks a public list of brokers for sites the catalog is missing. This one is for the whole household. Monthly is the default.
 
-Each choice shows **Token usage: low, medium, high or very high**. That's a rough guide to how much of your Claude plan or API budget the agent will use. Checking more often finds things sooner and costs more.
+Each choice shows **Token usage: low, medium, high or very high**. That's a rough guide to how much of your AI plan or API budget the agent will use. A model on your own computer costs nothing per token, but runs slower. Checking more often finds things sooner and costs more.
 
 ## Let the agent work
 
-The built-in agent is Claude Code, running inside the container with only two tools: the job list and a headless browser. To turn it on:
+The agent does the searching and form-filling. Broker Break works with almost any AI, and you choose which under **Settings > AI agent** (the installer also asks). Whichever you pick, the agent gets the same two tools, the job list and a private headless browser, and the same limits. Your saved data, the key file and the browser stay on your computer every time.
 
-1. Install Claude Code on your computer and run `claude setup-token`.
-2. Paste the token when the installer asks, or put it in `secrets/claude_token` yourself and run the installer again so the app picks it up.
+What each choice needs, and who sees each job's details and the pages the agent reads:
 
-Then the app checks every hour for due work and starts the agent when there is some. **Check now** on the Overview page starts a check right away. Without a token, the app still tracks everything and queues the steps that need you, but nothing searches or files opt-outs.
+- **Claude:** a token from `claude setup-token` (your Claude plan), or an Anthropic API key. Seen by Anthropic.
+- **ChatGPT (OpenAI):** an [OpenAI API key](https://platform.openai.com/api-keys). A ChatGPT subscription isn't an API key. Seen by OpenAI.
+- **Gemini (Google):** a [Gemini API key](https://aistudio.google.com/apikey). Seen by Google.
+- **OpenRouter:** an [OpenRouter key](https://openrouter.ai/keys), for hundreds of models from many companies. Seen by OpenRouter and by the company that runs the model you pick.
+- **Ollama:** Ollama and a model on your own computer (below). Seen by nobody else.
+- **Any OpenAI-compatible API:** the API's address, a model id and, if it needs one, a key. Groq, Mistral, DeepSeek, xAI, Together, Azure OpenAI and most others work, as do local servers such as LM Studio, vLLM and llama.cpp. Seen by whoever runs that address; a server on your computer or home network keeps everything at home.
+- **Your own agent (MCP):** an agent you start yourself, such as Codex, Gemini CLI, Cursor or Goose (below). Seen by whatever service that agent uses.
 
-### Use a local model (Ollama) instead of Claude
+"Job details" means only what one site's search or form needs, for example a name and city. Each AI company handles them under your account's terms with it. OpenAI is asked not to store anything (`store: false`).
 
-The agent can use a model running on your own computer through [Ollama](https://docs.ollama.com/integrations/claude-code), so searches and personal details never go to a cloud model and no Claude token is needed. Claude Code still drives it, with the same tools and limits; Ollama answers in Claude's place.
+To set it up, open **Settings > AI agent**, pick one, fill in the model and key, and press **Save**. **Test connection** sends one small request with no personal details in it. The key is stored encrypted with your other data, and the dashboard never shows it again. Switching to another provider or address removes the saved key, so one company's key is never sent to another. The Overview page shows which AI is working under **Check now**.
+
+From a terminal, the same is:
+
+```sh
+docker compose exec app pd agent show
+printf '%s\n' "$KEY" | docker compose exec -T app pd agent use openai --model gpt-6-luna --key-stdin
+docker compose exec app pd agent test
+```
+
+Model names change often. Use one from the provider's own list that can call tools ("function calling"). Then the app checks every hour for due work and starts the agent when there is some. **Check now** on the Overview page starts a check right away. Without a working AI, the app still tracks everything and queues the steps that need you, but nothing searches or files opt-outs.
+
+How it runs: Claude and Ollama run through Claude Code inside the container, with its own shell, file and web tools turned off. Every other provider runs through Broker Break's own small agent loop, which talks to the provider's API and only ever calls the two tools. It sends the instructions, the job and what the browser reads, keeps only the last few pages in full so each request stays small, and stops after an hour or 60 turns a job.
+
+Smaller and cheaper models make more mistakes: expect more matches sent to you for review and more jobs reported as needing a person.
+
+### Use a local model (Ollama)
+
+The agent can use a model running on your own computer through [Ollama](https://docs.ollama.com/integrations/claude-code), so searches and personal details never go to a cloud model and no token is needed. Claude Code still drives it, with the same tools and limits; Ollama answers in Claude's place.
 
 1. Install Ollama and pull a model that can call tools, such as `ollama pull qwen3.5`. Cloud models (names ending in `cloud`) run on Ollama's servers, so Broker Break refuses them.
 2. Give it a large context window: Ollama's default is too small for the agent's instructions and web pages, and it drops the overflow without saying so. Set `OLLAMA_CONTEXT_LENGTH=65536` (or more) where Ollama starts. With the usual Linux install that's `sudo systemctl edit ollama`, adding `Environment="OLLAMA_CONTEXT_LENGTH=65536"` under `[Service]`; on macOS and Windows, set it as a user environment variable and restart Ollama.
 3. Let the container reach it. Docker Desktop (macOS and Windows) does this already. On Linux, Ollama listens only on `127.0.0.1`, which the container can't reach: in the same `systemctl edit ollama`, add `Environment="OLLAMA_HOST=172.17.0.1"` (Docker's bridge address; `ip addr show docker0` shows yours). Avoid `0.0.0.0`: Ollama has no password, so that lets anyone on your network use it.
-4. Add two lines to `.env` next to `compose.yaml`, then run `docker compose up -d`:
+4. Under **Settings > AI agent**, pick **Ollama**, enter `http://host.docker.internal:11434` and the model, and press **Save**, then **Test connection**.
 
-   ```sh
-   PD_OLLAMA_URL=http://host.docker.internal:11434
-   PD_AGENT_MODEL=qwen3.5
-   ```
+Claude Code's own error reports and telemetry are turned off in this mode too. Installs from before the dashboard choice existed set `PD_OLLAMA_URL` and `PD_AGENT_MODEL` in `.env`; those still work until a choice is saved in the dashboard. Other local servers (LM Studio, vLLM, llama.cpp, or Ollama's own OpenAI-compatible address, `http://host.docker.internal:11434/v1`) work through **Any OpenAI-compatible API**, with the same reach and context-window advice.
 
-Remove them to go back to Claude. Claude Code's own error reports and telemetry are turned off in this mode too. Smaller models make more mistakes: expect more matches sent to you for review and more jobs reported as needing a person. With the agent on your computer (below), set the same two variables when running the script instead, with Ollama's local address: `PD_OLLAMA_URL=http://localhost:11434 PD_AGENT_MODEL=qwen3.5 ./scripts/host-agent.sh` (`-OllamaUrl` and `-Model` on Windows).
+### Use your own agent (Codex, Gemini CLI, Cursor and others)
 
-### Run the agent on your computer instead
+Any agent that speaks [MCP](https://modelcontextprotocol.io) can do the work instead. Pick **Your own agent (MCP)** under **Settings > AI agent**, so the app stops starting its own runs. Then, from the Broker Break folder:
 
-If you'd rather Claude Code ran on your own computer, signed in as you (no token in `secrets/`), turn on **Settings > Run the agent on my computer**. The app then stops starting agent runs, and you run `scripts/host-agent.sh` (`scripts\host-agent.ps1` on Windows) from the Broker Break folder whenever you like. It asks the app what's due, starts Claude Code with the same limits as the built-in agent, and points both of its tools into the container, so your data, the key and the browser stay there. Claude Code runs in an empty folder with only those tools: your own Claude Code settings, hooks and plugins aren't loaded, and it keeps no transcript, since one would hold personal details. One run goes at a time; a run that died is cleaned up after an hour. It needs Claude Code installed and the app running.
+```sh
+docker compose exec -T app pd agent mcp-config --compose-file "$PWD/compose.yaml"
+docker compose exec -T app pd agent instructions > broker-break-agent.md
+```
+
+The first prints the two tools as MCP servers (`mcpServers`, the format most agents read) and, for Codex, ready-made `codex mcp add` commands. Both servers start inside the container through `docker compose exec`, so the data, the key and the browser stay there. Give your agent `broker-break-agent.md` as its instructions and ask it to work through due jobs.
+
+Broker Break can't limit an agent it doesn't start. Before you use one:
+
+- Allow only the tools listed under `allowTools` in that output. The browser server offers others, such as running code in the page, that the built-in agent never gets.
+- Turn off the agent's shell, file and web tools, or at least run it in an empty folder. The `secrets` folder next to `compose.yaml` holds the vault key, and a data broker page could try to talk an agent into reading it.
+- Don't let it keep transcripts if you can help it: they would hold the details jobs hand out.
+- Only a person may change which AI the agent uses or finish a step that needs you, but the app can only tell a person from an agent by what the command says it is. An agent with a shell could claim to be you, which is one more reason to turn its shell off.
+
+### Run Claude Code on your computer instead
+
+This is for Claude. If you'd rather Claude Code ran on your own computer, signed in as you (no token saved in the app), turn on **Settings > Run the agent on my computer**. The app then stops starting agent runs, and you run `scripts/host-agent.sh` (`scripts\host-agent.ps1` on Windows) from the Broker Break folder whenever you like. It asks the app what's due, starts Claude Code with the same limits as the built-in agent, and points both of its tools into the container, so your data, the key and the browser stay there. Claude Code runs in an empty folder with only those tools: your own Claude Code settings, hooks and plugins aren't loaded, and it keeps no transcript, since one would hold personal details. One run goes at a time; a run that died is cleaned up after an hour. It needs Claude Code installed and the app running.
 
 To run it on a schedule:
 
@@ -117,7 +153,7 @@ To run it on a schedule:
 
 `MAX_JOBS` (`-MaxJobs`) sets jobs per run (10 by default). Your computer has to be awake for a scheduled run, which is why the container is the default.
 
-To use another agent instead (a local model, or your own setup), see [`AGENTS.md`](../AGENTS.md).
+With Ollama chosen in the app, the script needs Ollama's address on your computer, and stops without it rather than using Claude instead: with Ollama's local address: `PD_OLLAMA_URL=http://localhost:11434 PD_AGENT_MODEL=qwen3.5 ./scripts/host-agent.sh` (`-OllamaUrl` and `-Model` on Windows).
 
 ## What needs you
 
@@ -324,7 +360,7 @@ The installer rebuilds the app and restarts it. Database changes apply on their 
   ```
 
 - **"Too many tries":** after five wrong passwords, sign-in waits a minute.
-- **Nothing is happening:** check that `secrets/claude_token` holds a token, then look at **Activity** for the latest checks. "Agent couldn't start" usually means the token is missing or expired.
+- **Nothing is happening:** open **Settings > AI agent**. It says **Not ready** and why when a key or model is missing, and **Test connection** shows what the provider answers. Then look at **Activity** for the latest checks. "Agent couldn't start" usually means the key is missing, expired or out of credit.
 - **A listing is marked Failed:** that happens when a site refused the opt-out, when you skipped a step, or when the listing was still there after three opt-outs. Open it on the Board to see the screenshots and what the site said. Site errors and timeouts are retried on their own and don't count.
 - **Port 4321 is taken:** create `compose.override.yaml` next to `compose.yaml` with the port you want, then run `docker compose up -d`. The installer still checks port 4321, so ignore its wait if you changed it.
 

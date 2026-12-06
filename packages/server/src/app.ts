@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  AGENT_PROVIDERS,
+  type AgentProviderId,
   addIdentifier,
   addPerson,
   breachStatus,
@@ -8,6 +10,7 @@ import {
   completeTask,
   createBackup,
   dashboardStats,
+  describeAgent,
   editPerson,
   evidenceFor,
   exposureTrend,
@@ -33,10 +36,12 @@ import {
   removeIdentifier,
   removePerson,
   resendTaskMessage,
+  setAgentConfig,
   setFrozen,
   setOptOutEmail,
   setUserSetting,
   status,
+  testAgent,
 } from "@broker-break/core";
 import { Hono, type Context as HonoContext } from "hono";
 import { serveStatic } from "hono/bun";
@@ -87,6 +92,13 @@ const EditPersonBody = z.object({
 });
 const FreezeBody = z.object({ frozen: z.boolean() });
 const DoneBody = z.object({ decision: z.string().optional() });
+const AgentBody = z.object({
+  provider: z.enum(AGENT_PROVIDERS.map((p) => p.id) as [AgentProviderId, ...AgentProviderId[]]),
+  model: z.string().max(200).optional(),
+  baseUrl: z.string().max(500).optional(),
+  apiKey: z.string().max(4096).optional(),
+  clearKey: z.boolean().optional(),
+});
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
 /** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
@@ -178,7 +190,12 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   /* Overview -------------------------------------------------------------- */
 
   api.get("/status", (c) =>
-    c.json({ ...status(ctx), schedulerLastTick: lastTick(ctx), breachWatch: breachStatus(ctx) }),
+    c.json({
+      ...status(ctx),
+      schedulerLastTick: lastTick(ctx),
+      breachWatch: breachStatus(ctx),
+      agent: describeAgent(ctx).current,
+    }),
   );
   api.get("/breaches", (c) => c.json(listBreaches(ctx, c.req.query("person"))));
   api.get("/overview", (c) => c.json(householdOverview(ctx)));
@@ -278,6 +295,13 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     const { value, person } = await body(c, SettingBody);
     return c.json(setUserSetting(ctx, c.req.param("key"), String(value), person ?? ""));
   });
+
+  /* The agent's AI ---------------------------------------------------- */
+
+  api.get("/agent", (c) => c.json(describeAgent(ctx)));
+  // The key comes in once and is sealed; no route ever sends it back.
+  api.put("/agent", async (c) => c.json(setAgentConfig(ctx, await body(c, AgentBody))));
+  api.post("/agent/test", async (c) => c.json(await testAgent(ctx)));
 
   app.route("/api", api);
 

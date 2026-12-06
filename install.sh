@@ -10,7 +10,7 @@
 # existing key and data.
 #
 # Options:
-#   --yes            don't ask; keep the data in a Docker volume, skip the Claude token
+#   --yes            don't ask; keep the data in a Docker volume, choose the AI later
 #   --data <folder>  keep the data in this folder (new or empty) instead of a Docker volume
 #   --dir <folder>   where to put the app when not run from a clone (default ~/broker-break)
 #   --recover        rebuild a lost secrets/vault.key from its recovery code
@@ -205,18 +205,6 @@ Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for 
     docker run --rm --user 0 -v "$DATA:/data" "$IMAGE" chown "$APP_UID:$APP_UID" /data < /dev/null
   fi
 
-  if [ ! -s secrets/claude_token ] && has_tty; then
-    echo
-    echo "Optional: let the built-in agent search and file opt-outs. Run"
-    echo "\"claude setup-token\" on this computer and paste the token here."
-    echo "You can also add it later to secrets/claude_token and run this again."
-    ask_secret "Token (Enter to skip):"
-    if [ -n "$REPLY" ]; then
-      printf '%s\n' "$REPLY" > secrets/claude_token
-      echo "Saved."
-    fi
-  fi
-
   say "Starting Broker Break"
   # --force-recreate picks up a changed key or token file.
   docker compose up -d --force-recreate app < /dev/null
@@ -228,6 +216,7 @@ Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for 
     out="$(printf '%s\n' "$REPLY" | docker compose exec -T app pd vault unlock 2>&1)" || fail "Couldn't unlock the key: $out"
   fi
   out="$(docker compose exec -T app pd init < /dev/null 2>&1)" || fail "Setup didn't finish: $out"
+  choose_agent
 
   say "Waiting for the dashboard"
   i=0
@@ -248,6 +237,48 @@ Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for 
       xdg-open "$URL" > /dev/null 2>&1 || true
     fi
   fi
+}
+
+# Optional: the AI the agent uses, asked until one is ready. Any provider
+# works; the common ones are asked here and the rest are in the dashboard.
+# The key goes to pd on stdin, which keeps it sealed in the vault.
+choose_agent() {
+  has_tty || return 0
+  show="$(docker compose exec -T app pd agent show < /dev/null 2>&1)" || return 0
+  printf '%s' "$show" | grep -q '"problem":null' && return 0
+  echo
+  echo "Optional: choose the AI that searches and files opt-outs. Any AI works:"
+  echo "  1) Claude      a token from \"claude setup-token\", or an Anthropic API key"
+  echo "  2) ChatGPT     an OpenAI API key (platform.openai.com)"
+  echo "  3) Gemini      a Google AI Studio API key"
+  echo "  4) OpenRouter  one key for hundreds of models"
+  echo "  Others (a model on this computer with Ollama, any OpenAI-compatible API,"
+  echo "  or your own agent like Codex) are under Settings > AI agent in the dashboard."
+  ask "Choice (Enter to skip):"
+  case "$REPLY" in
+    1) provider=claude ;;
+    2) provider=openai ;;
+    3) provider=gemini ;;
+    4) provider=openrouter ;;
+    *) return 0 ;;
+  esac
+  set -- agent use "$provider" --key-stdin
+  if [ "$provider" != claude ]; then
+    hint="$(printf '%s' "$show" | sed -n "s/.*\"id\":\"$provider\"[^}]*\"modelHint\":\"\([^\"]*\)\".*/\1/p")"
+    ask "Model (Enter for $hint):"
+    set -- "$@" --model "${REPLY:-$hint}"
+  fi
+  ask_secret "Key (it isn't shown):"
+  [ -n "$REPLY" ] || return 0
+  out="$(printf '%s\n' "$REPLY" | docker compose exec -T app pd "$@" 2>&1)" || {
+    echo "That didn't save: $out"
+    echo "You can finish this under Settings > AI agent."
+    return 0
+  }
+  echo "Saved. Checking it with one small request..."
+  # The message is a JSON string: read it whole, escaped quotes included, then unescape them.
+  docker compose exec -T app pd agent test < /dev/null 2>&1 |
+    sed -nE 's/.*"message":"(([^"\\]|\\.)*)".*/  \1/p' | sed 's/\\"/"/g'
 }
 
 # Everything runs from here, so a partly downloaded script does nothing.

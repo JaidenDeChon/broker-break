@@ -236,6 +236,24 @@ describe("dashboard API", () => {
     expect((await c.json("PUT", "/api/settings/optout.send_id_without_asking", { value: true })).value).toBe(true);
   });
 
+  test("the agent's AI: pick any provider, the key goes in and never comes back", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const before = await c.json("GET", "/api/agent");
+    expect(before.providers.map((p: { id: string }) => p.id)).toContain("openai");
+    const saved = await c.json("PUT", "/api/agent", {
+      provider: "gemini",
+      model: "gemini-3.8-flash",
+      apiKey: "g-secret",
+    });
+    expect(saved).toMatchObject({ provider: "gemini", hasKey: true, sees: "Google", problem: null });
+    const shown = JSON.stringify([await c.json("GET", "/api/agent"), await c.json("GET", "/api/status")]);
+    expect(shown).not.toContain("g-secret");
+    expect((await c.json("GET", "/api/status")).agent.name).toBe("Gemini (Google)");
+    expect((await c.json("PUT", "/api/agent", { provider: "nope" })).error.code).toBe("bad_request");
+    expect((await c.json("PUT", "/api/agent", { provider: "openai" })).error.code).toBe("agent_not_configured");
+  });
+
   test("backup downloads one archive that restores into an empty folder", async () => {
     const c = client();
     await c.call("POST", "/api/setup", { password: "correct horse battery" });

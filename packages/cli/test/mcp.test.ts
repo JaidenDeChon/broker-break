@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { runLoop } from "../src/agent-loop";
 
 const root = mkdtempSync(join(tmpdir(), "pd-mcp-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -85,5 +86,69 @@ sources: [{ title: test, url: "https://example.org" }]
     } finally {
       await client.close();
     }
+  });
+
+  test("pd's own loop offers only the allowed tools and refuses the rest", async () => {
+    const seen: string[][] = [];
+    const results: { id: string; output: string }[][] = [];
+    let turn = 0;
+    const out = await runLoop({
+      servers: { "broker-break": { command: "bun", args: [CLI, "--actor", "loop-test", "mcp"] } },
+      allowed: { "broker-break": ["status", "next_job"] },
+      system: "sys",
+      prompt: "go",
+      model: { engine: "chat", baseUrl: "https://unused.example", apiKey: "", model: "m" },
+      maxTurns: 5,
+      env,
+      session: (tools) => {
+        seen.push(tools.map((t) => t.name).sort());
+        return {
+          async send() {
+            turn++;
+            const calls =
+              turn === 1
+                ? [
+                    { id: "1", name: "status", arguments: "{}" },
+                    { id: "2", name: "list_people", arguments: "{}" },
+                    { id: "3", name: "status", arguments: "[1]" },
+                  ]
+                : [];
+            return { text: turn === 1 ? "" : "Did 0 jobs.", calls, usage: { input: 1, output: 1 } };
+          },
+          addResults: (r) => results.push(r),
+        };
+      },
+    });
+    expect(seen).toEqual([["next_job", "status"]]);
+    expect(JSON.parse(results[0]![0]!.output)).toHaveProperty("people");
+    expect(results[0]![1]!.output).toContain("no tool called list_people");
+    expect(results[0]![2]!.output).toContain("JSON object");
+    expect(out).toEqual({ result: "Did 0 jobs.", turns: 2, toolCalls: 3, usage: { input: 2, output: 2 } });
+  });
+
+  test("pd agent use, show and a dry run with an API-key provider", () => {
+    const set = Bun.spawnSync(["bun", CLI, "agent", "use", "openrouter", "--model", "x/y", "--key-stdin"], {
+      env,
+      stdin: new TextEncoder().encode("sk-or-test\n"),
+    });
+    expect(JSON.parse(set.stdout.toString())).toMatchObject({ provider: "openrouter", hasKey: true, problem: null });
+    expect(set.stdout.toString()).not.toContain("sk-or-test");
+    const dry = pd("agent", "run", "--dry-run");
+    expect(dry).toMatchObject({ dryRun: true, provider: "openrouter", model: "x/y" });
+    expect(dry.tools).toContain("browser_navigate");
+    expect(dry.tools).not.toContain("browser_evaluate");
+    const agent = Bun.spawnSync(["bun", CLI, "--actor", "claude-code", "agent", "use", "claude"], { env });
+    expect(JSON.parse(agent.stdout.toString()).error.code).toBe("person_only");
+    const ext = pd("agent", "mcp-config", "--compose-file", "/home/me/broker-break/compose.yaml");
+    expect(ext.mcpServers["broker-break"].args.slice(0, 7)).toEqual([
+      "compose",
+      "-f",
+      "/home/me/broker-break/compose.yaml",
+      "exec",
+      "-T",
+      "app",
+      "pd",
+    ]);
+    expect(ext.allowTools.playwright).toContain("browser_snapshot");
   });
 });

@@ -9,7 +9,7 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
 import { AgentHealth, KpiTile, Pipeline, Rechecks, TopBrokers, Widget } from "../components/widgets";
-import { api, type PersonCard, type Stats, type Task, type Trend, useApi, useChange } from "../lib/api";
+import { api, type PersonCard, type Stats, type Status, type Task, type Trend, useApi, useChange } from "../lib/api";
 import { useNames } from "../lib/people";
 
 // Recharts is most of the bundle's weight; it loads after the rest of the page.
@@ -73,6 +73,24 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: str
   );
 }
 
+/** Which AI does the work, and whether it's ready: a link to where it's chosen. */
+function AgentChip() {
+  const status = useApi<Status>("/status");
+  const agent = status.data?.agent;
+  if (!agent) return null;
+  return (
+    <Link
+      to="/settings"
+      className="text-xs text-muted-foreground hover:underline"
+      title={`Sees job details: ${agent.sees}`}
+    >
+      Agent: {agent.name}
+      {agent.model ? ` · ${agent.model}` : ""}
+      {agent.problem ? <span className="text-destructive"> · not ready</span> : null}
+    </Link>
+  );
+}
+
 export function OverviewPage() {
   const cards = useApi<PersonCard[]>("/overview");
   const tasks = useApi<Task[]>("/tasks");
@@ -97,6 +115,7 @@ export function OverviewPage() {
               : null}
           </span>
           <FormError error={run.error} />
+          <AgentChip />
         </div>
       }
     >

@@ -1,3 +1,5 @@
+export * from "./agent-config";
+export * from "./agent-models";
 export * from "./audit";
 export * from "./backup";
 export * from "./breaches";

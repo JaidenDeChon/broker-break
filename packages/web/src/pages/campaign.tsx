@@ -61,7 +61,7 @@ const SETTING_TEXT: Record<string, { title: string; help: string }> = {
   },
   "agent.on_host": {
     title: "Run the agent on my computer",
-    help: "On: the app stops starting agent runs, and scripts/host-agent.sh runs Claude Code on your computer with your own login instead. See the guide.",
+    help: "For Claude: on, the app stops starting agent runs, and scripts/host-agent.sh runs Claude Code on your computer with your own login instead. Other AIs are picked under Settings > AI agent. See the guide.",
   },
 };
 

@@ -14,8 +14,10 @@ export function FirstRunNotice() {
         records are exempt and listings come back there too. That's why the app keeps checking.
       </p>
       <p>
-        The searching and form-filling is done by an AI agent on your own account, so it uses tokens. Each setting shows
-        roughly how much.
+        The searching and form-filling is done by an AI you choose: Claude, ChatGPT, Gemini, a model on your own
+        computer, or another. It runs on your own account, so it uses tokens; each setting shows roughly how much. That
+        AI sees the details each search or form needs, and the pages it reads. A model on your computer keeps even that
+        at home.
       </p>
       <p>
         Some steps need a person, like a phone call or a puzzle meant to stop bots. You'll get a message, and you can
