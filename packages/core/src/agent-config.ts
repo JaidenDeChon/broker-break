@@ -36,6 +36,10 @@ export interface AgentProvider {
   modelRequired: boolean;
   /** Who sees job details and pages, in a few words. Custom endpoints work it out from the URL. */
   sees: string;
+  /** Where the model runs: a cloud company, this computer, either (by address), or up to the person's own agent. */
+  where: "cloud" | "local" | "either" | "agent";
+  /** Takes an API address (providers without a fixed one). */
+  takesUrl?: boolean;
   /** Where to get a key or set it up. */
   docs?: string;
 }
@@ -51,6 +55,7 @@ export const AGENT_PROVIDERS = [
     modelHint: "leave empty for Claude Code's default",
     modelRequired: false,
     sees: "Anthropic",
+    where: "cloud",
     docs: "https://code.claude.com/docs/en/setup",
   },
   {
@@ -64,6 +69,7 @@ export const AGENT_PROVIDERS = [
     modelHint: "gpt-6-luna",
     modelRequired: true,
     sees: "OpenAI",
+    where: "cloud",
     docs: "https://platform.openai.com/api-keys",
   },
   {
@@ -77,6 +83,7 @@ export const AGENT_PROVIDERS = [
     modelHint: "gemini-3.8-flash",
     modelRequired: true,
     sees: "Google",
+    where: "cloud",
     docs: "https://aistudio.google.com/apikey",
   },
   {
@@ -90,6 +97,7 @@ export const AGENT_PROVIDERS = [
     modelHint: "google/gemini-3.8-flash",
     modelRequired: true,
     sees: "OpenRouter, and the company that runs the model you pick",
+    where: "cloud",
     docs: "https://openrouter.ai/keys",
   },
   {
@@ -102,6 +110,8 @@ export const AGENT_PROVIDERS = [
     modelHint: "qwen3.5",
     modelRequired: true,
     sees: "Nobody else: the model runs on your computer",
+    where: "local",
+    takesUrl: true,
     docs: "https://docs.ollama.com",
   },
   {
@@ -115,6 +125,8 @@ export const AGENT_PROVIDERS = [
     modelHint: "the model id the service lists",
     modelRequired: true,
     sees: "Whoever runs that address",
+    where: "either",
+    takesUrl: true,
   },
   {
     id: "external",
@@ -125,6 +137,7 @@ export const AGENT_PROVIDERS = [
     key: "none",
     modelRequired: false,
     sees: "Whatever service your agent uses",
+    where: "agent",
   },
 ] as const satisfies readonly AgentProvider[];
 
@@ -150,8 +163,9 @@ export function agentProvider(id: string): AgentProvider {
   return p;
 }
 
+/** This computer, Docker's name for it, private IPv4 and IPv6 ranges, single-label and .local names. */
 const LOCAL_HOST =
-  /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|host\.docker\.internal|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[^.]+|.+\.local)$/i;
+  /^(localhost|127\.\d+\.\d+\.\d+|host\.docker\.internal|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|\[(::1|f[cd][0-9a-f]{0,2}:[0-9a-f:.]*|fe80:[0-9a-f:.]*)\]|[a-z0-9-]+|[a-z0-9.-]+\.local)$/i;
 
 /** Whether an API address is on this computer or the home network (by its name, not by lookup). */
 export function isLocalAddress(url: string): boolean {
@@ -161,7 +175,7 @@ export function isLocalAddress(url: string): boolean {
 /** Who sees job details and pages with this setup, in a few words. */
 export function whoSees(cfg: AgentConfig): string {
   const p = agentProvider(cfg.provider);
-  if (cfg.provider !== "custom" || !cfg.baseUrl) return p.sees;
+  if (p.where !== "either" || !cfg.baseUrl) return p.sees;
   const host = new URL(cfg.baseUrl).host;
   return isLocalAddress(cfg.baseUrl) ? `Nobody else: ${host} is on your computer or network` : `Whoever runs ${host}`;
 }
@@ -170,24 +184,24 @@ export function whoSees(cfg: AgentConfig): string {
 export function checkAgentConfig(cfg: AgentConfig): AgentConfig & { baseUrl?: string } {
   const p = agentProvider(cfg.provider);
   const model = cfg.model?.trim() || undefined;
-  const fixed = "baseUrl" in p ? p.baseUrl : undefined;
-  const baseUrl = fixed ?? (cfg.baseUrl?.trim().replace(/\/+$/, "") || undefined);
+  // A fixed address can't be changed, and providers without an address field keep none.
+  const baseUrl = p.baseUrl ?? (p.takesUrl ? cfg.baseUrl?.trim().replace(/\/+$/, "") || undefined : undefined);
   const fail = (m: string) => {
     throw new PdError("agent_not_configured", m);
   };
   if (p.modelRequired && !model) fail(`${p.name} needs a model, like ${p.modelHint}.`);
   if (model && (model.length > 200 || /\s/.test(model))) fail("A model id has no spaces.");
-  if ((cfg.provider === "custom" || cfg.provider === "ollama") && !baseUrl) {
+  if (p.takesUrl && !baseUrl) {
     fail(`${p.name} needs the API's address, like ${p.baseUrlHint}.`);
   }
-  if (baseUrl && (!URL.canParse(baseUrl) || !/^https?:$/.test(new URL(baseUrl).protocol))) {
+  const url = baseUrl && URL.canParse(baseUrl) ? new URL(baseUrl) : null;
+  // No sign-in or query in the address: it's shown on screen and has paths added to it.
+  if (baseUrl && (!url || !/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash)) {
     fail(`The address should look like ${p.baseUrlHint ?? "https://api.example.com/v1"}.`);
   }
-  if (cfg.provider === "ollama" && model) {
-    // The point of Ollama here is keeping personal details off other servers.
-    if (/(^|[-:])cloud$/i.test(model) || /(^|\.)ollama\.com$/i.test(new URL(baseUrl!).hostname)) {
-      fail("Use a model running on your own computer, not an Ollama cloud model.");
-    }
+  // The point of Ollama here is keeping personal details off other servers.
+  if (p.where === "local" && (/(^|[-:])cloud$/i.test(model ?? "") || !isLocalAddress(baseUrl!))) {
+    fail("Use Ollama running on your own computer or network, not an Ollama cloud model or another server.");
   }
   if (baseUrl && new URL(baseUrl).protocol === "http:" && !isLocalAddress(baseUrl)) {
     // The key and every job's details would cross the internet unencrypted.
@@ -213,14 +227,10 @@ export function getAgentConfig(
   return { provider: "claude", ...(model ? { model } : {}), source: model ? "environment" : "default" };
 }
 
-/** The key saved for the current provider, or "". */
-function savedKey(ctx: Context): string {
-  const sealed = getSetting<string>(ctx.db, KEY_KEY);
-  return sealed ? ctx.vault.open(sealed, KEY_CONTEXT) : "";
-}
+const sealedKey = (ctx: Context) => getSetting<string>(ctx.db, KEY_KEY);
 
-/** The legacy Claude credential: the environment, else secrets/claude_token. */
-function claudeTokenFile(env: Record<string, string | undefined>): string {
+/** Claude's credential from before the dashboard choice: the environment, else secrets/claude_token. */
+function legacyClaudeCredential(env: Record<string, string | undefined>): string {
   return (
     env.CLAUDE_CODE_OAUTH_TOKEN?.trim() ||
     env.ANTHROPIC_API_KEY?.trim() ||
@@ -230,26 +240,35 @@ function claudeTokenFile(env: Record<string, string | undefined>): string {
 
 /** The API key or token for the current provider: the saved one, else (Claude only) secrets/claude_token. */
 export function agentKey(ctx: Context, env: Record<string, string | undefined> = process.env): string {
-  const key = savedKey(ctx);
-  if (key) return key;
-  return getAgentConfig(ctx, env).provider === "claude" ? claudeTokenFile(env) : "";
+  const sealed = sealedKey(ctx);
+  if (sealed) return ctx.vault.open(sealed, KEY_CONTEXT);
+  return getAgentConfig(ctx, env).provider === "claude" ? legacyClaudeCredential(env) : "";
 }
 
-/** Why the agent can't run with this setup, or null when it can. */
-function problem(ctx: Context, cfg: AgentConfig, hasKey: boolean): string | null {
+/** Whether there's a key, without decrypting it (the dashboard asks often). */
+function hasAgentKey(ctx: Context, cfg: AgentConfig, env: Record<string, string | undefined>): boolean {
+  return Boolean(sealedKey(ctx)) || (cfg.provider === "claude" && Boolean(legacyClaudeCredential(env)));
+}
+
+/** Why the agent can't run with the current setup, or null when it can. */
+export function agentProblem(ctx: Context, env: Record<string, string | undefined> = process.env): string | null {
+  const cfg = getAgentConfig(ctx, env);
   try {
     checkAgentConfig(cfg);
   } catch (e) {
     return (e as Error).message;
   }
   const p = agentProvider(cfg.provider);
+  const hasKey = hasAgentKey(ctx, cfg, env);
+  if (resolveSetting(ctx, "agent.on_host")) {
+    // On the person's computer, Claude Code uses their own login, and Ollama their own address.
+    if (p.engine === "claude-code") return null;
+    return '"Run the agent on my computer" is for Claude Code; turn it off to use this provider.';
+  }
   if (cfg.provider === "claude" && !hasKey) {
     return 'No Claude token. Paste one from "claude setup-token" here, or put it in secrets/claude_token.';
   }
   if (p.key === "required" && !hasKey) return `${p.name} needs an API key.`;
-  if (resolveSetting(ctx, "agent.on_host") && p.engine !== "claude-code") {
-    return '"Run the agent on my computer" is for Claude Code; turn it off to use this provider.';
-  }
   return null;
 }
 
@@ -257,29 +276,20 @@ function problem(ctx: Context, cfg: AgentConfig, hasKey: boolean): string | null
 export function describeAgent(ctx: Context, env: Record<string, string | undefined> = process.env) {
   const cfg = getAgentConfig(ctx, env);
   const p = agentProvider(cfg.provider);
-  const hasKey = Boolean(agentKey(ctx, env));
   return {
     providers: AGENT_PROVIDERS,
     current: {
       ...cfg,
       name: p.name,
       engine: p.engine,
-      hasKey,
-      keySaved: Boolean(getSetting<string>(ctx.db, KEY_KEY)),
-      sees: safe(() => whoSees(cfg), p.sees),
+      hasKey: hasAgentKey(ctx, cfg, env),
+      keySaved: Boolean(sealedKey(ctx)),
+      sees: URL.canParse(cfg.baseUrl ?? "") || !cfg.baseUrl ? whoSees(cfg) : p.sees,
       onHost: resolveSetting(ctx, "agent.on_host"),
-      problem: problem(ctx, cfg, hasKey),
+      problem: agentProblem(ctx, env),
     },
   };
 }
-
-const safe = <T>(fn: () => T, fallback: T): T => {
-  try {
-    return fn();
-  } catch {
-    return fallback;
-  }
-};
 
 export interface AgentSetup extends AgentConfig {
   /** A new key. Left out keeps the saved one when the provider stays the same. */

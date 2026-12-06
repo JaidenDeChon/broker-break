@@ -21,6 +21,7 @@ import {
   freezeStatus,
   fromRecoveryCode,
   generateKey,
+  getAgentConfig,
   getPerson,
   HUMAN_STEPS,
   type IdentifierInput,
@@ -81,7 +82,7 @@ import {
 import { serve, setPassword } from "@broker-break/server";
 import { Command, Option } from "commander";
 import {
-  agentInstructionsText,
+  agentInstructions,
   externalAgentConfig,
   finishHostRun,
   hostModelLines,
@@ -821,9 +822,9 @@ agentCmd
 agentCmd
   .command("host-model")
   .description("For scripts/host-agent.sh: the model settings from PD_OLLAMA_URL and PD_AGENT_MODEL, as lines")
-  .action(() => {
+  .action(async () => {
     try {
-      process.stdout.write(hostModelLines(process.env));
+      process.stdout.write(hostModelLines(process.env, getAgentConfig(await context(), {})));
     } catch (e) {
       printError(e);
       process.exitCode = 1;
@@ -878,7 +879,7 @@ agentCmd
   .command("instructions")
   .description("The agent's instructions as plain text, for an agent you run yourself")
   .action(() => {
-    process.stdout.write(agentInstructionsText());
+    process.stdout.write(agentInstructions());
   });
 
 agentCmd

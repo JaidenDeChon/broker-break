@@ -47,4 +47,10 @@ describe("Claude Code's model", () => {
     expect(lines).toContain("arg=qwen3.5");
     expect(hostModelLines({})).toBe("");
   });
+
+  test("host lines: with Ollama chosen in the app, a run without its address stops instead of using Claude", () => {
+    const saved = { provider: "ollama" as const, baseUrl: "http://host.docker.internal:11434", model: "qwen3.5" };
+    expect(() => hostModelLines({}, saved)).toThrow("PD_OLLAMA_URL");
+    expect(hostModelLines({ PD_OLLAMA_URL: "http://localhost:11434" }, saved)).toContain("arg=qwen3.5");
+  });
 });

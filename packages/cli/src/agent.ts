@@ -112,17 +112,25 @@ export function claudeCodeModel(cfg: AgentConfig, credential: string): { env: Re
  * "arg=VALUE", so the checks and variables live here only. On the host,
  * Claude uses the person's own login, so only Ollama sets variables. The
  * host's own PD_OLLAMA_URL is used: the container's address for Ollama isn't
- * the host's.
+ * the host's. With Ollama chosen in the app, a run without that address
+ * would quietly go to Claude instead, so it stops.
  */
-export function hostModelLines(env: Record<string, string | undefined>): string {
-  const model = env.PD_AGENT_MODEL?.trim();
+export function hostModelLines(env: Record<string, string | undefined>, saved?: AgentConfig): string {
+  const model = env.PD_AGENT_MODEL?.trim() || (saved?.provider === "ollama" ? saved.model : undefined);
+  if (saved?.provider === "ollama" && !env.PD_OLLAMA_URL?.trim()) {
+    throw new PdError(
+      "agent_not_configured",
+      "Ollama is chosen in the app. Run the script with PD_OLLAMA_URL set to Ollama's address on this computer, like http://localhost:11434.",
+    );
+  }
   const m = env.PD_OLLAMA_URL?.trim()
     ? claudeCodeModel({ provider: "ollama", baseUrl: env.PD_OLLAMA_URL, model }, "")
     : { env: {}, args: model ? ["--model", model] : [] };
   return [...Object.entries(m.env).map(([k, v]) => `env=${k}=${v}`), ...m.args.map((a) => `arg=${a}`)].join("\n");
 }
 
-function agentInstructions(): string {
+/** The agent's instructions: the contract and every playbook. */
+export function agentInstructions(): string {
   const read = (p: string) => readFileSync(join(REPO, p), "utf8");
   const contract = read("AGENTS.md").split("## Part 2")[0];
   return [
@@ -297,6 +305,9 @@ export function finishHostRun(work: string) {
   return { removed: true };
 }
 
+/** One argument for a POSIX shell, quoted when it needs to be. */
+const shellQuote = (a: string) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replaceAll("'", "'\\''")}'`);
+
 /** How a run starts docker compose exec from the person's computer. */
 const viaCompose = (s: McpServer, composeFile?: string): McpServer => ({
   command: "docker",
@@ -317,14 +328,13 @@ export function externalAgentConfig(composeFile?: string) {
   return {
     mcpServers: wrapped,
     allowTools: AGENT_TOOLS,
-    codex: Object.entries(wrapped).map(([k, s]) => ["codex mcp add", k, "--", s.command, ...s.args].join(" ")),
+    codex: Object.entries(wrapped).map(([k, s]) =>
+      ["codex", "mcp", "add", k, "--", s.command, ...s.args].map(shellQuote).join(" "),
+    ),
     instructions: 'Give your agent the output of "pd agent instructions" as its instructions.',
     prompt: runPrompt(10, outputDir),
   };
 }
-
-/** The agent's instructions, for an agent the person runs themselves. */
-export const agentInstructionsText = () => agentInstructions();
 
 export async function runAgent(ctx: Context, opts: AgentRunOptions) {
   // Confirmation links become jobs; steps only a person can do are queued even when no agent job is due.
@@ -346,9 +356,19 @@ const timeLimit = (opts: AgentRunOptions) => (opts.timeoutMinutes ?? AGENT_TIMEO
 
 /** OpenAI, Gemini, OpenRouter and any OpenAI-compatible API, through pd's own loop. */
 async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
+  if (opts.dryRun) {
+    // Like Claude's dry run: what would run, without needing the key.
+    const cfg = checkAgentConfig(getAgentConfig(ctx));
+    return {
+      ran: false,
+      dryRun: true,
+      due,
+      provider: cfg.provider,
+      model: cfg.model,
+      tools: Object.values(AGENT_TOOLS).flat(),
+    };
+  }
   const s = loopSettings(ctx);
-  const tools = Object.values(AGENT_TOOLS).flat();
-  if (opts.dryRun) return { ran: false, dryRun: true, due, provider: s.provider.id, model: s.model, tools };
   const { work, outputDir } = workFolder(WORK_PREFIX);
   const signal = AbortSignal.timeout(timeLimit(opts));
   try {
@@ -363,7 +383,15 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
       // No model credentials reach the tools' processes.
       env: serverEnv(),
     });
-    return { ran: true, provider: s.provider.id, model: s.model, dueBefore: due, dueAfter: countDue(ctx), summary };
+    return {
+      ran: true,
+      ...(summary.stopped === "timeout" ? { timedOut: true } : {}),
+      provider: s.provider.id,
+      model: s.model,
+      dueBefore: due,
+      dueAfter: countDue(ctx),
+      summary,
+    };
   } catch (e) {
     if (!signal.aborted) throw e;
     return { ran: true, timedOut: true, provider: s.provider.id, dueBefore: due, dueAfter: countDue(ctx) };

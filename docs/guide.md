@@ -140,6 +140,7 @@ Broker Break can't limit an agent it doesn't start. Before you use one:
 - Allow only the tools listed under `allowTools` in that output. The browser server offers others, such as running code in the page, that the built-in agent never gets.
 - Turn off the agent's shell, file and web tools, or at least run it in an empty folder. The `secrets` folder next to `compose.yaml` holds the vault key, and a data broker page could try to talk an agent into reading it.
 - Don't let it keep transcripts if you can help it: they would hold the details jobs hand out.
+- Only a person may change which AI the agent uses or finish a step that needs you, but the app can only tell a person from an agent by what the command says it is. An agent with a shell could claim to be you, which is one more reason to turn its shell off.
 
 ### Run Claude Code on your computer instead
 
@@ -152,7 +153,7 @@ To run it on a schedule:
 
 `MAX_JOBS` (`-MaxJobs`) sets jobs per run (10 by default). Your computer has to be awake for a scheduled run, which is why the container is the default.
 
-With Ollama on your computer, set the two variables when running the script, with Ollama's local address: `PD_OLLAMA_URL=http://localhost:11434 PD_AGENT_MODEL=qwen3.5 ./scripts/host-agent.sh` (`-OllamaUrl` and `-Model` on Windows).
+With Ollama chosen in the app, the script needs Ollama's address on your computer, and stops without it rather than using Claude instead: with Ollama's local address: `PD_OLLAMA_URL=http://localhost:11434 PD_AGENT_MODEL=qwen3.5 ./scripts/host-agent.sh` (`-OllamaUrl` and `-Model` on Windows).
 
 ## What needs you
 

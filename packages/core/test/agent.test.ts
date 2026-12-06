@@ -86,6 +86,28 @@ describe("agent setup", () => {
     ).toThrow("doesn't use a key");
   });
 
+  test("addresses: no sign-in or query, public IPv6 isn't local, providers without an address keep none", () => {
+    expect(() =>
+      checkAgentConfig({ provider: "custom", model: "m", baseUrl: "https://u:sk-x@api.example.com/v1" }),
+    ).toThrow("should look like");
+    expect(() =>
+      checkAgentConfig({ provider: "custom", model: "m", baseUrl: "https://api.example.com/v1?key=k" }),
+    ).toThrow("should look like");
+    expect(isLocalAddress("http://[2001:4860:4860::8888]/v1")).toBe(false);
+    expect(isLocalAddress("http://[::1]:8080/v1")).toBe(true);
+    expect(isLocalAddress("http://[fd12:3456::1]/v1")).toBe(true);
+    expect(() =>
+      checkAgentConfig({ provider: "custom", model: "m", baseUrl: "http://[2001:4860:4860::8888]/v1" }),
+    ).toThrow("https");
+    expect(checkAgentConfig({ provider: "claude", baseUrl: "https://api.openai.com/v1" })).toEqual({
+      provider: "claude",
+    });
+    // Ollama is only for a model at home.
+    expect(() => checkAgentConfig({ provider: "ollama", model: "q", baseUrl: "https://ollama.example.net" })).toThrow(
+      "your own computer",
+    );
+  });
+
   test("who sees what", () => {
     expect(isLocalAddress("http://192.168.1.5:8080/v1")).toBe(true);
     expect(isLocalAddress("https://api.groq.com/openai/v1")).toBe(false);
@@ -96,8 +118,9 @@ describe("agent setup", () => {
     expect(whoSees({ provider: "openrouter" })).toContain("OpenRouter");
   });
 
-  test("Claude on the host is Claude Code only", () => {
+  test("Claude on the host is Claude Code only, and needs no token there", () => {
     setUserSetting(ctx, "agent.on_host", "true");
+    expect(describeAgent(ctx, NO_ENV).current.problem).toBeNull();
     setAgentConfig(ctx, { provider: "gemini", model: "g", apiKey: "k" });
     expect(describeAgent(ctx, NO_ENV).current.problem).toContain("Claude Code");
   });
@@ -182,6 +205,46 @@ describe("model sessions", () => {
     ]);
   });
 
+  test("chat: only fields every provider accepts go back", async () => {
+    const f = fakeFetch(
+      {
+        choices: [
+          {
+            message: {
+              role: "assistant",
+              content: "",
+              reasoning: "thinking...",
+              tool_calls: [{ id: "c1", function: { name: "status", arguments: "{}" } }],
+            },
+          },
+        ],
+      },
+      { choices: [{ message: { role: "assistant", content: "ok" } }] },
+    );
+    const s = modelSession({ ...base, engine: "chat", tools: [tool], fetch: f.fn });
+    await s.send();
+    s.addResults([{ id: "c1", output: "{}" }]);
+    await s.send();
+    expect(f.calls[1]!.body.messages[2]).not.toHaveProperty("reasoning");
+  });
+
+  test("responses: a model that refuses encrypted reasoning is asked again without it", async () => {
+    const f = fakeFetch(
+      Response.json({ error: { message: "Encrypted content is not supported with this model." } }, { status: 400 }),
+      { output: [{ type: "message", content: [{ type: "output_text", text: "hi" }] }] },
+    );
+    const s = modelSession({ ...base, engine: "responses", tools: [], fetch: f.fn });
+    expect((await s.send()).text).toBe("hi");
+    expect(f.calls[0]!.body.include).toBeDefined();
+    expect(f.calls[1]!.body.include).toBeUndefined();
+  });
+
+  test("an address that doesn't answer with JSON says so", async () => {
+    const f = fakeFetch(new Response("<html>", { status: 200 }));
+    const s = modelSession({ ...base, engine: "chat", tools: [], fetch: f.fn });
+    await expect(s.send()).rejects.toThrow("didn't answer with JSON");
+  });
+
   test("old tool results are cut so each turn stays small", async () => {
     const call = (id: string) => ({
       choices: [
@@ -231,12 +294,14 @@ describe("model sessions", () => {
 
   test("loop settings and the connection test", async () => {
     expect(() => loopSettings(ctx, NO_ENV)).toThrow("doesn't use pd's own agent loop");
+    setAgentConfig(ctx, { provider: "openai", model: "gpt-6-luna" });
+    expect(await testAgent(ctx)).toEqual({ ok: false, message: "ChatGPT (OpenAI) needs an API key." });
     setAgentConfig(ctx, { provider: "gemini", model: "gemini-3.8-flash", apiKey: "g-key" });
     expect(loopSettings(ctx, NO_ENV)).toMatchObject({ engine: "chat", model: "gemini-3.8-flash", apiKey: "g-key" });
     const f = fakeFetch({ choices: [{ message: { role: "assistant", content: "ready" } }] });
     expect(await testAgent(ctx, f.fn)).toEqual({
       ok: true,
-      message: 'Gemini (Google) answered with gemini-3.8-flash: "ready".',
+      message: "Gemini (Google) answered with gemini-3.8-flash: ready",
     });
     expect(f.calls[0]!.url).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
   });

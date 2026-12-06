@@ -1,4 +1,4 @@
-import { agentKey, agentProvider, checkAgentConfig, getAgentConfig } from "./agent-config";
+import { agentKey, agentProblem, agentProvider, checkAgentConfig, getAgentConfig } from "./agent-config";
 import type { Context } from "./context";
 import { PdError } from "./errors";
 
@@ -58,6 +58,7 @@ interface ChatMessage {
   content?: unknown;
   tool_call_id?: string;
   tool_calls?: ChatToolCall[];
+  reasoning_details?: unknown;
 }
 interface ChatResponse {
   choices?: { message?: ChatMessage }[];
@@ -139,7 +140,16 @@ async function post<T>(opts: SessionOptions, path: string, body: unknown, signal
       await sleep(2000 * 2 ** attempt);
       continue;
     }
-    if (res.ok) return (await res.json()) as T;
+    if (res.ok) {
+      try {
+        return (await res.json()) as T;
+      } catch {
+        throw new PdError(
+          "agent_api_error",
+          `${new URL(opts.baseUrl).host} didn't answer with JSON. Check the address; it usually ends in /v1.`,
+        );
+      }
+    }
     const retryable = res.status === 429 || res.status >= 500;
     if (retryable && attempt < RETRIES) {
       const after = Number(res.headers.get("retry-after"));
@@ -158,6 +168,7 @@ async function post<T>(opts: SessionOptions, path: string, body: unknown, signal
     throw new PdError(
       "agent_api_error",
       `${new URL(opts.baseUrl).host} answered ${res.status}: ${String(message).slice(0, 300)}`,
+      { status: res.status },
     );
   }
 }
@@ -195,7 +206,14 @@ function chatSession(opts: SessionOptions): ModelSession {
       );
       const message = data.choices?.[0]?.message;
       if (!message) throw new PdError("agent_api_error", "The model's answer was empty.");
-      messages.push(message);
+      // Back goes what every provider accepts (some refuse others' extra fields). Tool calls go whole:
+      // Gemini keeps its thought signatures in them. OpenRouter's reasoning_details carry a model's reasoning.
+      messages.push({
+        role: "assistant",
+        content: message.content ?? null,
+        ...(message.tool_calls?.length ? { tool_calls: message.tool_calls } : {}),
+        ...(message.reasoning_details ? { reasoning_details: message.reasoning_details } : {}),
+      });
       return {
         text: typeof message.content === "string" ? message.content : "",
         calls: (message.tool_calls ?? []).map((c) => ({
@@ -221,6 +239,23 @@ function responsesSession(opts: SessionOptions): ModelSession {
     parameters: t.parameters,
     strict: false,
   }));
+  // Reasoning models hand back their reasoning encrypted, for the next turn; others refuse the request for it.
+  let withReasoning = true;
+  const request = (signal?: AbortSignal) =>
+    post<ResponsesResponse>(
+      opts,
+      "/responses",
+      {
+        model: opts.model,
+        instructions: opts.system,
+        input,
+        ...(tools.length ? { tools } : {}),
+        // Nothing kept on OpenAI's side.
+        store: false,
+        ...(withReasoning ? { include: ["reasoning.encrypted_content"] } : {}),
+      },
+      signal,
+    );
   return {
     async send(signal) {
       cutOld(
@@ -231,20 +266,16 @@ function responsesSession(opts: SessionOptions): ModelSession {
         },
         opts.keepResults ?? KEEP_RESULTS,
       );
-      const data = await post<ResponsesResponse>(
-        opts,
-        "/responses",
-        {
-          model: opts.model,
-          instructions: opts.system,
-          input,
-          ...(tools.length ? { tools } : {}),
-          // Nothing kept on OpenAI's side; the reasoning comes back encrypted so the next turn can use it.
-          store: false,
-          include: ["reasoning.encrypted_content"],
-        },
-        signal,
-      );
+      let data: ResponsesResponse;
+      try {
+        data = await request(signal);
+      } catch (e) {
+        const refused =
+          e instanceof PdError && e.details?.status === 400 && /encrypt|reasoning|include/i.test(e.message);
+        if (!withReasoning || !refused) throw e;
+        withReasoning = false;
+        data = await request(signal);
+      }
       const output = data.output ?? [];
       input.push(...output);
       return {
@@ -277,9 +308,9 @@ export function loopSettings(ctx: Context, env: Record<string, string | undefine
   if (p.engine !== "chat" && p.engine !== "responses") {
     throw new PdError("agent_not_configured", `${p.name} doesn't use pd's own agent loop.`);
   }
-  const apiKey = agentKey(ctx, env);
-  if (p.key === "required" && !apiKey) throw new PdError("agent_not_configured", `${p.name} needs an API key.`);
-  return { provider: p, engine: p.engine, baseUrl: cfg.baseUrl!, model: cfg.model!, apiKey };
+  const problem = agentProblem(ctx, env);
+  if (problem) throw new PdError("agent_not_configured", problem);
+  return { provider: p, engine: p.engine, baseUrl: cfg.baseUrl!, model: cfg.model!, apiKey: agentKey(ctx, env) };
 }
 
 /**
@@ -287,6 +318,8 @@ export function loopSettings(ctx: Context, env: Record<string, string | undefine
  * Claude is checked when the agent next runs; Ollama by listing its models.
  */
 export async function testAgent(ctx: Context, fetchImpl: typeof fetch = fetch) {
+  const problem = agentProblem(ctx);
+  if (problem) return { ok: false, message: problem };
   const cfg = checkAgentConfig(getAgentConfig(ctx));
   const p = agentProvider(cfg.provider);
   if (p.engine === "external") return { ok: true, message: "Your own agent connects when you start it." };
@@ -312,7 +345,12 @@ export async function testAgent(ctx: Context, fetchImpl: typeof fetch = fetch) {
       fetch: fetchImpl,
       sleep: async () => {},
     }).send(AbortSignal.timeout(60_000));
-    return { ok: true, message: `${p.name} answered with ${s.model}: "${turn.text.trim().slice(0, 40)}".` };
+    // No quotes or backslashes from the model: the installer reads this message out of JSON with sed.
+    const reply = turn.text
+      .replace(/["\\\s]+/g, " ")
+      .trim()
+      .slice(0, 40);
+    return { ok: true, message: `${p.name} answered with ${s.model}: ${reply || "(an empty reply)"}` };
   } catch (e) {
     return { ok: false, message: (e as Error).message };
   }

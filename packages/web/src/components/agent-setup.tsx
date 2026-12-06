@@ -12,16 +12,14 @@ type Provider = AgentProvider;
 
 /** Where a provider's model runs, as a short badge. */
 function Where({ p }: { p: Provider }) {
-  const [Icon, text] =
-    p.id === "ollama"
-      ? [HardDrive, "On your computer"]
-      : p.id === "custom"
-        ? [PlugZap, "Cloud or your own server"]
-        : p.engine === "external"
-          ? [Bot, "Depends on your agent"]
-          : [Cloud, `Cloud: ${p.sees}`];
+  const [Icon, text] = {
+    local: [HardDrive, "On your computer"] as const,
+    either: [PlugZap, "Cloud or your own server"] as const,
+    agent: [Bot, "Depends on your agent"] as const,
+    cloud: [Cloud, `Cloud: ${p.sees}`] as const,
+  }[p.where];
   return (
-    <Badge className={cn("whitespace-normal", p.id === "ollama" && "border-lane-removed text-lane-removed")}>
+    <Badge className={cn("whitespace-normal", p.where === "local" && "border-lane-removed text-lane-removed")}>
       <Icon aria-hidden className="size-3" /> {text}
     </Badge>
   );
@@ -100,14 +98,22 @@ export function AgentSetup() {
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
   const current = info.data?.current;
+  const providers: readonly Provider[] = info.data?.providers ?? [];
+  const p = providers.find((x) => x.id === provider) ?? providers[0];
 
-  // Start from what's saved, and again after a save.
-  useEffect(() => {
-    if (!current) return;
-    setProvider(current.provider);
-    setModel(current.model ?? "");
-    setBaseUrl(current.baseUrl ?? "");
+  // Picking a provider starts from what's saved for it, or from empty fields: one provider's
+  // model or address never carries over to another.
+  const pick = (id: string) => {
+    const saved = id === current?.provider;
+    setProvider(id);
+    setModel(saved ? (current?.model ?? "") : "");
+    setBaseUrl(saved ? (current?.baseUrl ?? "") : "");
     setApiKey("");
+  };
+  // Start from what's saved, and again after a save.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pick only reads current
+  useEffect(() => {
+    if (current) pick(current.provider);
   }, [current]);
 
   const save = useChange(() =>
@@ -116,18 +122,15 @@ export function AgentSetup() {
       body: {
         provider,
         model: model || undefined,
-        baseUrl: baseUrl || undefined,
+        baseUrl: p?.takesUrl ? baseUrl || undefined : undefined,
         apiKey: apiKey || undefined,
       },
     }),
   );
   const test = useChange(() => api<AgentTest>("/agent/test", { method: "POST" }));
 
-  if (!info.data || !current) return <Loading error={info.error} />;
-  const providers: readonly Provider[] = info.data.providers;
-  const p = providers.find((x) => x.id === provider) ?? providers[0]!;
+  if (!info.data || !current || !p) return <Loading error={info.error} />;
   const sameAsSaved = provider === current.provider && (baseUrl || "") === (current.baseUrl ?? "");
-  const fixedUrl = p.baseUrl;
   const changed = !sameAsSaved || model !== (current.model ?? "") || apiKey !== "";
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -162,7 +165,7 @@ export function AgentSetup() {
         </div>
 
         <form onSubmit={submit} className="flex flex-col gap-4">
-          <ProviderPicker providers={providers} value={provider} onChange={setProvider} />
+          <ProviderPicker providers={providers} value={provider} onChange={pick} />
 
           {p.engine === "external" ? (
             <ExternalSteps />
@@ -180,7 +183,7 @@ export function AgentSetup() {
                   spellCheck={false}
                 />
               </div>
-              {fixedUrl || p.id === "claude" ? null : (
+              {!p.takesUrl ? null : (
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="agent-url">API address</Label>
                   <Input
@@ -230,17 +233,10 @@ export function AgentSetup() {
           )}
 
           <p className="text-sm">
-            <span className="font-medium">Who sees what:</span>{" "}
-            {p.engine === "external"
-              ? "your agent's AI service sees what the agent reads."
-              : p.id === "ollama"
-                ? "nobody else. The model runs on your computer."
-                : p.id === "custom"
-                  ? "whoever runs that address. A server on your own computer or network keeps everything at home."
-                  : `${p.sees} sees`}
-            {p.engine === "external" || p.id === "ollama" || p.id === "custom"
-              ? ""
-              : " the details each job needs (for example a name and city) and the pages the agent reads, under your account's terms."}{" "}
+            <span className="font-medium">Who sees what:</span> {provider === current.provider ? current.sees : p.sees}.
+            {p.where === "cloud"
+              ? " It sees the details each job needs (for example a name and city) and the pages the agent reads, under your account's terms."
+              : ""}{" "}
             Your saved data, the key file and the browser stay on this computer whatever you pick.
           </p>
 

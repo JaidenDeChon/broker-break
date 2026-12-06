@@ -276,7 +276,9 @@ choose_agent() {
     return 0
   }
   echo "Saved. Checking it with one small request..."
-  docker compose exec -T app pd agent test < /dev/null 2>&1 | sed -n 's/.*"message":"\([^"]*\)".*/  \1/p'
+  # The message is a JSON string: read it whole, escaped quotes included, then unescape them.
+  docker compose exec -T app pd agent test < /dev/null 2>&1 |
+    sed -nE 's/.*"message":"(([^"\\]|\\.)*)".*/  \1/p' | sed 's/\\"/"/g'
 }
 
 # Everything runs from here, so a partly downloaded script does nothing.
