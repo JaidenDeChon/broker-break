@@ -114,7 +114,10 @@ describe("people", () => {
     );
     for (const [code, law] of Object.entries(PRIVACY_LAWS)) {
       expect(ENABLED_JURISDICTIONS.has(code as never)).toBe(true);
-      expect(law!.reason).toStartWith(`I'm a ${JURISDICTIONS[code as keyof typeof JURISDICTIONS]} resident.`);
+      const state = JURISDICTIONS[code as keyof typeof JURISDICTIONS];
+      expect(law!.reason).toMatch(
+        code === "CA" ? /^I'm a California resident\./ : new RegExp(`^I live in ${state}\\.`),
+      );
     }
     expect(Object.keys(PRIVACY_LAWS)).toHaveLength(19);
     expect(() => addPerson(ctx, { displayName: "X", jurisdiction: "Narnia", consent: true })).toThrow(/not a US state/);

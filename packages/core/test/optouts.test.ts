@@ -446,7 +446,7 @@ describe("review fixes", () => {
     const job = optOutOf(day(0))!;
     expect(job.legal?.law).toBe("Texas Data Privacy and Security Act");
     expect(job.legal?.reason).toBe(
-      "I'm a Texas resident. Under the Texas Data Privacy and Security Act (Tex. Bus. & Com. Code ch. 541), I opt out of the sale of my personal data and ask you to delete it.",
+      "I live in Texas. Under the Texas Data Privacy and Security Act (Tex. Bus. & Com. Code ch. 541), I opt out of the sale of my personal data. Please also delete the personal data you hold about me.",
     );
   });
 

@@ -71,8 +71,12 @@ export interface PrivacyLaw {
 /**
  * State consumer privacy laws in effect, with their codified citations
  * (checked Dec 2026). Each one lets residents opt out of the sale of their
- * personal data and ask for it to be deleted; all exempt publicly available
- * information and small businesses, so the request leads with the opt-out.
+ * personal data, so the reason cites the law for that and only asks for
+ * deletion: in some states (Iowa, Utah) the right to delete covers only data
+ * the person gave the business, and others let a broker answer a deletion
+ * request for bought data with an opt-out. All exempt publicly available
+ * information and small businesses. Oklahoma and Louisiana (Jan 2027),
+ * Alabama (May 2027) and Vermont (Jan 2028) go here once in effect.
  * Florida's law only reaches very large tech companies, so it isn't here.
  */
 const STATE_LAWS: Partial<Record<JurisdictionCode, [name: string, cite: string]>> = {
@@ -80,13 +84,13 @@ const STATE_LAWS: Partial<Record<JurisdictionCode, [name: string, cite: string]>
   CT: ["Connecticut Data Privacy Act", "Conn. Gen. Stat. § 42-515 et seq."],
   DE: ["Delaware Personal Data Privacy Act", "Del. Code tit. 6, ch. 12D"],
   IA: ["Iowa Consumer Data Protection Act", "Iowa Code ch. 715D"],
-  IN: ["Indiana Consumer Data Protection Act", "Ind. Code art. 24-15"],
+  IN: ["Indiana Consumer Data Protection Act", "Ind. Code § 24-15-1-1 et seq."],
   KY: ["Kentucky Consumer Data Protection Act", "KRS 367.3611 et seq."],
   MD: ["Maryland Online Data Privacy Act", "Md. Code, Com. Law § 14-4701 et seq."],
   MN: ["Minnesota Consumer Data Privacy Act", "Minn. Stat. § 325M.10 et seq."],
   MT: ["Montana Consumer Data Privacy Act", "Mont. Code Ann. § 30-14-2801 et seq."],
   NE: ["Nebraska Data Privacy Act", "Neb. Rev. Stat. § 87-1101 et seq."],
-  NH: ["New Hampshire consumer data privacy law", "RSA ch. 507-H"],
+  NH: ["New Hampshire Privacy Act", "RSA ch. 507-H"],
   NJ: ["New Jersey Data Privacy Act", "N.J.S.A. 56:8-166.4 et seq."],
   OR: ["Oregon Consumer Privacy Act", "ORS 646A.570 et seq."],
   RI: ["Rhode Island Data Transparency and Privacy Protection Act", "R.I. Gen. Laws ch. 6-48.1"],
@@ -111,7 +115,7 @@ export const PRIVACY_LAWS: Partial<Record<JurisdictionCode, PrivacyLaw>> = {
       code,
       {
         name,
-        reason: `I'm a ${JURISDICTIONS[code as JurisdictionCode]} resident. Under the ${name} (${cite}), I opt out of the sale of my personal data and ask you to delete it.`,
+        reason: `I live in ${JURISDICTIONS[code as JurisdictionCode]}. Under the ${name} (${cite}), I opt out of the sale of my personal data. Please also delete the personal data you hold about me.`,
       },
     ]),
   ),
