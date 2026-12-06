@@ -1,8 +1,8 @@
 import { PdError } from "./errors";
 
 /**
- * US states and DC. v1 enables Arizona only; every other state is tracked
- * as a "State plan" issue on GitHub and stays disabled until its plan is done.
+ * US states and DC. Arizona and California are enabled; every other state is
+ * tracked as a "State plan" issue on GitHub and stays disabled until its plan is done.
  */
 export const JURISDICTIONS = {
   AL: "Alabama",
@@ -60,7 +60,29 @@ export const JURISDICTIONS = {
 
 export type JurisdictionCode = keyof typeof JURISDICTIONS;
 
-export const ENABLED_JURISDICTIONS: ReadonlySet<JurisdictionCode> = new Set(["AZ"]);
+export const ENABLED_JURISDICTIONS: ReadonlySet<JurisdictionCode> = new Set(["AZ", "CA"]);
+
+/** A state privacy law that gives residents the right to have brokers delete their data. */
+export interface PrivacyLaw {
+  name: string;
+  /** The free-text reason agents and people use on opt-out forms and emails. */
+  reason: string;
+}
+
+/**
+ * Enabled states with a privacy law. A state that isn't here has none, so
+ * opt-outs there rest on each site's own policy and never claim a legal right.
+ */
+export const PRIVACY_LAWS: Partial<Record<JurisdictionCode, PrivacyLaw>> = {
+  CA: {
+    name: "California Consumer Privacy Act (CCPA)",
+    reason:
+      "I'm a California resident. Under the California Consumer Privacy Act (Cal. Civ. Code §§ 1798.105 and 1798.120), please delete my personal information and don't sell or share it.",
+  },
+};
+
+export const privacyLawOf = (jurisdiction: string): PrivacyLaw | undefined =>
+  PRIVACY_LAWS[jurisdiction as JurisdictionCode];
 
 export function listJurisdictions() {
   return Object.entries(JURISDICTIONS).map(([code, name]) => ({
@@ -83,9 +105,15 @@ export function requireEnabledJurisdiction(input: string): JurisdictionCode {
   if (!ENABLED_JURISDICTIONS.has(code)) {
     throw new PdError(
       "jurisdiction_disabled",
-      `${match[1]} isn't supported yet. Only Arizona is enabled in this version.`,
+      `${match[1]} isn't supported yet. This version supports ${enabledNames()}.`,
       { code, enabled: [...ENABLED_JURISDICTIONS] },
     );
   }
   return code;
+}
+
+/** "Arizona and California": the enabled states, for messages. */
+export function enabledNames(): string {
+  const names = [...ENABLED_JURISDICTIONS].map((c) => JURISDICTIONS[c]);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 }

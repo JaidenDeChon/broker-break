@@ -104,10 +104,11 @@ describe("people", () => {
     expect(JSON.stringify(recentEvents(ctx.db))).not.toContain("secret@example.com");
   });
 
-  test("only Arizona is enabled", async () => {
+  test("only Arizona and California are enabled", async () => {
     const { ctx } = await setup();
-    expect(() => addPerson(ctx, { displayName: "X", jurisdiction: "CA", consent: true })).toThrow(
-      /isn't supported yet/,
+    expect(addPerson(ctx, { displayName: "X", jurisdiction: "california", consent: true }).jurisdiction).toBe("CA");
+    expect(() => addPerson(ctx, { displayName: "X", jurisdiction: "TX", consent: true })).toThrow(
+      "Texas isn't supported yet. This version supports Arizona and California.",
     );
     expect(() => addPerson(ctx, { displayName: "X", jurisdiction: "Narnia", consent: true })).toThrow(/not a US state/);
   });

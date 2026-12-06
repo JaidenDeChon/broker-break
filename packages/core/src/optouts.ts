@@ -36,6 +36,7 @@ import {
   setListingStatus,
   withEvidence,
 } from "./job-common";
+import { type PrivacyLaw, privacyLawOf } from "./jurisdictions";
 import { getOptOutEmail, hasMailbox } from "./people";
 import { resolveSetting } from "./settings-keys";
 
@@ -72,6 +73,8 @@ export interface OptOutJob {
   fields: Record<string, string | string[]>;
   /** Files the job may upload, such as a redacted ID. Deleted after the report. */
   files?: { redactedId?: string };
+  /** The person's state privacy law, when they have one: use `reason` where a form asks why. */
+  legal?: { law: string; reason: string };
   playbook: string;
   report: string;
 }
@@ -260,8 +263,16 @@ export function dueOptOuts(
   return { due, skipped };
 }
 
+/** What an opt-out rests on: the person's state privacy law where there is one, else the site's own policy. */
+function legalFor(ctx: Context, personId: string, entry: BrokerEntry): { basis: string; law?: PrivacyLaw } {
+  const p = ctx.db.select({ jurisdiction: person.jurisdiction }).from(person).where(eq(person.id, personId)).get();
+  const law = p && privacyLawOf(p.jurisdiction);
+  return law ? { basis: "state_law", law } : { basis: entry.opt_out.legal_basis };
+}
+
 function queueHumanStep(ctx: Context, t: Target, b: BrokerRow, human: { step: HumanStep; say: string }, stamp: string) {
   const entry = entryOf(b);
+  const legal = legalFor(ctx, t.personId, entry);
   ctx.db.transaction((tx) => {
     const requestId = newId("opt");
     tx.insert(removalRequest)
@@ -273,7 +284,7 @@ function queueHumanStep(ctx: Context, t: Target, b: BrokerRow, human: { step: Hu
         issuedAt: stamp,
         finishedAt: stamp,
         result: "needs_human",
-        legalBasis: entry.opt_out.legal_basis,
+        legalBasis: legal.basis,
       })
       .run();
     setListingStatus(tx, t.listingId, "needs_human", stamp);
@@ -282,7 +293,7 @@ function queueHumanStep(ctx: Context, t: Target, b: BrokerRow, human: { step: Hu
       kind: human.step,
       ...t,
       requestId,
-      notes: `${b.name} needs a person for this opt-out. ${human.say} Start at ${where}. Mark the task done when it's sent, or skip it.`,
+      notes: `${b.name} needs a person for this opt-out. ${human.say} Start at ${where}.${legal.law ? ` For the reason, use: "${legal.law.reason}"` : ""} Mark the task done when it's sent, or skip it.`,
     });
     audit(tx, ctx.actor, "optout.human", "removal_request", requestId, { broker: b.slug, step: human.step, taskId });
   });
@@ -383,7 +394,8 @@ export function issueOptOut(ctx: Context, c: OptOutCandidate, now: Date, opts: R
     listingUrl,
     optOutEmail: optOutEmailFor(ctx, c, entry),
   });
-  const { needs: _needs, legal_basis: legalBasis, ...optOut } = entry.opt_out;
+  const { needs: _needs, legal_basis: _basis, ...optOut } = entry.opt_out;
+  const legal = legalFor(ctx, c.personId, entry);
 
   let files: OptOutJob["files"];
   if (needsId(entry)) {
@@ -406,7 +418,7 @@ export function issueOptOut(ctx: Context, c: OptOutCandidate, now: Date, opts: R
         method: entry.opt_out.method,
         agent: ctx.actor,
         issuedAt: now.toISOString(),
-        legalBasis,
+        legalBasis: legal.basis,
       })
       .run();
     audit(tx, ctx.actor, "job.issue", "removal_request", id, {
@@ -434,6 +446,7 @@ export function issueOptOut(ctx: Context, c: OptOutCandidate, now: Date, opts: R
     },
     fields,
     ...(files ? { files } : {}),
+    ...(legal.law ? { legal: { law: legal.law.name, reason: legal.law.reason } } : {}),
     playbook: "agents/skills/opt-out.md",
     report: `pd report ${id} --result submitted`,
   };
