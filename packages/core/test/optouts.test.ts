@@ -450,6 +450,24 @@ describe("review fixes", () => {
     );
   });
 
+  test("Nevada's law covers data brokers only, and other states cite nothing", () => {
+    catalog({
+      mktco: yaml("mktco", "  method: form\n  url: https://mktco.com/optout\n  needs: [name]", "", false),
+      genco: yaml("genco", "  method: form\n  url: https://genco.com/optout\n  needs: [name]", "", false).replace(
+        "category: people_search",
+        "category: genealogy",
+      ),
+    });
+    const nv = jane(true, "NV");
+    const jobs = [optOutOf(day(0))!, optOutOf(day(0))!];
+    const legalOf = (slug: string) => jobs.find((j) => j.broker.slug === slug)?.legal;
+    expect(legalOf("mktco")?.reason).toContain("NRS 603A.346");
+    expect(legalOf("genco")).toBeUndefined();
+    removePerson(ctx, nv.id);
+    jane(true, "NY");
+    expect(optOutOf(day(1))!.legal).toBeUndefined();
+  });
+
   test("face search sites go to a person, never to an agent", () => {
     const face = yaml(
       "faceco",

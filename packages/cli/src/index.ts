@@ -575,7 +575,7 @@ program
 
 program
   .command("jurisdictions")
-  .description("US states and which are enabled")
+  .description("US states and DC, with each one's privacy law, if any")
   .action(run(() => listJurisdictions()));
 
 const freezeCmd = program

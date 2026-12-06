@@ -266,7 +266,8 @@ export function dueOptOuts(
 /** What an opt-out rests on: the person's state privacy law where there is one, else the site's own policy. */
 function legalFor(ctx: Context, personId: string, entry: BrokerEntry): { basis: string; legal?: OptOutJob["legal"] } {
   const p = ctx.db.select({ jurisdiction: person.jurisdiction }).from(person).where(eq(person.id, personId)).get();
-  const law = p && privacyLawOf(p.jurisdiction);
+  const found = p && privacyLawOf(p.jurisdiction);
+  const law = found && (!found.categories || found.categories.includes(entry.category)) ? found : undefined;
   return law
     ? { basis: "state_law", legal: { law: law.name, reason: law.reason } }
     : { basis: entry.opt_out.legal_basis };

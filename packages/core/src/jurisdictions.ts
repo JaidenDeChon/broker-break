@@ -57,9 +57,11 @@ export const JURISDICTIONS = {
 
 export type JurisdictionCode = keyof typeof JURISDICTIONS;
 
-/** A state privacy law that gives residents the right to opt out of the sale of their data and ask for its deletion. */
+/** A state law that lets residents opt out of the sale of their data. */
 export interface PrivacyLaw {
   name: string;
+  /** Catalog categories the law reaches, when it covers only some kinds of site (Nevada: data brokers). */
+  categories?: readonly string[];
   /** The free-text reason agents and people use on opt-out forms and emails. */
   reason: string;
 }
@@ -97,8 +99,8 @@ const STATE_LAWS: Partial<Record<JurisdictionCode, [name: string, cite: string]>
 };
 
 /**
- * Enabled states with a privacy law. A state that isn't here has none, so
- * opt-outs there rest on each site's own policy and never claim a legal right.
+ * States with a law to cite. A state that isn't here has none, so opt-outs
+ * there rest on each site's own policy and never claim a legal right.
  */
 export const PRIVACY_LAWS: Partial<Record<JurisdictionCode, PrivacyLaw>> = {
   CA: {
@@ -109,6 +111,8 @@ export const PRIVACY_LAWS: Partial<Record<JurisdictionCode, PrivacyLaw>> = {
   // Not a full privacy law: Nevada residents can only stop data brokers from selling their data.
   NV: {
     name: "Nevada's online privacy law (NRS 603A.300 to 603A.360)",
+    // Only businesses that mainly buy and sell data about people they don't deal with.
+    categories: ["people_search", "background_check", "public_records", "marketing", "b2b"],
     reason:
       "I live in Nevada. Under NRS 603A.346, I direct you not to make any sale of covered information about me. Please also delete the personal data you hold about me.",
   },
@@ -140,6 +144,7 @@ export function listJurisdictions() {
     code,
     name,
     enabled: ENABLED_JURISDICTIONS.has(code as JurisdictionCode),
+    privacyLaw: PRIVACY_LAWS[code as JurisdictionCode]?.name ?? null,
   }));
 }
 
