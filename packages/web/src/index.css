@@ -335,3 +335,21 @@
 [data-theme^="hc"] .recharts-area-area {
   fill: none;
 }
+
+/* Printing (the Report page): black on white whatever the theme, without the page's glow. */
+@media print {
+  html[data-theme] {
+    color-scheme: light;
+    --background: #ffffff;
+    --foreground: #000000;
+    --card: #ffffff;
+    --muted: #f2f2f2;
+    --muted-foreground: #3d3d3d;
+    --border: #c8c8c8;
+    --glow: transparent;
+    --glow-2: transparent;
+  }
+  body {
+    background: #ffffff;
+  }
+}

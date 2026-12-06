@@ -3,9 +3,11 @@ import { Shell } from "./components/shell";
 import { ActivityPage } from "./pages/activity";
 import { BoardPage } from "./pages/board";
 import { CampaignPage } from "./pages/campaign";
+import { FreezePage } from "./pages/freeze";
 import { ListingsPage } from "./pages/listings";
 import { MessagesPage } from "./pages/messages";
 import { OverviewPage } from "./pages/overview";
+import { ReportPage } from "./pages/report";
 import { SettingsPage } from "./pages/settings";
 
 /** Pages that open a listing's drawer take ?listing=<id>, so a drawer can be linked to. */
@@ -28,6 +30,8 @@ export const routeTree = root.addChildren([
   page("/listings", ListingsPage),
   page("/messages", MessagesPage),
   page("/campaign", CampaignPage),
+  page("/freeze", FreezePage),
+  page("/report", ReportPage),
   page("/activity", ActivityPage),
   page("/settings", SettingsPage),
 ]);
