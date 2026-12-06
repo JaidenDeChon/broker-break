@@ -220,6 +220,11 @@ Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for 
   say "Starting Broker Break"
   # --force-recreate picks up a changed key or token file.
   docker compose up -d --force-recreate app < /dev/null
+  # Passphrase mode: nothing opens the data until the key is unlocked.
+  if grep -q '^pd-locked-key' secrets/vault.key; then
+    ask_secret "Vault passphrase:"
+    out="$(printf '%s\n' "$REPLY" | docker compose exec -T app pd vault unlock 2>&1)" || fail "Couldn't unlock the key: $out"
+  fi
   out="$(docker compose exec -T app pd init < /dev/null 2>&1)" || fail "Setup didn't finish: $out"
 
   say "Waiting for the dashboard"

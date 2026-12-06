@@ -4,7 +4,7 @@ import { audit } from "./audit";
 import { dbFile, type Paths } from "./config";
 import type { Context } from "./context";
 import { PdError } from "./errors";
-import { readKeyFile, sodiumReady, Vault } from "./vault";
+import { readKey, sodiumReady, Vault } from "./vault";
 
 /**
  * One encrypted archive of everything: a consistent copy of the database
@@ -100,7 +100,7 @@ export async function restoreBackup(paths: Paths, archive: string | Uint8Array) 
   if (!raw.subarray(0, MAGIC.length).equals(MAGIC))
     throw new PdError("not_a_backup", "That file isn't a Broker Break backup.");
   await sodiumReady;
-  const vault = new Vault(readKeyFile(paths.keyFile));
+  const vault = new Vault(readKey(paths));
   let payload: Uint8Array;
   try {
     payload = vault.openBytes(raw.subarray(MAGIC.length), CONTEXT);

@@ -8,7 +8,7 @@ import {
   databaseKey,
   fromRecoveryCode,
   generateKey,
-  readKeyFile,
+  readKey,
   sodiumReady,
   toRecoveryCode,
   Vault,
@@ -31,7 +31,7 @@ export async function openContext(paths: Paths, actor: Actor): Promise<Context> 
   if (!existsSync(dbFile(paths))) {
     throw new PdError("not_initialized", `No database in ${paths.dataDir}. Run "pd init" first.`);
   }
-  const key = readKeyFile(paths.keyFile);
+  const key = readKey(paths);
   const vault = new Vault(key);
   const db = openDb(dbFile(paths), databaseKey(key));
   const expected = getSetting<string>(db, KEY_ID);
@@ -69,11 +69,7 @@ export async function initialize(
   if (keyExists && opts.recoveryCode) {
     throw new PdError("vault_key_exists", `A key already exists at ${paths.keyFile}. Move it aside before recovering.`);
   }
-  const key = keyExists
-    ? readKeyFile(paths.keyFile)
-    : opts.recoveryCode
-      ? fromRecoveryCode(opts.recoveryCode)
-      : generateKey();
+  const key = keyExists ? readKey(paths) : opts.recoveryCode ? fromRecoveryCode(opts.recoveryCode) : generateKey();
   const vault = new Vault(key);
 
   const databaseCreated = !existsSync(dbFile(paths));

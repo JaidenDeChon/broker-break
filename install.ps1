@@ -191,6 +191,11 @@ if ((Get-Item $tokenFile).Length -eq 0 -and -not $Yes) {
 Say "Starting Broker Break"
 # --force-recreate picks up a changed key or token file.
 Run docker compose up -d --force-recreate app
+# Passphrase mode: nothing opens the data until the key is unlocked.
+if ((Get-Content -Raw $keyFile).StartsWith("pd-locked-key")) {
+  $unlock = (AskSecret "Vault passphrase" | & docker compose exec -T app pd vault unlock 2>&1 | Out-String).Trim()
+  if ($LASTEXITCODE -ne 0) { Fail "Couldn't unlock the key: $unlock" }
+}
 $init = Native docker compose exec -T app pd init
 if (-not $init.Ok) { Fail "Setup didn't finish: $($init.Out)" }
 

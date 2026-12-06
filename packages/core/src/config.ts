@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 /**
@@ -10,12 +12,22 @@ export interface Paths {
   dataDir: string;
   /** The vault key file. A Compose secret in the container. */
   keyFile: string;
+  /**
+   * Passphrase mode only: where "pd vault unlock" puts the unlocked key, in
+   * memory (a tmpfs shared by the services in the container), until the
+   * container stops. Unset means a locked key can't be used.
+   */
+  unlockedKeyFile?: string;
 }
+
+/** Memory-backed where the system has it, so the unlocked key never reaches a disk. */
+const defaultUnlocked = () => join(existsSync("/dev/shm") ? "/dev/shm" : tmpdir(), "broker-break", "vault.key");
 
 export function resolvePaths(env: Record<string, string | undefined> = process.env): Paths {
   return {
     dataDir: resolve(env.PD_DATA_DIR ?? ".pd-data"),
     keyFile: resolve(env.PD_VAULT_KEY_FILE ?? join("secrets", "vault.key")),
+    unlockedKeyFile: resolve(env.PD_UNLOCKED_KEY_FILE ?? defaultUnlocked()),
   };
 }
 
