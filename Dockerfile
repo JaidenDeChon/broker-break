@@ -4,14 +4,24 @@
 #   app-browser  the default: pd, headless Chromium, the Playwright MCP server and Claude Code
 #   app          pd only, for running agents elsewhere
 
-FROM oven/bun:1.4-slim AS deps
+# Only the manifests, so dependency layers are cached until a package.json changes.
+FROM oven/bun:1.4-slim AS manifests
 WORKDIR /app
 COPY package.json bun.lock bunfig.toml ./
 COPY packages/core/package.json packages/core/
 COPY packages/cli/package.json packages/cli/
 COPY packages/browser/package.json packages/browser/
 COPY packages/server/package.json packages/server/
+COPY packages/web/package.json packages/web/
+
+FROM manifests AS deps
 RUN bun install --frozen-lockfile --production
+
+# The dashboard's pages, built once; only the static files go in the image.
+FROM manifests AS web
+RUN bun install --frozen-lockfile --filter @broker-break/web
+COPY packages/web packages/web
+RUN bun run --cwd packages/web build
 
 FROM oven/bun:1.4-slim AS base
 WORKDIR /app
@@ -24,7 +34,11 @@ ENV NODE_ENV=production \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json AGENTS.md ./
-COPY packages ./packages
+COPY packages/core ./packages/core
+COPY packages/cli ./packages/cli
+COPY packages/browser ./packages/browser
+COPY packages/server ./packages/server
+COPY --from=web /app/packages/web/dist ./packages/web/dist
 COPY brokers ./brokers
 COPY agents ./agents
 RUN printf '#!/bin/sh\nexec bun /app/packages/cli/src/index.ts "$@"\n' > /usr/local/bin/pd \

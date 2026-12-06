@@ -1,0 +1,76 @@
+import { RotateCw } from "lucide-react";
+import { Loading, Page } from "../components/page";
+import { Badge } from "../components/ui/badge";
+import { Button } from "../components/ui/button";
+import { Card, CardContent } from "../components/ui/card";
+import { FormError } from "../components/ui/form";
+import { api, type Message, type Messages, useApi, useChange } from "../lib/api";
+import { useNames } from "../lib/people";
+import { dateTime } from "../lib/utils";
+
+function MessageCard({ m }: { m: Message }) {
+  const { personName } = useNames();
+  const resend = useChange((taskId: string) => api(`/tasks/${taskId}/resend`, { method: "POST" }));
+  const canResend = m.taskId && !m.taskDone && !m.superseded;
+  return (
+    <li>
+      <Card>
+        <CardContent className="flex flex-col gap-2 pt-4">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium">{personName(m.personId)}</span>
+            <span className="text-muted-foreground">{dateTime(m.sentAt)}</span>
+            {m.taskDone ? <Badge className="text-lane-removed border-lane-removed">Done</Badge> : null}
+            {m.superseded ? <Badge>Sent again later</Badge> : null}
+          </div>
+          {/* Discord markdown is shown as plain text. */}
+          <p className="whitespace-pre-wrap text-sm">{m.body?.replace(/\*\*/g, "")}</p>
+          {m.reply ? (
+            <blockquote className="border-l-2 pl-3 text-sm">
+              <span className="text-muted-foreground">Reply, {dateTime(m.repliedAt)}: </span>
+              {m.reply}
+            </blockquote>
+          ) : null}
+          {canResend ? (
+            <div>
+              <Button size="sm" variant="outline" disabled={resend.isPending} onClick={() => resend.mutate(m.taskId!)}>
+                <RotateCw aria-hidden /> Send again
+              </Button>
+              <FormError error={resend.error} />
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+    </li>
+  );
+}
+
+export function MessagesPage() {
+  const data = useApi<Messages>("/messages");
+  return (
+    <Page title="Messages" intro="Steps sent to you over Discord, and your replies.">
+      {!data.data ? (
+        <Loading error={data.error} />
+      ) : (
+        <>
+          {!data.data.discord ? (
+            <Card>
+              <CardContent className="pt-4 text-sm">
+                Discord isn't set up, so steps wait on the Overview page instead. To get them as messages, follow
+                "Discord" in the README, then run <code>pd discord setup</code>.
+              </CardContent>
+            </Card>
+          ) : null}
+          {data.data.messages.length === 0 ? (
+            <p className="text-muted-foreground">No messages yet.</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {data.data.messages.map((m) => (
+                <MessageCard key={m.id} m={m} />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </Page>
+  );
+}

@@ -43,6 +43,13 @@
       "when": 1796522032893,
       "tag": "0005_message_superseded",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796522401580,
+      "tag": "0006_listing_status_changed",
+      "breakpoints": true
     }
   ]
 }

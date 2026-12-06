@@ -5,3 +5,4 @@ secrets/*
 !secrets/.gitkeep
 *.log
 .DS_Store
+packages/web/dist

@@ -24,6 +24,7 @@ import {
   RETRY_AFTER_HOURS,
   type RunnerOptions,
   searchablePeople,
+  setListingStatus,
   slug,
   splitCity,
   splitName,
@@ -404,6 +405,7 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
               .set({
                 lastSeen: stamp,
                 status,
+                ...(status !== l.existing.status ? { statusChangedAt: stamp } : {}),
                 matchedIdentifiers: l.matched,
                 matchConfidence: l.confidence,
                 snapshotPath,
@@ -500,8 +502,7 @@ export function settleRecheck(
         .get()?.n ?? 0;
     status = attempts >= MAX_OPT_OUT_ATTEMPTS ? "failed" : "found";
   }
-  assertTransition(l.status, status);
-  tx.update(listing).set({ status }).where(eq(listing.id, l.id)).run();
+  setListingStatus(tx, l.id, status, stamp);
   return { listingId: l.id, outcome, status };
 }
 

@@ -10,3 +10,4 @@ scripts
 !brokers/README.md
 !AGENTS.md
 !agents/**/*.md
+**/dist

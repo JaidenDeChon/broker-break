@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!**/node_modules", "!**/migrations/meta", "!.pd-data", "!data"]
+    "includes": ["**", "!**/node_modules", "!**/migrations/meta", "!.pd-data", "!data", "!**/dist"]
   },
   "formatter": {
     "indentStyle": "space",
@@ -22,6 +22,11 @@
       "source": {
         "organizeImports": "on"
       }
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
     }
   }
 }

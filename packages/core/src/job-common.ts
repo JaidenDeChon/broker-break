@@ -185,10 +185,10 @@ export function addTask(tx: Tx, stamp: string, values: Omit<typeof task.$inferIn
 }
 
 /** Moves a listing along, checking the transition. Does nothing without a listing or when it's already there. */
-export function setListingStatus(tx: Tx, listingId: string | null, to: ListingStatus) {
+export function setListingStatus(tx: Tx, listingId: string | null, to: ListingStatus, stamp: string) {
   if (!listingId) return;
   const l = tx.select({ status: listing.status }).from(listing).where(eq(listing.id, listingId)).get();
   if (!l || l.status === to) return;
   assertTransition(l.status, to);
-  tx.update(listing).set({ status: to }).where(eq(listing.id, listingId)).run();
+  tx.update(listing).set({ status: to, statusChangedAt: stamp }).where(eq(listing.id, listingId)).run();
 }

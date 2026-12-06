@@ -14,7 +14,7 @@ An all-in-one, Docker-based dashboard and agentic toolkit that finds your person
 
 ## Try it
 
-People are stored encrypted, an agent can search the broker catalog for them, file opt-outs, click confirmation emails and recheck that listings are gone. Steps that need you can come to Discord. The dashboard and scheduler come in phase 4.
+People are stored encrypted, an agent can search the broker catalog for them, file opt-outs, click confirmation emails and recheck that listings are gone. Steps that need you can come to Discord or wait on the dashboard, and the app checks for due work on its own.
 
 **With Docker** (the supported way):
 
@@ -31,7 +31,7 @@ docker compose exec app pd person edit <id> --optout-email jane.optout@example.c
 docker compose exec app pd status
 ```
 
-The app checks for due work every hour on its own (`pd serve`, the container's main process). Its dashboard API is at http://localhost:4321 on this computer only; the dashboard pages are on the way.
+The app checks for due work every hour on its own (`pd serve`, the container's main process). Open the dashboard at http://localhost:4321; it's reachable from this computer only. The first visit shows a short notice and asks you to choose a dashboard password.
 
 `keygen` prints a recovery code once. Save it in a password manager: without it or `secrets/vault.key`, the data can't be recovered. The install scripts in phase 4 will do all of this in one step.
 
@@ -72,6 +72,8 @@ bun run pd init          # key in ./secrets, data in ./.pd-data (both git-ignore
 bun run pd person add --name "Jane" --state AZ --consent --legal-name "Jane Doe" --city "Tempe, AZ"
 bun run pd next          # the next scan job, as an agent would see it
 bun test
+bun run pd serve         # the API and scheduler on :4321
+bun run web:dev          # the dashboard with hot reload on :5173, using that API
 ```
 
 ## How it's built
@@ -81,12 +83,14 @@ bun test
 | Core library: vault, data model, people, catalog schema                        | `packages/core`                            |
 | `pd` CLI (JSON in, JSON out)                                                   | `packages/cli`                             |
 | Agent browser (Playwright, Chromium)                                           | `packages/browser`                         |
+| Dashboard API and scheduler (Hono)                                             | `packages/server`                          |
+| Dashboard pages (React, Vite, shadcn/ui-style components, TanStack)            | `packages/web`                             |
 | Broker catalog, one YAML file per site                                         | `brokers/`                                 |
 | Agent contract and playbooks                                                   | [`AGENTS.md`](AGENTS.md), `agents/skills/` |
 | Host wrapper for agents on your computer                                       | `bin/pd`, `bin/pd.ps1`                     |
 | Roadmap as data, and the script that seeds GitHub issues and the Project board | `scripts/tracker/`                         |
 
-TypeScript on Bun, an encrypted SQLite file (SQLite3 Multiple Ciphers) through Drizzle, libsodium, Playwright, Zod, Docker. The dashboard (React, shadcn/ui, TanStack Table, Recharts) comes in phase 4.
+TypeScript on Bun, an encrypted SQLite file (SQLite3 Multiple Ciphers) through Drizzle, libsodium, Playwright, Zod, Docker. The dashboard uses React, Tailwind with shadcn/ui-style components, TanStack Router, Query and Table, and Recharts, with six themes that meet WCAG AA (AAA for the high-contrast pair).
 
 ## Roadmap
 

@@ -123,6 +123,8 @@ export const listing = sqliteTable(
     firstSeen: now("first_seen"),
     lastSeen: now("last_seen"),
     status: text("status", { enum: LISTING_STATUSES }).notNull().default("found"),
+    /** When the status last changed (null: unchanged since first seen). The board shows days in a lane from it. */
+    statusChangedAt: text("status_changed_at"),
   },
   (t) => [uniqueIndex("listing_person_url_idx").on(t.personId, t.urlHash)],
 );

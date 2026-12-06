@@ -265,7 +265,7 @@ function queueHumanStep(ctx: Context, t: Target, b: BrokerRow, human: { step: Hu
         legalBasis: entry.opt_out.legal_basis,
       })
       .run();
-    setListingStatus(tx, t.listingId, "needs_human");
+    setListingStatus(tx, t.listingId, "needs_human", stamp);
     const where = entry.opt_out.url ?? entry.opt_out.email ?? entry.opt_out.phone ?? b.domain;
     const taskId = addTask(tx, stamp, {
       kind: human.step,
@@ -286,7 +286,7 @@ function askToSendId(
   stamp: string,
 ) {
   ctx.db.transaction((tx) => {
-    if (l && l.status !== "pending_approval") setListingStatus(tx, l.id, "pending_approval");
+    if (l && l.status !== "pending_approval") setListingStatus(tx, l.id, "pending_approval", stamp);
     const taskId = addTask(tx, stamp, { kind: "approve", ...t, notes: idPermissionMessage(b.name, hasId) });
     audit(tx, ctx.actor, "optout.ask_id", "task", taskId, { broker: b.slug, personId: t.personId });
   });
@@ -507,15 +507,15 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
           })
           .where(eq(removalRequest.id, jobId))
           .run();
-        if (sent) setListingStatus(tx, req.listingId, report.result as ListingStatus);
-        if (report.result === "refused") setListingStatus(tx, req.listingId, "failed");
+        if (sent) setListingStatus(tx, req.listingId, report.result as ListingStatus, stamp);
+        if (report.result === "refused") setListingStatus(tx, req.listingId, "failed", stamp);
         // With a mailbox on file, a confirm-email job clicks the link; without one, the person does.
         if (report.result === "awaiting_confirmation" && !hasMailbox(ctx, req.personId)) {
           tasks.push(askToClickLink(tx, { ...req, result: "awaiting_confirmation" }, b.name, stamp));
         }
         if (report.result === "needs_human" || report.result === "blocked") {
           const step: HumanStep = report.result === "blocked" ? "captcha" : report.step!;
-          setListingStatus(tx, req.listingId, "needs_human");
+          setListingStatus(tx, req.listingId, "needs_human", stamp);
           tasks.push(
             addTask(tx, stamp, {
               kind: step,
@@ -550,7 +550,7 @@ export function markSent(tx: Tx, requestId: string, now: Date) {
     .set({ result: "submitted", submittedAt: now.toISOString(), dueBy: recheckDate(b, req.listingId, now) })
     .where(eq(removalRequest.id, requestId))
     .run();
-  setListingStatus(tx, req.listingId, "submitted");
+  setListingStatus(tx, req.listingId, "submitted", now.toISOString());
 }
 
 /** A person chose not to do the step. A listing is marked failed; a broker-wide opt-out waits until recheck_days. */
@@ -561,7 +561,7 @@ export function markSkippedByPerson(tx: Tx, requestId: string, now: Date) {
     .set({ result: "skipped", finishedAt: now.toISOString() })
     .where(eq(removalRequest.id, requestId))
     .run();
-  setListingStatus(tx, req.listingId, "failed");
+  setListingStatus(tx, req.listingId, "failed", now.toISOString());
 }
 
 /** A task for the person to click a confirmation link themselves. */
