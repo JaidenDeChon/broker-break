@@ -252,6 +252,31 @@ export const webJob = sqliteTable(
   (t) => [index("web_job_kind_person_idx").on(t.kind, t.personId)],
 );
 
+/**
+ * Data breaches an email of a person's was in, from Have I Been Pwned. Holds
+ * the identifier's id, never the address, and public facts about the breach.
+ */
+export const breach = sqliteTable(
+  "breach",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    personId: text("person_id")
+      .notNull()
+      .references(() => person.id, { onDelete: "cascade" }),
+    identifierId: text("identifier_id")
+      .notNull()
+      .references(() => identifier.id, { onDelete: "cascade" }),
+    /** HIBP's stable name for the breach, like "Adobe". */
+    name: text("name").notNull(),
+    title: text("title").notNull(),
+    domain: text("domain"),
+    breachDate: text("breach_date"),
+    dataClasses: text("data_classes", { mode: "json" }).$type<string[]>().notNull().default([]),
+    firstSeen: now("first_seen"),
+  },
+  (t) => [uniqueIndex("breach_identifier_name_idx").on(t.identifierId, t.name)],
+);
+
 /** Key/value settings. person_id "" means household-wide. */
 export const settings = sqliteTable(
   "settings",

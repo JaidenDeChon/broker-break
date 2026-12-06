@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   addIdentifier,
   addPerson,
+  breachStatus,
   type Context,
   completeTask,
   createBackup,
@@ -12,6 +13,7 @@ import {
   getDiscordSetup,
   getPerson,
   householdOverview,
+  listBreaches,
   listBrokers,
   listingDetail,
   listJurisdictions,
@@ -169,7 +171,10 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
 
   /* Overview -------------------------------------------------------------- */
 
-  api.get("/status", (c) => c.json({ ...status(ctx), schedulerLastTick: lastTick(ctx) }));
+  api.get("/status", (c) =>
+    c.json({ ...status(ctx), schedulerLastTick: lastTick(ctx), breachWatch: breachStatus(ctx) }),
+  );
+  api.get("/breaches", (c) => c.json(listBreaches(ctx, c.req.query("person"))));
   api.get("/overview", (c) => c.json(householdOverview(ctx)));
   api.get("/trend", (c) => c.json(exposureTrend(ctx, Math.min(365, Number(c.req.query("days") ?? 90) || 90))));
   api.get("/jurisdictions", (c) => c.json(listJurisdictions()));

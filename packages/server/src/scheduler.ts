@@ -1,6 +1,8 @@
 import {
   audit,
+  breachCheckDue,
   type Context,
+  checkBreaches,
   checkMail,
   countDue,
   getSetting,
@@ -11,7 +13,8 @@ import {
 
 /**
  * The in-app scheduler. Every tick (hourly by default) it syncs the broker
- * catalog, checks opt-out inboxes, queues steps only a person can do, and,
+ * catalog, checks opt-out inboxes, queues steps only a person can do, checks
+ * Have I Been Pwned when a key is set and the interval has passed, and,
  * when jobs are due and an agent is configured, starts one agent run. How
  * often each person's brokers are checked comes from their settings; the
  * tick only asks what's due.
@@ -37,6 +40,12 @@ export async function tick(ctx: Context, opts: SchedulerOptions = {}, now = new 
       return { error: e.message };
     });
     queueHumanSteps(ctx, now);
+    if (breachCheckDue(ctx, now)) {
+      result.breaches = await checkBreaches(ctx, now).catch((e: Error) => {
+        console.error("scheduler: breach check failed:", e.message);
+        return { error: e.message };
+      });
+    }
     result.due = countDue(ctx, now);
     if (opts.runAgent && (result.due as number) > 0) {
       // An agent failure (no credential, a crash) doesn't fail the tick; the rest of it still ran.
