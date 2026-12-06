@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recentEvents } from "../src/audit";
 import { type Context, initialize, openContext } from "../src/context";
+import { breach, identifier } from "../src/db/schema";
 import { BUREAUS, freezeStatus, setFrozen } from "../src/freeze";
 import { nextJob, reportJob, type ScanJob } from "../src/jobs";
 import { addPerson } from "../src/people";
@@ -81,7 +82,7 @@ describe("person report", () => {
 
     const r = personReport(ctx, p.id);
     expect(r.person).toMatchObject({ id: p.id, displayName: "Jane" });
-    expect(r.totals).toEqual({ listings: 1, removed: 0, requests: 1 });
+    expect(r.totals).toEqual({ listings: 1, removed: 0, requests: 1, sent: 1 });
     expect(r.listings[0]).toMatchObject({ broker: "Lookup Co", domain: "lookupco.com", status: "submitted" });
     expect(r.requests[0]).toMatchObject({
       broker: "Lookup Co",
@@ -92,5 +93,27 @@ describe("person report", () => {
     expect(r.freezes.find((f) => f.id === "experian")?.frozenAt).not.toBeNull();
     expect(JSON.stringify(r)).not.toContain("jane-q-doe");
     expect(recentEvents(ctx.db).some((e) => e.action === "report.view")).toBe(true);
+  });
+
+  test("counts only requests a site accepted as sent, and names a breach once", () => {
+    const p = jane();
+    const s = nextJob(ctx, { kind: "scan" }).job as ScanJob;
+    reportJob(ctx, s.id, {
+      result: "found",
+      listings: [{ url: "https://lookupco.com/jane-q-doe/123", matched: ["name", "city"], confidence: 90 }],
+    });
+    reportJob(ctx, nextJob(ctx, { kind: "optout" }).job!.id, { result: "blocked" } as never);
+    const two = ctx.db.select().from(identifier).all();
+    for (const [i, idf] of [two[0]!, two[0]!].entries()) {
+      ctx.db
+        .insert(breach)
+        .values({ personId: p.id, identifierId: i === 0 ? idf.id : null, name: "Adobe", title: "Adobe" })
+        .run();
+    }
+    const r = personReport(ctx, p.id);
+    expect(r.totals).toMatchObject({ requests: 1, sent: 0 });
+    expect(r.requests[0]).toMatchObject({ sent: false, result: "blocked" });
+    expect(r.breaches.map((b) => b.name)).toEqual(["Adobe"]);
+    expect(() => personReport(ctx, "per_missing")).toThrow("No person");
   });
 });

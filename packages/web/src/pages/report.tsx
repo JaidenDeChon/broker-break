@@ -3,21 +3,22 @@ import { Loading, Page } from "../components/page";
 import { PersonFilter, usePersonFilter } from "../components/person-filter";
 import { Button } from "../components/ui/button";
 import { Table, Td, Th } from "../components/ui/table";
-import { type PersonReport, useApi } from "../lib/api";
+import { type PersonReport, useReveal } from "../lib/api";
 import { STATUS_LABEL } from "../lib/lanes";
 import { dateTime, humanize, shortDate } from "../lib/utils";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 break-inside-avoid-page">
-      <h2 className="text-xl font-semibold">{title}</h2>
+    <section className="flex flex-col gap-3">
+      <h3 className="text-xl font-semibold break-after-avoid">{title}</h3>
       {children}
     </section>
   );
 }
 
 function Report({ personId }: { personId: string }) {
-  const r = useApi<PersonReport>(`/people/${personId}/report`);
+  // Opening a report is logged, so it's fetched once rather than on every refocus or change elsewhere.
+  const r = useReveal<PersonReport>(`/people/${personId}/report`);
   if (!r.data) return <Loading error={r.error} />;
   const d = r.data;
   return (
@@ -26,7 +27,8 @@ function Report({ personId }: { personId: string }) {
         <h2 className="text-2xl font-semibold">{d.person.displayName}</h2>
         <p className="text-sm text-muted-foreground">
           Made {dateTime(d.generatedAt)}. {d.totals.listings} listings found, {d.totals.removed} removed,{" "}
-          {d.totals.requests} opt-out requests sent.
+          {d.totals.sent} opt-out requests sent
+          {d.totals.requests > d.totals.sent ? ` (${d.totals.requests - d.totals.sent} more tried but not sent)` : ""}.
         </p>
       </header>
 
@@ -35,7 +37,7 @@ function Report({ personId }: { personId: string }) {
           <Table>
             <thead>
               <tr>
-                <Th>Sent</Th>
+                <Th>Date</Th>
                 <Th>Site</Th>
                 <Th>How</Th>
                 <Th>Result</Th>
@@ -46,7 +48,7 @@ function Report({ personId }: { personId: string }) {
             <tbody>
               {d.requests.map((q) => (
                 <tr key={q.id}>
-                  <Td className="tabular-nums">{shortDate(q.sentAt)}</Td>
+                  <Td className="tabular-nums">{shortDate(q.at)}</Td>
                   <Td>
                     {q.broker}
                     {q.domain ? <span className="block text-xs text-muted-foreground">{q.domain}</span> : null}
@@ -134,7 +136,7 @@ export function ReportPage() {
   return (
     <Page
       title="Report"
-      intro="Everything sent on one person's behalf, with dates and outcomes. Print it or save it as a PDF to keep a record. Listing links aren't included."
+      intro="Everything sent on one person's behalf, with dates and outcomes. Print it or save it as a PDF to keep a record. It has no listing links or personal details beyond the name, but it does show confirmation numbers."
       actions={
         <div className="flex items-center gap-3 print:hidden">
           <PersonFilter />

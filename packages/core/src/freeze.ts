@@ -8,7 +8,8 @@ import { getSetting, setSetting } from "./settings";
  * Credit freezes. A freeze stops new credit being opened in a person's name,
  * which data brokers' records make easier to attempt. Only the person can
  * place one, with each bureau, so this is a guide plus a checklist of which
- * bureaus they've done. Freezing and lifting are free by US law (since 2018).
+ * bureaus they've done. Freezing and lifting are free: by US law (since 2018)
+ * at the three nationwide bureaus, and by their own policies at the others.
  */
 
 export interface Bureau {

@@ -4,8 +4,7 @@ import { PersonFilter, usePersonFilter } from "../components/person-filter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { Checkbox, FormError } from "../components/ui/form";
 import { Table, Td, Th } from "../components/ui/table";
-import { api, type FreezeRow, useApi, useChange } from "../lib/api";
-import { useNames } from "../lib/people";
+import { api, type FreezeRow, type Person, useApi, useChange } from "../lib/api";
 import { shortDate } from "../lib/utils";
 
 function PersonChecklist({ personId, name }: { personId: string; name: string }) {
@@ -35,12 +34,10 @@ function PersonChecklist({ personId, name }: { personId: string; name: string })
           </thead>
           <tbody>
             {rows.data.map((b) => {
-              const id = `freeze-${personId}-${b.id}`;
               return (
                 <tr key={b.id}>
                   <Td>
                     <Checkbox
-                      id={id}
                       aria-label={`${b.name} frozen for ${name}`}
                       checked={Boolean(b.frozenAt)}
                       disabled={set.isPending}
@@ -62,10 +59,14 @@ function PersonChecklist({ personId, name }: { personId: string; name: string })
                       rel="noreferrer noopener"
                       className="inline-flex items-center gap-1 underline"
                     >
-                      Website <ExternalLink className="size-3" aria-hidden />
+                      {b.name} website <ExternalLink className="size-3" aria-hidden />
                       <span className="sr-only">(opens in a new tab)</span>
                     </a>
-                    {b.phone ? <span className="ml-3 tabular-nums">{b.phone}</span> : null}
+                    {b.phone ? (
+                      <a href={`tel:${b.phone}`} className="ml-3 tabular-nums underline">
+                        {b.phone}
+                      </a>
+                    ) : null}
                   </Td>
                 </tr>
               );
@@ -79,9 +80,9 @@ function PersonChecklist({ personId, name }: { personId: string; name: string })
 }
 
 export function FreezePage() {
-  const { people } = useNames();
+  const people = useApi<Person[]>("/people");
   const only = usePersonFilter();
-  const shown = people.filter((p) => !only || p.id === only);
+  const shown = (people.data ?? []).filter((p) => !only || p.id === only);
   return (
     <Page
       title="Credit freeze"
@@ -91,8 +92,9 @@ export function FreezePage() {
       <Card>
         <CardContent className="flex flex-col gap-3 pt-5 text-sm">
           <p>
-            Each person freezes their own file at each bureau, online or by phone. It's free to place and to lift, by US
-            law. It doesn't hurt their credit score, and their existing cards and loans keep working.
+            Each person freezes their own file at each bureau, online or by phone, and it's in place within a business
+            day. Placing and lifting it is free: by US law at the three main bureaus, and by their own policies at the
+            extras. It doesn't hurt their credit score, and their existing cards and loans keep working.
           </p>
           <ul className="list-disc space-y-1 pl-5">
             <li>Start with Equifax, Experian and TransUnion. Almost every lender checks one of these.</li>
@@ -114,10 +116,14 @@ export function FreezePage() {
           </p>
         </CardContent>
       </Card>
-      {shown.length ? (
+      {!people.data ? (
+        <Loading error={people.error} />
+      ) : shown.length ? (
         shown.map((p) => <PersonChecklist key={p.id} personId={p.id} name={p.displayName} />)
       ) : (
-        <p className="text-muted-foreground">Add someone under Settings first.</p>
+        <p className="text-muted-foreground">
+          {only ? "That person isn't here any more." : "Add someone under Settings first."}
+        </p>
       )}
     </Page>
   );

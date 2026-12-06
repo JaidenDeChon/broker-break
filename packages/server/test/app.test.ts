@@ -203,6 +203,10 @@ describe("dashboard API", () => {
     );
     const frozen = await c.json("PUT", `/api/people/${p.id}/freeze/equifax`, { frozen: true });
     expect(frozen.find((b: { id: string }) => b.id === "equifax").frozenAt).toBeTruthy();
+    expect((await c.json("PUT", `/api/people/${p.id}/freeze/nope`, { frozen: true })).error.code).toBe(
+      "unknown_bureau",
+    );
+    expect((await c.call("GET", "/api/people/per_missing/report")).status).toBe(404);
     const report = await c.json("GET", `/api/people/${p.id}/report`);
     expect(report.totals.listings).toBe(1);
     expect(JSON.stringify(report)).not.toContain("https://");
