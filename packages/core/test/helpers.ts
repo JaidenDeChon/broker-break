@@ -13,6 +13,7 @@ export function tempPaths(): Paths & { cleanup: () => void } {
   return {
     dataDir: join(root, "data"),
     keyFile: join(root, "secrets", "vault.key"),
+    unlockedKeyFile: join(root, "run", "vault.key"),
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
 }

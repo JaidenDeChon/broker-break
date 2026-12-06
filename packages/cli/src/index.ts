@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
 import { readFileSync } from "node:fs";
+import { StringDecoder } from "node:string_decoder";
 import {
   ALL_DECISIONS,
   addIdentifier,
@@ -12,6 +13,7 @@ import {
   defaultBrokersDir,
   draftYaml,
   editPerson,
+  forgetUnlocked,
   freezeStatus,
   fromRecoveryCode,
   generateKey,
@@ -30,6 +32,7 @@ import {
   listTasks,
   listUserSettings,
   loadCatalog,
+  lockKey,
   nextJob,
   normalizeIdentifier,
   openContext,
@@ -40,11 +43,13 @@ import {
   REPORT_RESULTS,
   type Report,
   readDiscordToken,
+  readKey,
   removeIdDocument,
   removeIdentifier,
   removeMailbox,
   removePerson,
   reportJob,
+  requirePerson,
   resolvePaths,
   restApi,
   restoreBackup,
@@ -59,6 +64,7 @@ import {
   syncCatalog,
   syncDiscord,
   toRecoveryCode,
+  unlockVault,
   writeBackup,
   writeKeyFile,
 } from "@broker-break/core";
@@ -155,6 +161,125 @@ program
               notice:
                 "Save this recovery code in a password manager now. It's the only way back in if the key file is lost.",
             }),
+      };
+    }),
+  );
+
+/* vault ------------------------------------------------------------ */
+
+/**
+ * A passphrase from a person, one line at a time from stdin: without echo on
+ * a terminal (twice when setting one). Never an argument, so it stays out of
+ * the process list and shell history.
+ */
+async function readPassphrase(confirm: boolean): Promise<string> {
+  const tty = process.stdin.isTTY;
+  const decoder = new StringDecoder("utf8");
+  let pending = "";
+  let ended = false;
+  const ask = (prompt: string) =>
+    new Promise<string>((done, fail) => {
+      process.stderr.write(prompt);
+      if (tty) process.stdin.setRawMode(true);
+      let typed = "";
+      let inEscape = false;
+      const finish = (err?: PdError) => {
+        process.stdin.off("data", onData).off("end", onEnd);
+        if (tty) process.stdin.setRawMode(false);
+        process.stdin.pause();
+        if (tty) process.stderr.write("\n");
+        if (err) fail(err);
+        else done(typed);
+      };
+      // Reads what's buffered; true once a line is complete.
+      const take = (): boolean => {
+        while (pending) {
+          const ch = [...pending][0]!;
+          pending = pending.slice(ch.length);
+          if (inEscape) {
+            if (/[A-Za-z~]/.test(ch)) inEscape = false; // end of an arrow or function key
+          } else if (ch === "\n" || ch === "\r") {
+            if (ch === "\r" && pending.startsWith("\n")) pending = pending.slice(1);
+            finish();
+            return true;
+          } else if (ch === "\u0003" || (ch === "\u0004" && !typed)) {
+            finish(new PdError("cancelled", "Cancelled."));
+            return true;
+          } else if (ch === "\u001b") inEscape = true;
+          else if (ch === "\u007f" || ch === "\b") typed = [...typed].slice(0, -1).join("");
+          else if (ch >= " ") typed += ch;
+        }
+        return false;
+      };
+      const onData = (chunk: Buffer) => {
+        pending += decoder.write(chunk);
+        take();
+      };
+      const onEnd = () => {
+        ended = true;
+        if (typed) finish();
+        else finish(new PdError("invalid_args", "No passphrase given."));
+      };
+      if (take()) return;
+      if (ended) return onEnd();
+      process.stdin.on("data", onData).on("end", onEnd);
+      process.stdin.resume();
+    });
+  const first = await ask("Passphrase: ");
+  if (confirm && (await ask("Again: ")) !== first) throw new PdError("passphrase_mismatch", "The two didn't match.");
+  return first;
+}
+
+const vaultCmd = program
+  .command("vault")
+  .description("Passphrase mode (optional): lock the key file with a passphrase typed after each start");
+
+vaultCmd
+  .command("lock")
+  .description("Print the key file's contents locked with a passphrase (read from the terminal or stdin)")
+  .action(
+    run(async () => {
+      requirePerson(actor(), "set the vault passphrase");
+      await sodiumReady;
+      const paths = resolvePaths();
+      const key = readKey(paths);
+      return {
+        key: lockKey(key, await readPassphrase(true)).trim(),
+        next: "Put this line in secrets/vault.key in place of what's there, then restart. After every start, run: docker compose exec app pd vault unlock. Your recovery code still works.",
+      };
+    }),
+  );
+
+vaultCmd
+  .command("unlock")
+  .description("Unlock a passphrase-locked key until the container stops (passphrase from the terminal or stdin)")
+  .action(
+    run(async () => {
+      await sodiumReady;
+      return unlockVault(resolvePaths(), await readPassphrase(false));
+    }),
+  );
+
+vaultCmd
+  .command("forget")
+  .description("Drop the unlocked key; new commands stop working until it's unlocked (restart to stop the app too)")
+  .action(
+    run(async () => {
+      requirePerson(actor(), "lock the vault");
+      return forgetUnlocked(resolvePaths());
+    }),
+  );
+
+vaultCmd
+  .command("plain")
+  .description("Print the key file's contents without a passphrase, to turn passphrase mode off")
+  .action(
+    run(async () => {
+      requirePerson(actor(), "remove the vault passphrase");
+      await sodiumReady;
+      return {
+        key: keyFileText(readKey(resolvePaths())).trim(),
+        next: "Put this line in secrets/vault.key in place of what's there, then restart. Unlocking is no longer needed.",
       };
     }),
   );
@@ -337,7 +462,7 @@ discordCmd
     const mailEvery = Math.max(1, Number(opts.mailEvery) || 10) * 60_000;
     let lastMail = 0;
     try {
-      const ctx = await context();
+      const ctx = await waitForContext(actor());
       const api = restApi(readDiscordToken());
       for (;;) {
         try {
@@ -617,16 +742,24 @@ program
     ),
   );
 
-/** The container starts before "pd init" has run; wait for it instead of exiting. */
-async function waitForInit() {
-  let said = false;
+/**
+ * A service starts before "pd init" has run, or in passphrase mode before
+ * anyone unlocked the key: wait for that instead of exiting (and restarting).
+ */
+async function waitForContext(who: string) {
+  const waiting: Record<string, string> = {
+    not_initialized: 'Run "pd init" to finish setup; this starts right after.',
+    vault_locked: 'The vault key is locked. Run "pd vault unlock"; this starts right after.',
+  };
+  let said = "";
   for (;;) {
     try {
-      return await openContext(resolvePaths(), "dashboard");
+      return await openContext(resolvePaths(), who);
     } catch (e) {
-      if (!(e instanceof PdError) || e.code !== "not_initialized") throw e;
-      if (!said) print({ waiting: 'Run "pd init" to finish setup; the dashboard starts right after.' });
-      said = true;
+      const why = e instanceof PdError ? waiting[e.code] : undefined;
+      if (!why) throw e;
+      if (said !== why) print({ waiting: why });
+      said = why;
       await Bun.sleep(3000);
     }
   }
@@ -663,7 +796,7 @@ program
       scheduler: boolean;
     }) => {
       try {
-        const ctx = await waitForInit();
+        const ctx = await waitForContext("dashboard");
         const s = serve(ctx, {
           port: Number(opts.port),
           hostname: opts.host,

@@ -19,6 +19,7 @@ services:
     init: true
     volumes:
       - ${BROKER_BREAK_DATA:-broker-break-data}:/data
+      - unlocked:/run/broker-break
     secrets:
       - vault_key
       - claude_token
@@ -36,6 +37,7 @@ services:
     command: ["pd", "--actor", "discord", "discord", "run"]
     volumes:
       - ${BROKER_BREAK_DATA:-broker-break-data}:/data
+      - unlocked:/run/broker-break
     secrets:
       - vault_key
       - discord_token
@@ -63,3 +65,10 @@ secrets:
 
 volumes:
   broker-break-data:
+  unlocked:
+    # Passphrase mode only ("pd vault"): the unlocked key, in memory (tmpfs),
+    # shared by the services and cleared once they have all stopped.
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=64k,uid=1000,gid=1000,mode=0700"

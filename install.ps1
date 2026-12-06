@@ -48,6 +48,18 @@ function Native {
   }
   return [pscustomobject]@{ Ok = ($LASTEXITCODE -eq 0); Out = $out }
 }
+# Like Native, with a secret on the command's stdin as UTF-8 (PowerShell 5.1 would send it as ASCII).
+function PipeTo {
+  $saved = $ErrorActionPreference, $OutputEncoding
+  $ErrorActionPreference = "Continue"
+  $OutputEncoding = New-Object System.Text.UTF8Encoding $false
+  try {
+    $out = ($args[0] | & $args[1] @($args | Select-Object -Skip 2) 2>&1 | Out-String).Trim()
+  } finally {
+    $ErrorActionPreference, $OutputEncoding = $saved
+  }
+  return [pscustomobject]@{ Ok = ($LASTEXITCODE -eq 0); Out = $out }
+}
 # Runs a native command, showing its output, and stops if it fails.
 function Run {
   & $args[0] @($args | Select-Object -Skip 1)
@@ -146,14 +158,9 @@ if (-not $hasKey) {
     Say "Rebuilding the vault key from its recovery code"
     $code = AskSecret "Recovery code"
     if (-not $code) { Fail "No recovery code given." }
-    $eap = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-      $out = ($code | docker run --rm -i $Image pd keygen --stdout --recover 2>&1 | Out-String).Trim()
-    } finally {
-      $ErrorActionPreference = $eap
-    }
-    if ($LASTEXITCODE -ne 0) { Fail "That recovery code didn't work: $out" }
+    $r = PipeTo $code docker run --rm -i $Image pd keygen --stdout --recover
+    if (-not $r.Ok) { Fail "That recovery code didn't work: $($r.Out)" }
+    $out = $r.Out
     WriteKey $out
   } elseif ($hasData) {
     Fail "secrets\vault.key is missing, but there's Broker Break data already. A new key can't open it. Put the old secrets\vault.key back, or run: .\install.ps1 -Recover (it asks for the recovery code)."
@@ -191,6 +198,12 @@ if ((Get-Item $tokenFile).Length -eq 0 -and -not $Yes) {
 Say "Starting Broker Break"
 # --force-recreate picks up a changed key or token file.
 Run docker compose up -d --force-recreate app
+# Passphrase mode: nothing opens the data until the key is unlocked.
+# (Unless another service, still running, kept it unlocked.)
+if ((Get-Content -Raw $keyFile) -match "pd-locked-key" -and (Native docker compose exec -T app pd status).Out -match "vault_locked") {
+  $unlock = PipeTo (AskSecret "Vault passphrase") docker compose exec -T app pd vault unlock
+  if (-not $unlock.Ok) { Fail "Couldn't unlock the key: $($unlock.Out)" }
+}
 $init = Native docker compose exec -T app pd init
 if (-not $init.Ok) { Fail "Setup didn't finish: $($init.Out)" }
 

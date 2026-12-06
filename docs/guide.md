@@ -216,6 +216,28 @@ A backup can only be restored with the same vault key (or its recovery code). Ke
 
 **If `secrets/vault.key` is lost** but the data is still there, run the installer with `--recover` (`-Recover`). It asks for the recovery code, rebuilds the key file, and checks that it opens the data. The installer refuses to make a new key while old data exists, because a new key can't open it.
 
+## Passphrase mode (optional)
+
+By default the key in `secrets/vault.key` unlocks everything on its own, so restarts and scheduled runs need nobody. If you'd rather have no usable key on disk, lock the key file with a passphrase. The catch: after every restart of the computer or of Docker, nothing runs until you unlock it.
+
+To turn it on:
+
+```sh
+docker compose exec app pd vault lock
+```
+
+It asks for a passphrase twice (at least 12 characters) and prints a `key` line starting with `pd-locked-key`. Replace everything in `secrets/vault.key` with that line, then run `docker compose up -d --force-recreate`. After each start:
+
+```sh
+docker compose exec app pd vault unlock
+```
+
+The unlocked key stays in memory, shared by the app and the Discord service, until they have all stopped (`docker compose down`, or a restart of Docker or the computer). `pd vault forget` drops it: new commands and agent runs stop at once, and `docker compose restart` makes the running app wait for the passphrase too. Your recovery code still works, and backups are the same as before. `./install.sh` asks for the passphrase when it restarts the app.
+
+What it protects: a stolen disk, or a copy of the `secrets` folder, is useless without the passphrase. What it doesn't: anything running inside the container while it's unlocked, including the agent, can still use the key. If you forget the passphrase, the recovery code rebuilds a plain key file (`./install.sh --recover`, after moving `secrets/vault.key` aside).
+
+To turn it off, run `docker compose exec app pd vault plain`, put its `key` line in `secrets/vault.key`, and recreate the containers.
+
 ## Updating
 
 ```sh

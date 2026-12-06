@@ -1,6 +1,8 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { argon2Sync } from "node:crypto";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import sodium from "libsodium-wrappers";
+import type { Paths } from "./config";
 import { PdError } from "./errors";
 
 /**
@@ -36,13 +38,6 @@ export function databaseKey(key: Uint8Array): Uint8Array {
 
 /* Key file ---------------------------------------------------------- */
 
-export function readKeyFile(path: string): Uint8Array {
-  if (!existsSync(path)) {
-    throw new PdError("vault_key_missing", `No vault key at ${path}. Run "pd init" first.`, { path });
-  }
-  return parseKey(readFileSync(path, "utf8"));
-}
-
 /** The key file's contents. */
 export const keyFileText = (key: Uint8Array) => `${sodium.to_base64(key, sodium.base64_variants.ORIGINAL)}\n`;
 
@@ -66,6 +61,176 @@ export function parseKey(text: string): Uint8Array {
     throw new PdError("vault_key_invalid", `The vault key must be ${KEY_BYTES} bytes.`);
   }
   return key;
+}
+
+/* Passphrase mode ----------------------------------------------------- */
+
+/*
+ * Optional, off by default: the key file holds the key sealed with a key
+ * derived from a passphrase (Argon2id), so the file alone opens nothing.
+ * After each start a person runs "pd vault unlock", which puts the plain key
+ * in memory (a tmpfs) for the app and its agents until the container stops.
+ * The recovery code is the same key, so it still works.
+ */
+
+const LOCKED_PREFIX = "pd-locked-key.v1:";
+const LOCK_CONTEXT = "broker-break.locked-key.v1";
+/** Argon2id at 64 MiB and 3 passes (RFC 9106's second setting, with one lane). */
+const ARGON = { memory: 65_536, passes: 3, parallelism: 1 };
+const MIN_PASSPHRASE = 12;
+
+interface LockedKey {
+  /** keyId of the sealed key: tells a stale unlocked copy apart, without the passphrase. */
+  id: string;
+  salt: string;
+  memory: number;
+  passes: number;
+  parallelism: number;
+  sealed: string;
+}
+
+export const isLockedKeyText = (text: string) => text.trim().startsWith(LOCKED_PREFIX);
+
+function stretch(passphrase: string, l: Pick<LockedKey, "salt" | "memory" | "passes" | "parallelism">) {
+  return new Uint8Array(
+    argon2Sync("argon2id", {
+      message: passphrase.normalize("NFC"),
+      nonce: Buffer.from(l.salt, "base64"),
+      memory: l.memory,
+      passes: l.passes,
+      parallelism: l.parallelism,
+      tagLength: KEY_BYTES,
+    }),
+  );
+}
+
+function readLocked(text: string): LockedKey {
+  try {
+    const l = JSON.parse(Buffer.from(text.trim().slice(LOCKED_PREFIX.length), "base64").toString("utf8")) as LockedKey;
+    // Bounds, so a tampered file can't make unlocking use gigabytes or skip the work.
+    if (
+      typeof l.id === "string" &&
+      typeof l.salt === "string" &&
+      Buffer.from(l.salt, "base64").length === 16 &&
+      typeof l.sealed === "string" &&
+      Number.isInteger(l.memory) &&
+      l.memory >= 19_456 &&
+      l.memory <= 1_048_576 &&
+      Number.isInteger(l.passes) &&
+      l.passes >= 1 &&
+      l.passes <= 10 &&
+      Number.isInteger(l.parallelism) &&
+      l.parallelism >= 1 &&
+      l.parallelism <= 4
+    ) {
+      return l;
+    }
+  } catch {}
+  throw new PdError("vault_key_invalid", "The locked key file is damaged.");
+}
+
+/** The key file's contents in passphrase mode. */
+export function lockKey(key: Uint8Array, passphrase: string): string {
+  if ([...passphrase].length < MIN_PASSPHRASE) {
+    throw new PdError("passphrase_too_short", `Use a passphrase of at least ${MIN_PASSPHRASE} characters.`);
+  }
+  const head = { id: keyId(key), salt: Buffer.from(sodium.randombytes_buf(16)).toString("base64"), ...ARGON };
+  const nonce = sodium.randombytes_buf(sodium.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES);
+  const ct = sodium.crypto_aead_xchacha20poly1305_ietf_encrypt(
+    key,
+    LOCK_CONTEXT + head.id,
+    null,
+    nonce,
+    stretch(passphrase, head),
+  );
+  const sealed = Buffer.concat([nonce, ct]).toString("base64");
+  return `${LOCKED_PREFIX}${Buffer.from(JSON.stringify({ ...head, sealed })).toString("base64")}\n`;
+}
+
+export function unlockKey(text: string, passphrase: string): Uint8Array {
+  const l = readLocked(text);
+  const packed = Buffer.from(l.sealed, "base64");
+  const n = sodium.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES;
+  const stretched = stretch(passphrase, l);
+  let key: Uint8Array;
+  try {
+    key = sodium.crypto_aead_xchacha20poly1305_ietf_decrypt(
+      null,
+      packed.subarray(n),
+      LOCK_CONTEXT + l.id,
+      packed.subarray(0, n),
+      stretched,
+    );
+  } catch {
+    throw new PdError("wrong_passphrase", "That passphrase doesn't unlock this key.");
+  }
+  if (key.length !== KEY_BYTES || keyId(key) !== l.id)
+    throw new PdError("vault_key_invalid", "The locked key file is damaged.");
+  return key;
+}
+
+const readKeyText = (path: string) => {
+  if (!existsSync(path)) {
+    throw new PdError("vault_key_missing", `No vault key at ${path}. Run "pd init" first.`, { path });
+  }
+  return readFileSync(path, "utf8");
+};
+
+/**
+ * The vault key, whichever way it's kept: the key file itself, or in
+ * passphrase mode the copy "pd vault unlock" left in memory.
+ */
+export function readKey(paths: Paths): Uint8Array {
+  const text = readKeyText(paths.keyFile);
+  if (!isLockedKeyText(text)) return parseKey(text);
+  const { id } = readLocked(text);
+  const copy = paths.unlockedKeyFile;
+  if (copy && existsSync(copy)) {
+    const key = parseKey(readFileSync(copy, "utf8"));
+    if (keyId(key) === id) return key;
+  }
+  throw new PdError(
+    "vault_locked",
+    'The vault key is locked with a passphrase. Unlock it with "pd vault unlock" (in Docker: docker compose exec app pd vault unlock).',
+  );
+}
+
+/** Keeps the unlocked key in memory for the app and its agents until the container stops. */
+export function unlockVault(paths: Paths, passphrase: string): { unlocked: true; keyId: string } {
+  const text = readKeyText(paths.keyFile);
+  if (!isLockedKeyText(text))
+    throw new PdError("not_locked", "The vault key has no passphrase; there's nothing to unlock.");
+  if (!paths.unlockedKeyFile) throw new PdError("invalid_args", "PD_UNLOCKED_KEY_FILE isn't set.");
+  const key = unlockKey(text, passphrase);
+  writePrivate(paths.unlockedKeyFile, keyFileText(key));
+  return { unlocked: true, keyId: keyId(key) };
+}
+
+/**
+ * Writes into a folder only this user can reach (refusing one someone else
+ * made or a link), through a new file renamed into place, so an existing
+ * file or link at the path never receives the key.
+ */
+function writePrivate(path: string, text: string) {
+  const dir = dirname(path);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const d = lstatSync(dir);
+  const uid = process.getuid?.();
+  if (!d.isDirectory() || (uid !== undefined && d.uid !== uid) || (d.mode & 0o077) !== 0) {
+    throw new PdError("unsafe_path", `${dir} has to be a folder only this user can open (mode 700).`, { dir });
+  }
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, text, { mode: 0o600, flag: "wx" });
+  renameSync(tmp, path);
+}
+
+/**
+ * Drops the unlocked copy. New commands and agent runs stop working at once;
+ * services already running keep their key until they restart.
+ */
+export function forgetUnlocked(paths: Paths): { locked: boolean } {
+  if (paths.unlockedKeyFile) rmSync(paths.unlockedKeyFile, { force: true });
+  return { locked: isLockedKeyText(readKeyText(paths.keyFile)) };
 }
 
 /* Recovery code ------------------------------------------------------ */

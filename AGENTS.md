@@ -21,6 +21,7 @@ Broker Break finds a household's personal information on data broker and people-
 7. **When a match is uncertain, don't opt it out.** Report it with a low confidence score so a person reviews it. Opting out a stranger's listing is worse than missing one.
 8. **Only act for active people.** Anyone without recorded consent is inactive and `pd` won't hand out jobs for them.
 9. **Never print, paste or send identifier values anywhere except the broker form they were issued for.** That includes chat, issues, logs and commit messages.
+10. **Never read the vault key or run `pd vault`.** Don't open `secrets/`, `/run/secrets/` or `/run/broker-break/` (the unlocked key in passphrase mode); `pd` uses the key for you.
 
 ### The loop
 

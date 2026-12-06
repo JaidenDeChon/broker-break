@@ -28,6 +28,7 @@ WORKDIR /app
 ENV NODE_ENV=production \
     PD_DATA_DIR=/data \
     PD_VAULT_KEY_FILE=/run/secrets/vault_key \
+    PD_UNLOCKED_KEY_FILE=/run/broker-break/vault.key \
     PD_CLAUDE_TOKEN_FILE=/run/secrets/claude_token \
     PD_BROKERS_DIR=/app/brokers \
     PD_LISTEN_HOST=0.0.0.0 \
