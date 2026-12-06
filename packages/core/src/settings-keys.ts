@@ -3,6 +3,7 @@ import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import { broker } from "./db/schema";
 import { PdError } from "./errors";
+import { readHibpKey } from "./secrets";
 import { getSetting, setSetting } from "./settings";
 
 /**
@@ -93,6 +94,9 @@ function describe(key: UserSettingKey, value: number | boolean, brokers: number,
         }
       : {}),
     scope: householdOnly(key) ? "household" : personId || "household",
+    ...(key === "frequency.breach_check_days" && !readHibpKey()
+      ? { off: "Off: no Have I Been Pwned key in secrets/hibp_key." }
+      : {}),
   };
 }
 

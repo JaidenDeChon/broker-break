@@ -15,6 +15,7 @@ export * from "./jurisdictions";
 export * from "./listing-status";
 export * from "./listings";
 export * from "./people";
+export * from "./secrets";
 export * from "./settings";
 export * from "./settings-keys";
 export * from "./stats";

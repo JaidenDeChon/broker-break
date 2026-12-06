@@ -255,7 +255,7 @@ describe("scheduler", () => {
   test("a tick syncs, queues and starts an agent only when work is due", async () => {
     const runs: number[] = [];
     const runAgent = async (_c: Context, o: { maxJobs: number }) => runs.push(o.maxJobs);
-    expect((await tick(ctx, { runAgent, maxJobsPerRun: 3 })).due).toBe(0);
+    expect((await tick(ctx, { runAgent, maxJobsPerRun: 3, hibpKey: "" })).due).toBe(0);
     quietMonitoring(
       ctx,
       addPerson(ctx, {
@@ -265,9 +265,35 @@ describe("scheduler", () => {
         identifiers: [{ kind: "name", value: "Jane Doe" }],
       }).id,
     );
-    const r = await tick(ctx, { runAgent, maxJobsPerRun: 3 });
+    const r = await tick(ctx, { runAgent, maxJobsPerRun: 3, hibpKey: "" });
     expect(r.due).toBe(1);
     expect(runs).toEqual([3]);
+  });
+
+  test("with an HIBP key, a tick checks breaches after the agent, and a failure doesn't fail the tick", async () => {
+    addPerson(ctx, {
+      displayName: "Jane",
+      jurisdiction: "AZ",
+      consent: true,
+      identifiers: [
+        { kind: "name", value: "Jane Doe" },
+        { kind: "email", value: "jane@example.com" },
+      ],
+    });
+    const order: string[] = [];
+    const fake = (async () => {
+      order.push("hibp");
+      return Response.json([{ Name: "Adobe", BreachDate: "2013-10-04" }]);
+    }) as unknown as typeof fetch;
+    const runAgent = async () => void order.push("agent");
+    const r = await tick(ctx, { runAgent, hibpKey: "k", fetch: fake });
+    expect(order).toEqual(["agent", "hibp"]);
+    expect(r.breaches).toMatchObject({ checked: 1 });
+    expect((await tick(ctx, { runAgent, hibpKey: "k", fetch: fake })).breaches).toBeUndefined(); // not due
+    const broken = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
+    const failed = await tick(ctx, { hibpKey: "k", fetch: broken }, new Date(Date.now() + 8 * 86_400_000));
+    expect(failed.breaches).toEqual({ error: "Have I Been Pwned answered 503." });
+    expect(failed.error).toBeUndefined();
   });
 
   test("an agent failure is recorded apart from the tick, and runs don't overlap", async () => {
@@ -281,6 +307,7 @@ describe("scheduler", () => {
       }).id,
     );
     const r = await tick(ctx, {
+      hibpKey: "",
       runAgent: async () => {
         throw new Error("No Claude credential.");
       },
@@ -291,7 +318,7 @@ describe("scheduler", () => {
     let release = () => {};
     const s = startScheduler(
       { ...ctx, actor: "scheduler" },
-      { runAgent: () => new Promise<void>((res) => (release = res)) },
+      { hibpKey: "", runAgent: () => new Promise<void>((res) => (release = res)) },
     );
     try {
       expect(await s.runNow()).toEqual({ started: true });

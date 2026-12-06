@@ -215,7 +215,7 @@ git pull
 ./install.sh        # .\install.ps1 on Windows
 ```
 
-The installer rebuilds the app and restarts it. Database changes apply on their own at start-up.
+The installer rebuilds the app and restarts it. Database changes apply on their own at start-up. Use the installer rather than `docker compose up` alone: it also creates any new secret files the update expects (for example `secrets/hibp_key`, empty unless you use breach watch).
 
 ## Removing someone
 

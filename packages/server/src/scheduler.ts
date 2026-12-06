@@ -7,6 +7,7 @@ import {
   countDue,
   getSetting,
   queueHumanSteps,
+  readHibpKey,
   setSetting,
   syncCatalogIfChanged,
 } from "@broker-break/core";
@@ -27,6 +28,10 @@ export interface SchedulerOptions {
   everyMinutes?: number;
   maxJobsPerRun?: number;
   runAgent?: AgentRunner;
+  /** The Have I Been Pwned key; read from the hibp_key secret when not given. "" turns breach watch off. */
+  hibpKey?: string;
+  /** For tests: the fetch breach watch uses. */
+  fetch?: typeof fetch;
 }
 
 const LAST_TICK = "scheduler.last_tick";
@@ -40,12 +45,6 @@ export async function tick(ctx: Context, opts: SchedulerOptions = {}, now = new 
       return { error: e.message };
     });
     queueHumanSteps(ctx, now);
-    if (breachCheckDue(ctx, now)) {
-      result.breaches = await checkBreaches(ctx, now).catch((e: Error) => {
-        console.error("scheduler: breach check failed:", e.message);
-        return { error: e.message };
-      });
-    }
     result.due = countDue(ctx, now);
     if (opts.runAgent && (result.due as number) > 0) {
       // An agent failure (no credential, a crash) doesn't fail the tick; the rest of it still ran.
@@ -54,6 +53,14 @@ export async function tick(ctx: Context, opts: SchedulerOptions = {}, now = new 
       } catch (e) {
         result.agentError = (e as Error).message;
       }
+    }
+    // After the agent, so opt-outs don't wait on a slow lookup. A failure waits RETRY_AFTER_HOURS.
+    const key = opts.hibpKey ?? readHibpKey();
+    if (breachCheckDue(ctx, now, key)) {
+      result.breaches = await checkBreaches(ctx, now, { key, fetch: opts.fetch }).catch((e: Error) => {
+        console.error("scheduler: breach check failed:", e.message);
+        return { error: e.message };
+      });
     }
   } catch (e) {
     result.error = (e as Error).message;

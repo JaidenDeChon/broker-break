@@ -84,6 +84,7 @@ function SettingRow({ s }: { s: Setting }) {
           <p id={`${id}-help`} className="text-sm text-muted-foreground">
             {text.help}
           </p>
+          {"off" in s && s.off ? <p className="text-sm font-medium">{s.off}</p> : null}
         </div>
         {"choices" in s && s.choices ? (
           <div className="flex items-center gap-3">

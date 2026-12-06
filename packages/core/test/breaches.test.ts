@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import { recentEvents } from "../src/audit";
-import { breachCheckDue, breachStatus, checkBreaches, listBreaches, readHibpKey } from "../src/breaches";
+import { BREACHES_LISTED, breachCheckDue, breachStatus, checkBreaches, listBreaches } from "../src/breaches";
 import { type Context, initialize, openContext } from "../src/context";
-import { addPerson } from "../src/people";
+import { addIdentifier, addPerson, getPerson, removeIdentifier } from "../src/people";
+import { readHibpKey, readSecret } from "../src/secrets";
 import { listUserSettings, setUserSetting } from "../src/settings-keys";
 import { listTasks } from "../src/tasks";
 import { tempPaths } from "./helpers";
@@ -61,6 +63,10 @@ describe("breach watch", () => {
     await expect(checkBreaches(ctx, day(0), { key: "" })).rejects.toThrow("hibp_key");
     expect(readHibpKey({ HIBP_API_KEY: ` ${KEY}\n` })).toBe(KEY);
     expect(readHibpKey({ PD_HIBP_KEY_FILE: "/nonexistent" })).toBe("");
+    // An empty variable counts as unset, so the file is read.
+    const file = `${paths.dataDir}/key`;
+    writeFileSync(file, `${KEY}\n`);
+    expect(readSecret("x", { env: "X_KEY", fileVar: "X_FILE" }, { X_KEY: "", X_FILE: file })).toBe(KEY);
   });
 
   test("checks active people's emails, tells each person once, and never stores the address", async () => {
@@ -90,7 +96,9 @@ describe("breach watch", () => {
     expect(listTasks(ctx).filter((t) => t.kind === "notice")).toHaveLength(1);
     const later = hibp({ "sam@example.com": [linkedin] });
     const r2 = await checkBreaches(ctx, day(2), { key: KEY, fetch: later.fetch, sleep: noSleep, force: true });
-    expect(r2.people).toEqual([{ personId: sam.id, newBreaches: ["LinkedIn"], task: expect.any(String) }]);
+    expect("people" in r2 && r2.people).toEqual([
+      { personId: sam.id, newBreaches: ["LinkedIn"], task: expect.any(String) },
+    ]);
   });
 
   test("runs on the household interval", async () => {
@@ -123,6 +131,62 @@ describe("breach watch", () => {
     expect(err.code).toBe("hibp_key_invalid");
     expect(breachStatus(ctx, KEY).lastError).toContain("didn't accept");
     expect(String(err.message)).not.toContain("jane");
-    expect(breachCheckDue(ctx, day(30), KEY)).toBe(true); // a failed check is tried again next tick
+    expect(breachCheckDue(ctx, day(30), KEY)).toBe(false); // a failed check waits a day
+    expect(breachCheckDue(ctx, new Date(day(31).getTime() + 60_000), KEY)).toBe(true);
+  });
+
+  test("gives up after three rate limits, or a long retry-after", async () => {
+    person("Jane", ["jane@example.com"]);
+    const limited = hibp({ "jane@example.com": 429 });
+    await expect(checkBreaches(ctx, day(0), { key: KEY, fetch: limited.fetch, sleep: noSleep })).rejects.toThrow("429");
+    expect(limited.calls).toHaveLength(3);
+    const long = (async () =>
+      new Response("", { status: 429, headers: { "retry-after": "3600" } })) as unknown as typeof fetch;
+    await expect(checkBreaches(ctx, day(0), { key: KEY, fetch: long, sleep: noSleep, force: true })).rejects.toThrow(
+      "429",
+    );
+  });
+
+  test("a failure partway keeps what earlier people's checks found", async () => {
+    const jane = person("Jane", ["jane@example.com"]);
+    person("Sam", ["sam@example.com"]);
+    const { fetch } = hibp({ "jane@example.com": [adobe], "sam@example.com": 500 });
+    await expect(checkBreaches(ctx, day(0), { key: KEY, fetch, sleep: noSleep })).rejects.toThrow("500");
+    expect(listBreaches(ctx).map((b) => b.personId)).toEqual([jane.id]);
+    expect(listTasks(ctx).filter((t) => t.kind === "notice")).toHaveLength(1);
+    expect(breachStatus(ctx, KEY)).toMatchObject({ lastRun: null, lastError: "Have I Been Pwned answered 500." });
+  });
+
+  test("drops malformed entries, skips addresses HIBP refuses, and caps the notice", async () => {
+    const jane = person("Jane", ["jane@example.com", "weird@example.com"]);
+    const many = Array.from({ length: BREACHES_LISTED + 2 }, (_, i) => ({
+      Name: `Site${i}`,
+      BreachDate: "2020-01-01",
+    }));
+    const { fetch } = hibp({
+      "jane@example.com": [...many, { Name: "" }, { Title: "no name" }, "junk", { Name: "Bad", BreachDate: 5 }],
+      "weird@example.com": 400,
+    });
+    const r = await checkBreaches(ctx, day(0), { key: KEY, fetch, sleep: noSleep });
+    expect(r).toMatchObject({ checked: 1, refused: 1 });
+    expect(listBreaches(ctx, jane.id)).toHaveLength(BREACHES_LISTED + 2);
+    expect(listTasks(ctx)[0]!.notes).toContain("; and 2 more (pd breaches list)");
+    const notList = (async () => Response.json({ oops: true })) as unknown as typeof fetch;
+    await expect(checkBreaches(ctx, day(0), { key: KEY, fetch: notList, sleep: noSleep, force: true })).rejects.toThrow(
+      "isn't a list",
+    );
+  });
+
+  test("an address removed and added again isn't announced again", async () => {
+    const jane = person("Jane", ["jane@example.com"]);
+    const { fetch } = hibp({ "jane@example.com": [adobe], "new@example.com": [adobe] });
+    await checkBreaches(ctx, day(0), { key: KEY, fetch, sleep: noSleep });
+    const id = getPerson(ctx, jane.id, { reveal: false }).identifiers.find((i) => i.kind === "email")!.id;
+    removeIdentifier(ctx, jane.id, id);
+    addIdentifier(ctx, jane.id, { kind: "email", value: "jane@example.com" });
+    addIdentifier(ctx, jane.id, { kind: "email", value: "new@example.com" });
+    await checkBreaches(ctx, day(1), { key: KEY, fetch, sleep: noSleep, force: true });
+    expect(listTasks(ctx).filter((t) => t.kind === "notice")).toHaveLength(1);
+    expect(listBreaches(ctx, jane.id)).toHaveLength(3); // the removed address's row stays, without its address
   });
 });

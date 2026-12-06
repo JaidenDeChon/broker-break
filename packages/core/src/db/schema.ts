@@ -263,9 +263,8 @@ export const breach = sqliteTable(
     personId: text("person_id")
       .notNull()
       .references(() => person.id, { onDelete: "cascade" }),
-    identifierId: text("identifier_id")
-      .notNull()
-      .references(() => identifier.id, { onDelete: "cascade" }),
+    /** Null once the address is removed: the breach stays on record, so it isn't announced again. */
+    identifierId: text("identifier_id").references(() => identifier.id, { onDelete: "set null" }),
     /** HIBP's stable name for the breach, like "Adobe". */
     name: text("name").notNull(),
     title: text("title").notNull(),

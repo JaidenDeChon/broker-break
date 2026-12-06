@@ -1,8 +1,16 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { playwrightMcpServer, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
-import { type Context, checkMail, countDue, PdError, queueHumanSteps, syncCatalogIfChanged } from "@broker-break/core";
+import {
+  type Context,
+  checkMail,
+  countDue,
+  PdError,
+  queueHumanSteps,
+  readSecret,
+  syncCatalogIfChanged,
+} from "@broker-break/core";
 
 /**
  * Runs Claude Code inside the container to work through due jobs. The agent
@@ -35,11 +43,10 @@ export interface AgentRunOptions {
 export const AGENT_TIMEOUT_MINUTES = 60;
 
 function readCredential(): Record<string, string> {
-  const file = process.env.PD_CLAUDE_TOKEN_FILE ?? "/run/secrets/claude_token";
   if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return { CLAUDE_CODE_OAUTH_TOKEN: process.env.CLAUDE_CODE_OAUTH_TOKEN };
   if (process.env.ANTHROPIC_API_KEY) return { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY };
-  const token = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
-  if (!token) throw new PdError("agent_not_configured", `No Claude credential. ${MISSING_TOKEN}`, { file });
+  const token = readSecret("claude_token", { fileVar: "PD_CLAUDE_TOKEN_FILE" });
+  if (!token) throw new PdError("agent_not_configured", `No Claude credential. ${MISSING_TOKEN}`);
   return token.startsWith("sk-ant-api") ? { ANTHROPIC_API_KEY: token } : { CLAUDE_CODE_OAUTH_TOKEN: token };
 }
 
