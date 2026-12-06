@@ -113,6 +113,20 @@ describe("dashboard API", () => {
     expect((await c.call("GET", "/api/people", undefined, { Origin: "http://localhost:4321" })).status).toBe(200);
   });
 
+  test("serves the dashboard's pages, and unknown API paths are a JSON 404", async () => {
+    const web = join(root, "web");
+    Bun.spawnSync(["mkdir", "-p", join(web, "assets")]);
+    writeFileSync(join(web, "index.html"), '<div id="root"></div>');
+    writeFileSync(join(web, "assets", "app.js"), "console.log(1)");
+    const c = client(createApp(ctx, { webDir: web }));
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    expect(await (await c.call("GET", "/board")).text()).toContain('id="root"');
+    expect(await (await c.call("GET", "/assets/app.js")).text()).toBe("console.log(1)");
+    const missing = await c.call("GET", "/api/nope");
+    expect(missing.status).toBe(404);
+    expect(((await missing.json()) as { error: { code: string } }).error.code).toBe("not_found");
+  });
+
   test("bad bodies are a 400, not a crash", async () => {
     const c = client();
     await c.call("POST", "/api/setup", { password: "correct horse battery" });

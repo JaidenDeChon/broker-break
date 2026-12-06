@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   addIdentifier,
@@ -258,9 +258,12 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
 
   app.route("/api", api);
 
+  app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "No such API route." } }, 404));
   if (opts.webDir && existsSync(join(opts.webDir, "index.html"))) {
+    const index = readFileSync(join(opts.webDir, "index.html"), "utf8");
     app.use("/*", serveStatic({ root: opts.webDir }));
-    app.get("*", serveStatic({ path: join(opts.webDir, "index.html") }));
+    // Every other path is a page of the dashboard; the app routes it in the browser.
+    app.get("*", (c) => c.html(index));
   }
   return app;
 }

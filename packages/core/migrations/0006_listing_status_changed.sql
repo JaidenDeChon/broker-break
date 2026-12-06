@@ -1,0 +1,1 @@
+ALTER TABLE `listing` ADD `status_changed_at` text;

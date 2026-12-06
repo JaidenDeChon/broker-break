@@ -13,8 +13,12 @@ export function listTasks(ctx: Context, opts: { all?: boolean; personId?: string
     opts.all ? undefined : isNull(task.doneAt),
     opts.personId ? eq(task.personId, opts.personId) : undefined,
   );
-  return ctx.db.select().from(task).where(where).orderBy(desc(task.createdAt)).all();
+  return withDecisions(ctx.db.select().from(task).where(where).orderBy(desc(task.createdAt)).all());
 }
+
+/** Adds the answers each task takes, for screens that show them as buttons. */
+export const withDecisions = <T extends { kind: TaskKind }>(rows: T[]) =>
+  rows.map((t) => ({ ...t, decisions: TASK_DECISIONS[t.kind] }));
 
 /** The answers each kind of task takes. The first is the default where there's one. */
 export const TASK_DECISIONS: Record<TaskKind, readonly string[]> = {

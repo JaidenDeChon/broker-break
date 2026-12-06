@@ -30,6 +30,7 @@ export function listListings(ctx: Context, opts: { personId?: string; reveal?: b
     hasEvidence: Boolean(l.snapshotPath),
     firstSeen: l.firstSeen,
     lastSeen: l.lastSeen,
+    statusChangedAt: l.statusChangedAt ?? l.firstSeen,
     ...(opts.reveal ? { url: ctx.vault.open(l.urlSealed, "listing.url") } : {}),
   }));
 }

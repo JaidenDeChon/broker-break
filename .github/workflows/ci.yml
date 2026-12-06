@@ -21,6 +21,7 @@ jobs:
       - run: bun run lint
       - run: bun test
       - run: bun run catalog:check
+      - run: bun run web:build
 
   docker:
     runs-on: ubuntu-latest
@@ -48,6 +49,7 @@ jobs:
           docker compose exec -T app claude --version
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:4321/api/session > session.json && break; sleep 2; done
           cat session.json && grep -q '"needsPassword":true' session.json
+          curl -fsS http://127.0.0.1:4321/board | grep -q '<div id="root">'
           docker compose exec -T app pd backup --out /data/ci.bbbackup | grep -q '"bytes"'
       - if: always()
         run: docker compose down -v

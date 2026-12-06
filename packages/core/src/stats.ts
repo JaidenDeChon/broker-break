@@ -5,6 +5,7 @@ import { event, listing, removalRequest, task } from "./db/schema";
 import { PdError } from "./errors";
 import { EXPOSED } from "./listing-status";
 import { listPeople } from "./people";
+import { withDecisions } from "./tasks";
 
 /** Numbers for the dashboard. Nothing here decrypts identifier values. */
 
@@ -87,7 +88,9 @@ export function listingDetail(ctx: Context, id: string) {
     .orderBy(desc(event.id))
     .limit(100)
     .all();
-  const tasks = ctx.db.select().from(task).where(eq(task.listingId, id)).orderBy(desc(task.createdAt)).all();
+  const tasks = withDecisions(
+    ctx.db.select().from(task).where(eq(task.listingId, id)).orderBy(desc(task.createdAt)).all(),
+  );
   audit(ctx.db, ctx.actor, "listing.reveal", "listing", id, { count: 1, personId: l.personId });
   return {
     id: l.id,

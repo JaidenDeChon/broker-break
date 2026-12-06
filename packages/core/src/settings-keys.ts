@@ -52,12 +52,20 @@ function catalogSize(ctx: Context): number {
   return ctx.db.select({ n: sql<number>`count(*)` }).from(broker).where(eq(broker.inCatalog, true)).get()?.n ?? 0;
 }
 
+/** The frequencies a settings screen offers, from daily to every 90 days. */
+export const DAY_CHOICES = [1, 3, 7, 14, 30, 60, 90] as const;
+
 function describe(key: UserSettingKey, value: number | boolean, brokers: number, personId: string) {
   return {
     key,
     value,
     default: USER_SETTINGS[key].default,
-    ...(isDays(key) ? { tokenUsage: tokenUsage(key, value as number, brokers) } : {}),
+    ...(isDays(key)
+      ? {
+          tokenUsage: tokenUsage(key, value as number, brokers),
+          choices: DAY_CHOICES.map((days) => ({ days, tokenUsage: tokenUsage(key, days, brokers) })),
+        }
+      : {}),
     scope: personId || "household",
   };
 }

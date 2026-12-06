@@ -1,0 +1,71 @@
+import type * as core from "@broker-break/core";
+import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+/**
+ * The dashboard's API client. Response types come straight from the core
+ * functions behind each route, so the two can't drift apart.
+ */
+
+type Out<F extends (...args: never[]) => unknown> = ReturnType<F>;
+
+export type Session = { signedIn: boolean; needsPassword: boolean };
+export type Status = Out<typeof core.status> & { schedulerLastTick: string | null };
+export type PersonCard = Out<typeof core.householdOverview>[number];
+export type Trend = Out<typeof core.exposureTrend>;
+export type Person = Out<typeof core.listPeople>[number];
+export type PersonDetail = Out<typeof core.getPerson>;
+export type Listing = Out<typeof core.listListings>[number];
+export type ListingDetail = Out<typeof core.listingDetail>;
+export type Broker = Out<typeof core.listBrokers>[number];
+export type Jurisdiction = Out<typeof core.listJurisdictions>[number];
+export type Task = Out<typeof core.listTasks>[number];
+export type Message = Out<typeof core.listMessages>[number];
+export type Messages = { discord: boolean; messages: Message[] };
+export type Setting = Out<typeof core.listUserSettings>[number];
+export type ActivityEvent = Out<typeof core.recentActivity>[number];
+export type ListingStatus = core.schema.ListingStatus;
+export type IdentifierKind = core.schema.IdentifierKind;
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export async function api<T>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+  const method = opts.method ?? "GET";
+  const res = await fetch(`/api${path}`, {
+    method,
+    credentials: "same-origin",
+    headers: method === "GET" ? {} : { "X-Broker-Break": "1", "Content-Type": "application/json" },
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new ApiError(res.status, data?.error?.code ?? "http_error", data?.error?.message ?? res.statusText);
+  }
+  return data as T;
+}
+
+/** GET a path. The path is the query key, so a change anywhere can refresh everything under it. */
+export function useApi<T>(path: string | null, opts: { refetchInterval?: number } = {}) {
+  return useQuery<T, ApiError>({
+    queryKey: ["api", path] as QueryKey,
+    queryFn: () => api<T>(path!),
+    enabled: path !== null,
+    ...opts,
+  });
+}
+
+/** A change. Afterward every query refreshes: the numbers on each page depend on each other. */
+export function useChange<V, T = unknown>(fn: (vars: V) => Promise<T>) {
+  const client = useQueryClient();
+  return useMutation<T, ApiError, V>({
+    mutationFn: fn,
+    onSuccess: () => client.invalidateQueries({ queryKey: ["api"] }),
+  });
+}

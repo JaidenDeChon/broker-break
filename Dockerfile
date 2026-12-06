@@ -11,7 +11,21 @@ COPY packages/core/package.json packages/core/
 COPY packages/cli/package.json packages/cli/
 COPY packages/browser/package.json packages/browser/
 COPY packages/server/package.json packages/server/
+COPY packages/web/package.json packages/web/
 RUN bun install --frozen-lockfile --production
+
+# The dashboard's pages, built once; only the static files go in the image.
+FROM oven/bun:1.4-slim AS web
+WORKDIR /app
+COPY package.json bun.lock bunfig.toml ./
+COPY packages/core/package.json packages/core/
+COPY packages/cli/package.json packages/cli/
+COPY packages/browser/package.json packages/browser/
+COPY packages/server/package.json packages/server/
+COPY packages/web/package.json packages/web/
+RUN bun install --frozen-lockfile
+COPY packages/web packages/web
+RUN bun run --cwd packages/web build
 
 FROM oven/bun:1.4-slim AS base
 WORKDIR /app
@@ -25,6 +39,7 @@ ENV NODE_ENV=production \
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json AGENTS.md ./
 COPY packages ./packages
+COPY --from=web /app/packages/web/dist ./packages/web/dist
 COPY brokers ./brokers
 COPY agents ./agents
 RUN printf '#!/bin/sh\nexec bun /app/packages/cli/src/index.ts "$@"\n' > /usr/local/bin/pd \
