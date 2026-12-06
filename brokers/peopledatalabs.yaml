@@ -1,0 +1,23 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: peopledatalabs
+name: "People Data Labs"
+domain: peopledatalabs.com
+category: b2b
+tier: 3
+opt_out:
+  method: form
+  url: "https://www.peopledatalabs.com/opt-out-form"
+  needs: [email]
+  needs_email_confirm: true
+  steps:
+    - action: wait_for_email
+recheck_days: 90
+turnaround_days: 14
+sources:
+  - title: "California data broker registry, 2026 (CPPA)"
+    url: https://cppa.ca.gov/data_broker_registry
+  - title: "DeleteMe, People Data Labs opt-out guide"
+    url: https://joindeleteme.com/opt-out-guides/peopledatalabs-opt-out-guide/
+  - title: "Opt-out manual 2026"
+    url: https://github.com/thumpersecure/opt-out-manual-2026
+notes: 'Sells profiles built from work and social data to other companies. The privacy request (also "Make a Privacy Request" in the site footer) asks who you are (pick Consumer), what you want (Delete my data) and an email address, then emails a verification link; the page it opens asks for your state of residence. Deletion runs within 14 days. privacy@peopledatalabs.com takes requests by email.'

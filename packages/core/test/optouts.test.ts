@@ -468,6 +468,21 @@ describe("review fixes", () => {
     expect(optOutOf(day(1))!.legal).toBeUndefined();
   });
 
+  test("work contact sites go to a person, who knows the work email", () => {
+    catalog({
+      bizco: yaml("bizco", "  method: form\n  url: https://bizco.com/optout\n  needs: [email]", "", false).replace(
+        "category: people_search",
+        "category: b2b",
+      ),
+    });
+    jane();
+    expect(optOutOf(day(0))).toBeNull();
+    queueHumanSteps(ctx, day(0));
+    const [t] = listTasks(ctx);
+    expect(t).toMatchObject({ kind: "manual", brokerSlug: "bizco" });
+    expect(t!.notes).toContain("work address");
+  });
+
   test("face search sites go to a person, never to an agent", () => {
     const face = yaml(
       "faceco",
