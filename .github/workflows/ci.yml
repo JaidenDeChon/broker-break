@@ -40,3 +40,12 @@ jobs:
           grep -q '"active":1' status.json
       - if: always()
         run: docker compose down -v
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build image with Chromium
+        run: docker build --target app-browser -t broker-break:browser .
+      - name: Browser smoke test under Bun, as the unprivileged user
+        run: docker run --rm broker-break:browser bun packages/browser/src/smoke.ts

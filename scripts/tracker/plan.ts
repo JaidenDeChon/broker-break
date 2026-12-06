@@ -160,6 +160,7 @@ add({
 
 add({
   id: "p1-spike-cipher",
+  done: true,
   parent: "p1-epic",
   title: "Spike: load SQLite3 Multiple Ciphers into Bun's SQLite",
   phase: "1",
@@ -173,6 +174,7 @@ add({
 
 add({
   id: "p1-spike-playwright",
+  done: true,
   parent: "p1-epic",
   title: "Spike: Playwright with Chromium under Bun in the image",
   phase: "1",

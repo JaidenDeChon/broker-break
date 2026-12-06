@@ -58,7 +58,7 @@ describe("init", () => {
     other.cleanup();
     renameSync(paths.keyFile, `${paths.keyFile}.lost`);
     await expect(initialize(paths, { actor: "test", recoveryCode: otherInit.recoveryCode! })).rejects.toThrow(
-      /doesn't match/,
+      /can't be opened with this vault key/,
     );
     expect(() => readFileSync(paths.keyFile)).toThrow();
   });

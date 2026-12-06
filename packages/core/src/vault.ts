@@ -29,6 +29,11 @@ export function keyId(key: Uint8Array): string {
   return sodium.to_hex(sodium.crypto_generichash(8, key, "broker-break.key-id"));
 }
 
+/** The database key: a separate subkey, so the field key and the file key never coincide. */
+export function databaseKey(key: Uint8Array): Uint8Array {
+  return sodium.crypto_kdf_derive_from_key(32, 1, "bbdbfile", key);
+}
+
 /* Key file ---------------------------------------------------------- */
 
 export function readKeyFile(path: string): Uint8Array {

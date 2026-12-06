@@ -48,11 +48,12 @@ bun test
 | ------------------------------------------------------------------------------ | ------------------------ |
 | Core library: vault, data model, people, catalog schema                        | `packages/core`          |
 | `pd` CLI (JSON in, JSON out)                                                   | `packages/cli`           |
+| Agent browser (Playwright, Chromium)                                           | `packages/browser`       |
 | Broker catalog, one YAML file per site                                         | `brokers/`               |
 | Agent contract                                                                 | [`AGENTS.md`](AGENTS.md) |
 | Roadmap as data, and the script that seeds GitHub issues and the Project board | `scripts/tracker/`       |
 
-TypeScript on Bun, SQLite with Drizzle, libsodium, Zod, Docker. The dashboard (React, shadcn/ui, TanStack Table, Recharts) comes in phase 4.
+TypeScript on Bun, an encrypted SQLite file (SQLite3 Multiple Ciphers) through Drizzle, libsodium, Playwright, Zod, Docker. The dashboard (React, shadcn/ui, TanStack Table, Recharts) comes in phase 4.
 
 ## Roadmap
 
