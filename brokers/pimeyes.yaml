@@ -1,0 +1,24 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: pimeyes
+name: "PimEyes"
+domain: pimeyes.com
+category: face_search
+tier: 3
+opt_out:
+  method: form
+  url: "https://pimeyes.com/en/opt-out-request-form"
+  needs: [optout_email]
+  needs_id: true
+  steps:
+    - action: human
+      task: id_upload
+      say: "PimEyes wants a face photo and a photo ID. Send a redacted ID only with the person's approval."
+recheck_days: 90
+turnaround_days: 21
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Searched by face photo, which agents don't handle. New photos get indexed over time."

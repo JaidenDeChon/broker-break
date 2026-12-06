@@ -1,0 +1,27 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: mylife
+name: "MyLife"
+domain: mylife.com
+category: people_search
+tier: 1
+search:
+  url: "https://www.mylife.com/"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://www.mylife.com/privacyrequest"
+  needs: [listing_url, name]
+  steps:
+    - action: human
+      task: id_upload
+      say: "MyLife may ask for a copy of a driver's license. Don't send one without the person's approval."
+recheck_days: 30
+turnaround_days: 21
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "It pushes for an account, a phone call or an ID. Try the privacy request form first, and never upload ID without approval."

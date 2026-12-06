@@ -1,0 +1,24 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: usphonebook
+name: "USPhoneBook"
+domain: usphonebook.com
+category: people_search
+tier: 1
+search:
+  url: "https://www.usphonebook.com/"
+  by: [phone, name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://www.usphonebook.com/opt-out"
+  needs: [listing_url]
+  honors: privacy_law_states
+recheck_days: 30
+turnaround_days: 3
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "BADBOOL (Dec 5 2026) dropped this site because it wasn't removing addresses for people in states without a privacy law, which includes Arizona. Scan it so the listing is known; expect the opt-out to be refused."

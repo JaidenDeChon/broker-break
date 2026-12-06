@@ -1,0 +1,28 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: whitepages
+name: "Whitepages"
+domain: whitepages.com
+category: people_search
+tier: 1
+covers: [411.com]
+search:
+  url: "https://www.whitepages.com/name/{name_slug}/{city_slug}"
+  by: [name, phone]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://www.whitepages.com/suppression_requests"
+  needs: [listing_url, phone]
+  steps:
+    - action: human
+      task: phone
+      say: "Whitepages calls the number you give and asks you to type a 4-digit code shown on the page."
+recheck_days: 30
+turnaround_days: 1
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "The last step is an automated phone call with a code, so a person has to take it. Free removal may not reach Whitepages Premium; check it separately."

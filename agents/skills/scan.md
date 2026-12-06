@@ -35,8 +35,9 @@ If `job` is `null`, stop: nothing is due. Otherwise you have a job like this (va
 
 1. Open each URL in `search.urls`. If there are none, use the broker's search form with `search.names` and `search.cities`.
 2. If `broker.search.by` includes `phone` or `email` and the job gave you some, search those too.
-3. Read `broker.notes` and `agents/broker-notes/<slug>.md` (if it exists) for site quirks.
-4. If you hit a CAPTCHA, a "verify you are human" page, a login wall or a block, **stop**. Don't solve or bypass it. Report `blocked`.
+3. The search URLs in the catalog haven't all been checked on the live sites yet. If one leads to an error or a page that isn't a search result, use the site's own search box instead, and add a line to `agents/broker-notes/<slug>.md` saying what worked (no personal details).
+4. Read `broker.notes` and `agents/broker-notes/<slug>.md` (if it exists) for site quirks.
+5. If you hit a CAPTCHA, a "verify you are human" page, a login wall or a block, **stop**. Don't solve or bypass it. Report `blocked`.
 
 ## 3. Judge each result
 

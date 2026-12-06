@@ -1,0 +1,28 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: beenverified
+name: "BeenVerified"
+domain: beenverified.com
+category: people_search
+tier: 1
+covers: [peoplelooker.com, peoplesmart.com]
+search:
+  url: "https://www.beenverified.com/app/optout/search"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://www.beenverified.com/app/optout/search"
+  needs: [listing_url, optout_email]
+  needs_email_confirm: true
+  one_per_email: true
+  steps:
+    - action: wait_for_email
+recheck_days: 30
+turnaround_days: 1
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Its opt-out search lists people and, on a second page, properties. Each email address can be used for only one opt-out, so a second listing or family member needs a different address or a plus-address."

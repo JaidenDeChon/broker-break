@@ -111,7 +111,7 @@ export interface ScanJob {
     name: string;
     domain: string;
     parent?: string;
-    search: BrokerEntry["search"];
+    search: NonNullable<BrokerEntry["search"]>;
     notes?: string;
   };
   /** Only the values this broker's search uses. */
@@ -136,7 +136,11 @@ function dueCandidates(ctx: Context, opts: { personId?: string }, now: Date): Ca
     .where(opts.personId ? and(eq(person.active, true), eq(person.id, opts.personId)) : eq(person.active, true))
     .all();
   const brokers = ctx.db.select().from(broker).all();
-  const parents = new Set(brokers.map((b) => b.parentSlug).filter(Boolean));
+  // A parent company is one other entries point to, or one whose opt-out covers other brands.
+  const parents = new Set([
+    ...brokers.map((b) => b.parentSlug).filter(Boolean),
+    ...brokers.filter((b) => ((b.entry as Partial<BrokerEntry>).covers ?? []).length > 0).map((b) => b.slug),
+  ]);
   const leaseCutoff = new Date(now.getTime() - LEASE_MINUTES * 60_000).toISOString();
 
   const lastFinished = new Map<string, string>();
@@ -169,7 +173,10 @@ function dueCandidates(ctx: Context, opts: { personId?: string }, now: Date): Ca
     const known = frequency(ctx, "frequency.known_listing_days", p.id);
     const sweep = frequency(ctx, "frequency.full_sweep_days", p.id);
     for (const b of brokers) {
-      const jurisdictions = (b.entry as Partial<BrokerEntry>).jurisdictions ?? ["AZ"];
+      const entry = b.entry as Partial<BrokerEntry>;
+      // Brokers without a public search are handled by opt-outs alone (phase 3).
+      if (!entry.search || entry.search.requires_account) continue;
+      const jurisdictions = entry.jurisdictions ?? ["AZ"];
       if (!jurisdictions.includes(p.jurisdiction as never)) continue;
       const key = `${p.id}|${b.slug}`;
       if (leased.has(key)) continue;
@@ -191,7 +198,7 @@ function dueCandidates(ctx: Context, opts: { personId?: string }, now: Date): Ca
 }
 
 function buildScanJob(ctx: Context, c: Candidate, id: string, now: Date): ScanJob | { skip: string } {
-  const entry = c.broker.entry as unknown as BrokerEntry;
+  const entry = c.broker.entry as unknown as BrokerEntry & { search: NonNullable<BrokerEntry["search"]> };
   const ids = identifiersFor(ctx, c.personId);
   const names = [...new Set(ids.filter((i) => i.kind === "name" || i.kind === "alias").map((i) => i.value))];
   if (names.length === 0) return { skip: "no legal name recorded; add one with --legal-name" };

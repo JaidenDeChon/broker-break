@@ -1,0 +1,27 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: radaris
+name: "Radaris"
+domain: radaris.com
+category: people_search
+tier: 1
+search:
+  url: "https://radaris.com/p/{first}/{last}/"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://radaris.com/control-privacy"
+  needs: [listing_url, optout_email]
+  needs_email_confirm: true
+  captcha: true
+  steps:
+    - action: wait_for_email
+recheck_days: 30
+turnaround_days: 28
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Back on BADBOOL as of Dec 5 2026. Expect several CAPTCHAs, which go to a person."
