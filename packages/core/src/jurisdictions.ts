@@ -1,10 +1,6 @@
 import { PdError } from "./errors";
 
-/**
- * US states and DC. Arizona and the states with a privacy law are enabled;
- * every other state is tracked as a "State plan" issue on GitHub and stays
- * disabled until its plan is done.
- */
+/** US states and DC. All are enabled; the ones with a privacy law are in PRIVACY_LAWS. */
 export const JURISDICTIONS = {
   AL: "Alabama",
   AK: "Alaska",
@@ -110,6 +106,12 @@ export const PRIVACY_LAWS: Partial<Record<JurisdictionCode, PrivacyLaw>> = {
     reason:
       "I'm a California resident. Under the California Consumer Privacy Act, I opt out of the sale and sharing of my personal information (Cal. Civ. Code § 1798.120) and ask you to delete it (§ 1798.105).",
   },
+  // Not a full privacy law: Nevada residents can only stop data brokers from selling their data.
+  NV: {
+    name: "Nevada's online privacy law (NRS 603A.300 to 603A.360)",
+    reason:
+      "I live in Nevada. Under NRS 603A.346, I direct you not to make any sale of covered information about me. Please also delete the personal data you hold about me.",
+  },
   ...Object.fromEntries(
     Object.entries(STATE_LAWS).map(([code, [name, cite]]) => [
       code,
@@ -121,11 +123,14 @@ export const PRIVACY_LAWS: Partial<Record<JurisdictionCode, PrivacyLaw>> = {
   ),
 };
 
-/** Arizona (no general privacy law) plus every state with one. Other states come later. */
-export const ENABLED_JURISDICTIONS: ReadonlySet<JurisdictionCode> = new Set([
-  "AZ",
-  ...(Object.keys(PRIVACY_LAWS) as JurisdictionCode[]),
-]);
+/**
+ * Every state and DC. People in a state without a privacy law (like Arizona)
+ * get opt-outs under each site's own policy. The set stays so a state can be
+ * switched off again if that's ever needed.
+ */
+export const ENABLED_JURISDICTIONS: ReadonlySet<JurisdictionCode> = new Set(
+  Object.keys(JURISDICTIONS) as JurisdictionCode[],
+);
 
 export const privacyLawOf = (jurisdiction: string): PrivacyLaw | undefined =>
   PRIVACY_LAWS[jurisdiction as JurisdictionCode];

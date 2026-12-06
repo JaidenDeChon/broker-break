@@ -234,7 +234,7 @@ function AddPerson({ jurisdictions }: { jurisdictions: Jurisdiction[] }) {
             ))}
           </Select>
           <p id="state-help" className="text-xs text-muted-foreground">
-            Arizona and the states with a privacy law are supported in this version.
+            In a state with a privacy law, opt-outs cite it.
           </p>
         </div>
         <div className="flex flex-col gap-1 sm:col-span-2">

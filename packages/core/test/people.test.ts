@@ -105,21 +105,19 @@ describe("people", () => {
     expect(JSON.stringify(recentEvents(ctx.db))).not.toContain("secret@example.com");
   });
 
-  test("Arizona and the states with a privacy law are enabled", async () => {
+  test("every state is enabled; the ones with a privacy law cite it", async () => {
     const { ctx } = await setup();
     expect(addPerson(ctx, { displayName: "X", jurisdiction: "california", consent: true }).jurisdiction).toBe("CA");
-    expect(addPerson(ctx, { displayName: "X", jurisdiction: "TX", consent: true }).jurisdiction).toBe("TX");
-    expect(() => addPerson(ctx, { displayName: "X", jurisdiction: "NY", consent: true })).toThrow(
-      /New York isn't supported yet\. This version supports AZ, CA, CO, /,
-    );
+    expect(addPerson(ctx, { displayName: "X", jurisdiction: "New York", consent: true }).jurisdiction).toBe("NY");
+    expect(ENABLED_JURISDICTIONS.size).toBe(Object.keys(JURISDICTIONS).length);
     for (const [code, law] of Object.entries(PRIVACY_LAWS)) {
-      expect(ENABLED_JURISDICTIONS.has(code as never)).toBe(true);
       const state = JURISDICTIONS[code as keyof typeof JURISDICTIONS];
       expect(law!.reason).toMatch(
         code === "CA" ? /^I'm a California resident\./ : new RegExp(`^I live in ${state}\\.`),
       );
     }
-    expect(Object.keys(PRIVACY_LAWS)).toHaveLength(19);
+    expect(Object.keys(PRIVACY_LAWS)).toHaveLength(20); // 19 privacy laws plus Nevada's broker opt-out
+    expect(PRIVACY_LAWS.AZ).toBeUndefined();
     expect(() => addPerson(ctx, { displayName: "X", jurisdiction: "Narnia", consent: true })).toThrow(/not a US state/);
   });
 

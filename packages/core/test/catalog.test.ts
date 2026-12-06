@@ -39,7 +39,6 @@ describe("broker catalog", () => {
     // No list: a national site, covering every enabled state (including ones enabled later).
     expect(brokers[0]?.jurisdictions).toBeUndefined();
     expect(coversJurisdiction(brokers[0]!, "TX")).toBe(true);
-    expect(coversJurisdiction(brokers[0]!, "NY")).toBe(false);
     expect(coversJurisdiction({ ...brokers[0]!, jurisdictions: ["CA"] }, "TX")).toBe(false);
     expect(brokers[0]?.opt_out.legal_basis).toBe("voluntary");
   });

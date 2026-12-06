@@ -96,9 +96,9 @@ describe("pd", () => {
   }, 30_000);
 
   test("errors are JSON with a code and exit 1", () => {
-    const r = pd("person", "add", "--name", "X", "--state", "NY");
+    const r = pd("person", "add", "--name", "X", "--state", "Narnia");
     expect(r.code).toBe(1);
-    expect(r.json.error.code).toBe("jurisdiction_disabled");
+    expect(r.json.error.code).toBe("unknown_jurisdiction");
   });
 
   test("validates the repo's broker catalog", () => {

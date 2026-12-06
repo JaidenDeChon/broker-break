@@ -2,7 +2,7 @@
 
 An all-in-one, Docker-based dashboard and agentic toolkit that finds your personal info on data broker and people-search sites, files the opt-outs, and keeps watching. A self-hosted, open-source alternative to DeleteMe and Incogni.
 
-> **Status: early (v1 in progress).** It works end to end for people in Arizona and in the states with a privacy law, but it's new: watch the results and report problems in the issues.
+> **Status: early (v1 in progress).** It works end to end for people in every state, but it's new: watch the results and report problems in the issues.
 
 ## What it does
 
@@ -62,7 +62,7 @@ TypeScript on Bun, an encrypted SQLite file (SQLite3 Multiple Ciphers) through D
 3. **Remove**: opt-out playbooks, email confirmations, Discord messages for human steps, evidence.
 4. **Dashboard and monitoring**: dashboard, scheduled rechecks, reappearance alerts, install scripts.
 
-Enabled: Arizona, plus the 19 states with a consumer privacy law in effect (CA, CO, CT, DE, IA, IN, KY, MD, MN, MT, NE, NH, NJ, OR, RI, TN, TX, UT, VA). Opt-outs for residents of those states cite their law, and Californians also get a step to file the state's DROP request. Every other state is tracked as a disabled "State plan" issue.
+Every state and DC is supported. In the 19 states with a consumer privacy law in effect (CA, CO, CT, DE, IA, IN, KY, MD, MN, MT, NE, NH, NJ, OR, RI, TN, TX, UT, VA), and in Nevada for its data broker opt-out law, opt-outs cite the law; Californians also get a step to file the state's DROP request. Everywhere else, opt-outs rest on each site's own policy.
 
 ## Credits
 
