@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadCatalog } from "../src/catalog/load";
+import { coversJurisdiction } from "../src/catalog/schema";
 
 const good = `
 slug: examplebroker
@@ -35,7 +36,11 @@ describe("broker catalog", () => {
   test("loads a valid file and applies defaults", () => {
     const { brokers, problems } = catalog({ "examplebroker.yaml": good });
     expect(problems).toEqual([]);
-    expect(brokers[0]?.jurisdictions).toEqual(["AZ", "CA"]);
+    // No list: a national site, covering every enabled state (including ones enabled later).
+    expect(brokers[0]?.jurisdictions).toBeUndefined();
+    expect(coversJurisdiction(brokers[0]!, "TX")).toBe(true);
+    expect(coversJurisdiction(brokers[0]!, "NY")).toBe(false);
+    expect(coversJurisdiction({ ...brokers[0]!, jurisdictions: ["CA"] }, "TX")).toBe(false);
     expect(brokers[0]?.opt_out.legal_basis).toBe("voluntary");
   });
 

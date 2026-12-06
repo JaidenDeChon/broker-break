@@ -15,7 +15,6 @@ opt_out:
   phone: "(760) 454-7301"
 recheck_days: 90
 turnaround_days: 14
-jurisdictions: [AZ, CA]
 sources:
   - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
     url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List

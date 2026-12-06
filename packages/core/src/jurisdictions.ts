@@ -1,8 +1,9 @@
 import { PdError } from "./errors";
 
 /**
- * US states and DC. Arizona and California are enabled; every other state is
- * tracked as a "State plan" issue on GitHub and stays disabled until its plan is done.
+ * US states and DC. Arizona and the states with a privacy law are enabled;
+ * every other state is tracked as a "State plan" issue on GitHub and stays
+ * disabled until its plan is done.
  */
 export const JURISDICTIONS = {
   AL: "Alabama",
@@ -60,14 +61,44 @@ export const JURISDICTIONS = {
 
 export type JurisdictionCode = keyof typeof JURISDICTIONS;
 
-export const ENABLED_JURISDICTIONS: ReadonlySet<JurisdictionCode> = new Set(["AZ", "CA"]);
-
-/** A state privacy law that gives residents the right to have brokers delete their data. */
+/** A state privacy law that gives residents the right to opt out of the sale of their data and ask for its deletion. */
 export interface PrivacyLaw {
   name: string;
   /** The free-text reason agents and people use on opt-out forms and emails. */
   reason: string;
 }
+
+/**
+ * State consumer privacy laws in effect, with their codified citations
+ * (checked Dec 2026). Each one lets residents opt out of the sale of their
+ * personal data, so the reason cites the law for that and only asks for
+ * deletion: in some states (Iowa, Utah) the right to delete covers only data
+ * the person gave the business, and others let a broker answer a deletion
+ * request for bought data with an opt-out. All exempt publicly available
+ * information and small businesses. Oklahoma and Louisiana (Jan 2027),
+ * Alabama (May 2027) and Vermont (Jan 2028) go here once in effect.
+ * Florida's law only reaches very large tech companies, so it isn't here.
+ */
+const STATE_LAWS: Partial<Record<JurisdictionCode, [name: string, cite: string]>> = {
+  CO: ["Colorado Privacy Act", "C.R.S. § 6-1-1301 et seq."],
+  CT: ["Connecticut Data Privacy Act", "Conn. Gen. Stat. § 42-515 et seq."],
+  DE: ["Delaware Personal Data Privacy Act", "Del. Code tit. 6, ch. 12D"],
+  IA: ["Iowa Consumer Data Protection Act", "Iowa Code ch. 715D"],
+  IN: ["Indiana Consumer Data Protection Act", "Ind. Code § 24-15-1-1 et seq."],
+  KY: ["Kentucky Consumer Data Protection Act", "KRS 367.3611 et seq."],
+  MD: ["Maryland Online Data Privacy Act", "Md. Code, Com. Law § 14-4701 et seq."],
+  MN: ["Minnesota Consumer Data Privacy Act", "Minn. Stat. § 325M.10 et seq."],
+  MT: ["Montana Consumer Data Privacy Act", "Mont. Code Ann. § 30-14-2801 et seq."],
+  NE: ["Nebraska Data Privacy Act", "Neb. Rev. Stat. § 87-1101 et seq."],
+  NH: ["New Hampshire Privacy Act", "RSA ch. 507-H"],
+  NJ: ["New Jersey Data Privacy Act", "N.J.S.A. 56:8-166.4 et seq."],
+  OR: ["Oregon Consumer Privacy Act", "ORS 646A.570 et seq."],
+  RI: ["Rhode Island Data Transparency and Privacy Protection Act", "R.I. Gen. Laws ch. 6-48.1"],
+  TN: ["Tennessee Information Protection Act", "Tenn. Code Ann. § 47-18-3201 et seq."],
+  TX: ["Texas Data Privacy and Security Act", "Tex. Bus. & Com. Code ch. 541"],
+  UT: ["Utah Consumer Privacy Act", "Utah Code § 13-61-101 et seq."],
+  VA: ["Virginia Consumer Data Protection Act", "Va. Code § 59.1-575 et seq."],
+};
 
 /**
  * Enabled states with a privacy law. A state that isn't here has none, so
@@ -79,7 +110,22 @@ export const PRIVACY_LAWS: Partial<Record<JurisdictionCode, PrivacyLaw>> = {
     reason:
       "I'm a California resident. Under the California Consumer Privacy Act, I opt out of the sale and sharing of my personal information (Cal. Civ. Code § 1798.120) and ask you to delete it (§ 1798.105).",
   },
+  ...Object.fromEntries(
+    Object.entries(STATE_LAWS).map(([code, [name, cite]]) => [
+      code,
+      {
+        name,
+        reason: `I live in ${JURISDICTIONS[code as JurisdictionCode]}. Under the ${name} (${cite}), I opt out of the sale of my personal data. Please also delete the personal data you hold about me.`,
+      },
+    ]),
+  ),
 };
+
+/** Arizona (no general privacy law) plus every state with one. Other states come later. */
+export const ENABLED_JURISDICTIONS: ReadonlySet<JurisdictionCode> = new Set([
+  "AZ",
+  ...(Object.keys(PRIVACY_LAWS) as JurisdictionCode[]),
+]);
 
 export const privacyLawOf = (jurisdiction: string): PrivacyLaw | undefined =>
   PRIVACY_LAWS[jurisdiction as JurisdictionCode];
@@ -105,15 +151,9 @@ export function requireEnabledJurisdiction(input: string): JurisdictionCode {
   if (!ENABLED_JURISDICTIONS.has(code)) {
     throw new PdError(
       "jurisdiction_disabled",
-      `${match[1]} isn't supported yet. This version supports ${enabledNames()}.`,
+      `${match[1]} isn't supported yet. This version supports ${[...ENABLED_JURISDICTIONS].sort().join(", ")}.`,
       { code, enabled: [...ENABLED_JURISDICTIONS] },
     );
   }
   return code;
-}
-
-/** "Arizona and California": the enabled states, for messages. */
-export function enabledNames(): string {
-  const names = [...ENABLED_JURISDICTIONS].map((c) => JURISDICTIONS[c]);
-  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 }
