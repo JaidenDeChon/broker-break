@@ -2,7 +2,7 @@
 
 An all-in-one, Docker-based dashboard and agentic toolkit that finds your personal info on data broker and people-search sites, files the opt-outs, and keeps watching. A self-hosted, open-source alternative to DeleteMe and Incogni.
 
-> **Status: early (v1 in progress).** It works end to end for Arizona residents, but it's new: watch the results and report problems in the issues.
+> **Status: early (v1 in progress).** It works end to end for Arizona and California residents, but it's new: watch the results and report problems in the issues.
 
 ## What it does
 
@@ -62,7 +62,7 @@ TypeScript on Bun, an encrypted SQLite file (SQLite3 Multiple Ciphers) through D
 3. **Remove**: opt-out playbooks, email confirmations, Discord messages for human steps, evidence.
 4. **Dashboard and monitoring**: dashboard, scheduled rechecks, reappearance alerts, install scripts.
 
-Only Arizona is enabled in v1. Every other state is tracked as a disabled "State plan" issue.
+Arizona and California are enabled. California residents' opt-outs cite the CCPA, and each one gets a step to file the state's DROP request. Every other state is tracked as a disabled "State plan" issue.
 
 ## Credits
 

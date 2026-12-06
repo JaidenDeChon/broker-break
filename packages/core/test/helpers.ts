@@ -6,7 +6,7 @@ import type { Context } from "../src/context";
 import { webJob } from "../src/db/schema";
 import { newId } from "../src/ids";
 import { setSetting } from "../src/settings";
-import { RESULTS_ABOUT_YOU_SETTING } from "../src/web-jobs";
+import { DROP_SETTING, RESULTS_ABOUT_YOU_SETTING } from "../src/web-jobs";
 
 export function tempPaths(): Paths & { cleanup: () => void } {
   const root = mkdtempSync(join(tmpdir(), "pd-test-"));
@@ -19,12 +19,12 @@ export function tempPaths(): Paths & { cleanup: () => void } {
 }
 
 /**
- * For tests about something else: marks a person's one-time setup step as made
+ * For tests about something else: marks a person's one-time setup steps as made
  * and their web search and the broker watch as done far in the future, so
  * neither adds tasks or due jobs.
  */
 export function quietMonitoring(ctx: Context, personId: string) {
-  setSetting(ctx.db, RESULTS_ABOUT_YOU_SETTING, "test", personId);
+  for (const s of [RESULTS_ABOUT_YOU_SETTING, DROP_SETTING]) setSetting(ctx.db, s, "test", personId);
   const far = "2100-01-01T00:00:00.000Z";
   for (const [kind, p] of [
     ["discover", personId],

@@ -63,7 +63,7 @@ The first visit to http://localhost:4321 shows a short notice about what the app
 Open **Campaign** and use **Add someone**:
 
 - **Name to show here** is what the dashboard and messages call them. It doesn't need to be their full name.
-- **Where they live:** only Arizona is supported in this version. Other states are listed but can't be picked yet.
+- **Where they live:** Arizona and California are supported in this version. Other states are listed but can't be picked yet. See [California](#california) for what changes there.
 - **What to search for:** their full legal name and their current city at least. Add other names, past cities, phone numbers, emails, their date of birth and relatives' names if you have them. More details mean better matches and fewer listings to review by hand.
 - **Email for opt-out forms:** see [Opt-out email](#opt-out-email).
 - **Consent:** only add people who have said yes. Someone added without the box ticked is stored but paused, and isn't searched.
@@ -136,6 +136,14 @@ When the new-broker check finds data brokers the catalog is missing, you get a h
 ### Google's "Results about you"
 
 Each person also gets a one-time step to turn on Google's free [Results about you](https://myactivity.google.com/results-about-you) in their own Google account. Google then emails them when a search result shows their phone number, address or email, and lets them ask Google to remove it. No agent can do this, because it needs their Google sign-in.
+
+### California
+
+California residents can make brokers stop selling or sharing their information and can ask them to delete it, under the California Consumer Privacy Act (CCPA). The law has limits: it doesn't cover information a broker treats as public records, or small businesses. For California residents, every opt-out cites the CCPA: agents give it as the reason on forms, and steps you do by hand tell you what to say. Sites that refuse people in states without a privacy law are more likely to accept them.
+
+Each California resident also gets a one-time step to file a request through [DROP](https://privacy.ca.gov/drop/), the state's free Delete Request and Opt-out Platform. One DROP request reaches every data broker registered in California. They must delete the person's data and check again every 45 days, and the request stays on until it's cancelled. Filing it needs the person: the state checks California residency through its Identity Gateway or Login.gov. Keep the 8-digit DROP ID it gives you to check the status, and update the request when an email, phone number or car changes. A family member can file for someone with their permission.
+
+DROP doesn't replace the rest of the app. It only reaches registered brokers, and brokers don't have to delete data they treat as public records, which is much of what people search sites show. So the app keeps searching and opting out for California residents as it does for everyone else.
 
 ## Opt-out email
 

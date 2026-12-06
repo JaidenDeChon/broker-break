@@ -54,6 +54,8 @@ const SUGGESTED = "watch.suggested";
 /** Per person: the id of the "Results about you" task, once it's been made. */
 export const RESULTS_ABOUT_YOU_SETTING = "setup.results_about_you";
 const RESULTS_ABOUT_YOU_URL = "https://myactivity.google.com/results-about-you";
+export const DROP_SETTING = "setup.ca_drop";
+const DROP_URL = "https://privacy.ca.gov/drop/";
 
 type Kind = (typeof webJob.$inferSelect)["kind"];
 
@@ -438,21 +440,31 @@ export function reportWatch(ctx: Context, jobId: string, report: WatchReport, no
 }
 
 /**
- * One-time setup tasks for each active person. For now that's Google's
- * "Results about you", which watches Google Search for their contact details
- * and emails them, from their own Google account, which no agent can sign in to.
+ * One-time setup steps a person does from their own accounts, which no agent
+ * can sign in to. Each is asked once per person; the setting remembers the task.
  */
+const SETUP_STEPS: { setting: string; appliesTo: (p: { jurisdiction: string }) => boolean; notes: string }[] = [
+  {
+    setting: RESULTS_ABOUT_YOU_SETTING,
+    appliesTo: () => true,
+    notes: `Turn on Google's "Results about you" (free): sign in to this person's Google account at ${RESULTS_ABOUT_YOU_URL}, add their name, addresses, phone numbers and email, and turn on alerts. Google then emails them when a search result shows their contact details, and they can ask Google to remove it from there. Answer done once it's on, or skip.`,
+  },
+  {
+    setting: DROP_SETTING,
+    appliesTo: (p) => p.jurisdiction === "CA",
+    notes: `File a California DROP request (free, run by the state; registered brokers have had to act on it since August 1, 2026): start at ${DROP_URL}. It checks California residency with the state's Identity Gateway or Login.gov, then asks for name, date of birth and ZIP code. Add every other name, email and phone number too, since brokers match exact values. One request reaches every data broker registered in California; they must delete the data and check again every 45 days, and it stays on until cancelled. Save the 8-digit DROP ID to check its status, and update the request when an email, phone or car changes. A family member may file it with the person's permission. Answer done once it's filed, or skip.`,
+  },
+];
+
 export function queueSetupReminders(ctx: Context, now: Date) {
   const stamp = now.toISOString();
   for (const p of searchablePeople(ctx).ready) {
-    if (getSetting(ctx.db, RESULTS_ABOUT_YOU_SETTING, p.id)) continue;
-    ctx.db.transaction((tx) => {
-      const id = addTask(tx, stamp, {
-        kind: "setup",
-        personId: p.id,
-        notes: `Turn on Google's "Results about you" (free): sign in to this person's Google account at ${RESULTS_ABOUT_YOU_URL}, add their name, addresses, phone numbers and email, and turn on alerts. Google then emails them when a search result shows their contact details, and they can ask Google to remove it from there. Answer done once it's on, or skip.`,
+    for (const step of SETUP_STEPS) {
+      if (!step.appliesTo(p) || getSetting(ctx.db, step.setting, p.id)) continue;
+      ctx.db.transaction((tx) => {
+        const id = addTask(tx, stamp, { kind: "setup", personId: p.id, notes: step.notes });
+        setSetting(tx, step.setting, id, p.id);
       });
-      setSetting(tx, RESULTS_ABOUT_YOU_SETTING, id, p.id);
-    });
+    }
   }
 }

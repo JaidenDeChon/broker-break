@@ -14,7 +14,7 @@ opt_out:
       say: "FaceCheck.ID starts from a search with a photo of your face, then wants a photo ID with everything but your name and photo hidden, or a selfie with two fingers on your chin."
 recheck_days: 90
 turnaround_days: 14
-jurisdictions: [AZ]
+jurisdictions: [AZ, CA]
 sources:
   - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
     url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List

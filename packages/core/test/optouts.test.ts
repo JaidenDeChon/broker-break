@@ -70,10 +70,10 @@ afterEach(() => {
   delete process.env.PD_BROKERS_DIR;
 });
 
-const jane = (optOutEmail = true) => {
+const jane = (optOutEmail = true, jurisdiction = "AZ") => {
   const p = addPerson(ctx, {
     displayName: "Jane",
-    jurisdiction: "AZ",
+    jurisdiction,
     consent: true,
     identifiers: [
       { kind: "name", value: "Jane Q Doe" },
@@ -119,6 +119,7 @@ describe("opt-out jobs", () => {
     expect(job.fields).toEqual({ listing_url: url, optout_email: "jane.optout@example.com" });
     expect(JSON.stringify(job)).not.toContain("6025550100");
     expect(job.playbook).toBe("agents/skills/opt-out.md");
+    expect(job.legal).toBeUndefined(); // Arizona has no privacy law to cite
     expect(optOutOf(day(0))).toBeNull(); // leased
 
     const r = reportOptOutJob(job.id, { result: "submitted", confirmationRef: "A-123" }, day(0));
@@ -413,6 +414,32 @@ describe("review fixes", () => {
     expect(listTasks(ctx)).toHaveLength(1);
   });
 
+  test("California residents' opt-outs cite the CCPA, for agents and for people", () => {
+    const ca = "jurisdictions: [AZ, CA]";
+    catalog({
+      mktco: yaml("mktco", "  method: form\n  url: https://mktco.com/optout\n  needs: [name]", ca, false),
+      mailco: yaml("mailco", "  method: email\n  email: privacy@mailco.com\n  needs: [name]", ca, false),
+      azonly: yaml(
+        "azonly",
+        "  method: form\n  url: https://azonly.com/optout\n  needs: [name]",
+        "jurisdictions: [AZ]",
+        false,
+      ),
+    });
+    jane(true, "CA");
+    const job = optOutOf(day(0))!;
+    expect(job.broker.slug).toBe("mktco"); // azonly doesn't cover California
+    expect(job.legal?.law).toBe("California Consumer Privacy Act (CCPA)");
+    expect(job.legal?.reason).toContain("1798.105");
+    const req = ctx.db.select().from(removalRequest).where(eq(removalRequest.id, job.id)).get()!;
+    expect(req.legalBasis).toBe("state_law");
+    expect(optOutOf(day(0))).toBeNull();
+    queueHumanSteps(ctx, day(0));
+    const [t] = listTasks(ctx);
+    expect(t).toMatchObject({ kind: "manual", brokerSlug: "mailco" });
+    expect(t!.notes).toContain("California Consumer Privacy Act");
+  });
+
   test("face search sites go to a person, never to an agent", () => {
     const face = yaml(
       "faceco",
@@ -427,6 +454,7 @@ describe("review fixes", () => {
     const [t] = listTasks(ctx);
     expect(t).toMatchObject({ kind: "manual", brokerSlug: "faceco" });
     expect(t!.notes).toContain("photo of your face");
+    expect(t!.notes).not.toContain("If asked why"); // Arizona: no law to cite
     // No search, so no scans or rechecks: agents never visit the site at all.
     expect(() => addListing(ctx, p.id, "faceco", "https://faceco.com/r/1")).toThrow("can't be searched");
     const searchable = yaml("faceco", "  method: form\n  url: https://faceco.com/optout").replace(
@@ -434,6 +462,8 @@ describe("review fixes", () => {
       "category: face_search",
     );
     expect(() => brokerSchema.parse(parse(searchable))).toThrow("face search sites can't have a search");
+    // An entry that doesn't list states (like an agent's draft) covers every enabled one.
+    expect(brokerSchema.parse(parse(yaml("natco", FORM("natco")))).jurisdictions).toEqual(["AZ", "CA"]);
   });
 
   test("awaiting confirmation asks a person to click the link, and rechecks after", () => {

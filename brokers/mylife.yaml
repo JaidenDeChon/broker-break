@@ -18,7 +18,7 @@ opt_out:
       say: "MyLife may ask for a copy of a driver's license. Don't send one without the person's approval."
 recheck_days: 30
 turnaround_days: 21
-jurisdictions: [AZ]
+jurisdictions: [AZ, CA]
 sources:
   - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
     url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List

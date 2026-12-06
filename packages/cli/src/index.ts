@@ -13,6 +13,7 @@ import {
   defaultBrokersDir,
   draftYaml,
   editPerson,
+  enabledNames,
   forgetUnlocked,
   freezeStatus,
   fromRecoveryCode,
@@ -296,7 +297,7 @@ personCmd
   .command("add")
   .description("Add a person. Pass --consent once they've said yes; without it they stay inactive.")
   .requiredOption("--name <name>", "display name, shown on the dashboard")
-  .requiredOption("--state <state>", "where they live (only AZ is enabled in this version)")
+  .requiredOption("--state <state>", `where they live (${enabledNames()} in this version)`)
   .option("--consent", "they agreed to be searched for and opted out", false)
   .option("--legal-name <name>", "full legal name, used to search", collect)
   .option("--alias <name>", "past or other names (repeatable)", collect)

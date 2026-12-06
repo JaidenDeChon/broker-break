@@ -46,7 +46,7 @@ If you run `pd next --files-dir <dir>`, handed-out files go in that folder: pass
 2. Follow `broker.optOut.steps` in order, and read `broker.notes` and `agents/broker-notes/<slug>.md` for quirks.
 3. Fill only what the form requires, using `fields`. Leave optional fields empty. If a required field asks for something `fields` doesn't have, **stop** and report `needs_human` with `step: manual`.
 4. Brokers that take opt-outs by email, phone, letter or account never become agent jobs; the person gets a task.
-5. Where the form has a free-text reason, use the site's own policy, not the law. Arizona has no general privacy law, so don't claim one. This wording works:
+5. Where the form has a free-text reason: if the job has `legal`, the person's state privacy law covers them, so use `legal.reason` exactly as given. Where the form asks which law or which state, pick the one `legal.law` names. Otherwise use the site's own policy, not the law (Arizona has no general privacy law, so don't claim one). This wording works:
 
    > Please remove this listing and suppress my information under your published opt-out policy. I don't want my personal information shown on your site.
 

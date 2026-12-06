@@ -21,7 +21,7 @@ import {
   type WatchJob,
 } from "../src/jobs";
 import { listListings } from "../src/listings";
-import { addPerson } from "../src/people";
+import { addPerson, editPerson } from "../src/people";
 import { listUserSettings, setUserSetting, tokenUsage } from "../src/settings-keys";
 import { status } from "../src/status";
 import { completeTask, listTasks } from "../src/tasks";
@@ -66,10 +66,10 @@ afterEach(() => {
   delete process.env.PD_BROKERS_DIR;
 });
 
-const jane = () =>
+const jane = (jurisdiction = "AZ") =>
   addPerson(ctx, {
     displayName: "Jane",
-    jurisdiction: "AZ",
+    jurisdiction,
     consent: true,
     identifiers: [
       { kind: "name", value: "Jane Q Doe" },
@@ -88,7 +88,7 @@ const report = (id: string, r: unknown, when: Date) =>
 const hit = (url: string, confidence = 90) => ({ url, matched: ["name", "city"], confidence });
 const statusOf = (id: string) => listListings(ctx).find((l) => l.id === id)?.status;
 
-describe("Results about you", () => {
+describe("setup steps", () => {
   test("each active person gets the setup step once", () => {
     const p = jane();
     queueHumanSteps(ctx, day(0));
@@ -102,6 +102,21 @@ describe("Results about you", () => {
     completeTask(asPerson(), tasks[0]!.id, { decision: "done" }, day(1));
     queueHumanSteps(ctx, day(2));
     expect(listTasks(ctx).filter((t) => t.kind === "setup")).toHaveLength(0);
+    // Moving to California adds the DROP request.
+    editPerson(asPerson(), p.id, { jurisdiction: "CA" });
+    queueHumanSteps(ctx, day(3));
+    expect(listTasks(ctx).filter((t) => t.kind === "setup")[0]?.notes).toContain("https://privacy.ca.gov/drop/");
+  });
+
+  test("California residents also get the DROP request, once", () => {
+    jane("CA");
+    queueHumanSteps(ctx, day(0));
+    queueHumanSteps(ctx, day(1));
+    const notes = listTasks(ctx, { all: true })
+      .filter((t) => t.kind === "setup")
+      .map((t) => t.notes);
+    expect(notes).toHaveLength(2);
+    expect(notes.find((n) => n?.includes("https://privacy.ca.gov/drop/"))).toContain("8-digit DROP ID");
   });
 });
 

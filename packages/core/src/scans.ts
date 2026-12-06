@@ -1,6 +1,6 @@
 import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
-import type { BrokerEntry } from "./catalog/schema";
+import { type BrokerEntry, coversJurisdiction } from "./catalog/schema";
 import type { Context } from "./context";
 import type { Tx } from "./db";
 import { broker, type ListingStatus, listing, removalRequest, scan, task } from "./db/schema";
@@ -133,8 +133,6 @@ function lastSearches(ctx: Context) {
   return { answered, attempted };
 }
 
-const coversJurisdiction = (entry: BrokerEntry, jurisdiction: string) =>
-  (entry.jurisdictions ?? ["AZ"]).includes(jurisdiction as never);
 /** Brokers without a public search get opt-outs only; they're never swept. */
 const sweepable = (entry: BrokerEntry) => Boolean(entry.search && !entry.search.requires_account);
 
