@@ -97,10 +97,8 @@ export const brokerSchema = z
     }),
     recheck_days: z.number().int().min(1).max(90),
     turnaround_days: z.number().int().positive().optional(),
-    /** States this entry covers. Left out, it covers every enabled state (a national site). */
-    jurisdictions: z
-      .array(z.enum(Object.keys(JURISDICTIONS) as [keyof typeof JURISDICTIONS]))
-      .default(() => [...ENABLED_JURISDICTIONS]),
+    /** States this entry covers. Leave it out for a national site: it then covers every enabled state. */
+    jurisdictions: z.array(z.enum(Object.keys(JURISDICTIONS) as [keyof typeof JURISDICTIONS])).optional(),
     /** Which values are confirmed on the live site, and when. */
     verified: z.object({ on: z.iso.date(), by: z.string() }).optional(),
     sources: z.array(z.object({ title: z.string(), url: z.url() })).min(1),
@@ -128,6 +126,12 @@ export const brokerSchema = z
 
 export type BrokerEntry = z.infer<typeof brokerSchema>;
 
-/** Whether an entry covers people who live in this state. */
+/**
+ * Whether an entry covers people who live in this state. An entry without a
+ * list covers every enabled state, read at call time, so enabling a state
+ * needs no catalog change.
+ */
 export const coversJurisdiction = (entry: BrokerEntry, jurisdiction: string) =>
-  (entry.jurisdictions ?? [...ENABLED_JURISDICTIONS]).includes(jurisdiction as never);
+  entry.jurisdictions
+    ? entry.jurisdictions.includes(jurisdiction as never)
+    : ENABLED_JURISDICTIONS.has(jurisdiction as never);

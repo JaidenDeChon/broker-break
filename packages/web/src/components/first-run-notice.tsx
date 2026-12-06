@@ -10,8 +10,8 @@ export function FirstRunNotice() {
       <p>Only add people who have said yes. You'll be asked to confirm that for each person.</p>
       <p>
         In Arizona, most data brokers don't have to remove you. Most will when asked, but listings often come back.
-        California residents have more rights under state law, but public records are exempt and listings come back
-        there too. That's why the app keeps checking.
+        People in states with a privacy law, like California or Texas, have more rights, but public records are exempt
+        and listings come back there too. That's why the app keeps checking.
       </p>
       <p>
         The searching and form-filling is done by an AI agent on your own account, so it uses tokens. Each setting shows

@@ -15,7 +15,6 @@ opt_out:
   honors: privacy_law_states
 recheck_days: 30
 turnaround_days: 3
-jurisdictions: [AZ, CA]
 sources:
   - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
     url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List

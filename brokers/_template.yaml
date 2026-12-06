@@ -34,7 +34,7 @@ opt_out:
       subject_hint: Confirm your opt-out
 recheck_days: 30 # 1 to 90
 turnaround_days: 3
-jurisdictions: [AZ, CA]
+# jurisdictions: [CA, OR] # only for a site limited to some states; leave out for national sites
 # verified: { on: 2026-12-05, by: claude-code }
 sources:
   - title: Big Ass Data Broker Opt-Out List (BADBOOL)

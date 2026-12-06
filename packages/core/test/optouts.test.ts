@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { parse } from "yaml";
-import { brokerSchema } from "../src/catalog/schema";
+import { brokerSchema, coversJurisdiction } from "../src/catalog/schema";
 import { type Context, initialize, openContext } from "../src/context";
 import { listing, removalRequest } from "../src/db/schema";
 import {
@@ -440,6 +440,16 @@ describe("review fixes", () => {
     expect(t!.notes).toContain("California Consumer Privacy Act");
   });
 
+  test("other privacy-law states cite their own law", () => {
+    catalog({ mktco: yaml("mktco", "  method: form\n  url: https://mktco.com/optout\n  needs: [name]", "", false) });
+    jane(true, "TX");
+    const job = optOutOf(day(0))!;
+    expect(job.legal?.law).toBe("Texas Data Privacy and Security Act");
+    expect(job.legal?.reason).toBe(
+      "I'm a Texas resident. Under the Texas Data Privacy and Security Act (Tex. Bus. & Com. Code ch. 541), I opt out of the sale of my personal data and ask you to delete it.",
+    );
+  });
+
   test("face search sites go to a person, never to an agent", () => {
     const face = yaml(
       "faceco",
@@ -463,7 +473,7 @@ describe("review fixes", () => {
     );
     expect(() => brokerSchema.parse(parse(searchable))).toThrow("face search sites can't have a search");
     // An entry that doesn't list states (like an agent's draft) covers every enabled one.
-    expect(brokerSchema.parse(parse(yaml("natco", FORM("natco")))).jurisdictions).toEqual(["AZ", "CA"]);
+    expect(coversJurisdiction(brokerSchema.parse(parse(yaml("natco", FORM("natco")))), "CA")).toBe(true);
   });
 
   test("awaiting confirmation asks a person to click the link, and rechecks after", () => {

@@ -3,6 +3,7 @@ import { readFileSync, renameSync } from "node:fs";
 import { recentEvents } from "../src/audit";
 import { dbFile } from "../src/config";
 import { initialize, openContext } from "../src/context";
+import { ENABLED_JURISDICTIONS, JURISDICTIONS, PRIVACY_LAWS } from "../src/jurisdictions";
 import {
   addIdentifier,
   addPerson,
@@ -104,12 +105,18 @@ describe("people", () => {
     expect(JSON.stringify(recentEvents(ctx.db))).not.toContain("secret@example.com");
   });
 
-  test("only Arizona and California are enabled", async () => {
+  test("Arizona and the states with a privacy law are enabled", async () => {
     const { ctx } = await setup();
     expect(addPerson(ctx, { displayName: "X", jurisdiction: "california", consent: true }).jurisdiction).toBe("CA");
-    expect(() => addPerson(ctx, { displayName: "X", jurisdiction: "TX", consent: true })).toThrow(
-      "Texas isn't supported yet. This version supports Arizona and California.",
+    expect(addPerson(ctx, { displayName: "X", jurisdiction: "TX", consent: true }).jurisdiction).toBe("TX");
+    expect(() => addPerson(ctx, { displayName: "X", jurisdiction: "NY", consent: true })).toThrow(
+      /New York isn't supported yet\. This version supports AZ, CA, CO, /,
     );
+    for (const [code, law] of Object.entries(PRIVACY_LAWS)) {
+      expect(ENABLED_JURISDICTIONS.has(code as never)).toBe(true);
+      expect(law!.reason).toStartWith(`I'm a ${JURISDICTIONS[code as keyof typeof JURISDICTIONS]} resident.`);
+    }
+    expect(Object.keys(PRIVACY_LAWS)).toHaveLength(19);
     expect(() => addPerson(ctx, { displayName: "X", jurisdiction: "Narnia", consent: true })).toThrow(/not a US state/);
   });
 

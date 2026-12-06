@@ -173,7 +173,7 @@ describe("dashboard API", () => {
     expect(p.identifierCounts).toEqual({ name: 1 });
     quietMonitoring(ctx, p.id);
     expect(
-      (await c.json("POST", "/api/people", { displayName: "T", jurisdiction: "TX", consent: true })).error.code,
+      (await c.json("POST", "/api/people", { displayName: "T", jurisdiction: "NY", consent: true })).error.code,
     ).toBe("jurisdiction_disabled");
 
     const shot = join(root, "shot.png");

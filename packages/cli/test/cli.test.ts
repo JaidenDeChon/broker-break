@@ -96,7 +96,7 @@ describe("pd", () => {
   }, 30_000);
 
   test("errors are JSON with a code and exit 1", () => {
-    const r = pd("person", "add", "--name", "X", "--state", "TX");
+    const r = pd("person", "add", "--name", "X", "--state", "NY");
     expect(r.code).toBe(1);
     expect(r.json.error.code).toBe("jurisdiction_disabled");
   });
