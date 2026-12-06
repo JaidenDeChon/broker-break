@@ -2,13 +2,22 @@ import type { ComponentProps } from "react";
 import { cn } from "../../lib/utils";
 
 export const Table = ({ className, ...props }: ComponentProps<"table">) => (
-  <div className="w-full overflow-x-auto rounded-lg border">
-    <table className={cn("w-full text-sm", className)} {...props} />
+  <div className="w-full overflow-x-auto rounded-xl border bg-card shadow-sm">
+    <table
+      className={cn("w-full text-sm [&_tbody_tr]:transition-colors [&_tbody_tr:hover]:bg-muted/40", className)}
+      {...props}
+    />
   </div>
 );
 export const Th = ({ className, ...props }: ComponentProps<"th">) => (
-  <th className={cn("border-b bg-muted px-3 py-2 text-left font-medium", className)} {...props} />
+  <th
+    className={cn(
+      "border-b bg-muted/60 px-3 py-2.5 text-left text-xs font-medium tracking-wide text-muted-foreground uppercase",
+      className,
+    )}
+    {...props}
+  />
 );
 export const Td = ({ className, ...props }: ComponentProps<"td">) => (
-  <td className={cn("border-b px-3 py-2 align-top", className)} {...props} />
+  <td className={cn("border-b px-3 py-2.5 align-top", className)} {...props} />
 );

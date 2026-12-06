@@ -2,6 +2,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { Activity, Columns3, Gauge, List, MessageSquare, Settings, SlidersHorizontal } from "lucide-react";
 import { type Status, type Task, useApi } from "../lib/api";
 import { dateTime } from "../lib/utils";
+import { Wordmark } from "./brand";
 
 const NAV = [
   { to: "/", label: "Overview", icon: Gauge },
@@ -27,21 +28,24 @@ export function Shell() {
       </a>
       <nav
         aria-label="Main"
-        className="flex shrink-0 flex-col gap-1 border-b bg-card p-3 md:w-56 md:border-r md:border-b-0"
+        className="flex shrink-0 flex-col gap-1 border-b bg-card/70 p-3 backdrop-blur-md md:sticky md:top-0 md:h-screen md:w-60 md:border-r md:border-b-0 md:p-4"
       >
-        <p className="px-2 pb-3 text-lg font-semibold">Broker Break</p>
+        <p className="px-1 pb-4">
+          <Wordmark />
+        </p>
         <ul className="flex flex-wrap gap-1 md:flex-col">
           {NAV.map(({ to, label, icon: Icon }) => (
             <li key={to}>
               <Link
                 to={to}
                 activeOptions={{ exact: to === "/" }}
-                className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:underline aria-[current=page]:underline-offset-4"
+                // The current page gets a tinted pill, bold text and a bar on its left edge, so it never rests on color alone.
+                className="relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-primary-soft aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-2 aria-[current=page]:before:-left-1 aria-[current=page]:before:w-1 aria-[current=page]:before:rounded-full aria-[current=page]:before:bg-primary md:aria-[current=page]:before:-left-2"
               >
                 <Icon className="size-4" aria-hidden />
                 {label}
                 {to === "/" && waiting > 0 ? (
-                  <span className="ml-auto rounded-sm bg-primary px-1.5 text-xs text-primary-foreground">
+                  <span className="ml-auto rounded-full bg-primary px-2 text-xs font-semibold text-primary-foreground tabular-nums">
                     {waiting}
                     <span className="sr-only"> waiting on you</span>
                   </span>
@@ -50,7 +54,11 @@ export function Shell() {
             </li>
           ))}
         </ul>
-        <p className="mt-auto hidden px-2 pt-4 text-xs text-muted-foreground md:block">
+        <p className="mt-auto hidden items-center gap-2 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground shadow-xs md:flex">
+          <span className="relative flex size-2" aria-hidden>
+            <span className="absolute inset-0 animate-ping rounded-full bg-lane-removed opacity-60 motion-reduce:hidden" />
+            <span className="relative size-2 rounded-full bg-lane-removed" />
+          </span>
           Last check: {dateTime(status.data?.schedulerLastTick)}
         </p>
       </nav>

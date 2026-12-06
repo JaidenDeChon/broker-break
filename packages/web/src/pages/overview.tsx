@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Play } from "lucide-react";
+import { BellRing, Clock3, Play, ShieldCheck, TriangleAlert } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { Loading, Page } from "../components/page";
@@ -8,10 +8,61 @@ import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
-import { api, type PersonCard, type Task, useApi, useChange } from "../lib/api";
+import { AgentHealth, KpiTile, Pipeline, Rechecks, TopBrokers, Widget } from "../components/widgets";
+import { api, type PersonCard, type Stats, type Task, type Trend, useApi, useChange } from "../lib/api";
+import { useNames } from "../lib/people";
 
 // Recharts is most of the bundle's weight; it loads after the rest of the page.
-const TrendChart = lazy(() => import("../components/trend-chart").then((m) => ({ default: m.TrendChart })));
+const TrendChart = lazy(() => import("../components/charts").then((m) => ({ default: m.TrendChart })));
+const WeeklyChart = lazy(() => import("../components/charts").then((m) => ({ default: m.WeeklyChart })));
+
+/** The household's headline numbers. The exposure tile's sparkline is everyone's open listings per day. */
+function Kpis({ stats }: { stats: Stats }) {
+  const trend = useApi<Trend>("/trend?days=90");
+  const spark = trend.data?.points.map((pt) => trend.data.people.reduce((n, p) => n + Number(pt[p.id] ?? 0), 0));
+  const monthAgo = spark?.at(-31);
+  const change = spark && monthAgo !== undefined ? stats.open - monthAgo : null;
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <KpiTile
+        label="Still exposed"
+        icon={TriangleAlert}
+        value={stats.open}
+        spark={spark}
+        sub={
+          change === null
+            ? "Open listings across the household"
+            : change === 0
+              ? "No change in 30 days"
+              : `${change < 0 ? "Down" : "Up"} ${Math.abs(change)} in 30 days`
+        }
+      />
+      <KpiTile
+        label="Removed"
+        icon={ShieldCheck}
+        value={stats.removed}
+        sub={
+          stats.removalRate === null
+            ? "Nothing found yet"
+            : `${Math.round(stats.removalRate * 100)}% of everything found is gone`
+        }
+      />
+      <KpiTile
+        label="Time to removal"
+        icon={Clock3}
+        value={stats.medianDaysToRemoval === null ? "—" : `${stats.medianDaysToRemoval}d`}
+        sub="Median, from first seen to gone"
+      />
+      <KpiTile
+        label="Waiting on you"
+        icon={BellRing}
+        value={stats.waitingOnYou}
+        sub={stats.waitingOnYou ? "Steps only you can do" : "You're all caught up"}
+        href="#waiting"
+      />
+    </div>
+  );
+}
 
 function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
   return (
@@ -25,6 +76,8 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: str
 export function OverviewPage() {
   const cards = useApi<PersonCard[]>("/overview");
   const tasks = useApi<Task[]>("/tasks");
+  const stats = useApi<Stats>("/stats");
+  const { personName } = useNames();
   const openListing = useOpenListing();
   const run = useChange(() => api<{ started: boolean; reason?: string }>("/scheduler/run", { method: "POST" }));
   return (
@@ -33,7 +86,7 @@ export function OverviewPage() {
       intro="Where each person stands, and anything that needs you."
       actions={
         <div className="flex flex-col items-end gap-1">
-          <Button variant="outline" onClick={() => run.mutate(undefined)} disabled={run.isPending}>
+          <Button onClick={() => run.mutate(undefined)} disabled={run.isPending}>
             <Play aria-hidden /> Check now
           </Button>
           <span className="text-xs text-muted-foreground" aria-live="polite">
@@ -47,6 +100,47 @@ export function OverviewPage() {
         </div>
       }
     >
+      {!stats.data ? (
+        <Loading error={stats.error} />
+      ) : (
+        <>
+          <Kpis stats={stats.data} />
+          <div className="grid gap-4 lg:grid-cols-3">
+            <Widget title="Exposure over time" className="lg:col-span-2">
+              <Suspense fallback={<Loading />}>
+                <TrendChart />
+              </Suspense>
+            </Widget>
+            <Widget title="Coming up" description="Opt-outs sent and waiting to be rechecked.">
+              <Rechecks rechecks={stats.data.rechecks} personName={personName} />
+            </Widget>
+            <Widget
+              title="Weekly progress"
+              description="New listings found and removals confirmed."
+              className="lg:col-span-2"
+            >
+              <Suspense fallback={<Loading />}>
+                <WeeklyChart weeks={stats.data.weeks} />
+              </Suspense>
+            </Widget>
+            <Widget title="Most exposed on" description="Sites with the most open listings.">
+              <TopBrokers brokers={stats.data.topBrokers} />
+            </Widget>
+            <Widget title="Where things stand" description="Every listing, by stage on the board.">
+              <Pipeline stats={stats.data} />
+            </Widget>
+            <Widget
+              title="Agent health"
+              description="How searches went over the last 30 days."
+              className="lg:col-span-2"
+            >
+              <AgentHealth scans={stats.data.scanResults} coverage={stats.data.coverage} />
+            </Widget>
+          </div>
+        </>
+      )}
+
+      <h2 className="text-lg font-semibold">People</h2>
       {!cards.data ? (
         <Loading error={cards.error} />
       ) : cards.data.length === 0 ? (
@@ -85,7 +179,7 @@ export function OverviewPage() {
       )}
 
       <section aria-labelledby="waiting" className="flex flex-col gap-3">
-        <h2 id="waiting" className="text-lg font-semibold">
+        <h2 id="waiting" className="scroll-mt-8 text-lg font-semibold">
           Waiting on you
         </h2>
         {!tasks.data ? (
@@ -101,16 +195,6 @@ export function OverviewPage() {
         )}
       </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Exposure over time</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Suspense fallback={<Loading />}>
-            <TrendChart />
-          </Suspense>
-        </CardContent>
-      </Card>
       <ListingDrawer />
     </Page>
   );

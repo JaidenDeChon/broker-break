@@ -25,7 +25,10 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
   const done = useChange((decision: string) => api(`/tasks/${task.id}/done`, { method: "POST", body: { decision } }));
   const b = broker(task.brokerSlug);
   return (
-    <article aria-labelledby={`task-${task.id}`} className="flex flex-col gap-2 rounded-md border bg-card p-3">
+    <article
+      aria-labelledby={`task-${task.id}`}
+      className="flex flex-col gap-2 rounded-xl border bg-card p-4 shadow-sm"
+    >
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Badge className="border-lane-needs text-lane-needs">{KIND_LABEL[task.kind]}</Badge>
         <span id={`task-${task.id}`} className="font-medium">
