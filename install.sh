@@ -53,8 +53,8 @@ ask_secret() {
 # "~/x" and relative paths, as the user meant them.
 absolute() {
   case "$1" in
-    "~") printf '%s' "$HOME" ;;
-    "~/"*) printf '%s/%s' "$HOME" "${1#\~/}" ;;
+    \~) printf '%s' "$HOME" ;;
+    \~/*) printf '%s/%s' "$HOME" "${1#\~/}" ;;
     /*) printf '%s' "$1" ;;
     *) printf '%s/%s' "$START" "$1" ;;
   esac
