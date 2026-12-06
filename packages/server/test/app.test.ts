@@ -235,6 +235,9 @@ describe("dashboard API", () => {
     const back = await openContext(restored, "test");
     expect((await import("@broker-break/core")).listPeople(back).map((p) => p.displayName)).toEqual(["Jane"]);
     await expect(restoreBackup(restored, archive)).rejects.toThrow("already has a database");
+    // pd restore - passes the archive's bytes (read from stdin).
+    const fromBytes = { dataDir: join(root, "from-bytes"), keyFile: join(root, "vault.key") };
+    expect((await restoreBackup(fromBytes, new Uint8Array(await Bun.file(archive).arrayBuffer()))).restored).toBe(1);
     // A folder with only a leftover -wal file is in use too.
     const walOnly = { dataDir: join(root, "wal-only"), keyFile: join(root, "vault.key") };
     Bun.spawnSync(["mkdir", "-p", walOnly.dataDir]);

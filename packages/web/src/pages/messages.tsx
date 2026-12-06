@@ -55,8 +55,16 @@ export function MessagesPage() {
           {!data.data.discord ? (
             <Card>
               <CardContent className="pt-4 text-sm">
-                Discord isn't set up, so steps wait on the Overview page instead. To get them as messages, follow
-                "Discord" in the README, then run <code>pd discord setup</code>.
+                Discord isn't set up, so steps wait on the Overview page instead. To get them as messages, follow{" "}
+                <a
+                  className="text-primary underline"
+                  href="https://github.com/JaidenDeChon/broker-break/blob/main/docs/guide.md#discord-messages"
+                  target="_blank"
+                  rel="noreferrer noopener"
+                >
+                  "Discord messages" in the user guide
+                </a>
+                .
               </CardContent>
             </Card>
           ) : null}

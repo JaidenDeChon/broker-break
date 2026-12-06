@@ -9,6 +9,7 @@ import {
   completeTask,
   defaultBrokersDir,
   editPerson,
+  fromRecoveryCode,
   generateKey,
   getPerson,
   HUMAN_STEPS,
@@ -16,6 +17,7 @@ import {
   initialize,
   JOB_KINDS,
   type JobKind,
+  keyFileText,
   listBrokers,
   listJurisdictions,
   listListings,
@@ -124,17 +126,28 @@ program
 
 program
   .command("keygen")
-  .description("Create only the vault key file (for Docker, before the first start). Prints the recovery code.")
-  .requiredOption("--out <file>", "where to write the key")
+  .description("Create only the vault key (for Docker, before the first start). Prints the recovery code.")
+  .option("--out <file>", "where to write the key")
+  .option("--stdout", "print the key file's contents instead of writing a file (the installers use this)")
+  .option("--recover", "rebuild the key from a recovery code read from stdin, instead of making a new one")
   .action(
-    run(async (opts: { out: string }) => {
+    run(async (opts: { out?: string; stdout?: boolean; recover?: boolean }) => {
+      if (Boolean(opts.out) === Boolean(opts.stdout)) {
+        throw new PdError("invalid_args", "Pass either --out <file> or --stdout.");
+      }
       await sodiumReady;
-      const key = generateKey();
-      writeKeyFile(opts.out, key);
+      // A recovery code is read from stdin so it never appears in the process list or shell history.
+      const key = opts.recover ? fromRecoveryCode((await Bun.stdin.text()).trim()) : generateKey();
+      if (opts.out) writeKeyFile(opts.out, key);
       return {
-        keyFile: opts.out,
-        recoveryCode: toRecoveryCode(key),
-        notice: "Save this recovery code in a password manager now. It's the only way back in if the key file is lost.",
+        ...(opts.out ? { keyFile: opts.out } : { key: keyFileText(key).trim() }),
+        ...(opts.recover
+          ? {}
+          : {
+              recoveryCode: toRecoveryCode(key),
+              notice:
+                "Save this recovery code in a password manager now. It's the only way back in if the key file is lost.",
+            }),
       };
     }),
   );
@@ -639,8 +652,12 @@ program
 
 program
   .command("restore <archive>")
-  .description("Restore a backup into an empty data folder, using the key it was made with")
-  .action(run(async (archive: string) => restoreBackup(resolvePaths(), archive)));
+  .description('Restore a backup into an empty data folder, using the key it was made with ("-" reads stdin)')
+  .action(
+    run(async (archive: string) =>
+      restoreBackup(resolvePaths(), archive === "-" ? new Uint8Array(await Bun.stdin.arrayBuffer()) : archive),
+    ),
+  );
 
 program
   .command("mcp")

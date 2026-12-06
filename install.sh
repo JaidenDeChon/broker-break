@@ -1,0 +1,247 @@
+#!/bin/sh
+# Broker Break installer for macOS and Linux.
+#
+#   ./install.sh                 from a clone of the repo
+#   curl -fsSL https://raw.githubusercontent.com/JaidenDeChon/broker-break/main/install.sh | sh
+#
+# It checks for Docker, asks where to keep the data, creates the vault key
+# (and shows its recovery code once), builds and starts the app, and opens
+# the dashboard. It's safe to run again, and it's how you update: it keeps an
+# existing key and data.
+#
+# Options:
+#   --yes            don't ask; keep the data in a Docker volume, skip the Claude token
+#   --data <folder>  keep the data in this folder (new or empty) instead of a Docker volume
+#   --dir <folder>   where to put the app when not run from a clone (default ~/broker-break)
+#   --recover        rebuild a lost secrets/vault.key from its recovery code
+#   --no-open        don't open the browser at the end
+set -eu
+
+REPO_URL="https://github.com/JaidenDeChon/broker-break.git"
+URL="http://localhost:4321"
+VOLUME="broker-break_broker-break-data"
+IMAGE="broker-break:local"
+# The app's user inside the container (the image's "bun" user).
+APP_UID=1000
+
+say() { printf '\n==> %s\n' "$*"; }
+fail() {
+  printf '\nError: %s\n' "$*" >&2
+  exit 1
+}
+
+# Questions go to the terminal, so they work under "curl | sh" too.
+has_tty() { [ "$YES" != 1 ] && (: < /dev/tty) 2> /dev/null; }
+ask() {
+  REPLY=""
+  if has_tty; then
+    printf '%s ' "$1" > /dev/tty
+    read -r REPLY < /dev/tty || REPLY=""
+  fi
+}
+ask_secret() {
+  REPLY=""
+  if has_tty; then
+    printf '%s ' "$1" > /dev/tty
+    stty -echo < /dev/tty 2> /dev/null || true
+    read -r REPLY < /dev/tty || REPLY=""
+    stty echo < /dev/tty 2> /dev/null || true
+    printf '\n' > /dev/tty
+  fi
+}
+
+# "~/x" and relative paths, as the user meant them.
+absolute() {
+  case "$1" in
+    \~) printf '%s' "$HOME" ;;
+    \~/*) printf '%s/%s' "$HOME" "${1#\~/}" ;;
+    /*) printf '%s' "$1" ;;
+    *) printf '%s/%s' "$START" "$1" ;;
+  esac
+}
+
+# Writes the key file from pd keygen's JSON: only this user can open secrets/,
+# and the container's user reads the file through Docker.
+write_key() {
+  key="$(printf '%s' "$1" | sed -n 's/.*"key":"\([^"]*\)".*/\1/p')"
+  [ -n "$key" ] || fail "Couldn't create the key: $1"
+  (umask 077 && printf '%s\n' "$key" > secrets/vault.key)
+}
+
+main() {
+  YES=0
+  DATA=""
+  DIR="$HOME/broker-break"
+  OPEN=1
+  RECOVER=0
+  START="$(pwd)"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --yes) YES=1 ;;
+      --data)
+        DATA="${2:?--data needs a folder}"
+        shift
+        ;;
+      --dir)
+        DIR="${2:?--dir needs a folder}"
+        shift
+        ;;
+      --recover) RECOVER=1 ;;
+      --no-open) OPEN=0 ;;
+      -h | --help)
+        echo "Usage: install.sh [--yes] [--data <folder>] [--dir <folder>] [--recover] [--no-open]"
+        exit 0
+        ;;
+      *) fail "Unknown option: $1" ;;
+    esac
+    shift
+  done
+  trap 'stty echo < /dev/tty 2> /dev/null || true' EXIT INT TERM
+  [ -z "$DATA" ] || DATA="$(absolute "$DATA")"
+  DIR="$(absolute "$DIR")"
+
+  say "Checking for Docker"
+  command -v docker > /dev/null 2>&1 || fail "Docker isn't installed. Get Docker Desktop (macOS) or Docker Engine (Linux) from https://docs.docker.com/get-docker/ and run this again."
+  docker compose version > /dev/null 2>&1 || fail "Docker Compose v2 isn't available. Update Docker, or install the compose plugin: https://docs.docker.com/compose/install/"
+  docker info > /dev/null 2>&1 || fail "Docker is installed but not running (or this user can't reach it). Start Docker and run this again."
+
+  # Run from a clone, or fetch one. Under "curl | sh" there's no script file to start from.
+  is_repo() { [ -f "$1/Dockerfile" ] && grep -q '^name: broker-break' "$1/compose.yaml" 2> /dev/null; }
+  here=""
+  [ -f "$0" ] && here="$(cd "$(dirname "$0")" && pwd)"
+  if [ -n "$here" ] && is_repo "$here"; then
+    cd "$here"
+  elif is_repo "$DIR"; then
+    say "Using the copy in $DIR"
+    cd "$DIR"
+  else
+    command -v git > /dev/null 2>&1 || fail "git isn't installed. Install git, or download the repo from $REPO_URL and run install.sh inside it."
+    say "Downloading Broker Break to $DIR"
+    git clone --depth 1 "$REPO_URL" "$DIR"
+    cd "$DIR"
+  fi
+  REPO="$(pwd)"
+  OS="$(uname -s)"
+
+  # Where the data lives: a Docker volume unless a folder is chosen. Kept in .env.
+  saved=""
+  [ -f .env ] && saved="$(sed -n "s/^BROKER_BREAK_DATA=//p" .env | head -n 1 | sed "s/^'\(.*\)'$/\1/")"
+  if [ -z "$DATA" ] && [ -n "$saved" ]; then
+    DATA="$saved"
+    say "Keeping the data in $DATA, as before"
+  elif [ -z "$DATA" ]; then
+    echo
+    echo "Where should Broker Break keep its data?"
+    echo "  1) A Docker volume (recommended)"
+    echo "  2) A new or empty folder you choose"
+    ask "Choose 1 or 2 [1]:"
+    if [ "$REPLY" = 2 ]; then
+      [ "$OS" != Darwin ] || echo "Note: on macOS a folder is slower than a volume and its file locking is less reliable."
+      ask "Folder path:"
+      [ -n "$REPLY" ] || fail "No folder given."
+      DATA="$(absolute "$REPLY")"
+    fi
+  fi
+  if [ -n "$DATA" ]; then
+    case "$DATA/" in "$REPO/"*) fail "Choose a folder outside $REPO: the app is built from that folder." ;; esac
+    # A folder that isn't Broker Break's must be empty: the app takes it over.
+    if [ "$DATA" != "$saved" ] && [ -d "$DATA" ] && [ -n "$(ls -A "$DATA")" ] && [ ! -e "$DATA/broker-break.db" ]; then
+      fail "$DATA isn't empty. Choose a new or empty folder."
+    fi
+    mkdir -p "$DATA"
+    DATA="$(cd "$DATA" && pwd)"
+    { grep -v '^BROKER_BREAK_DATA=' .env 2> /dev/null || true; } > .env.tmp
+    printf "BROKER_BREAK_DATA='%s'\n" "$DATA" >> .env.tmp
+    mv .env.tmp .env
+  fi
+
+  mkdir -p secrets
+  chmod 700 secrets
+  for f in claude_token discord_token; do [ -f "secrets/$f" ] || : > "secrets/$f"; done
+
+  say "Building the app (the first build takes a few minutes)"
+  docker compose build
+
+  if [ ! -s secrets/vault.key ]; then
+    rm -f secrets/vault.key
+    has_data=0
+    if [ -n "$DATA" ]; then
+      [ ! -e "$DATA/broker-break.db" ] || has_data=1
+    elif docker volume inspect "$VOLUME" > /dev/null 2>&1; then
+      has_data=1
+    fi
+    if [ "$RECOVER" = 1 ]; then
+      say "Rebuilding the vault key from its recovery code"
+      ask_secret "Recovery code:"
+      [ -n "$REPLY" ] || fail "No recovery code given."
+      out="$(printf '%s\n' "$REPLY" | docker run --rm -i "$IMAGE" pd keygen --stdout --recover 2>&1)" ||
+        fail "That recovery code didn't work: $out"
+      write_key "$out"
+    elif [ "$has_data" = 1 ]; then
+      fail "secrets/vault.key is missing, but there's Broker Break data already. A new key can't open it.
+Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for the recovery code)."
+    else
+      say "Creating the vault key"
+      out="$(docker run --rm "$IMAGE" pd keygen --stdout < /dev/null 2>&1)" || fail "Couldn't create the key: $out"
+      write_key "$out"
+      code="$(printf '%s' "$out" | sed -n 's/.*"recoveryCode":"\([^"]*\)".*/\1/p')"
+      echo
+      echo "  Your recovery code:"
+      echo
+      echo "      $code"
+      echo
+      echo "  Save it in a password manager now. It's the only way back in if"
+      echo "  secrets/vault.key is lost, and it won't be shown again."
+      ask "Press Enter once it's saved."
+    fi
+  elif [ "$RECOVER" = 1 ]; then
+    fail "secrets/vault.key already exists. Move it aside first if you mean to replace it."
+  fi
+  # Readable by the container's user, which reaches the files through Docker; secrets/ stays private.
+  chmod 644 secrets/vault.key secrets/claude_token secrets/discord_token
+
+  # A data folder belongs to the container's user (only the folder itself, never what was in it before).
+  if [ -n "$DATA" ] && [ "$OS" = Linux ] && [ "$(id -u)" != "$APP_UID" ]; then
+    docker run --rm --user 0 -v "$DATA:/data" "$IMAGE" chown "$APP_UID:$APP_UID" /data < /dev/null
+  fi
+
+  if [ ! -s secrets/claude_token ] && has_tty; then
+    echo
+    echo "Optional: let the built-in agent search and file opt-outs. Run"
+    echo "\"claude setup-token\" on this computer and paste the token here."
+    echo "You can also add it later to secrets/claude_token and run this again."
+    ask_secret "Token (Enter to skip):"
+    if [ -n "$REPLY" ]; then
+      printf '%s\n' "$REPLY" > secrets/claude_token
+      echo "Saved."
+    fi
+  fi
+
+  say "Starting Broker Break"
+  # --force-recreate picks up a changed key or token file.
+  docker compose up -d --force-recreate app < /dev/null
+  out="$(docker compose exec -T app pd init < /dev/null 2>&1)" || fail "Setup didn't finish: $out"
+
+  say "Waiting for the dashboard"
+  i=0
+  until docker compose exec -T app bun -e "fetch('http://127.0.0.1:4321/api/session').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))" < /dev/null > /dev/null 2>&1; do
+    i=$((i + 1))
+    [ "$i" -lt 60 ] || fail "The dashboard didn't start. See: docker compose logs app"
+    sleep 2
+  done
+
+  echo
+  echo "Broker Break is running: $URL"
+  echo "The first visit shows a short notice and asks you to choose a dashboard password."
+  echo "To stop it: docker compose down   To update: git pull && ./install.sh"
+  if [ "$OPEN" = 1 ]; then
+    if [ "$OS" = Darwin ]; then
+      open "$URL" > /dev/null 2>&1 || true
+    elif command -v xdg-open > /dev/null 2>&1; then
+      xdg-open "$URL" > /dev/null 2>&1 || true
+    fi
+  fi
+}
+
+# Everything runs from here, so a partly downloaded script does nothing.
+main "$@"
