@@ -2,6 +2,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import { listing, type TaskKind, task } from "./db/schema";
+import { answerDraft } from "./drafts";
 import { PdError } from "./errors";
 import { setListingStatus } from "./job-common";
 import { markSent, markSkippedByPerson } from "./optouts";
@@ -33,9 +34,10 @@ export const TASK_DECISIONS: Record<TaskKind, readonly string[]> = {
   notice: ["ok"],
   off_catalog: ["done", "not_me"],
   setup: ["done", "skip"],
+  draft_review: ["use", "dont_use"],
 };
 export const ALL_DECISIONS = [...new Set(Object.values(TASK_DECISIONS).flat())];
-const NEEDS_ANSWER: TaskKind[] = ["review_match", "approve", "recheck", "off_catalog"];
+const NEEDS_ANSWER: TaskKind[] = ["review_match", "approve", "recheck", "off_catalog", "draft_review"];
 
 /**
  * Finishes a task with the person's answer, and moves the work on:
@@ -47,6 +49,8 @@ const NEEDS_ANSWER: TaskKind[] = ["review_match", "approve", "recheck", "off_cat
  * - recheck (by hand): removed or still_listed, as an agent's recheck would.
  * - off_catalog (a site outside the catalog): done → the person opted out there, so the listing
  *   counts as removed until a web search sees it again; not_me → dismissed.
+ * - draft_review (an agent's draft of a site's opt-out): use → agents use it from now on;
+ *   dont_use → the site stays handled by hand.
  * Only people answer tasks; agents are refused.
  */
 export function completeTask(ctx: Context, id: string, opts: { decision?: string } = {}, now = new Date()) {
@@ -71,6 +75,8 @@ export function completeTask(ctx: Context, id: string, opts: { decision?: string
     else if (t.kind === "recheck" && t.requestId && t.listingId) {
       const l = tx.select().from(listing).where(eq(listing.id, t.listingId)).get();
       if (l) settleRecheck(tx, t.requestId, l, decision === "still_listed", stamp);
+    } else if (t.kind === "draft_review") {
+      answerDraft(tx, t.brokerSlug, decision === "use", stamp);
     } else if (t.kind === "off_catalog") {
       if (decision === "not_me") setListingStatus(tx, t.listingId, "dismissed", stamp);
       else {

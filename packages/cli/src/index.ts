@@ -10,6 +10,7 @@ import {
   checkMail,
   completeTask,
   defaultBrokersDir,
+  draftYaml,
   editPerson,
   freezeStatus,
   fromRecoveryCode,
@@ -444,6 +445,13 @@ breachesCmd
   .action(run(async () => breachStatus(await context())));
 
 const brokersCmd = program.command("brokers").description("The broker catalog");
+
+brokersCmd
+  .command("draft <slug>")
+  .description(
+    "An agent's draft for a site outside the catalog, as YAML for brokers/ (check it on the live site first)",
+  )
+  .action(run(async (slug: string) => ({ slug, yaml: draftYaml(await context(), slug) })));
 
 brokersCmd
   .command("validate")

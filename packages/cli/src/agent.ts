@@ -72,6 +72,8 @@ function agentInstructions(): string {
     read("agents/skills/discover.md"),
     "",
     read("agents/skills/watch.md"),
+    "",
+    read("agents/skills/draft.md"),
   ].join("\n");
 }
 

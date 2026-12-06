@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { and, eq, isNull, ne, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import { audit } from "../audit";
 import type { Context } from "../context";
-import { broker, listing, scan, task } from "../db/schema";
+import type { Tx } from "../db";
+import { broker, listing, removalRequest, scan, task, webJob } from "../db/schema";
 import { PdError } from "../errors";
 import { onDomain } from "../job-common";
 import { getSetting, setSetting } from "../settings";
@@ -14,6 +15,18 @@ import type { BrokerEntry } from "./schema";
 const DIGEST = "catalog.digest";
 /** catalog_version of a placeholder broker: a site outside the catalog that a web search found a page on. */
 export const OFF_CATALOG_VERSION = "off-catalog";
+/** catalog_version of such a site once a person approved an agent's draft of its opt-out: used like a catalog entry. */
+export const LOCAL_DRAFT_VERSION = "local-draft";
+/** Rows this machine made for sites outside the catalog files. A sync never treats them as entries that left. */
+const LOCAL_VERSIONS = [OFF_CATALOG_VERSION, LOCAL_DRAFT_VERSION];
+
+/** Open "not in the catalog" questions about a site's listings become ordinary match reviews. */
+export function reopenAsMatchReview(tx: Tx, slug: string, why: string) {
+  tx.update(task)
+    .set({ kind: "review_match", notes: `${why} Is this listing this person?` })
+    .where(and(eq(task.brokerSlug, slug), eq(task.kind, "off_catalog"), isNull(task.doneAt)))
+    .run();
+}
 
 /** Where the broker YAML files live: PD_BROKERS_DIR, or brokers/ at the repo root. */
 export function defaultBrokersDir(env: Record<string, string | undefined> = process.env): string {
@@ -91,19 +104,15 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
       }
     }
     // Pages a web search found on a site the catalog has since added move to the catalog
-    // broker, so agents opt out there. An open off-catalog question becomes a match review.
-    for (const ph of tx.select().from(broker).where(eq(broker.catalogVersion, OFF_CATALOG_VERSION)).all()) {
+    // broker, with their history, so agents opt out there; the catalog entry replaces any
+    // local draft. An open off-catalog question becomes a match review.
+    for (const ph of tx.select().from(broker).where(inArray(broker.catalogVersion, LOCAL_VERSIONS)).all()) {
       const home = brokers.find((b) => onDomain(ph.domain, b.domain) || onDomain(b.domain, ph.domain));
       if (!home) continue;
-      tx.update(listing).set({ brokerSlug: home.slug }).where(eq(listing.brokerSlug, ph.slug)).run();
-      tx.update(task)
-        .set({
-          kind: "review_match",
-          notes: `${home.name} is in the catalog now, so an agent can opt out there. Is this listing this person?`,
-        })
-        .where(and(eq(task.brokerSlug, ph.slug), eq(task.kind, "off_catalog"), isNull(task.doneAt)))
-        .run();
-      tx.update(task).set({ brokerSlug: home.slug }).where(eq(task.brokerSlug, ph.slug)).run();
+      reopenAsMatchReview(tx, ph.slug, `${home.name} is in the catalog now, so an agent can opt out there.`);
+      for (const t of [listing, task, removalRequest, scan, webJob]) {
+        tx.update(t).set({ brokerSlug: home.slug }).where(eq(t.brokerSlug, ph.slug)).run();
+      }
       tx.delete(broker).where(eq(broker.slug, ph.slug)).run();
       result.adopted.push(ph.slug);
     }
@@ -113,7 +122,10 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
       .select({ slug: broker.slug })
       .from(broker)
       .where(
-        and(slugs.length ? notInArray(broker.slug, slugs) : undefined, ne(broker.catalogVersion, OFF_CATALOG_VERSION)),
+        and(
+          slugs.length ? notInArray(broker.slug, slugs) : undefined,
+          notInArray(broker.catalogVersion, LOCAL_VERSIONS),
+        ),
       )
       .all();
     for (const { slug } of gone) {
