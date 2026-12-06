@@ -198,7 +198,9 @@ describe("dashboard API", () => {
     expect(await ev.text()).toBe("png-bytes");
 
     // The credit freeze checklist and the printable report.
-    expect((await c.json("PUT", `/api/people/${p.id}/freeze/equifax`, { frozen: "yes" })).error.code).toBe("bad_request");
+    expect((await c.json("PUT", `/api/people/${p.id}/freeze/equifax`, { frozen: "yes" })).error.code).toBe(
+      "bad_request",
+    );
     const frozen = await c.json("PUT", `/api/people/${p.id}/freeze/equifax`, { frozen: true });
     expect(frozen.find((b: { id: string }) => b.id === "equifax").frozenAt).toBeTruthy();
     const report = await c.json("GET", `/api/people/${p.id}/report`);
