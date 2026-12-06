@@ -22,4 +22,4 @@ sources:
     url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
   - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
     url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
-notes: "Historical records need a free account to search, so a person collects the record URLs. The opt-out form is run by TrustArc for FamilySearch and emails a link to confirm."
+notes: "Historical records need a free account to search, so a person collects the record URLs. The opt-out form is run by TrustArc for FamilySearch and emails a link to confirm. That email comes from TrustArc, not familysearch.org, so the confirm job won't open it; after the usual wait the person gets a task to click it."

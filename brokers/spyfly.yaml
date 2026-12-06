@@ -11,7 +11,7 @@ search:
 opt_out:
   method: form
   url: "https://www.spyfly.com/help-center/privacy-requests"
-  needs: [name, dob, address, optout_email]
+  needs: [listing_url, name, address, optout_email]
 recheck_days: 60
 turnaround_days: 14
 jurisdictions: [AZ]
@@ -20,4 +20,4 @@ sources:
     url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
   - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
     url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
-notes: "The request asks for name, age, address and email, so file it only after a scan found a listing that already shows them. support@spyfly.com is a fallback."
+notes: "The request asks for name, age, address and email, so file it only after a scan found a listing that already shows them, and copy the age from that listing. support@spyfly.com is a fallback."

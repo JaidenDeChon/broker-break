@@ -11,7 +11,7 @@ search:
 opt_out:
   method: form
   url: "https://www.unitedstatesphonebook.com/contact.php"
-  needs: [phone, address]
+  needs: [listing_url]
 recheck_days: 60
 turnaround_days: 14
 jurisdictions: [AZ]
@@ -20,4 +20,4 @@ sources:
     url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
   - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
     url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
-notes: "The removal page asks for the phone number and ZIP code exactly as the listing shows them."
+notes: "The removal page asks for the phone number and ZIP code exactly as the listing shows them, so copy both from the listing."

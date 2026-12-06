@@ -20,4 +20,4 @@ sources:
     url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
   - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
     url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
-notes: "The opt-out page is also where you search, by name and state."
+notes: "The opt-out page is also where you search, by name and the city's state. When scanning, only search; never submit the opt-out from a scan."
