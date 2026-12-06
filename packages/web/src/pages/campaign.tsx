@@ -59,6 +59,10 @@ const SETTING_TEXT: Record<string, { title: string; help: string }> = {
     title: "Send the redacted ID without asking",
     help: "Some sites want an ID. Off: you're asked each time. On: the redacted ID on file is sent when a site asks.",
   },
+  "agent.on_host": {
+    title: "Run the agent on my computer",
+    help: "On: the app stops starting agent runs, and scripts/host-agent.sh runs Claude Code on your computer with your own login instead. See the guide.",
+  },
 };
 
 const every = (days: number) =>

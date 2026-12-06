@@ -90,7 +90,18 @@ The built-in agent is Claude Code, running inside the container with only two to
 
 Then the app checks every hour for due work and starts the agent when there is some. **Check now** on the Overview page starts a check right away. Without a token, the app still tracks everything and queues the steps that need you, but nothing searches or files opt-outs.
 
-To use another agent instead (Claude Code in your own terminal, a local model), see [`AGENTS.md`](../AGENTS.md).
+### Run the agent on your computer instead
+
+If you'd rather Claude Code ran on your own computer, signed in as you (no token in `secrets/`), turn on **Settings > Run the agent on my computer**. The app then stops starting agent runs, and you run `scripts/host-agent.sh` (`scripts\host-agent.ps1` on Windows) from the Broker Break folder whenever you like. It asks the app what's due, starts Claude Code with the same limits as the built-in agent, and points both of its tools into the container, so your data, the key and the browser stay there. It needs Claude Code installed and the app running.
+
+To run it on a schedule:
+
+- **macOS or Linux (cron):** `crontab -e`, then add a line such as `0 * * * * cd /path/to/broker-break && ./scripts/host-agent.sh >> host-agent.log 2>&1`. On macOS, cron may need Full Disk Access for Docker's folder, or use a launchd job instead.
+- **Windows:** in Task Scheduler, create a task that runs `powershell -NoProfile -ExecutionPolicy Bypass -File C:\path\to\broker-break\scripts\host-agent.ps1` every hour.
+
+`MAX_JOBS` (`-MaxJobs`) sets jobs per run (10 by default). Your computer has to be awake for a scheduled run, which is why the container is the default.
+
+To use another agent instead (a local model, or your own setup), see [`AGENTS.md`](../AGENTS.md).
 
 ## What needs you
 

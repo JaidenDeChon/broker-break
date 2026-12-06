@@ -23,6 +23,8 @@ export const USER_SETTINGS = {
   "frequency.breach_check_days": { type: "days", default: 7, household: true },
   /** Send the redacted ID on file to sites that ask for one, without asking each time. */
   "optout.send_id_without_asking": { type: "boolean", default: false },
+  /** Claude Code runs on the person's computer (scripts/host-agent.sh) instead of in the container. */
+  "agent.on_host": { type: "boolean", default: false, household: true },
 } as const;
 
 export type UserSettingKey = keyof typeof USER_SETTINGS;
@@ -121,7 +123,7 @@ function parse(key: UserSettingKey, raw: string): number | boolean {
 
 export function setUserSetting(ctx: Context, key: string, raw: string, personId = "") {
   assertKey(key);
-  if (key.startsWith("optout.")) requirePerson(ctx.actor, `change ${key}`);
+  if (key.startsWith("optout.") || key.startsWith("agent.")) requirePerson(ctx.actor, `change ${key}`);
   if (personId && householdOnly(key)) {
     throw new PdError("household_setting", `${key} is set for the whole household, not per person.`);
   }

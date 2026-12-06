@@ -70,7 +70,7 @@ import {
 } from "@broker-break/core";
 import { serve, setPassword } from "@broker-break/server";
 import { Command, Option } from "commander";
-import { runAgent } from "./agent";
+import { finishHostRun, hostPart, planHostRun, runAgent } from "./agent";
 import { serveMcp } from "./mcp";
 
 /**
@@ -729,9 +729,34 @@ settingsCmd
     ),
   );
 
-program
-  .command("agent")
-  .description("Agents")
+const agentCmd = program.command("agent").description("Agents");
+
+agentCmd
+  .command("host-plan")
+  .description("For scripts/host-agent.sh: prepare a run for Claude Code on your computer")
+  .option("--max-jobs <n>", "stop after this many jobs", "10")
+  .action(
+    run(async (opts: { maxJobs: string }) => planHostRun(await context(), Math.max(1, Number(opts.maxJobs) || 10))),
+  );
+
+agentCmd
+  .command("host-part <work> <part>")
+  .description("For scripts/host-agent.sh: print one part of a planned run as plain text")
+  .action((work: string, part: string) => {
+    try {
+      process.stdout.write(hostPart(work, part));
+    } catch (e) {
+      printError(e);
+      process.exitCode = 1;
+    }
+  });
+
+agentCmd
+  .command("host-done <work>")
+  .description("For scripts/host-agent.sh: remove a finished run's work folder")
+  .action(run(async (work: string) => finishHostRun(work)));
+
+agentCmd
   .command("run")
   .description("Start Claude Code in this container to work through due jobs (needs secrets/claude_token)")
   .option("--max-jobs <n>", "stop after this many jobs", "10")

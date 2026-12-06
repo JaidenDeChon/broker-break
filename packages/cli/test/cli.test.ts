@@ -106,4 +106,35 @@ describe("pd", () => {
     expect(r.code).toBe(0);
     expect(r.json.ok).toBe(true);
   });
+
+  test("a run on the host: the container plans it, and both tools start in the container", () => {
+    pd("person", "add", "--name", "Jo", "--legal-name", "Jo Doe", "--city", "Tempe, AZ", "--state", "AZ", "--consent");
+    const plan = pd("agent", "host-plan", "--max-jobs", "3").json;
+    expect(plan.due).toBeGreaterThan(0);
+    const part = (name: string, work = plan.work) =>
+      Bun.spawnSync(["bun", CLI, "agent", "host-part", work, name], { env }).stdout.toString();
+    const mcp = JSON.parse(part("mcp"));
+    for (const server of Object.values(mcp.mcpServers) as { command: string; args: string[] }[]) {
+      expect(server.command).toBe("docker");
+      expect(server.args.slice(0, 4)).toEqual(["compose", "exec", "-T", "app"]);
+    }
+    expect(mcp.mcpServers["broker-break"].args).toContain("claude-code");
+    expect(part("prompt")).toContain("Stop after 3 jobs");
+    expect(part("system")).toContain("Broker Break agent");
+    expect(part("disallowed")).toContain("Bash");
+    expect(part("nope")).toContain("invalid_args");
+    expect(part("mcp", root)).toContain("invalid_args"); // only folders host-plan made
+    expect(pd("agent", "host-done", plan.work).json).toEqual({ removed: true });
+    expect(pd("agent", "host-done", plan.work).json.error.code).toBe("invalid_args");
+  }, 30_000);
+
+  test("with the agent on the host, the container doesn't start one; only a person turns that on", () => {
+    expect(pd("--actor", "claude-code", "settings", "set", "agent.on_host", "true").json.error.code).toBe(
+      "person_only",
+    );
+    expect(pd("settings", "set", "agent.on_host", "true").code).toBe(0);
+    const r = pd("agent", "run").json;
+    expect(r.ran).toBe(false);
+    expect(r.reason).toContain("on your computer");
+  });
 });
