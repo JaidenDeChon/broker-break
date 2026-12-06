@@ -6,7 +6,16 @@ import { recentEvents } from "../src/audit";
 import { syncCatalog } from "../src/catalog/sync";
 import { type Context, initialize, openContext } from "../src/context";
 import { readEvidence } from "../src/evidence";
-import { fillTemplate, nextJob, normalizeListingUrl, reportJob } from "../src/jobs";
+import {
+  fillTemplate,
+  type NextOptions,
+  nextJob as nextAny,
+  normalizeListingUrl,
+  reportJob as reportAny,
+  type reportScan,
+  type ScanJob,
+  type ScanReport,
+} from "../src/jobs";
 import { listListings } from "../src/listings";
 import { addPerson } from "../src/people";
 import { listUserSettings, setUserSetting, tokenUsage } from "../src/settings-keys";
@@ -31,6 +40,12 @@ sources:
   - title: test
     url: https://example.org
 `;
+
+// These tests cover scans; opt-outs have their own file.
+const nextJob = (c: Context, o: NextOptions = {}, now?: Date) =>
+  nextAny(c, { kind: "scan", ...o }, now) as ReturnType<typeof nextAny> & { job: ScanJob | null };
+const reportJob = (c: Context, id: string, r: ScanReport, now?: Date) =>
+  reportAny(c, id, r, now) as ReturnType<typeof reportScan>;
 
 let paths: ReturnType<typeof tempPaths>;
 let catalogDir: string;

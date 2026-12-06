@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -42,6 +42,21 @@ describe("pd", () => {
     expect(shown.json.identifiers.map((i: { value: string }) => i.value)).toEqual(["jane@example.com", "1 Old Rd"]);
 
     expect(pd("status").json.people).toEqual({ active: 1, inactive: 0 });
+  });
+
+  test("opt-out preferences: alias, redacted ID, auto-send setting", () => {
+    const id = pd("person", "list").json[0].id;
+    const edited = pd("person", "edit", id, "--optout-email", "jane.optout@example.com");
+    expect(edited.json.hasOptOutEmail).toBe(true);
+    const idFile = join(root, "id.png");
+    writeFileSync(idFile, "fake");
+    expect(pd("person", "id", "set", id, "--file", idFile).json.hasIdDocument).toBe(true);
+    expect(pd("person", "show", id).json.hasIdDocument).toBe(true);
+    const set = pd("settings", "set", "optout.send_id_without_asking", "true");
+    expect(set.json).toMatchObject({ value: true, scope: "household" });
+    expect(set.json.tokenUsage).toBeUndefined();
+    expect(pd("person", "id", "remove", id).json.hasIdDocument).toBe(false);
+    expect(pd("report", "opt_nope", "--result", "submitted").json.error.code).toBe("unknown_job");
   });
 
   test("errors are JSON with a code and exit 1", () => {

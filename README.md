@@ -2,7 +2,7 @@
 
 An all-in-one, Docker-based dashboard and agentic toolkit that finds your personal info on data broker and people-search sites, files the opt-outs, and keeps watching. A self-hosted, open-source alternative to DeleteMe and Incogni.
 
-> **Status: early development (phase 1 of 4).** Nothing here is ready to protect anyone yet. Follow progress in the issues and milestones.
+> **Status: early development (phase 3 of 4).** Nothing here is ready to protect anyone yet. Follow progress in the issues and milestones.
 
 ## What it will do
 
@@ -14,7 +14,7 @@ An all-in-one, Docker-based dashboard and agentic toolkit that finds your person
 
 ## Try it
 
-Phases 1 and 2 are in: people are stored encrypted, and an agent can search the broker catalog for them. Opt-outs come in phase 3.
+People are stored encrypted, an agent can search the broker catalog for them, file opt-outs and recheck that listings are gone. Email confirmations and Discord messages are next; the dashboard comes in phase 4.
 
 **With Docker** (the supported way):
 
@@ -27,10 +27,13 @@ docker compose up -d
 docker compose exec app pd init
 docker compose exec app pd person add --name "Jane" --state AZ --consent \
   --legal-name "Jane Q Doe" --city "Tempe, AZ" --past-city "Mesa, AZ" --dob 1990-06-15
+docker compose exec app pd person edit <id> --optout-email jane.optout@example.com
 docker compose exec app pd status
 ```
 
 `keygen` prints a recovery code once. Save it in a password manager: without it or `secrets/vault.key`, the data can't be recovered. The install scripts in phase 4 will do all of this in one step.
+
+Opt-out forms get the opt-out email, not the person's own address: make one alias per person (a plus-address or a forwarding alias works).
 
 **Let the built-in agent search.** Run `claude setup-token` on your computer, paste the token into `secrets/claude_token`, restart (`docker compose up -d`), then:
 
@@ -38,7 +41,10 @@ docker compose exec app pd status
 docker compose exec app pd agent run --max-jobs 5
 docker compose exec app pd listings      # what it found
 docker compose exec app pd task list     # anything that needs you
+docker compose exec app pd task done <task-id> --decision match   # or not_match, yes, no, done, skip
 ```
+
+Some sites only remove a listing after a phone call, a letter or a photo ID. Those become tasks for you instead of failures. A site that asks for ID gets your redacted ID (`pd person id set <id> --file redacted.png`) only after you answer yes, unless you turn on `optout.send_id_without_asking`.
 
 The agent gets two tools and nothing else: the job loop and a headless browser. It never sees more than one broker's search fields at a time.
 

@@ -1,7 +1,10 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
-import { listing } from "./db/schema";
+import { broker, listing, person } from "./db/schema";
+import { PdError } from "./errors";
+import { newId } from "./ids";
+import { normalizeListingUrl, onDomain } from "./job-common";
 
 /** Listings for the board. URLs contain names, so they're decrypted only with `reveal`, which is logged. */
 export function listListings(ctx: Context, opts: { personId?: string; reveal?: boolean } = {}) {
@@ -28,4 +31,43 @@ export function listListings(ctx: Context, opts: { personId?: string; reveal?: b
     lastSeen: l.lastSeen,
     ...(opts.reveal ? { url: ctx.vault.open(l.urlSealed, "listing.url") } : {}),
   }));
+}
+
+/**
+ * Adds a listing a person found themselves, such as an Ancestry record that
+ * only shows to signed-in accounts. It's queued for opt-out like any other.
+ */
+export function addListing(ctx: Context, personId: string, brokerSlug: string, rawUrl: string) {
+  if (!ctx.db.select({ id: person.id }).from(person).where(eq(person.id, personId)).get()) {
+    throw new PdError("person_not_found", `No person with id ${personId}.`);
+  }
+  const b = ctx.db.select().from(broker).where(eq(broker.slug, brokerSlug)).get();
+  if (!b) throw new PdError("broker_not_found", `No broker ${brokerSlug}; run pd brokers sync.`);
+  const url = normalizeListingUrl(rawUrl);
+  if (!onDomain(new URL(url).hostname, b.domain)) {
+    throw new PdError("invalid_listing_url", `The listing isn't on ${b.domain}.`);
+  }
+  const urlHash = ctx.vault.hash(url, `listing.url:${personId}`);
+  const existing = ctx.db
+    .select({ id: listing.id })
+    .from(listing)
+    .where(and(eq(listing.personId, personId), eq(listing.urlHash, urlHash)))
+    .get();
+  if (existing) throw new PdError("listing_exists", `That listing is already recorded as ${existing.id}.`);
+  const id = newId("lst");
+  ctx.db
+    .insert(listing)
+    .values({
+      id,
+      personId,
+      brokerSlug,
+      urlSealed: ctx.vault.seal(url, "listing.url"),
+      urlHash,
+      matchedIdentifiers: [],
+      matchConfidence: 100,
+      status: "found",
+    })
+    .run();
+  audit(ctx.db, ctx.actor, "listing.add", "listing", id, { personId, broker: brokerSlug });
+  return { id, personId, broker: brokerSlug, status: "found" as const };
 }

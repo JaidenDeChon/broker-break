@@ -1,5 +1,7 @@
 import {
   type Actor,
+  HUMAN_STEPS,
+  JOB_KINDS,
   listListings,
   listPeople,
   listTasks,
@@ -7,9 +9,11 @@ import {
   nextJob,
   openContext,
   PdError,
+  REQUEST_RESULTS,
+  type Report,
   reportJob,
   resolvePaths,
-  type ScanReport,
+  SCAN_REPORT_RESULTS,
   status,
 } from "@broker-break/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -21,7 +25,7 @@ import { z } from "zod";
  * finish tasks: match reviews and other human steps are for people. Same rules and same audit log as
  * the CLI; nothing here reveals identifier values beyond what a job hands out.
  */
-export async function serveMcp(actor: Actor, opts: { maxJobs?: number } = {}) {
+export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?: string } = {}) {
   let issued = 0;
   const ctx = await openContext(resolvePaths(), actor);
   const server = new McpServer({ name: "broker-break", version: "0.1.0" });
@@ -43,10 +47,10 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number } = {}) {
     {
       title: "Get the next due job",
       description:
-        "Returns the next due job with only the data it needs, or {job: null} when nothing is due. Follow the playbook the job names (agents/skills/scan.md for scans).",
+        "Returns the next due job with only the data it needs, or {job: null} when nothing is due. Follow the playbook the job names: scan.md, recheck.md or opt-out.md in agents/skills.",
       inputSchema: {
         person: z.string().optional().describe("only jobs for this person id"),
-        kind: z.enum(["scan", "optout", "confirm"]).optional(),
+        kind: z.enum(JOB_KINDS).optional(),
       },
     },
     async ({ person, kind }) =>
@@ -54,7 +58,7 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number } = {}) {
         if (opts.maxJobs !== undefined && issued >= opts.maxJobs) {
           return { job: null, reason: `This run's limit of ${opts.maxJobs} jobs is reached.` };
         }
-        const result = nextJob(ctx, { personId: person, kind });
+        const result = nextJob(ctx, { personId: person, kind, filesDir: opts.filesDir });
         if (result.job) issued++;
         return result;
       }),
@@ -65,10 +69,10 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number } = {}) {
     {
       title: "Report a job's outcome",
       description:
-        "Record what a job found. result is found, not_found, blocked (CAPTCHA, login wall, bot check) or error. found needs listings with url, matched (kinds like name, city, age; never values), confidence 0-100, and optional evidence (a file path to a screenshot).",
+        "Record what a job did. Scans and rechecks (scn_...): result found, not_found, blocked (CAPTCHA, login wall, bot check) or error; found needs listings with url, matched (kinds like name, city, age; never values), confidence 0-100, and optional evidence (a screenshot path). Opt-outs (opt_...): result submitted, awaiting_confirmation (the site emails a link), needs_human (with step), refused, blocked or error, with optional confirmationRef and evidence.",
       inputSchema: {
-        job: z.string().describe("the job id, like scn_..."),
-        result: z.enum(["found", "not_found", "blocked", "error"]),
+        job: z.string().describe("the job id, like scn_... or opt_..."),
+        result: z.enum([...new Set([...SCAN_REPORT_RESULTS, ...REQUEST_RESULTS])] as [string, ...string[]]),
         listings: z
           .array(
             z.object({
@@ -79,9 +83,13 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number } = {}) {
             }),
           )
           .optional(),
+        confirmationRef: z.string().max(64).optional().describe("opt-outs: the confirmation number shown, if any"),
+        evidence: z.string().optional().describe("opt-outs: screenshot of the confirmation page"),
+        step: z.enum(HUMAN_STEPS).optional().describe("opt-outs with needs_human: what the person has to do"),
       },
     },
-    async ({ job, result, listings }) => reply(() => reportJob(ctx, job, { result, listings } as ScanReport)),
+    async ({ job, ...report }) =>
+      reply(() => reportJob(ctx, job, report as Report, new Date(), { filesDir: opts.filesDir })),
   );
 
   server.registerTool(

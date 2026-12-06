@@ -10,6 +10,8 @@ Broker Break stores sensitive personal details about the people it protects. Ple
 - Inside it, each personal value is encrypted again with XChaCha20-Poly1305 (libsodium) under a separate key and bound to its column, so it can't be moved elsewhere and still decrypt.
 - The key is shown once as a recovery code. Without the key file or the code, the data can't be recovered.
 - Every reveal of identifier values is written to an audit log, which never holds the values themselves.
+- Screenshots, confirmation pages and the optional redacted ID are sealed with XChaCha20-Poly1305 before they're written to the data folder.
+- Agents get one job's fields at a time. A redacted ID is decrypted only for an opt-out the person approved (or after they turned on auto-send), into that job's own folder, and deleted when the job is reported. The built-in agent's browser can upload files only from its output folder.
 
 ## What it does not protect against
 

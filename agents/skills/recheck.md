@@ -1,0 +1,23 @@
+# Recheck playbook
+
+A recheck is a scan job with `"purpose": "recheck"`. An opt-out was filed for some of this person's listings on this broker, and the broker's turnaround has passed. Your job is to see whether those listings are gone. Read [AGENTS.md](../../AGENTS.md) and the [scan playbook](scan.md) first.
+
+## What's different from a scan
+
+The job has a `recheck.urls` list: the listings the opt-outs were for.
+
+1. Open each URL in `recheck.urls`.
+   - If the page still shows this person's listing, report it as a listing (same format as a scan, with evidence).
+   - If the page is gone, shows "not found", redirects to a search page, or shows someone else, it's removed. Don't report it.
+2. Then run the search from `search.urls` as in a normal scan, and report any listing for this person you find there too. A listing that moved to a new URL is still a listing.
+3. If a page is blocked (CAPTCHA, bot check), report `blocked`; nothing is decided and the recheck runs again later.
+
+Report `found` with the listings that are still there, or `not_found` if all of them are gone:
+
+```sh
+pd --actor <your-agent-name> report scn_8x2k... --result not_found
+```
+
+Each rechecked listing that you didn't report is marked removed. One you did report is filed again, up to three times; after that it's marked failed for a person to look at.
+
+If this broker is a parent company, Broker Break also re-searches two of its brands once the removal is confirmed (a "spot_check" scan). Those are ordinary scans.

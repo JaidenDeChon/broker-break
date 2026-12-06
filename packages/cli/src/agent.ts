@@ -15,6 +15,9 @@ const REPO = join(import.meta.dir, "..", "..", "..");
 const ALLOWED_TOOLS = [
   ...["next_job", "report_job", "status", "list_tasks"].map((t) => `mcp__broker-break__${t}`),
   ...SAFE_BROWSER_TOOLS.map((t) => `mcp__playwright__${t}`),
+  // Playwright only uploads files from its output folder, where the only
+  // things are this run's screenshots and a redacted ID while a job that may send it is open.
+  "mcp__playwright__browser_file_upload",
 ];
 const MISSING_TOKEN = 'Run "claude setup-token" on your computer and save the token to secrets/claude_token.';
 
@@ -38,13 +41,18 @@ function agentInstructions(): string {
   const read = (p: string) => readFileSync(join(REPO, p), "utf8");
   const contract = read("AGENTS.md").split("## Part 2")[0];
   return [
-    "You are the Broker Break agent. You find a household's listings on data broker sites so they can be removed.",
-    "Use only the broker-break tools for jobs and the playwright tools for browsing. Where the playbook shows a pd command, call the matching tool instead: `pd next` is next_job and `pd report` is report_job.",
+    "You are the Broker Break agent. You find a household's listings on data broker sites and file opt-outs to remove them.",
+    "Use only the broker-break tools for jobs and the playwright tools for browsing. Where a playbook shows a pd command, call the matching tool instead: `pd next` is next_job and `pd report` is report_job.",
+    "Use browser_file_upload only for a file a job lists under `files`, and only on that job's opt-out form.",
     "Save screenshots with browser_take_screenshot using a filename inside the output folder, and pass that path as the listing's evidence.",
     "",
     contract,
     "",
     read("agents/skills/scan.md"),
+    "",
+    read("agents/skills/recheck.md"),
+    "",
+    read("agents/skills/opt-out.md"),
   ].join("\n");
 }
 
@@ -64,13 +72,13 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
       mcpServers: {
         "broker-break": {
           command: "pd",
-          args: ["--actor", "claude-code", "mcp", "--max-jobs", String(opts.maxJobs)],
+          args: ["--actor", "claude-code", "mcp", "--max-jobs", String(opts.maxJobs), "--files-dir", outputDir],
         },
         playwright: playwrightMcpServer({ outputDir }),
       },
     }),
   );
-  const prompt = `Work through due jobs: call next_job, do the job, call report_job, and repeat. Stop after ${opts.maxJobs} jobs or when next_job returns no job. Save screenshots under ${outputDir}. End with a one-line summary of how many jobs you did and their results, without any personal details.`;
+  const prompt = `Work through due jobs: call next_job, do the job, call report_job, and repeat. Stop after ${opts.maxJobs} jobs or when next_job returns no job. Save screenshots under ${outputDir}; files a job hands out are there too. End with a one-line summary of how many jobs you did and their results, without any personal details.`;
   const args = [
     opts.claude ?? "claude",
     "-p",
@@ -125,7 +133,7 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
       ...(exitCode !== 0 ? { stderr: err.slice(-2000) } : {}),
     };
   } finally {
-    // Screenshots were copied into the vault, encrypted, by report_job.
+    // Screenshots were sealed into the vault by report_job; anything left here is removed.
     rmSync(work, { recursive: true, force: true });
   }
 }

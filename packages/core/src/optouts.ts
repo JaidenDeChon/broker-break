@@ -1,0 +1,514 @@
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { audit } from "./audit";
+import type { BrokerEntry } from "./catalog/schema";
+import type { Context } from "./context";
+import type { Tx } from "./db";
+import {
+  broker,
+  type ListingStatus,
+  listing,
+  person,
+  REQUEST_RESULTS,
+  type RequestResult,
+  removalRequest,
+  task,
+} from "./db/schema";
+import { PdError } from "./errors";
+import { readEvidence } from "./evidence";
+import { newId } from "./ids";
+import {
+  type BrokerRow,
+  DAY,
+  entryOf,
+  HOUR,
+  type Ident,
+  identifiersFor,
+  leaseCutoff,
+  leaseExpiry,
+  RETRY_AFTER_HOURS,
+  type RunnerOptions,
+  searchablePeople,
+  withEvidence,
+} from "./job-common";
+import { assertTransition } from "./listing-status";
+import { getOptOutEmail } from "./people";
+import { addTask } from "./scans";
+import { resolveSetting } from "./settings-keys";
+
+/**
+ * Opt-out jobs. One per open listing, plus one per person for brokers nobody
+ * can search (marketing data). Steps only a person can do (a phone call, a
+ * letter, an account) become tasks instead of jobs, and a site that wants a
+ * photo ID gets one only with the person's approval or the auto-send setting.
+ */
+
+/** Days to wait for removal before a recheck, when the catalog has no estimate. */
+export const DEFAULT_TURNAROUND_DAYS = 7;
+const TO_FILE: ListingStatus[] = ["found", "reappeared", "pending_approval"];
+/** A request with one of these results covers a broker-wide opt-out until the broker's recheck_days pass. */
+const COVERING: RequestResult[] = ["submitted", "awaiting_confirmation", "needs_human", "refused"];
+export const HUMAN_STEPS = ["captcha", "phone", "id_upload", "payment", "manual"] as const;
+export type HumanStep = (typeof HUMAN_STEPS)[number];
+
+export interface OptOutJob {
+  id: string;
+  kind: "optout";
+  personId: string;
+  listingId?: string;
+  issuedAt: string;
+  leaseExpiresAt: string;
+  broker: {
+    slug: string;
+    name: string;
+    domain: string;
+    optOut: Omit<BrokerEntry["opt_out"], "needs" | "legal_basis">;
+    notes?: string;
+  };
+  /** Only the fields this broker's form asks for. */
+  fields: Record<string, string | string[]>;
+  /** Files the job may upload, such as a redacted ID. Deleted after the report. */
+  files?: { redactedId?: string };
+  playbook: string;
+  report: string;
+}
+
+export interface OptOutCandidate {
+  kind: "optout";
+  personId: string;
+  broker: BrokerRow;
+  listing?: typeof listing.$inferSelect;
+}
+
+export interface Skip {
+  personId: string;
+  broker?: string;
+  reason: string;
+}
+
+/** A step in the catalog that only a person can do, so the whole opt-out goes to them. */
+function personOnlyStep(entry: BrokerEntry): { step: HumanStep; say: string } | null {
+  const o = entry.opt_out;
+  if (o.method === "phone") return { step: "phone", say: `Call ${o.phone ?? "the number on the site"} to opt out.` };
+  if (o.method === "mail") return { step: "manual", say: "This site takes opt-outs by letter only." };
+  if (o.method === "account") return { step: "manual", say: "This opt-out runs in the person's own account." };
+  for (const s of o.steps) {
+    if (s.action === "human" && (s.task === "phone" || s.task === "payment")) return { step: s.task, say: s.say };
+  }
+  return null;
+}
+
+export function needsId(entry: BrokerEntry): boolean {
+  return entry.opt_out.needs_id || entry.opt_out.steps.some((s) => s.action === "human" && s.task === "id_upload");
+}
+
+/** The permission message for sending a redacted ID. Always ends with where to turn asking off. */
+export function idPermissionMessage(brokerName: string, hasId: boolean): string {
+  return [
+    `${brokerName} wants a copy of a photo ID before it removes this listing.`,
+    hasId
+      ? "Answer yes to send the redacted ID on file, or no to skip this site."
+      : "There's no redacted ID on file yet. Add one with `pd person id set <person> --file <path>`, then answer yes, or answer no to skip this site.",
+    "You can let Broker Break send the redacted ID without asking: set optout.send_id_without_asking to true (`pd settings set optout.send_id_without_asking true`).",
+  ].join(" ");
+}
+
+type Target = { personId: string; brokerSlug: string; listingId: string | null };
+const sameTarget = (t: Target) =>
+  and(
+    eq(removalRequest.personId, t.personId),
+    eq(removalRequest.brokerSlug, t.brokerSlug),
+    t.listingId ? eq(removalRequest.listingId, t.listingId) : isNull(removalRequest.listingId),
+  );
+const sameTaskTarget = (t: Target) =>
+  and(
+    eq(task.personId, t.personId),
+    eq(task.brokerSlug, t.brokerSlug),
+    t.listingId ? eq(task.listingId, t.listingId) : isNull(task.listingId),
+  );
+
+/**
+ * Finds due opt-outs. Opt-outs that need a person first get their task here
+ * (once), so this has side effects: it's only called while issuing jobs.
+ */
+export function dueOptOuts(
+  ctx: Context,
+  opts: { personId?: string },
+  now: Date,
+  queueHumanSteps = true,
+): { due: OptOutCandidate[]; skipped: Skip[] } {
+  const people = searchablePeople(ctx, opts.personId).ready;
+  const brokers = ctx.db.select().from(broker).where(eq(broker.inCatalog, true)).all();
+  const bySlug = new Map(brokers.map((b) => [b.slug, b]));
+  const due: OptOutCandidate[] = [];
+  const skipped: Skip[] = [];
+  const stamp = now.toISOString();
+
+  for (const p of people) {
+    const targets: { broker: BrokerRow; listing?: typeof listing.$inferSelect }[] = [];
+    for (const l of ctx.db
+      .select()
+      .from(listing)
+      .where(and(eq(listing.personId, p.id), inArray(listing.status, TO_FILE)))
+      .all()) {
+      const b = bySlug.get(l.brokerSlug);
+      if (b) targets.push({ broker: b, listing: l });
+    }
+    for (const b of brokers) {
+      if (!entryOf(b).search && (entryOf(b).jurisdictions ?? ["AZ"]).includes(p.jurisdiction as never)) {
+        targets.push({ broker: b });
+      }
+    }
+    const hasId = Boolean(p.idDocumentPath);
+    const autoSendId = resolveSetting(ctx, "optout.send_id_without_asking", p.id);
+    const optOutEmail = getOptOutEmail(ctx, p.id);
+
+    for (const { broker: b, listing: l } of targets) {
+      const entry = entryOf(b);
+      const target: Target = { personId: p.id, brokerSlug: b.slug, listingId: l?.id ?? null };
+      const requests = ctx.db
+        .select()
+        .from(removalRequest)
+        .where(sameTarget(target))
+        .orderBy(desc(removalRequest.issuedAt))
+        .all();
+      const last = requests[0];
+      if (last && !last.finishedAt && last.issuedAt > leaseCutoff(now)) continue; // leased
+      const openTask = ctx.db
+        .select({ id: task.id })
+        .from(task)
+        .where(and(sameTaskTarget(target), isNull(task.doneAt)))
+        .get();
+      if (openTask) continue; // waiting on a person
+      if (last?.result && (last.result === "blocked" || last.result === "error")) {
+        if (new Date(last.finishedAt!).getTime() > now.getTime() - RETRY_AFTER_HOURS * HOUR) continue;
+      }
+      if (!l) {
+        // Broker-wide opt-outs are filed again every recheck_days.
+        const covering = requests.find((r) => r.result && COVERING.includes(r.result));
+        if (covering && new Date(covering.finishedAt!).getTime() + b.recheckDays * DAY > now.getTime()) continue;
+      }
+
+      const human = personOnlyStep(entry);
+      if (human) {
+        if (queueHumanSteps) queueHumanStep(ctx, target, b, human, stamp);
+        continue;
+      }
+      if (needsId(entry)) {
+        const answer = ctx.db
+          .select({ decision: task.decision })
+          .from(task)
+          .where(and(sameTaskTarget(target), eq(task.kind, "approve")))
+          .orderBy(desc(task.doneAt))
+          .get();
+        if (answer?.decision === "no") continue;
+        if (!autoSendId && answer?.decision !== "yes") {
+          if (queueHumanSteps) askToSendId(ctx, target, b, l, hasId, stamp);
+          continue;
+        }
+        if (!hasId) {
+          skipped.push({
+            personId: p.id,
+            broker: b.slug,
+            reason: "needs a redacted ID on file; add one with pd person id set",
+          });
+          continue;
+        }
+      }
+      if (entry.opt_out.needs.includes("optout_email") && !optOutEmail) {
+        skipped.push({
+          personId: p.id,
+          broker: b.slug,
+          reason: "needs an opt-out email; set one with pd person edit --optout-email",
+        });
+        continue;
+      }
+      due.push({ kind: "optout", personId: p.id, broker: b, ...(l ? { listing: l } : {}) });
+    }
+  }
+  // Parent companies first (one opt-out covers many brands), then tier.
+  const parents = new Set(brokers.map((b) => b.parentSlug).filter(Boolean));
+  due.sort(
+    (a, b) =>
+      Number(parents.has(b.broker.slug)) - Number(parents.has(a.broker.slug)) ||
+      a.broker.tier - b.broker.tier ||
+      a.broker.slug.localeCompare(b.broker.slug),
+  );
+  return { due, skipped };
+}
+
+function setListingStatus(tx: Tx, listingId: string | null, to: ListingStatus) {
+  if (!listingId) return;
+  const l = tx.select({ status: listing.status }).from(listing).where(eq(listing.id, listingId)).get();
+  if (!l || l.status === to) return;
+  assertTransition(l.status, to);
+  tx.update(listing).set({ status: to }).where(eq(listing.id, listingId)).run();
+}
+
+function queueHumanStep(ctx: Context, t: Target, b: BrokerRow, human: { step: HumanStep; say: string }, stamp: string) {
+  const entry = entryOf(b);
+  ctx.db.transaction((tx) => {
+    const requestId = newId("opt");
+    tx.insert(removalRequest)
+      .values({
+        id: requestId,
+        ...t,
+        method: entry.opt_out.method,
+        agent: ctx.actor,
+        issuedAt: stamp,
+        finishedAt: stamp,
+        result: "needs_human",
+        legalBasis: entry.opt_out.legal_basis,
+      })
+      .run();
+    setListingStatus(tx, t.listingId, "needs_human");
+    const where = entry.opt_out.url ?? entry.opt_out.email ?? entry.opt_out.phone ?? b.domain;
+    const taskId = addTask(tx, stamp, {
+      kind: human.step,
+      ...t,
+      requestId,
+      notes: `${b.name} needs a person for this opt-out. ${human.say} Start at ${where}. Mark the task done when it's sent, or skip it.`,
+    });
+    audit(tx, ctx.actor, "optout.human", "removal_request", requestId, { broker: b.slug, step: human.step, taskId });
+  });
+}
+
+function askToSendId(
+  ctx: Context,
+  t: Target,
+  b: BrokerRow,
+  l: typeof listing.$inferSelect | undefined,
+  hasId: boolean,
+  stamp: string,
+) {
+  ctx.db.transaction((tx) => {
+    if (l && l.status !== "pending_approval") setListingStatus(tx, l.id, "pending_approval");
+    const taskId = addTask(tx, stamp, { kind: "approve", ...t, notes: idPermissionMessage(b.name, hasId) });
+    audit(tx, ctx.actor, "optout.ask_id", "task", taskId, { broker: b.slug, personId: t.personId });
+  });
+}
+
+/* Issuing ------------------------------------------------------------------ */
+
+function fieldsFor(
+  ids: Ident[],
+  needs: BrokerEntry["opt_out"]["needs"],
+  extra: { listingUrl?: string; optOutEmail?: string },
+) {
+  const current = (kind: Ident["kind"]) => ids.filter((i) => i.kind === kind && i.current).map((i) => i.value);
+  const fields: Record<string, string | string[]> = {};
+  for (const need of needs) {
+    if (need === "listing_url") {
+      if (extra.listingUrl) fields.listing_url = extra.listingUrl;
+    } else if (need === "optout_email") {
+      if (extra.optOutEmail) fields.optout_email = extra.optOutEmail;
+    } else if (need === "name") {
+      const name = current("name")[0] ?? ids.find((i) => i.kind === "name")?.value;
+      if (name) fields.name = name;
+    } else if (need === "alias" || need === "relative") {
+      const v = ids.filter((i) => i.kind === need).map((i) => i.value);
+      if (v.length) fields[need] = v;
+    } else {
+      const v = current(need)[0];
+      if (v) fields[need] = v;
+    }
+  }
+  return fields;
+}
+
+/**
+ * Sites that allow one opt-out per email address get a plus-address for every
+ * listing after the first, like jane.optout+lst9q3m@example.com.
+ */
+function optOutEmailFor(ctx: Context, c: OptOutCandidate, entry: BrokerEntry): string | undefined {
+  const email = getOptOutEmail(ctx, c.personId);
+  if (!email || !entry.opt_out.one_per_email || !c.listing) return email;
+  const first = ctx.db
+    .select({ listingId: removalRequest.listingId })
+    .from(removalRequest)
+    .where(and(eq(removalRequest.personId, c.personId), eq(removalRequest.brokerSlug, c.broker.slug)))
+    .orderBy(removalRequest.issuedAt, sql`rowid`)
+    .get();
+  if (!first || first.listingId === c.listing.id) return email;
+  const [local, domain] = email.split("@");
+  return `${local}+${c.listing.id.replace("_", "")}@${domain}`;
+}
+
+const jobDir = (ctx: Context, jobId: string, opts: RunnerOptions) =>
+  join(opts.filesDir ?? join(ctx.paths.dataDir, "jobs"), jobId);
+
+export function issueOptOut(ctx: Context, c: OptOutCandidate, now: Date, opts: RunnerOptions = {}): OptOutJob {
+  const entry = entryOf(c.broker);
+  const id = newId("opt");
+  const ids = identifiersFor(ctx, c.personId);
+  const listingUrl = c.listing ? ctx.vault.open(c.listing.urlSealed, "listing.url") : undefined;
+  const fields = fieldsFor(ids, entry.opt_out.needs, {
+    listingUrl,
+    optOutEmail: optOutEmailFor(ctx, c, entry),
+  });
+  const { needs: _needs, legal_basis: legalBasis, ...optOut } = entry.opt_out;
+
+  let files: OptOutJob["files"];
+  if (needsId(entry)) {
+    const p = ctx.db.select().from(person).where(eq(person.id, c.personId)).get()!;
+    const dir = jobDir(ctx, id, opts);
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const ext = p.idDocumentPath!.replace(/\.sealed$/, "").match(/\.[a-z0-9]+$/)?.[0] ?? ".bin";
+    const file = join(dir, `redacted-id${ext}`);
+    writeFileSync(file, readEvidence(ctx, p.idDocumentPath!, c.personId), { mode: 0o600 });
+    files = { redactedId: file };
+  }
+
+  ctx.db.transaction((tx) => {
+    tx.insert(removalRequest)
+      .values({
+        id,
+        personId: c.personId,
+        brokerSlug: c.broker.slug,
+        listingId: c.listing?.id ?? null,
+        method: entry.opt_out.method,
+        agent: ctx.actor,
+        issuedAt: now.toISOString(),
+        legalBasis,
+      })
+      .run();
+    audit(tx, ctx.actor, "job.issue", "removal_request", id, {
+      personId: c.personId,
+      broker: c.broker.slug,
+      listingId: c.listing?.id ?? null,
+      handedOut: Object.keys(fields),
+      redactedId: Boolean(files),
+    });
+  });
+
+  return {
+    id,
+    kind: "optout",
+    personId: c.personId,
+    ...(c.listing ? { listingId: c.listing.id } : {}),
+    issuedAt: now.toISOString(),
+    leaseExpiresAt: leaseExpiry(now),
+    broker: {
+      slug: c.broker.slug,
+      name: c.broker.name,
+      domain: c.broker.domain,
+      optOut,
+      ...(entry.notes ? { notes: entry.notes } : {}),
+    },
+    fields,
+    ...(files ? { files } : {}),
+    playbook: "agents/skills/opt-out.md",
+    report: `pd report ${id} --result submitted`,
+  };
+}
+
+/* Reports ------------------------------------------------------------------ */
+
+export { REQUEST_RESULTS };
+
+export interface OptOutReport {
+  result: RequestResult;
+  /** A reference number the site showed, if any. Letters, digits and - _ . # only. */
+  confirmationRef?: string;
+  /** Path to a screenshot of the confirmation page; stored encrypted. */
+  evidence?: string;
+  /** With needs_human: what the person has to do. */
+  step?: HumanStep;
+}
+
+const REF = /^[A-Za-z0-9._#-]{1,64}$/;
+
+export function reportOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Date, opts: RunnerOptions = {}) {
+  const req = ctx.db.select().from(removalRequest).where(eq(removalRequest.id, jobId)).get();
+  if (!req) throw new PdError("unknown_job", `No job ${jobId}.`);
+  if (req.finishedAt) throw new PdError("already_reported", `Job ${jobId} was already reported.`);
+  const target: Target = { personId: req.personId, brokerSlug: req.brokerSlug, listingId: req.listingId };
+  const reissued = ctx.db
+    .select({ id: removalRequest.id })
+    .from(removalRequest)
+    .where(and(sameTarget(target), gt(removalRequest.issuedAt, req.issuedAt)))
+    .get();
+  if (reissued) throw new PdError("lease_expired", `Job ${jobId} expired and was handed out again as ${reissued.id}.`);
+  if (!(REQUEST_RESULTS as readonly string[]).includes(report.result)) {
+    throw new PdError("invalid_report", `result must be one of ${REQUEST_RESULTS.join(", ")}.`);
+  }
+  if (report.confirmationRef !== undefined && !REF.test(report.confirmationRef)) {
+    throw new PdError("invalid_report", "confirmationRef is a short code: letters, digits and - _ . # only.");
+  }
+  if (report.result === "needs_human" && !(report.step && (HUMAN_STEPS as readonly string[]).includes(report.step))) {
+    throw new PdError("invalid_report", `needs_human needs a step: ${HUMAN_STEPS.join(", ")}.`);
+  }
+  const b = ctx.db.select().from(broker).where(eq(broker.slug, req.brokerSlug)).get()!;
+  const entry = entryOf(b);
+  const stamp = now.toISOString();
+  const sent = report.result === "submitted" || report.result === "awaiting_confirmation";
+  const turnaround = entry.turnaround_days ?? DEFAULT_TURNAROUND_DAYS;
+  const tasks: string[] = [];
+
+  try {
+    return withEvidence(
+      ctx,
+      report.evidence ? [{ ownerId: jobId, source: report.evidence }] : [],
+      (stored) => {
+        ctx.db.transaction((tx) => {
+          tx.update(removalRequest)
+            .set({
+              finishedAt: stamp,
+              result: report.result,
+              ...(sent ? { submittedAt: stamp } : {}),
+              // Broker-wide opt-outs can't be searched, so there's nothing to recheck.
+              ...(sent && req.listingId ? { dueBy: new Date(now.getTime() + turnaround * DAY).toISOString() } : {}),
+              confirmationRef: report.confirmationRef ?? null,
+              evidencePath: stored.get(jobId) ?? null,
+            })
+            .where(eq(removalRequest.id, jobId))
+            .run();
+          if (sent) setListingStatus(tx, req.listingId, report.result as ListingStatus);
+          if (report.result === "refused") setListingStatus(tx, req.listingId, "failed");
+          if (report.result === "needs_human" || report.result === "blocked") {
+            const step: HumanStep = report.result === "blocked" ? "captcha" : report.step!;
+            setListingStatus(tx, req.listingId, "needs_human");
+            tasks.push(
+              addTask(tx, stamp, {
+                kind: step,
+                ...target,
+                requestId: jobId,
+                notes: `${b.name}'s opt-out stopped at a step only a person can do (${step}). Finish it at ${entry.opt_out.url ?? b.domain}, then mark this task done, or skip it.`,
+              }),
+            );
+          }
+          audit(tx, ctx.actor, "job.report", "removal_request", jobId, {
+            broker: b.slug,
+            result: report.result,
+            hasRef: Boolean(report.confirmationRef),
+            tasks: tasks.length,
+          });
+        });
+        return { job: jobId, result: report.result, listingId: req.listingId, tasks };
+      },
+      opts,
+    );
+  } finally {
+    rmSync(jobDir(ctx, jobId, opts), { recursive: true, force: true });
+  }
+}
+
+/** Marks an opt-out a person finished by hand (a task done): sent, with a recheck after the turnaround. */
+export function markSubmittedByPerson(tx: Tx, requestId: string, now: Date) {
+  const req = tx.select().from(removalRequest).where(eq(removalRequest.id, requestId)).get();
+  if (!req) return;
+  const b = tx.select().from(broker).where(eq(broker.slug, req.brokerSlug)).get();
+  const turnaround = (b && entryOf(b).turnaround_days) || DEFAULT_TURNAROUND_DAYS;
+  tx.update(removalRequest)
+    .set({
+      result: "submitted",
+      submittedAt: now.toISOString(),
+      ...(req.listingId ? { dueBy: new Date(now.getTime() + turnaround * DAY).toISOString() } : {}),
+    })
+    .where(eq(removalRequest.id, requestId))
+    .run();
+  setListingStatus(tx, req.listingId, "submitted");
+}
+
+export { setListingStatus };

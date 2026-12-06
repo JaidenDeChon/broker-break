@@ -1,0 +1,510 @@
+import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
+import { audit } from "./audit";
+import type { BrokerEntry } from "./catalog/schema";
+import type { Context } from "./context";
+import type { Tx } from "./db";
+import { broker, type ListingStatus, listing, removalRequest, scan, task } from "./db/schema";
+import { PdError } from "./errors";
+import { newId } from "./ids";
+import {
+  ageFrom,
+  type BrokerRow,
+  DAY,
+  entryOf,
+  fillTemplate,
+  HOUR,
+  identifiersFor,
+  leaseCutoff,
+  leaseExpiry,
+  normalizeListingUrl,
+  onDomain,
+  RETRY_AFTER_HOURS,
+  type RunnerOptions,
+  searchablePeople,
+  slug,
+  splitCity,
+  splitName,
+  withEvidence,
+} from "./job-common";
+import { assertTransition } from "./listing-status";
+import { resolveSetting } from "./settings-keys";
+
+/**
+ * Scan jobs: sweeps look for listings, rechecks visit submitted listings to
+ * see whether they're gone, and spot checks re-search a parent company's
+ * brands after its opt-out went through.
+ */
+
+/** At or above this, a new listing goes straight to "found"; below it, a person reviews it. */
+export const AUTO_MATCH_CONFIDENCE = 70;
+/** After this many opt-outs that didn't stick, a listing is marked failed. */
+export const MAX_OPT_OUT_ATTEMPTS = 3;
+/** Brands re-searched after a parent company's opt-out is confirmed. */
+export const SPOT_CHECKS_PER_PARENT = 2;
+const MAX_SEARCH_URLS = 8;
+const CLOSED: ListingStatus[] = ["removed", "dismissed", "failed"];
+const IN_FLIGHT: ListingStatus[] = ["submitted", "awaiting_confirmation"];
+
+export interface ScanJob {
+  id: string;
+  kind: "scan";
+  /** sweep: look for listings. recheck: see whether submitted listings are gone. spot_check: a sweep after a parent company's opt-out. */
+  purpose: "sweep" | "recheck" | "spot_check";
+  personId: string;
+  issuedAt: string;
+  leaseExpiresAt: string;
+  broker: {
+    slug: string;
+    name: string;
+    domain: string;
+    parent?: string;
+    search?: NonNullable<BrokerEntry["search"]>;
+    notes?: string;
+  };
+  /** Only the values this broker's search uses. */
+  search: { names: string[]; cities: string[]; phones?: string[]; emails?: string[]; urls: string[] };
+  /** Rechecks only: the listings an opt-out was filed for. Visit each one. */
+  recheck?: { urls: string[] };
+  /** For judging whether a result is this person. Never type these into a site. */
+  match: { age?: number; pastCities: string[]; relatives: string[] };
+  playbook: string;
+  report: string;
+}
+
+export interface ScanCandidate {
+  kind: "scan";
+  purpose: ScanJob["purpose"];
+  personId: string;
+  broker: BrokerRow;
+  neverScanned: boolean;
+  isParent: boolean;
+}
+
+/** Requests whose recheck date has passed and whose listing is still waiting on the broker. */
+function dueRechecks(ctx: Context, now: Date, where?: { personId: string; brokerSlug: string }) {
+  return ctx.db
+    .select({ request: removalRequest, listing })
+    .from(removalRequest)
+    .innerJoin(listing, eq(listing.id, removalRequest.listingId))
+    .where(
+      and(
+        isNull(removalRequest.outcome),
+        lte(removalRequest.dueBy, now.toISOString()),
+        where ? eq(removalRequest.personId, where.personId) : undefined,
+        where ? eq(removalRequest.brokerSlug, where.brokerSlug) : undefined,
+      ),
+    )
+    .all()
+    .filter((r) => IN_FLIGHT.includes(r.listing.status));
+}
+
+export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): ScanCandidate[] {
+  const people = searchablePeople(ctx, opts.personId).ready;
+  const brokers = ctx.db.select().from(broker).where(eq(broker.inCatalog, true)).all();
+  // A parent company is one other entries point to, or one whose opt-out covers other brands.
+  const parents = new Set([
+    ...brokers.map((b) => b.parentSlug).filter(Boolean),
+    ...brokers.filter((b) => (entryOf(b).covers ?? []).length > 0).map((b) => b.slug),
+  ]);
+
+  // Only searches that got an answer count toward the interval. Blocked or failed
+  // ones are retried after RETRY_AFTER_HOURS.
+  const lastAnswered = new Map<string, string>();
+  const lastAttempt = new Map<string, string>();
+  for (const r of ctx.db
+    .select({
+      p: scan.personId,
+      b: scan.brokerSlug,
+      answered: sql<string | null>`max(case when ${scan.result} in ('found', 'not_found') then ${scan.finishedAt} end)`,
+      attempted: sql<string | null>`max(${scan.finishedAt})`,
+    })
+    .from(scan)
+    .groupBy(scan.personId, scan.brokerSlug)
+    .all()) {
+    if (r.answered) lastAnswered.set(`${r.p}|${r.b}`, r.answered);
+    if (r.attempted) lastAttempt.set(`${r.p}|${r.b}`, r.attempted);
+  }
+  const leased = new Set(
+    ctx.db
+      .select({ p: scan.personId, b: scan.brokerSlug })
+      .from(scan)
+      .where(and(isNull(scan.finishedAt), gt(scan.startedAt, leaseCutoff(now))))
+      .all()
+      .map((r) => `${r.p}|${r.b}`),
+  );
+  const openListings = new Set(
+    ctx.db
+      .select({ p: listing.personId, b: listing.brokerSlug, status: listing.status })
+      .from(listing)
+      .all()
+      .filter((l) => !CLOSED.includes(l.status))
+      .map((l) => `${l.p}|${l.b}`),
+  );
+  const rechecks = new Set(dueRechecks(ctx, now).map((r) => `${r.request.personId}|${r.request.brokerSlug}`));
+  // Brands to spot-check: the first few children of a parent whose opt-out was confirmed.
+  const parentRemovedAt = new Map<string, string>();
+  for (const r of ctx.db
+    .select({
+      p: removalRequest.personId,
+      b: removalRequest.brokerSlug,
+      at: sql<string>`max(${removalRequest.outcomeAt})`,
+    })
+    .from(removalRequest)
+    .where(eq(removalRequest.outcome, "removed"))
+    .groupBy(removalRequest.personId, removalRequest.brokerSlug)
+    .all()) {
+    for (const child of childrenOf(brokers, r.b).slice(0, SPOT_CHECKS_PER_PARENT)) {
+      parentRemovedAt.set(`${r.p}|${child.slug}`, r.at);
+    }
+  }
+  const retryCutoff = now.getTime() - RETRY_AFTER_HOURS * HOUR;
+
+  const out: ScanCandidate[] = [];
+  for (const p of people) {
+    const known = resolveSetting(ctx, "frequency.known_listing_days", p.id);
+    const sweep = resolveSetting(ctx, "frequency.full_sweep_days", p.id);
+    for (const b of brokers) {
+      const entry = entryOf(b);
+      const jurisdictions = entry.jurisdictions ?? ["AZ"];
+      if (!jurisdictions.includes(p.jurisdiction as never)) continue;
+      const key = `${p.id}|${b.slug}`;
+      if (leased.has(key)) continue;
+      const answered = lastAnswered.get(key);
+      const attempted = lastAttempt.get(key);
+      if (attempted && attempted !== answered && new Date(attempted).getTime() > retryCutoff) continue;
+      const base = { kind: "scan" as const, personId: p.id, broker: b, isParent: parents.has(b.slug) };
+      if (rechecks.has(key) && !entry.search?.requires_account) {
+        out.push({ ...base, purpose: "recheck", neverScanned: false });
+        continue;
+      }
+      // Brokers without a public search get opt-outs only.
+      if (!entry.search || entry.search.requires_account) continue;
+      const removedParentAt = parentRemovedAt.get(key);
+      if (removedParentAt && (!answered || answered < removedParentAt)) {
+        out.push({ ...base, purpose: "spot_check", neverScanned: !attempted });
+        continue;
+      }
+      const days = openListings.has(key) ? known : sweep;
+      if (answered && new Date(answered).getTime() + days * DAY > now.getTime()) continue;
+      out.push({ ...base, purpose: "sweep", neverScanned: !attempted });
+    }
+  }
+  // Rechecks first (they close the loop), then never-scanned, then parent companies, then tier.
+  return out.sort(
+    (a, b) =>
+      Number(b.purpose === "recheck") - Number(a.purpose === "recheck") ||
+      Number(b.neverScanned) - Number(a.neverScanned) ||
+      Number(b.isParent) - Number(a.isParent) ||
+      a.broker.tier - b.broker.tier ||
+      a.broker.slug.localeCompare(b.broker.slug) ||
+      a.personId.localeCompare(b.personId),
+  );
+}
+
+/** Brands whose catalog entry names this broker as parent, best first. */
+export function childrenOf(brokers: BrokerRow[], parentSlug: string): BrokerRow[] {
+  return brokers
+    .filter((b) => b.parentSlug === parentSlug)
+    .sort((a, b) => a.tier - b.tier || a.slug.localeCompare(b.slug));
+}
+
+export function buildScanJob(ctx: Context, c: ScanCandidate, id: string, now: Date): ScanJob {
+  const entry = entryOf(c.broker);
+  const ids = identifiersFor(ctx, c.personId);
+  const names = [...new Set(ids.filter((i) => i.kind === "name" || i.kind === "alias").map((i) => i.value))];
+  const cities = ids.filter((i) => i.kind === "city" && i.current).map((i) => i.value);
+  const by = new Set(entry.search?.by ?? []);
+  const phones = by.has("phone") ? ids.filter((i) => i.kind === "phone").map((i) => i.value) : undefined;
+  const emails = by.has("email") ? ids.filter((i) => i.kind === "email").map((i) => i.value) : undefined;
+
+  const urls: string[] = [];
+  const nameCombos = names.flatMap((n) => (cities.length ? cities.map((c) => [n, c] as const) : [[n, ""] as const]));
+  for (const [n, c] of entry.search ? nameCombos : []) {
+    const { first, middle, last } = splitName(n);
+    const { city, state } = splitCity(c);
+    const url = fillTemplate(entry.search!.url, {
+      first,
+      middle,
+      last,
+      full_name: n,
+      name_slug: slug(n),
+      city,
+      city_slug: c ? slug(`${city} ${state}`) : "",
+      state,
+      phone: phones?.[0]?.replace(/^\+1/, "") ?? "",
+      email: emails?.[0] ?? "",
+    });
+    if (url && !urls.includes(url)) urls.push(url);
+    if (urls.length >= MAX_SEARCH_URLS) break;
+  }
+  const recheck =
+    c.purpose === "recheck"
+      ? {
+          urls: dueRechecks(ctx, now, { personId: c.personId, brokerSlug: c.broker.slug }).map((r) =>
+            ctx.vault.open(r.listing.urlSealed, "listing.url"),
+          ),
+        }
+      : undefined;
+
+  const dob = ids.find((i) => i.kind === "dob")?.value;
+  return {
+    id,
+    kind: "scan",
+    purpose: c.purpose,
+    personId: c.personId,
+    issuedAt: now.toISOString(),
+    leaseExpiresAt: leaseExpiry(now),
+    broker: {
+      slug: c.broker.slug,
+      name: c.broker.name,
+      domain: c.broker.domain,
+      ...(c.broker.parentSlug ? { parent: c.broker.parentSlug } : {}),
+      ...(entry.search ? { search: entry.search } : {}),
+      ...(entry.notes ? { notes: entry.notes } : {}),
+    },
+    search: { names, cities, ...(phones ? { phones } : {}), ...(emails ? { emails } : {}), urls },
+    ...(recheck ? { recheck } : {}),
+    match: {
+      ...(dob ? { age: ageFrom(dob, now) } : {}),
+      pastCities: ids.filter((i) => i.kind === "city" && !i.current).map((i) => i.value),
+      relatives: ids.filter((i) => i.kind === "relative").map((i) => i.value),
+    },
+    playbook: c.purpose === "recheck" ? "agents/skills/recheck.md" : "agents/skills/scan.md",
+    report: `pd report ${id} --input <file>`,
+  };
+}
+
+export function issueScan(ctx: Context, c: ScanCandidate, now: Date): ScanJob {
+  const id = newId("scn");
+  const job = buildScanJob(ctx, c, id, now);
+  ctx.db.transaction((tx) => {
+    tx.insert(scan)
+      .values({
+        id,
+        personId: c.personId,
+        brokerSlug: c.broker.slug,
+        startedAt: now.toISOString(),
+        agent: ctx.actor,
+        purpose: c.purpose === "recheck" ? "recheck" : "sweep",
+      })
+      .run();
+    audit(tx, ctx.actor, "job.issue", "scan", id, {
+      personId: c.personId,
+      broker: c.broker.slug,
+      purpose: c.purpose,
+      handedOut: {
+        names: job.search.names.length,
+        cities: job.search.cities.length,
+        phones: job.search.phones?.length ?? 0,
+        emails: job.search.emails?.length ?? 0,
+        age: job.match.age !== undefined,
+        relatives: job.match.relatives.length,
+        recheckUrls: job.recheck?.urls.length ?? 0,
+      },
+    });
+  });
+  return job;
+}
+
+/* Reports ------------------------------------------------------------------- */
+
+export const SCAN_REPORT_RESULTS = ["found", "not_found", "blocked", "error"] as const;
+
+export interface ReportedListing {
+  url: string;
+  /** Kinds of identifiers that matched, like ["name", "city", "age"]. Never the values. */
+  matched: string[];
+  /** 0 to 100: how sure the agent is that this is the person. */
+  confidence: number;
+  /** Path to a screenshot or HTML snapshot; stored encrypted. */
+  evidence?: string;
+}
+
+export interface ScanReport {
+  result: (typeof SCAN_REPORT_RESULTS)[number];
+  listings?: ReportedListing[];
+}
+
+/** Signals an agent may name in `matched`. Free text could carry personal values, so nothing else is accepted. */
+export const MATCH_SIGNALS = ["name", "alias", "age", "city", "address", "phone", "email", "relative"] as const;
+
+export function addTask(tx: Tx, stamp: string, values: Omit<typeof task.$inferInsert, "id" | "createdAt">): string {
+  const id = newId("tsk");
+  tx.insert(task)
+    .values({ ...values, id, createdAt: stamp })
+    .run();
+  return id;
+}
+
+export function reportScan(ctx: Context, jobId: string, report: ScanReport, now: Date, opts: RunnerOptions = {}) {
+  const job = ctx.db.select().from(scan).where(eq(scan.id, jobId)).get();
+  if (!job) throw new PdError("unknown_job", `No job ${jobId}.`);
+  if (job.finishedAt) throw new PdError("already_reported", `Job ${jobId} was already reported.`);
+  const reissued = ctx.db
+    .select({ id: scan.id })
+    .from(scan)
+    .where(and(eq(scan.personId, job.personId), eq(scan.brokerSlug, job.brokerSlug), gt(scan.startedAt, job.startedAt)))
+    .get();
+  if (reissued) {
+    throw new PdError("lease_expired", `Job ${jobId} expired and was handed out again as ${reissued.id}.`);
+  }
+  if (!(SCAN_REPORT_RESULTS as readonly string[]).includes(report.result)) {
+    throw new PdError("invalid_report", `result must be one of ${SCAN_REPORT_RESULTS.join(", ")}.`);
+  }
+  const listings = report.listings ?? [];
+  if (report.result === "found" && listings.length === 0) {
+    throw new PdError("invalid_report", 'A "found" report needs at least one listing.');
+  }
+  if (report.result !== "found" && listings.length > 0) {
+    throw new PdError("invalid_report", 'Only a "found" report can include listings.');
+  }
+  const brokerRow = ctx.db.select().from(broker).where(eq(broker.slug, job.brokerSlug)).get();
+  const prepared = listings.map((l) => {
+    if (!Number.isFinite(l.confidence) || l.confidence < 0 || l.confidence > 100) {
+      throw new PdError("invalid_report", "confidence must be 0 to 100.");
+    }
+    const bad = l.matched.find((m) => !(MATCH_SIGNALS as readonly string[]).includes(m));
+    if (bad !== undefined) {
+      throw new PdError("invalid_report", `matched lists signal kinds only: ${MATCH_SIGNALS.join(", ")}.`);
+    }
+    const url = normalizeListingUrl(l.url);
+    const host = new URL(url).hostname;
+    if (brokerRow && !onDomain(host, brokerRow.domain)) {
+      throw new PdError("invalid_report", `Listing ${host} isn't on ${brokerRow.domain}.`);
+    }
+    const urlHash = ctx.vault.hash(url, `listing.url:${job.personId}`);
+    const existing = ctx.db
+      .select()
+      .from(listing)
+      .where(and(eq(listing.personId, job.personId), eq(listing.urlHash, urlHash)))
+      .get();
+    return { ...l, matched: [...new Set(l.matched)], url, urlHash, existing, id: existing?.id ?? newId("lst") };
+  });
+
+  const outcome: {
+    listings: { id: string; status: ListingStatus; isNew: boolean }[];
+    rechecked: { listingId: string; outcome: "removed" | "still_listed"; status: ListingStatus }[];
+    tasks: string[];
+  } = { listings: [], rechecked: [], tasks: [] };
+  const stamp = now.toISOString();
+  const evidence = prepared.flatMap((l) => (l.evidence ? [{ ownerId: l.id, source: l.evidence }] : []));
+
+  return withEvidence(
+    ctx,
+    evidence,
+    (stored) => {
+      ctx.db.transaction((tx) => {
+        tx.update(scan).set({ finishedAt: stamp, result: report.result }).where(eq(scan.id, jobId)).run();
+
+        for (const l of prepared) {
+          const snapshotPath = stored.get(l.id) ?? l.existing?.snapshotPath ?? null;
+          if (l.existing) {
+            let status = l.existing.status;
+            if (status === "removed") {
+              assertTransition(status, "reappeared");
+              status = "reappeared";
+            }
+            tx.update(listing)
+              .set({
+                lastSeen: stamp,
+                status,
+                matchedIdentifiers: l.matched,
+                matchConfidence: l.confidence,
+                snapshotPath,
+              })
+              .where(eq(listing.id, l.id))
+              .run();
+            outcome.listings.push({ id: l.id, status, isNew: false });
+            continue;
+          }
+          const confident = l.confidence >= AUTO_MATCH_CONFIDENCE;
+          const status: ListingStatus = confident ? "found" : "needs_human";
+          tx.insert(listing)
+            .values({
+              id: l.id,
+              personId: job.personId,
+              brokerSlug: job.brokerSlug,
+              urlSealed: ctx.vault.seal(l.url, "listing.url"),
+              urlHash: l.urlHash,
+              matchedIdentifiers: l.matched,
+              matchConfidence: l.confidence,
+              snapshotPath,
+              firstSeen: stamp,
+              lastSeen: stamp,
+              status,
+            })
+            .run();
+          outcome.listings.push({ id: l.id, status, isNew: true });
+          if (!confident) {
+            outcome.tasks.push(
+              addTask(tx, stamp, {
+                kind: "review_match",
+                personId: job.personId,
+                listingId: l.id,
+                brokerSlug: job.brokerSlug,
+                notes: `Possible listing on ${job.brokerSlug} (confidence ${l.confidence}). Is it this person?`,
+              }),
+            );
+          }
+        }
+
+        if (job.purpose === "recheck" && (report.result === "found" || report.result === "not_found")) {
+          const seen = new Set(prepared.map((l) => l.id));
+          for (const r of dueRechecks(ctx, new Date(job.startedAt), {
+            personId: job.personId,
+            brokerSlug: job.brokerSlug,
+          })) {
+            outcome.rechecked.push(settleRecheck(tx, r.request.id, r.listing, seen.has(r.listing.id), stamp));
+          }
+        }
+
+        if (report.result === "blocked") {
+          outcome.tasks.push(
+            addTask(tx, stamp, {
+              kind: "captcha",
+              personId: job.personId,
+              brokerSlug: job.brokerSlug,
+              notes: `${job.brokerSlug} blocked the search (bot check). A person can search it by hand; otherwise it's retried in ${RETRY_AFTER_HOURS} hours.`,
+            }),
+          );
+        }
+
+        audit(tx, ctx.actor, "job.report", "scan", jobId, {
+          broker: job.brokerSlug,
+          purpose: job.purpose,
+          result: report.result,
+          listings: outcome.listings,
+          rechecked: outcome.rechecked,
+          tasks: outcome.tasks.length,
+        });
+      });
+      return { job: jobId, result: report.result, ...outcome };
+    },
+    opts,
+  );
+}
+
+/** Gone: the listing is removed. Still there: file again, until MAX_OPT_OUT_ATTEMPTS. */
+function settleRecheck(
+  tx: Tx,
+  requestId: string,
+  l: typeof listing.$inferSelect,
+  stillListed: boolean,
+  stamp: string,
+): { listingId: string; outcome: "removed" | "still_listed"; status: ListingStatus } {
+  const outcome = stillListed ? "still_listed" : "removed";
+  tx.update(removalRequest).set({ outcome, outcomeAt: stamp }).where(eq(removalRequest.id, requestId)).run();
+  let status: ListingStatus = "removed";
+  if (stillListed) {
+    const attempts =
+      tx
+        .select({ n: sql<number>`count(*)` })
+        .from(removalRequest)
+        .where(and(eq(removalRequest.listingId, l.id), eq(removalRequest.outcome, "still_listed")))
+        .get()?.n ?? 0;
+    status = attempts >= MAX_OPT_OUT_ATTEMPTS ? "failed" : "found";
+  }
+  assertTransition(l.status, status);
+  tx.update(listing).set({ status }).where(eq(listing.id, l.id)).run();
+  return { listingId: l.id, outcome, status };
+}

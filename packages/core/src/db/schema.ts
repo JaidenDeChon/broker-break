@@ -16,6 +16,8 @@ export const person = sqliteTable("person", {
   jurisdiction: text("jurisdiction").notNull(),
   consentGivenAt: text("consent_given_at"),
   active: integer("active", { mode: "boolean" }).notNull().default(false),
+  /** A redacted copy of a photo ID, sealed in the data folder. Sent only with approval or the auto-send setting. */
+  idDocumentPath: text("id_document_path"),
   createdAt: now("created_at"),
   updatedAt: now("updated_at"),
 });
@@ -66,6 +68,8 @@ export const broker = sqliteTable("broker", {
 });
 
 export const SCAN_RESULTS = ["found", "not_found", "blocked", "error"] as const;
+/** A sweep looks for listings; a recheck visits submitted listings to see whether they're gone. */
+export const SCAN_PURPOSES = ["sweep", "recheck"] as const;
 
 export const scan = sqliteTable(
   "scan",
@@ -81,6 +85,7 @@ export const scan = sqliteTable(
     finishedAt: text("finished_at"),
     agent: text("agent").notNull(),
     result: text("result", { enum: SCAN_RESULTS }),
+    purpose: text("purpose", { enum: SCAN_PURPOSES }).notNull().default("sweep"),
   },
   (t) => [index("scan_person_broker_idx").on(t.personId, t.brokerSlug)],
 );
@@ -122,28 +127,72 @@ export const listing = sqliteTable(
   (t) => [uniqueIndex("listing_person_url_idx").on(t.personId, t.urlHash)],
 );
 
-export const removalRequest = sqliteTable("removal_request", {
-  id: id(),
-  listingId: text("listing_id")
-    .notNull()
-    .references(() => listing.id, { onDelete: "cascade" }),
-  method: text("method", { enum: OPT_OUT_METHODS }).notNull(),
-  submittedAt: text("submitted_at"),
-  confirmationRef: text("confirmation_ref"),
-  legalBasis: text("legal_basis").notNull().default("voluntary"),
-  dueBy: text("due_by"),
-  outcome: text("outcome"),
-});
+/** How an opt-out attempt ended. "needs_human" waits on a task; "refused" means the site turned the request down. */
+export const REQUEST_RESULTS = [
+  "submitted",
+  "awaiting_confirmation",
+  "needs_human",
+  "refused",
+  "blocked",
+  "error",
+] as const;
+export type RequestResult = (typeof REQUEST_RESULTS)[number];
 
-export const TASK_KINDS = ["captcha", "phone", "id_upload", "approve", "review_match", "payment"] as const;
+/** What a recheck found after the turnaround. */
+export const REQUEST_OUTCOMES = ["removed", "still_listed"] as const;
+
+/**
+ * One opt-out attempt: an agent's job while it runs, then the record of what
+ * was sent. Brokers people can't search (marketing data) get requests with no
+ * listing.
+ */
+export const removalRequest = sqliteTable(
+  "removal_request",
+  {
+    id: id(),
+    personId: text("person_id")
+      .notNull()
+      .references(() => person.id, { onDelete: "cascade" }),
+    brokerSlug: text("broker_slug")
+      .notNull()
+      .references(() => broker.slug),
+    listingId: text("listing_id").references(() => listing.id, { onDelete: "cascade" }),
+    method: text("method", { enum: OPT_OUT_METHODS }).notNull(),
+    agent: text("agent").notNull(),
+    issuedAt: now("issued_at"),
+    finishedAt: text("finished_at"),
+    result: text("result", { enum: REQUEST_RESULTS }),
+    submittedAt: text("submitted_at"),
+    confirmationRef: text("confirmation_ref"),
+    evidencePath: text("evidence_path"),
+    legalBasis: text("legal_basis").notNull().default("voluntary"),
+    /** When to recheck the listing. */
+    dueBy: text("due_by"),
+    outcome: text("outcome", { enum: REQUEST_OUTCOMES }),
+    outcomeAt: text("outcome_at"),
+  },
+  (t) => [
+    index("request_person_broker_idx").on(t.personId, t.brokerSlug),
+    index("request_listing_idx").on(t.listingId),
+  ],
+);
+
+/** Steps only a person can do. "manual" is a whole opt-out they file themselves (a letter, a call, their own account). */
+export const TASK_KINDS = ["captcha", "phone", "id_upload", "approve", "review_match", "payment", "manual"] as const;
+export type TaskKind = (typeof TASK_KINDS)[number];
 
 export const task = sqliteTable("task", {
   id: id(),
   kind: text("kind", { enum: TASK_KINDS }).notNull(),
   personId: text("person_id").references(() => person.id, { onDelete: "cascade" }),
   listingId: text("listing_id").references(() => listing.id, { onDelete: "cascade" }),
+  brokerSlug: text("broker_slug").references(() => broker.slug),
+  /** Set when the task is a step of an opt-out; finishing it finishes the request. */
+  requestId: text("request_id").references(() => removalRequest.id, { onDelete: "cascade" }),
   createdAt: now("created_at"),
   doneAt: text("done_at"),
+  /** The person's answer, such as match, yes, done or skip. */
+  decision: text("decision"),
   notes: text("notes"),
 });
 
