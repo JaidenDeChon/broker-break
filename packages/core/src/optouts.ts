@@ -96,6 +96,17 @@ function personOnlyStep(entry: BrokerEntry): { step: HumanStep; say: string } | 
   if (o.method === "phone") return { step: "phone", say: `Call ${o.phone ?? "the number on the site"} to opt out.` };
   if (o.method === "mail") return { step: "manual", say: "This site takes opt-outs by letter only." };
   if (o.method === "account") return { step: "manual", say: "This opt-out runs in the person's own account." };
+  // Face search sites start from a photo of the person's face, which agents don't handle.
+  if (entry.category === "face_search") {
+    const id = o.steps.find((s) => s.action === "human" && s.task === "id_upload");
+    return {
+      step: "manual",
+      say:
+        id && "say" in id
+          ? id.say
+          : "This site's opt-out starts from a photo of your face; do it on the site yourself.",
+    };
+  }
   for (const s of o.steps) {
     if (s.action === "human" && (s.task === "phone" || s.task === "payment")) return { step: s.task, say: s.say };
   }

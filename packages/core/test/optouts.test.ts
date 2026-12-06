@@ -411,6 +411,22 @@ describe("review fixes", () => {
     expect(listTasks(ctx)).toHaveLength(1);
   });
 
+  test("face search sites go to a person, never to an agent", () => {
+    const face = yaml(
+      "faceco",
+      `  method: form\n  url: https://faceco.com/optout\n  needs_id: true\n  steps:\n    - action: human\n      task: id_upload\n      say: Upload a photo of your face and a redacted ID.`,
+      "",
+      false,
+    ).replace("category: people_search", "category: face_search");
+    catalog({ faceco: face });
+    jane();
+    expect(optOutOf(day(0))).toBeNull();
+    queueHumanSteps(ctx, day(0));
+    const [t] = listTasks(ctx);
+    expect(t).toMatchObject({ kind: "manual", brokerSlug: "faceco" });
+    expect(t!.notes).toContain("photo of your face");
+  });
+
   test("awaiting confirmation asks a person to click the link, and rechecks after", () => {
     jane();
     const { listingId } = findListing();

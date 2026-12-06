@@ -11,7 +11,7 @@ opt_out:
   steps:
     - action: human
       task: id_upload
-      say: "FaceCheck.ID starts from a search with a photo of the face, then wants a photo ID with everything but the name and photo hidden, or a selfie with two fingers on the chin. Send a redacted ID only with the person's approval."
+      say: "FaceCheck.ID starts from a search with a photo of your face, then wants a photo ID with everything but your name and photo hidden, or a selfie with two fingers on your chin. Do this one on the site yourself."
 recheck_days: 90
 turnaround_days: 14
 jurisdictions: [AZ]
