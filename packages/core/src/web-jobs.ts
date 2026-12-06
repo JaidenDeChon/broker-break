@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
-import { OFF_CATALOG_VERSION } from "./catalog/sync";
+import { LOCAL_DRAFT_VERSION, OFF_CATALOG_VERSION } from "./catalog/sync";
 import type { Context } from "./context";
-import { broker, webJob } from "./db/schema";
+import { broker, listing, webJob } from "./db/schema";
+import { checkDraft, type DraftReport, saveDraft } from "./drafts";
 import { PdError } from "./errors";
 import { newId } from "./ids";
 import {
@@ -22,6 +23,7 @@ import {
   removeIfInside,
   searchablePeople,
   searchTerms,
+  siteOf,
   withEvidence,
 } from "./job-common";
 import { checkFoundReport, type PreparedListing, prepareListings, recordListing, type ScanReport } from "./scans";
@@ -34,6 +36,8 @@ import { resolveSetting } from "./settings-keys";
  *   listings like a scan's; pages on other sites go to the person, who can opt
  *   out there by hand.
  * - watch: look for data brokers the catalog is missing, and tell the household.
+ * - draft: work out how to opt out of a site a web search found outside the
+ *   catalog, for a person to approve (see drafts.ts).
  * - setup reminders: one-time steps a person does in their own accounts, like
  *   Google's "Results about you" alerts.
  */
@@ -81,6 +85,20 @@ export interface WatchJob {
   report: string;
 }
 
+export interface DraftJob {
+  id: string;
+  kind: "draft";
+  issuedAt: string;
+  leaseExpiresAt: string;
+  /** The site to read. No one's personal details: this job is about the site, not a person. */
+  site: { slug: string; domain: string };
+  playbook: string;
+  report: string;
+}
+
+/** A site that answered "no opt-out found" is looked at again after this long. */
+const DRAFT_RETRY_DAYS = 90;
+
 export interface WatchReport {
   result: ScanReport["result"];
   brokers?: { name: string; domain: string }[];
@@ -89,6 +107,8 @@ export interface WatchReport {
 export interface WebCandidate {
   kind: Kind;
   personId: string | null;
+  /** draft only. */
+  site?: { slug: string; domain: string };
   neverRun: boolean;
 }
 
@@ -98,6 +118,7 @@ export function dueWebJobs(ctx: Context, opts: { personId?: string }, now: Date)
     .select({
       kind: webJob.kind,
       p: webJob.personId,
+      b: webJob.brokerSlug,
       answered: sql<
         string | null
       >`max(case when ${webJob.result} in ('found', 'not_found') then ${webJob.finishedAt} end)`,
@@ -105,17 +126,17 @@ export function dueWebJobs(ctx: Context, opts: { personId?: string }, now: Date)
       leased: sql<number>`max(case when ${webJob.finishedAt} is null and ${webJob.startedAt} > ${leaseCutoff(now)} then 1 else 0 end)`,
     })
     .from(webJob)
-    .groupBy(webJob.kind, webJob.personId)
+    .groupBy(webJob.kind, webJob.personId, webJob.brokerSlug)
     .all();
-  const byKey = new Map(runs.map((r) => [`${r.kind}|${r.p ?? ""}`, r]));
+  const byKey = new Map(runs.map((r) => [`${r.kind}|${r.p ?? r.b ?? ""}`, r]));
   const retryCutoff = now.getTime() - RETRY_AFTER_HOURS * HOUR;
-  const due = (kind: Kind, personId: string | null, days: number): WebCandidate | null => {
-    const r = byKey.get(`${kind}|${personId ?? ""}`);
+  const due = (kind: Kind, personId: string | null, days: number, site?: WebCandidate["site"]): WebCandidate | null => {
+    const r = byKey.get(`${kind}|${personId ?? site?.slug ?? ""}`);
     if (r?.leased) return null;
     // Blocked or failed runs are retried after RETRY_AFTER_HOURS, like scans.
     if (r?.attempted && r.attempted !== r.answered && new Date(r.attempted).getTime() > retryCutoff) return null;
     if (r?.answered && new Date(r.answered).getTime() + days * DAY > now.getTime()) return null;
-    return { kind, personId, neverRun: !r?.attempted };
+    return { kind, personId, ...(site ? { site } : {}), neverRun: !r?.attempted };
   };
 
   const out: WebCandidate[] = [];
@@ -128,18 +149,37 @@ export function dueWebJobs(ctx: Context, opts: { personId?: string }, now: Date)
     const c = due("watch", null, resolveSetting(ctx, "frequency.new_broker_watch_days"));
     if (c) out.push(c);
   }
+  // Sites outside the catalog where someone has an open listing, and no draft yet.
+  if (!opts.personId) {
+    const sites = ctx.db
+      .selectDistinct({ slug: broker.slug, domain: broker.domain })
+      .from(broker)
+      .innerJoin(listing, eq(listing.brokerSlug, broker.slug))
+      .where(
+        and(
+          eq(broker.catalogVersion, OFF_CATALOG_VERSION),
+          isNull(broker.draftStatus),
+          eq(listing.status, "needs_human"),
+        ),
+      )
+      .all();
+    for (const site of sites) {
+      const c = due("draft", null, DRAFT_RETRY_DAYS, site);
+      if (c) out.push(c);
+    }
+  }
   return out.sort((a, b) => Number(b.neverRun) - Number(a.neverRun));
 }
 
-export function issueWebJob(ctx: Context, c: WebCandidate, now: Date): DiscoverJob | WatchJob {
-  const id = newId(c.kind === "discover" ? "dsc" : "wch");
+export function issueWebJob(ctx: Context, c: WebCandidate, now: Date): DiscoverJob | WatchJob | DraftJob {
+  const id = newId(c.kind === "discover" ? "dsc" : c.kind === "watch" ? "wch" : "drf");
   const base = {
     id,
     issuedAt: now.toISOString(),
     leaseExpiresAt: leaseExpiry(now),
     report: `pd report ${id} --input <file>`,
   };
-  let job: DiscoverJob | WatchJob;
+  let job: DiscoverJob | WatchJob | DraftJob;
   let handedOut: Record<string, unknown>;
   if (c.kind === "discover") {
     const ids = identifiersFor(ctx, c.personId!);
@@ -162,6 +202,9 @@ export function issueWebJob(ctx: Context, c: WebCandidate, now: Date): DiscoverJ
       age: job.match.age !== undefined,
       relatives: job.match.relatives.length,
     };
+  } else if (c.kind === "draft") {
+    job = { ...base, kind: "draft", site: c.site!, playbook: "agents/skills/draft.md" };
+    handedOut = { site: c.site!.slug };
   } else {
     job = {
       ...base,
@@ -175,7 +218,14 @@ export function issueWebJob(ctx: Context, c: WebCandidate, now: Date): DiscoverJ
   }
   ctx.db.transaction((tx) => {
     tx.insert(webJob)
-      .values({ id, kind: c.kind, personId: c.personId, startedAt: base.issuedAt, agent: ctx.actor })
+      .values({
+        id,
+        kind: c.kind,
+        personId: c.personId,
+        brokerSlug: c.site?.slug ?? null,
+        startedAt: base.issuedAt,
+        agent: ctx.actor,
+      })
       .run();
     audit(tx, ctx.actor, "job.issue", "web_job", id, { kind: c.kind, personId: c.personId, handedOut });
   });
@@ -194,6 +244,7 @@ function openJob(ctx: Context, jobId: string, kind: Kind) {
       and(
         eq(webJob.kind, kind),
         job.personId ? eq(webJob.personId, job.personId) : isNull(webJob.personId),
+        job.brokerSlug ? eq(webJob.brokerSlug, job.brokerSlug) : isNull(webJob.brokerSlug),
         gt(webJob.startedAt, job.startedAt),
       ),
     )
@@ -202,25 +253,7 @@ function openJob(ctx: Context, jobId: string, kind: Kind) {
   return job;
 }
 
-const LABEL = "(?!-)[a-z0-9-]{1,63}(?<!-)";
-/** A public host name: labels and a top-level domain of letters. No IP addresses or single-label names. */
-const DOMAIN = new RegExp(`^${LABEL}(\\.${LABEL})*\\.[a-z]{2,63}$`);
-/** Country-code second levels, as in co.uk or com.au: the site's own name is one label further left. */
-const SECOND_LEVELS = new Set(["co", "com", "org", "net", "gov", "edu", "ac", "ne", "or", "go"]);
-
-/**
- * The site a host belongs to, without subdomains: example.com for
- * people.example.com, and blogspot.com for jane-doe.blogspot.com. Subdomains
- * can carry a name, and this value is stored unsealed. Null for hosts that
- * aren't public names (IP addresses, localhost).
- */
-export function siteOf(host: string): string | null {
-  const h = host.toLowerCase().replace(/^www\./, "");
-  if (!DOMAIN.test(h)) return null;
-  const labels = h.split(".");
-  const keep = labels.length >= 3 && labels.at(-1)!.length === 2 && SECOND_LEVELS.has(labels.at(-2)!) ? 3 : 2;
-  return labels.slice(-keep).join(".");
-}
+export { siteOf } from "./job-common";
 
 /** Slug for a site outside the catalog. The prefix keeps it apart from catalog slugs; the hash keeps a-b.com and a.b-c.com apart. */
 const offCatalogSlug = (site: string) =>
@@ -255,7 +288,8 @@ export function reportDiscover(ctx: Context, jobId: string, report: ScanReport, 
       ? brokers.find((x) => x.slug === l.existing!.brokerSlug)
       : catalog.find((x) => onDomain(u.hostname, x.domain));
     if (!b && !site) rejected++;
-    else if (b?.inCatalog && !entryOf(b).search) ignored.push(b.slug);
+    // A drafted site without a search is opted out per listing, so its pages still count.
+    else if (b?.inCatalog && b.catalogVersion !== LOCAL_DRAFT_VERSION && !entryOf(b).search) ignored.push(b.slug);
     else {
       hits.push({ l, broker: b ?? offCatalog.find((x) => x.domain === site), site: b?.domain ?? site! });
       continue;
@@ -324,6 +358,27 @@ export function reportDiscover(ctx: Context, jobId: string, report: ScanReport, 
     },
     opts,
   );
+}
+
+/** An agent's draft of a site's opt-out. Saved for a person to approve; agents don't use it until then. */
+export function reportDraft(ctx: Context, jobId: string, report: DraftReport, now: Date) {
+  const job = openJob(ctx, jobId, "draft");
+  checkFoundReport(report.result, report.entry ? [report.entry] : undefined, "entry", 1);
+  const site = ctx.db.select().from(broker).where(eq(broker.slug, job.brokerSlug!)).get();
+  if (!site) throw new PdError("unknown_job", `No job ${jobId}.`);
+  const entry = report.result === "found" ? checkDraft(site, report.entry) : null;
+  const stamp = now.toISOString();
+  let task: string | undefined;
+  ctx.db.transaction((tx) => {
+    tx.update(webJob).set({ finishedAt: stamp, result: report.result }).where(eq(webJob.id, jobId)).run();
+    // Someone may have answered an earlier draft, or the catalog taken the site over, meanwhile.
+    const current = tx.select().from(broker).where(eq(broker.slug, site.slug)).get();
+    if (entry && current?.catalogVersion === OFF_CATALOG_VERSION && !current.draftStatus) {
+      task = saveDraft(tx, site.slug, entry, stamp);
+    }
+    audit(tx, ctx.actor, "job.report", "web_job", jobId, { kind: "draft", site: site.slug, result: report.result });
+  });
+  return { job: jobId, result: report.result, ...(task ? { task } : {}) };
 }
 
 /** Domains a watch shouldn't report: the catalog's, the brands its opt-outs cover, and earlier suggestions. */

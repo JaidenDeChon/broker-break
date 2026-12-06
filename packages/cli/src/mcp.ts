@@ -46,7 +46,7 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
     {
       title: "Get the next due job",
       description:
-        "Returns the next due job with only the data it needs, or {job: null} when nothing is due. Follow the playbook the job names: scan.md, recheck.md, opt-out.md, confirm-email.md, discover.md or watch.md in agents/skills.",
+        "Returns the next due job with only the data it needs, or {job: null} when nothing is due. Follow the playbook the job names: scan.md, recheck.md, opt-out.md, confirm-email.md, discover.md, watch.md or draft.md in agents/skills.",
       inputSchema: {
         person: z.string().optional().describe("only jobs for this person id"),
         kind: z.enum(JOB_KINDS).optional(),
@@ -68,7 +68,7 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
     {
       title: "Report a job's outcome",
       description:
-        "Record what a job did. Scans and rechecks (scn_...): result found, not_found, blocked (CAPTCHA, login wall, bot check) or error; found needs listings with url, matched (kinds like name, city, age; never values), confidence 0-100, and optional evidence (a screenshot path). Opt-outs (opt_...): result submitted, awaiting_confirmation (the site emails a link), needs_human (with step), refused, blocked or error, with optional confirmationRef and evidence. Confirm jobs (cnf_...): confirmed, blocked, expired (the link no longer works) or error. Web searches (dsc_...): like scans, with pages on any site as listings. Broker watches (wch_...): found with brokers (name and bare domain), not_found, blocked or error.",
+        "Record what a job did. Scans and rechecks (scn_...): result found, not_found, blocked (CAPTCHA, login wall, bot check) or error; found needs listings with url, matched (kinds like name, city, age; never values), confidence 0-100, and optional evidence (a screenshot path). Opt-outs (opt_...): result submitted, awaiting_confirmation (the site emails a link), needs_human (with step), refused, blocked or error, with optional confirmationRef and evidence. Confirm jobs (cnf_...): confirmed, blocked, expired (the link no longer works) or error. Web searches (dsc_...): like scans, with pages on any site as listings. Broker watches (wch_...): found with brokers (name and bare domain), not_found, blocked or error. Drafts (drf_...): found with entry (name, category, optional search, opt_out), not_found (no opt-out on the site), blocked or error.",
       inputSchema: {
         job: z.string().describe("the job id, like scn_... or opt_..."),
         result: z.enum(REPORT_RESULTS as [string, ...string[]]),
@@ -86,6 +86,10 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
           .array(z.object({ name: z.string().max(80), domain: z.string().max(253) }))
           .optional()
           .describe("broker watches: data brokers missing from the catalog"),
+        entry: z
+          .record(z.string(), z.unknown())
+          .optional()
+          .describe("drafts: the site's catalog entry, as agents/skills/draft.md describes"),
         confirmationRef: z.string().max(64).optional().describe("opt-outs: the confirmation number shown, if any"),
         evidence: z.string().optional().describe("opt-outs: screenshot of the confirmation page"),
         step: z.enum(HUMAN_STEPS).optional().describe("opt-outs with needs_human: what the person has to do"),

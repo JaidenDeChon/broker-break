@@ -62,6 +62,12 @@ export const broker = sqliteTable("broker", {
   catalogVersion: text("catalog_version").notNull(),
   /** False once the broker leaves the catalog; kept only because history points at it. Never scanned again. */
   inCatalog: integer("in_catalog", { mode: "boolean" }).notNull().default(true),
+  /**
+   * For a site outside the catalog (found by web search): "pending" while an
+   * agent-drafted entry waits for a person's OK, "rejected" if they said no.
+   * Null for catalog entries and sites without a draft.
+   */
+  draftStatus: text("draft_status", { enum: ["pending", "rejected"] }),
   /** The whole validated catalog entry, so jobs can hand agents the search and opt-out details. */
   entry: text("entry", { mode: "json" }).$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: now("updated_at"),
@@ -198,6 +204,8 @@ export const TASK_KINDS = [
   "off_catalog",
   /** A one-time setup step, like turning on Google's "Results about you" alerts. */
   "setup",
+  /** An agent drafted how to opt out of a site outside the catalog. Agents use it only once a person says so. */
+  "draft_review",
 ] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 
@@ -232,10 +240,11 @@ export const event = sqliteTable(
 );
 
 /**
- * Jobs that aren't about one broker: a web search for a person (discover)
- * and a look for brokers the catalog is missing (watch, household-wide).
+ * Jobs that aren't about one person's broker search: a web search for a person (discover),
+ * a look for brokers the catalog is missing (watch, household-wide), and a
+ * draft of how to opt out of a site the web search found outside the catalog (draft).
  */
-export const WEB_JOB_KINDS = ["discover", "watch"] as const;
+export const WEB_JOB_KINDS = ["discover", "watch", "draft"] as const;
 
 export const webJob = sqliteTable(
   "web_job",
@@ -244,6 +253,8 @@ export const webJob = sqliteTable(
     kind: text("kind", { enum: WEB_JOB_KINDS }).notNull(),
     /** discover only. */
     personId: text("person_id").references(() => person.id, { onDelete: "cascade" }),
+    /** draft only: the site outside the catalog being drafted. */
+    brokerSlug: text("broker_slug").references(() => broker.slug, { onDelete: "set null" }),
     startedAt: now("started_at"),
     finishedAt: text("finished_at"),
     agent: text("agent").notNull(),

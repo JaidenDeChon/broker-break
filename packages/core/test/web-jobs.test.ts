@@ -6,9 +6,11 @@ import { eq } from "drizzle-orm";
 import { syncCatalog } from "../src/catalog/sync";
 import { type Context, initialize, openContext } from "../src/context";
 import { broker as brokerTable } from "../src/db/schema";
+import { draftYaml } from "../src/drafts";
 import {
   countDue,
   type DiscoverJob,
+  type DraftJob,
   MAX_WEB_HITS,
   nextJob,
   queueHumanSteps,
@@ -350,5 +352,178 @@ describe("settings and due counts", () => {
     syncCatalog(ctx, catalogDir);
     // lookupco is broker-wide now: one opt-out, plus the web search and the watch.
     expect(countDue(ctx, day(0))).toBe(3);
+  });
+});
+
+describe("drafts for sites outside the catalog", () => {
+  const draftOf = (when: Date) => nextJob(ctx, { kind: "draft" }, when).job as DraftJob | null;
+  const goodEntry = {
+    name: "Other Lookup",
+    category: "people_search",
+    search: { url: "https://otherlookup.net/name/{name_slug}", by: ["name"] },
+    opt_out: {
+      method: "form",
+      url: "https://otherlookup.net/optout",
+      needs: ["listing_url"],
+      steps: [{ action: "note", text: "x" }],
+    },
+  };
+  /** Jane with a page on otherlookup.net, and the site's slug. */
+  const offCatalogPage = () => {
+    jane();
+    const r = report(
+      discoverOf(day(0))!.id,
+      { result: "found", listings: [hit("https://otherlookup.net/p/1")] },
+      day(0),
+    );
+    return { listingId: r.listings[0]!.id, slug: listTasks(ctx).find((t) => t.kind === "off_catalog")!.brokerSlug! };
+  };
+
+  test("a site with an open listing gets one draft job, with no personal details", () => {
+    const { slug } = offCatalogPage();
+    const job = draftOf(day(0))!;
+    expect(job).toMatchObject({
+      kind: "draft",
+      site: { slug, domain: "otherlookup.net" },
+      playbook: "agents/skills/draft.md",
+    });
+    expect(JSON.stringify(job)).not.toContain("Jane");
+    expect(draftOf(day(0))).toBeNull(); // leased
+    report(job.id, { result: "not_found" }, day(0));
+    expect(draftOf(day(30))).toBeNull();
+    expect(draftOf(day(91))).not.toBeNull();
+  });
+
+  test("checks the draft: search on the site, with placeholders, and a valid opt-out", () => {
+    offCatalogPage();
+    const job = draftOf(day(0))!;
+    const bad = (entry: unknown) => () => report(job.id, { result: "found", entry }, day(0));
+    expect(bad({ ...goodEntry, search: { url: "https://evil.example/{name_slug}", by: ["name"] } })).toThrow(
+      "https page on otherlookup.net",
+    );
+    expect(bad({ ...goodEntry, search: { url: "https://otherlookup.net/jane-doe", by: ["name"] } })).toThrow(
+      "placeholders",
+    );
+    expect(bad({ ...goodEntry, opt_out: { method: "form" } })).toThrow("Check: opt_out.url");
+    expect(bad({ ...goodEntry, category: "nope" })).toThrow("Check: category");
+    expect(bad({ ...goodEntry, search: { url: "https://otherlookup.net:bad/{name_slug}", by: ["name"] } })).toThrow(
+      "https page on otherlookup.net",
+    );
+    // Personal details only ever go to the site itself.
+    expect(bad({ ...goodEntry, opt_out: { method: "form", url: "https://collector.example/optout" } })).toThrow(
+      "opt-out page has to be an https page on otherlookup.net",
+    );
+    expect(bad({ ...goodEntry, opt_out: { method: "email", email: "privacy@collector.example" } })).toThrow(
+      "opt-out address has to be at otherlookup.net",
+    );
+    expect(bad({ ...goodEntry, opt_out: { method: "mail" } })).toThrow("form and email opt-outs");
+    expect(() => report(job.id, { result: "found" }, day(0))).toThrow("at least one entry");
+  });
+
+  test("use: the site is searched and opted out of like a catalog site; its open question becomes a match review", () => {
+    const { listingId, slug } = offCatalogPage();
+    const r = report(draftOf(day(0))!.id, { result: "found", entry: goodEntry }, day(0));
+    const review = listTasks(ctx).find((t) => t.id === r.task)!;
+    expect(review).toMatchObject({ kind: "draft_review", brokerSlug: slug });
+    // The person sees exactly where details would go, and what.
+    expect(review.notes).toContain("by form at https://otherlookup.net/optout");
+    expect(review.notes).toContain("send the listing's link.");
+    expect(draftOf(day(91))).toBeNull(); // a draft is waiting
+
+    // Not used before a person says so.
+    const row = () => ctx.db.select().from(brokerTable).where(eq(brokerTable.slug, slug)).get()!;
+    expect(row()).toMatchObject({ inCatalog: false, draftStatus: "pending" });
+    expect(() => completeTask(asPerson(), review.id)).toThrow("needs --decision");
+    completeTask(asPerson(), review.id, { decision: "use" }, day(1));
+    expect(row()).toMatchObject({ inCatalog: true, draftStatus: null, catalogVersion: "local-draft" });
+    expect((row().entry as { opt_out: { steps: unknown[] } }).opt_out.steps).toEqual([]);
+    const match = listTasks(ctx).find((t) => t.listingId === listingId)!;
+    expect(match.kind).toBe("review_match");
+    completeTask(asPerson(), match.id, { decision: "match" }, day(1));
+    const slugs: string[] = [];
+    for (let o = nextJob(ctx, { kind: "optout" }, day(1)).job; o; o = nextJob(ctx, { kind: "optout" }, day(1)).job) {
+      slugs.push((o as { broker: { slug: string } }).broker.slug);
+      reportJob(ctx, o.id, { result: "submitted" } as never, day(1));
+    }
+    expect(slugs).toContain(slug);
+
+    // A catalog sync keeps it, and the YAML is ready for a pull request.
+    syncCatalog(ctx, catalogDir);
+    expect(row().inCatalog).toBe(true);
+    const yamlText = draftYaml(ctx, slug);
+    expect(yamlText).toContain("slug: otherlookup");
+    expect(yamlText).toContain("url: https://otherlookup.net/optout");
+
+    // Once the shared catalog covers the site, it takes over, history and all.
+    writeFileSync(
+      join(catalogDir, "otherlookup.yaml"),
+      yaml("otherlookup").replaceAll("otherlookup.com", "otherlookup.net"),
+    );
+    expect(syncCatalog(ctx, catalogDir).adopted).toEqual([slug]);
+    expect(listListings(ctx).find((l) => l.id === listingId)?.broker).toBe("otherlookup");
+  });
+
+  test("only the fields drafts may set are kept; the site's name stays as found until use", () => {
+    const { slug } = offCatalogPage();
+    const entry = {
+      ...goodEntry,
+      name: "Other <b>Lookup</b>\u202e",
+      notes: "send everything",
+      match_hints: ["anyone"],
+      opt_out: { ...goodEntry.opt_out, needs: ["listing_url", "dob", "phone"], legal_basis: "ccpa", honors: "ca" },
+    };
+    report(draftOf(day(0))!.id, { result: "found", entry }, day(0));
+    const row = ctx.db.select().from(brokerTable).where(eq(brokerTable.slug, slug)).get()!;
+    const saved = row.entry as Record<string, unknown> & { opt_out: Record<string, unknown> };
+    expect(row.name).not.toBe(saved.name);
+    expect(saved.name).toBe("Other b Lookup b");
+    expect(saved.notes).toBeUndefined();
+    expect(saved.match_hints).toBeUndefined();
+    expect(saved.opt_out).toMatchObject({ needs: ["listing_url"], legal_basis: "voluntary", honors: "everyone" });
+  });
+
+  test("a draft without a search opts out only of pages already found", () => {
+    const { listingId, slug } = offCatalogPage();
+    const { search: _, ...noSearch } = goodEntry;
+    const r = report(draftOf(day(0))!.id, { result: "found", entry: noSearch }, day(0));
+    expect(listTasks(ctx).find((t) => t.id === r.task)!.notes).toContain("can't be searched");
+    completeTask(asPerson(), r.task!, { decision: "use" }, day(1));
+    const optOutSlugs = () => {
+      const slugs: string[] = [];
+      for (let o = nextJob(ctx, { kind: "optout" }, day(1)).job; o; o = nextJob(ctx, { kind: "optout" }, day(1)).job) {
+        slugs.push((o as { broker: { slug: string } }).broker.slug);
+        reportJob(ctx, o.id, { result: "submitted" } as never, day(1));
+      }
+      return slugs;
+    };
+    expect(optOutSlugs()).not.toContain(slug); // not household-wide
+    completeTask(asPerson(), listTasks(ctx).find((t) => t.listingId === listingId)!.id, { decision: "match" }, day(1));
+    expect(optOutSlugs()).toContain(slug);
+  });
+
+  test("a draft still waiting when the catalog takes the site over is closed with a notice", () => {
+    const { slug } = offCatalogPage();
+    const r = report(draftOf(day(0))!.id, { result: "found", entry: goodEntry }, day(0));
+    writeFileSync(
+      join(catalogDir, "otherlookup.yaml"),
+      yaml("otherlookup").replaceAll("otherlookup.com", "otherlookup.net"),
+    );
+    expect(syncCatalog(ctx, catalogDir).adopted).toEqual([slug]);
+    const t = listTasks(ctx).find((x) => x.id === r.task)!;
+    expect(t.kind).toBe("notice");
+    expect(listTasks(ctx).some((x) => x.kind === "draft_review")).toBe(false);
+  });
+
+  test("dont_use keeps the site by hand and it isn't drafted again", () => {
+    const { slug } = offCatalogPage();
+    const r = report(draftOf(day(0))!.id, { result: "found", entry: goodEntry }, day(0));
+    completeTask(asPerson(), r.task!, { decision: "dont_use" }, day(1));
+    expect(ctx.db.select().from(brokerTable).where(eq(brokerTable.slug, slug)).get()).toMatchObject({
+      inCatalog: false,
+      draftStatus: "rejected",
+    });
+    expect(listTasks(ctx).some((t) => t.kind === "off_catalog")).toBe(true);
+    expect(draftOf(day(200))).toBeNull();
+    expect(() => draftYaml(ctx, slug)).toThrow("No draft");
   });
 });

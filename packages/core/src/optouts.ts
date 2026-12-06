@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { audit } from "./audit";
 import type { BrokerEntry } from "./catalog/schema";
+import { LOCAL_DRAFT_VERSION } from "./catalog/sync";
 import type { Context } from "./context";
 import type { Tx } from "./db";
 import {
@@ -161,6 +162,8 @@ export function dueOptOuts(
       if (b) targets.push({ broker: b, listing: l });
     }
     for (const b of brokers) {
+      // A site drafted on this machine is opted out only where someone was found, never household-wide.
+      if (b.catalogVersion === LOCAL_DRAFT_VERSION) continue;
       if (!entryOf(b).search && (entryOf(b).jurisdictions ?? ["AZ"]).includes(p.jurisdiction as never)) {
         targets.push({ broker: b });
       }

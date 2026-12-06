@@ -155,6 +155,26 @@ export function normalizeListingUrl(raw: string): string {
   return `${u.protocol}//${u.hostname}${u.port ? `:${u.port}` : ""}${path}${u.search}`;
 }
 
+const LABEL = "(?!-)[a-z0-9-]{1,63}(?<!-)";
+/** A public host name: labels and a top-level domain of letters. No IP addresses or single-label names. */
+export const DOMAIN = new RegExp(`^${LABEL}(\\.${LABEL})*\\.[a-z]{2,63}$`);
+/** Country-code second levels, as in co.uk or com.au: the site's own name is one label further left. */
+const SECOND_LEVELS = new Set(["co", "com", "org", "net", "gov", "edu", "ac", "ne", "or", "go"]);
+
+/**
+ * The site a host belongs to, without subdomains: example.com for
+ * people.example.com, and blogspot.com for jane-doe.blogspot.com. Subdomains
+ * can carry a name, and this value is stored unsealed. Null for hosts that
+ * aren't public names (IP addresses, localhost).
+ */
+export function siteOf(host: string): string | null {
+  const h = host.toLowerCase().replace(/^www\./, "");
+  if (!DOMAIN.test(h)) return null;
+  const labels = h.split(".");
+  const keep = labels.length >= 3 && labels.at(-1)!.length === 2 && SECOND_LEVELS.has(labels.at(-2)!) ? 3 : 2;
+  return labels.slice(-keep).join(".");
+}
+
 export const onDomain = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 
 /** Options a job runner passes in: where agents read handed-out files and write evidence. */

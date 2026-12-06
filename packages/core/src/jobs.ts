@@ -1,5 +1,6 @@
 import { syncCatalogIfChanged } from "./catalog/sync";
 import type { Context } from "./context";
+import type { DraftReport } from "./drafts";
 import { PdError } from "./errors";
 import type { RunnerOptions } from "./job-common";
 import { searchablePeople } from "./job-common";
@@ -33,10 +34,12 @@ import {
 } from "./scans";
 import {
   type DiscoverJob,
+  type DraftJob,
   dueWebJobs,
   issueWebJob,
   queueSetupReminders,
   reportDiscover,
+  reportDraft,
   reportWatch,
   type WatchJob,
   type WatchReport,
@@ -63,9 +66,9 @@ export * from "./web-jobs";
 /** Every result an agent may report, for scans and opt-outs. */
 export const REPORT_RESULTS = [...new Set([...SCAN_REPORT_RESULTS, ...AGENT_RESULTS, ...CONFIRM_REPORT_RESULTS])];
 
-export const JOB_KINDS = ["optout", "confirm", "recheck", "scan", "discover", "watch"] as const;
+export const JOB_KINDS = ["optout", "confirm", "recheck", "scan", "discover", "watch", "draft"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
-export type Job = ScanJob | OptOutJob | ConfirmJob | DiscoverJob | WatchJob;
+export type Job = ScanJob | OptOutJob | ConfirmJob | DiscoverJob | WatchJob | DraftJob;
 
 export interface NextResult {
   job: Job | null;
@@ -79,7 +82,8 @@ export interface NextOptions extends RunnerOptions {
   personId?: string;
   /**
    * optout, confirm (open an emailed link), recheck (a scan that checks submitted listings),
-   * scan (sweeps and spot checks), discover (a web search for a person) or watch (look for brokers the catalog is missing).
+   * scan (sweeps and spot checks), discover (a web search for a person), watch (look for brokers the catalog
+   * is missing) or draft (work out how to opt out of a site outside the catalog).
    */
   kind?: JobKind;
 }
@@ -115,14 +119,14 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     const c = dueScans(ctx, opts, now).find((s) => (s.purpose === "recheck" ? wants("recheck") : wants("scan")));
     if (c) return { job: issueScan(ctx, c, now), ...extras() };
   }
-  if (wants("discover") || wants("watch")) {
+  if (wants("discover") || wants("watch") || wants("draft")) {
     const c = dueWebJobs(ctx, opts, now).find((w) => wants(w.kind));
     if (c) return { job: issueWebJob(ctx, c, now), ...extras() };
   }
   return { job: null, reason: "Nothing is due.", ...extras() };
 }
 
-export type Report = ScanReport | OptOutReport | ConfirmReport | WatchReport;
+export type Report = ScanReport | OptOutReport | ConfirmReport | WatchReport | DraftReport;
 
 export function reportJob(ctx: Context, jobId: string, report: Report, now = new Date(), opts: RunnerOptions = {}) {
   if (jobId.startsWith("scn_")) return reportScan(ctx, jobId, report as ScanReport, now, opts);
@@ -130,6 +134,7 @@ export function reportJob(ctx: Context, jobId: string, report: Report, now = new
   if (jobId.startsWith("cnf_")) return reportConfirm(ctx, jobId, report as ConfirmReport, now);
   if (jobId.startsWith("dsc_")) return reportDiscover(ctx, jobId, report as ScanReport, now, opts);
   if (jobId.startsWith("wch_")) return reportWatch(ctx, jobId, report as WatchReport, now);
+  if (jobId.startsWith("drf_")) return reportDraft(ctx, jobId, report as DraftReport, now);
   throw new PdError("unknown_job", `${jobId} isn't a job id.`);
 }
 
