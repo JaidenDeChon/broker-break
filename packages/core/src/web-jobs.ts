@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
-import { OFF_CATALOG_VERSION } from "./catalog/sync";
+import { LOCAL_DRAFT_VERSION, OFF_CATALOG_VERSION } from "./catalog/sync";
 import type { Context } from "./context";
 import { broker, listing, webJob } from "./db/schema";
 import { checkDraft, type DraftReport, saveDraft } from "./drafts";
@@ -23,6 +23,7 @@ import {
   removeIfInside,
   searchablePeople,
   searchTerms,
+  siteOf,
   withEvidence,
 } from "./job-common";
 import { checkFoundReport, type PreparedListing, prepareListings, recordListing, type ScanReport } from "./scans";
@@ -252,25 +253,7 @@ function openJob(ctx: Context, jobId: string, kind: Kind) {
   return job;
 }
 
-const LABEL = "(?!-)[a-z0-9-]{1,63}(?<!-)";
-/** A public host name: labels and a top-level domain of letters. No IP addresses or single-label names. */
-const DOMAIN = new RegExp(`^${LABEL}(\\.${LABEL})*\\.[a-z]{2,63}$`);
-/** Country-code second levels, as in co.uk or com.au: the site's own name is one label further left. */
-const SECOND_LEVELS = new Set(["co", "com", "org", "net", "gov", "edu", "ac", "ne", "or", "go"]);
-
-/**
- * The site a host belongs to, without subdomains: example.com for
- * people.example.com, and blogspot.com for jane-doe.blogspot.com. Subdomains
- * can carry a name, and this value is stored unsealed. Null for hosts that
- * aren't public names (IP addresses, localhost).
- */
-export function siteOf(host: string): string | null {
-  const h = host.toLowerCase().replace(/^www\./, "");
-  if (!DOMAIN.test(h)) return null;
-  const labels = h.split(".");
-  const keep = labels.length >= 3 && labels.at(-1)!.length === 2 && SECOND_LEVELS.has(labels.at(-2)!) ? 3 : 2;
-  return labels.slice(-keep).join(".");
-}
+export { siteOf } from "./job-common";
 
 /** Slug for a site outside the catalog. The prefix keeps it apart from catalog slugs; the hash keeps a-b.com and a.b-c.com apart. */
 const offCatalogSlug = (site: string) =>
@@ -305,7 +288,8 @@ export function reportDiscover(ctx: Context, jobId: string, report: ScanReport, 
       ? brokers.find((x) => x.slug === l.existing!.brokerSlug)
       : catalog.find((x) => onDomain(u.hostname, x.domain));
     if (!b && !site) rejected++;
-    else if (b?.inCatalog && !entryOf(b).search) ignored.push(b.slug);
+    // A drafted site without a search is opted out per listing, so its pages still count.
+    else if (b?.inCatalog && b.catalogVersion !== LOCAL_DRAFT_VERSION && !entryOf(b).search) ignored.push(b.slug);
     else {
       hits.push({ l, broker: b ?? offCatalog.find((x) => x.domain === site), site: b?.domain ?? site! });
       continue;
@@ -387,8 +371,9 @@ export function reportDraft(ctx: Context, jobId: string, report: DraftReport, no
   let task: string | undefined;
   ctx.db.transaction((tx) => {
     tx.update(webJob).set({ finishedAt: stamp, result: report.result }).where(eq(webJob.id, jobId)).run();
-    // Someone may have answered an earlier draft meanwhile; a new one doesn't override that.
-    if (entry && site.catalogVersion === OFF_CATALOG_VERSION && !site.draftStatus) {
+    // Someone may have answered an earlier draft, or the catalog taken the site over, meanwhile.
+    const current = tx.select().from(broker).where(eq(broker.slug, site.slug)).get();
+    if (entry && current?.catalogVersion === OFF_CATALOG_VERSION && !current.draftStatus) {
       task = saveDraft(tx, site.slug, entry, stamp);
     }
     audit(tx, ctx.actor, "job.report", "web_job", jobId, { kind: "draft", site: site.slug, result: report.result });

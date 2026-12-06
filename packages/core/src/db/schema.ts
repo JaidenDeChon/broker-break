@@ -254,7 +254,7 @@ export const webJob = sqliteTable(
     /** discover only. */
     personId: text("person_id").references(() => person.id, { onDelete: "cascade" }),
     /** draft only: the site outside the catalog being drafted. */
-    brokerSlug: text("broker_slug").references(() => broker.slug, { onDelete: "cascade" }),
+    brokerSlug: text("broker_slug").references(() => broker.slug, { onDelete: "set null" }),
     startedAt: now("started_at"),
     finishedAt: text("finished_at"),
     agent: text("agent").notNull(),

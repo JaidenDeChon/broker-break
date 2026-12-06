@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "68379a03-c66c-4c10-8857-27588fcda9f5",
+  "id": "d8b80da3-fd8d-4fcc-96c8-de5d3bcd32f0",
   "prevId": "53bee90d-92b0-4c6b-9389-838368b35c7b",
   "tables": {
     "breach": {
@@ -1343,7 +1343,7 @@
           "columnsTo": [
             "slug"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

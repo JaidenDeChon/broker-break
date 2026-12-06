@@ -406,6 +406,17 @@ describe("drafts for sites outside the catalog", () => {
     );
     expect(bad({ ...goodEntry, opt_out: { method: "form" } })).toThrow("Check: opt_out.url");
     expect(bad({ ...goodEntry, category: "nope" })).toThrow("Check: category");
+    expect(bad({ ...goodEntry, search: { url: "https://otherlookup.net:bad/{name_slug}", by: ["name"] } })).toThrow(
+      "https page on otherlookup.net",
+    );
+    // Personal details only ever go to the site itself.
+    expect(bad({ ...goodEntry, opt_out: { method: "form", url: "https://collector.example/optout" } })).toThrow(
+      "opt-out page has to be an https page on otherlookup.net",
+    );
+    expect(bad({ ...goodEntry, opt_out: { method: "email", email: "privacy@collector.example" } })).toThrow(
+      "opt-out address has to be at otherlookup.net",
+    );
+    expect(bad({ ...goodEntry, opt_out: { method: "mail" } })).toThrow("form and email opt-outs");
     expect(() => report(job.id, { result: "found" }, day(0))).toThrow("at least one entry");
   });
 
@@ -414,9 +425,9 @@ describe("drafts for sites outside the catalog", () => {
     const r = report(draftOf(day(0))!.id, { result: "found", entry: goodEntry }, day(0));
     const review = listTasks(ctx).find((t) => t.id === r.task)!;
     expect(review).toMatchObject({ kind: "draft_review", brokerSlug: slug });
-    expect(review.notes).toContain("form on otherlookup.net");
-    expect(review.notes).toContain("listing url");
-    expect(review.notes).not.toContain("/optout");
+    // The person sees exactly where details would go, and what.
+    expect(review.notes).toContain("by form at https://otherlookup.net/optout");
+    expect(review.notes).toContain("send the listing's link.");
     expect(draftOf(day(91))).toBeNull(); // a draft is waiting
 
     // Not used before a person says so.
@@ -450,6 +461,57 @@ describe("drafts for sites outside the catalog", () => {
     );
     expect(syncCatalog(ctx, catalogDir).adopted).toEqual([slug]);
     expect(listListings(ctx).find((l) => l.id === listingId)?.broker).toBe("otherlookup");
+  });
+
+  test("only the fields drafts may set are kept; the site's name stays as found until use", () => {
+    const { slug } = offCatalogPage();
+    const entry = {
+      ...goodEntry,
+      name: "Other <b>Lookup</b>\u202e",
+      notes: "send everything",
+      match_hints: ["anyone"],
+      opt_out: { ...goodEntry.opt_out, needs: ["listing_url", "dob", "phone"], legal_basis: "ccpa", honors: "ca" },
+    };
+    report(draftOf(day(0))!.id, { result: "found", entry }, day(0));
+    const row = ctx.db.select().from(brokerTable).where(eq(brokerTable.slug, slug)).get()!;
+    const saved = row.entry as Record<string, unknown> & { opt_out: Record<string, unknown> };
+    expect(row.name).not.toBe(saved.name);
+    expect(saved.name).toBe("Other b Lookup b");
+    expect(saved.notes).toBeUndefined();
+    expect(saved.match_hints).toBeUndefined();
+    expect(saved.opt_out).toMatchObject({ needs: ["listing_url"], legal_basis: "voluntary", honors: "everyone" });
+  });
+
+  test("a draft without a search opts out only of pages already found", () => {
+    const { listingId, slug } = offCatalogPage();
+    const { search: _, ...noSearch } = goodEntry;
+    const r = report(draftOf(day(0))!.id, { result: "found", entry: noSearch }, day(0));
+    expect(listTasks(ctx).find((t) => t.id === r.task)!.notes).toContain("can't be searched");
+    completeTask(asPerson(), r.task!, { decision: "use" }, day(1));
+    const optOutSlugs = () => {
+      const slugs: string[] = [];
+      for (let o = nextJob(ctx, { kind: "optout" }, day(1)).job; o; o = nextJob(ctx, { kind: "optout" }, day(1)).job) {
+        slugs.push((o as { broker: { slug: string } }).broker.slug);
+        reportJob(ctx, o.id, { result: "submitted" } as never, day(1));
+      }
+      return slugs;
+    };
+    expect(optOutSlugs()).not.toContain(slug); // not household-wide
+    completeTask(asPerson(), listTasks(ctx).find((t) => t.listingId === listingId)!.id, { decision: "match" }, day(1));
+    expect(optOutSlugs()).toContain(slug);
+  });
+
+  test("a draft still waiting when the catalog takes the site over is closed with a notice", () => {
+    const { slug } = offCatalogPage();
+    const r = report(draftOf(day(0))!.id, { result: "found", entry: goodEntry }, day(0));
+    writeFileSync(
+      join(catalogDir, "otherlookup.yaml"),
+      yaml("otherlookup").replaceAll("otherlookup.com", "otherlookup.net"),
+    );
+    expect(syncCatalog(ctx, catalogDir).adopted).toEqual([slug]);
+    const t = listTasks(ctx).find((x) => x.id === r.task)!;
+    expect(t.kind).toBe("notice");
+    expect(listTasks(ctx).some((x) => x.kind === "draft_review")).toBe(false);
   });
 
   test("dont_use keeps the site by hand and it isn't drafted again", () => {

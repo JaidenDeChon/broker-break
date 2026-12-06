@@ -110,6 +110,11 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
       const home = brokers.find((b) => onDomain(ph.domain, b.domain) || onDomain(b.domain, ph.domain));
       if (!home) continue;
       reopenAsMatchReview(tx, ph.slug, `${home.name} is in the catalog now, so an agent can opt out there.`);
+      // A draft waiting for an answer isn't needed any more.
+      tx.update(task)
+        .set({ kind: "notice", notes: `${home.name} is in the catalog now, so this site's draft isn't needed.` })
+        .where(and(eq(task.brokerSlug, ph.slug), eq(task.kind, "draft_review"), isNull(task.doneAt)))
+        .run();
       for (const t of [listing, task, removalRequest, scan, webJob]) {
         tx.update(t).set({ brokerSlug: home.slug }).where(eq(t.brokerSlug, ph.slug)).run();
       }
