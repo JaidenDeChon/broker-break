@@ -1,0 +1,24 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: archives
+name: "Archives.com"
+domain: archives.com
+category: genealogy
+tier: 3
+search:
+  url: "https://www.archives.com/"
+  by: [name]
+  match_hints: [age, city, relatives]
+  requires_account: true
+opt_out:
+  method: form
+  url: "https://www.archives.com/Optout"
+  needs: [listing_url]
+recheck_days: 90
+turnaround_days: 14
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Records only show after signing up for a free trial, which then has to be cancelled. Agents don't sign up for anything, so a person collects the record URLs and the agent files them."

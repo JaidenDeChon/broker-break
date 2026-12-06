@@ -1,0 +1,24 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: nationalpublicdata
+name: "National Public Data"
+domain: nationalpublicdata.com
+category: public_records
+tier: 3
+search:
+  url: "https://nationalpublicdata.com/search"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://nationalpublicdata.com/optout.html"
+  needs: [listing_url, optout_email]
+  needs_email_confirm: true
+recheck_days: 60
+turnaround_days: 7
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Each record has its own URL. The form takes it and an email address, then emails a link to confirm."

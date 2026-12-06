@@ -1,0 +1,23 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: truepeoplesearch-net
+name: "TruePeopleSearch.net"
+domain: truepeoplesearch.net
+category: people_search
+tier: 3
+search:
+  url: "https://truepeoplesearch.net/"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://docs.google.com/forms/d/e/1FAIpQLSeCPggzv4iXE20iUjcr6vdVWxBOblCyGwDLcO-jZA5j2YF5fQ/viewform"
+  needs: [listing_url, name]
+recheck_days: 60
+turnaround_days: 14
+jurisdictions: [AZ]
+sources:
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+  - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
+    url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
+notes: "Not the same site as truepeoplesearch.com. It opens extra windows and advertises paid background checks; close those and don't follow them. The opt-out is a Google Form the site links to."
