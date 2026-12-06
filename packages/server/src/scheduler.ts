@@ -1,17 +1,21 @@
 import {
   audit,
+  breachCheckDue,
   type Context,
+  checkBreaches,
   checkMail,
   countDue,
   getSetting,
   queueHumanSteps,
+  readHibpKey,
   setSetting,
   syncCatalogIfChanged,
 } from "@broker-break/core";
 
 /**
  * The in-app scheduler. Every tick (hourly by default) it syncs the broker
- * catalog, checks opt-out inboxes, queues steps only a person can do, and,
+ * catalog, checks opt-out inboxes, queues steps only a person can do, checks
+ * Have I Been Pwned when a key is set and the interval has passed, and,
  * when jobs are due and an agent is configured, starts one agent run. How
  * often each person's brokers are checked comes from their settings; the
  * tick only asks what's due.
@@ -24,6 +28,10 @@ export interface SchedulerOptions {
   everyMinutes?: number;
   maxJobsPerRun?: number;
   runAgent?: AgentRunner;
+  /** The Have I Been Pwned key; read from the hibp_key secret when not given. "" turns breach watch off. */
+  hibpKey?: string;
+  /** For tests: the fetch breach watch uses. */
+  fetch?: typeof fetch;
 }
 
 const LAST_TICK = "scheduler.last_tick";
@@ -45,6 +53,14 @@ export async function tick(ctx: Context, opts: SchedulerOptions = {}, now = new 
       } catch (e) {
         result.agentError = (e as Error).message;
       }
+    }
+    // After the agent, so opt-outs don't wait on a slow lookup. A failure waits RETRY_AFTER_HOURS.
+    const key = opts.hibpKey ?? readHibpKey();
+    if (breachCheckDue(ctx, now, key)) {
+      result.breaches = await checkBreaches(ctx, now, { key, fetch: opts.fetch }).catch((e: Error) => {
+        console.error("scheduler: breach check failed:", e.message);
+        return { error: e.message };
+      });
     }
   } catch (e) {
     result.error = (e as Error).message;

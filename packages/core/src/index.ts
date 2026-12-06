@@ -1,5 +1,6 @@
 export * from "./audit";
 export * from "./backup";
+export * from "./breaches";
 export * from "./catalog/load";
 export * from "./catalog/schema";
 export * from "./catalog/sync";
@@ -14,6 +15,7 @@ export * from "./jurisdictions";
 export * from "./listing-status";
 export * from "./listings";
 export * from "./people";
+export * from "./secrets";
 export * from "./settings";
 export * from "./settings-keys";
 export * from "./stats";

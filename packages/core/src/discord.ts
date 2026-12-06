@@ -1,10 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
 import { message, person, settings, task } from "./db/schema";
 import { PdError } from "./errors";
 import { newId } from "./ids";
+import { readSecret } from "./secrets";
 import { getSetting, setSetting } from "./settings";
 import { completeTask, TASK_DECISIONS } from "./tasks";
 
@@ -89,11 +89,8 @@ export function setDiscordSetup(ctx: Context, setup: DiscordSetup) {
 export const getDiscordSetup = (ctx: Context) => getSetting<DiscordSetup>(ctx.db, SETUP_KEY);
 
 export function readDiscordToken(): string {
-  const file = process.env.PD_DISCORD_TOKEN_FILE ?? "/run/secrets/discord_token";
-  const token = process.env.DISCORD_BOT_TOKEN ?? (existsSync(file) ? readFileSync(file, "utf8").trim() : "");
-  if (!token) {
-    throw new PdError("discord_not_configured", "No Discord bot token. Save it to secrets/discord_token.", { file });
-  }
+  const token = readSecret("discord_token", { env: "DISCORD_BOT_TOKEN", fileVar: "PD_DISCORD_TOKEN_FILE" });
+  if (!token) throw new PdError("discord_not_configured", "No Discord bot token. Save it to secrets/discord_token.");
   return token;
 }
 

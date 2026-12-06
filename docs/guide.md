@@ -171,6 +171,15 @@ The app keeps its own encrypted copy.
 
 By default you're asked each time a site wants it. To send it without asking, turn on **Send the redacted ID without asking** under Campaign.
 
+## Breach watch
+
+Broker Break can check each person's email addresses against [Have I Been Pwned](https://haveibeenpwned.com) and tell them which data breaches exposed them, with what was taken (passwords, phone numbers and so on). It's a plain lookup, so no agent runs and it uses no Claude tokens, but HIBP charges for an API key.
+
+1. Buy a key at [haveibeenpwned.com/API/Key](https://haveibeenpwned.com/API/Key). The cheapest plan is enough.
+2. Paste it into `secrets/hibp_key`, and run the installer again so the app can read it.
+
+The app then checks every week (change it under **Campaign > Check for data breaches**). Each person gets one heads-up per batch of new breaches, naming the sites. Addresses are sent to HIBP only to look them up, and are never stored with the results. `pd breaches list` shows everything found so far; `pd breaches check` checks right away.
+
 ## Backups
 
 **Settings > Export a backup** downloads one encrypted file with everything: people, listings, history and screenshots. From the command line:
@@ -206,7 +215,7 @@ git pull
 ./install.sh        # .\install.ps1 on Windows
 ```
 
-The installer rebuilds the app and restarts it. Database changes apply on their own at start-up.
+The installer rebuilds the app and restarts it. Database changes apply on their own at start-up. Use the installer rather than `docker compose up` alone: it also creates any new secret files the update expects (for example `secrets/hibp_key`, empty unless you use breach watch).
 
 ## Removing someone
 

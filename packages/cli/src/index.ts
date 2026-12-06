@@ -5,6 +5,8 @@ import {
   addIdentifier,
   addListing,
   addPerson,
+  breachStatus,
+  checkBreaches,
   checkMail,
   completeTask,
   defaultBrokersDir,
@@ -18,6 +20,7 @@ import {
   JOB_KINDS,
   type JobKind,
   keyFileText,
+  listBreaches,
   listBrokers,
   listJurisdictions,
   listListings,
@@ -392,6 +395,26 @@ program
   .command("jurisdictions")
   .description("US states and which are enabled")
   .action(run(() => listJurisdictions()));
+
+const breachesCmd = program
+  .command("breaches")
+  .description("Breach watch: email addresses found in data breaches (Have I Been Pwned)");
+
+breachesCmd
+  .command("list")
+  .description("Breaches on record, by person. Never shows which address.")
+  .option("--person <id>", "only this person")
+  .action(run(async (opts: { person?: string }) => listBreaches(await context(), opts.person)));
+
+breachesCmd
+  .command("check")
+  .description("Check everyone's email addresses now, whether or not a check is due")
+  .action(run(async () => checkBreaches(await context(), new Date(), { force: true })));
+
+breachesCmd
+  .command("status")
+  .description("Whether a key is set, and when the last check ran")
+  .action(run(async () => breachStatus(await context())));
 
 const brokersCmd = program.command("brokers").description("The broker catalog");
 

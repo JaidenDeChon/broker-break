@@ -129,7 +129,7 @@ if ($Data) {
 }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Repo "secrets") | Out-Null
-foreach ($f in "claude_token", "discord_token") {
+foreach ($f in "claude_token", "discord_token", "hibp_key") {
   $p = Join-Path $Repo "secrets\$f"
   if (-not (Test-Path $p)) { New-Item -ItemType File -Path $p | Out-Null }
 }

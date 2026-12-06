@@ -157,7 +157,7 @@ main() {
 
   mkdir -p secrets
   chmod 700 secrets
-  for f in claude_token discord_token; do [ -f "secrets/$f" ] || : > "secrets/$f"; done
+  for f in claude_token discord_token hibp_key; do [ -f "secrets/$f" ] || : > "secrets/$f"; done
 
   say "Building the app (the first build takes a few minutes)"
   docker compose build
@@ -198,7 +198,7 @@ Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for 
     fail "secrets/vault.key already exists. Move it aside first if you mean to replace it."
   fi
   # Readable by the container's user, which reaches the files through Docker; secrets/ stays private.
-  chmod 644 secrets/vault.key secrets/claude_token secrets/discord_token
+  chmod 644 secrets/vault.key secrets/claude_token secrets/discord_token secrets/hibp_key
 
   # A data folder belongs to the container's user (only the folder itself, never what was in it before).
   if [ -n "$DATA" ] && [ "$OS" = Linux ] && [ "$(id -u)" != "$APP_UID" ]; then

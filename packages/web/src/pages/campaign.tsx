@@ -51,6 +51,10 @@ const SETTING_TEXT: Record<string, { title: string; help: string }> = {
     title: "Look for new data brokers",
     help: "How often to check a public list of brokers for sites the catalog is missing. One check for the whole household.",
   },
+  "frequency.breach_check_days": {
+    title: "Check for data breaches",
+    help: "How often to check everyone's email addresses with Have I Been Pwned. Needs an HIBP key in secrets/hibp_key; no agent runs.",
+  },
   "optout.send_id_without_asking": {
     title: "Send the redacted ID without asking",
     help: "Some sites want an ID. Off: you're asked each time. On: the redacted ID on file is sent when a site asks.",
@@ -80,6 +84,7 @@ function SettingRow({ s }: { s: Setting }) {
           <p id={`${id}-help`} className="text-sm text-muted-foreground">
             {text.help}
           </p>
+          {"off" in s && s.off ? <p className="text-sm font-medium">{s.off}</p> : null}
         </div>
         {"choices" in s && s.choices ? (
           <div className="flex items-center gap-3">

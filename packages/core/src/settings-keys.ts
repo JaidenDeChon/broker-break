@@ -3,6 +3,7 @@ import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import { broker } from "./db/schema";
 import { PdError } from "./errors";
+import { readHibpKey } from "./secrets";
 import { getSetting, setSetting } from "./settings";
 
 /**
@@ -18,6 +19,8 @@ export const USER_SETTINGS = {
   "frequency.web_search_days": { type: "days", default: 30 },
   /** Look for data brokers the catalog is missing. One search for the whole household. */
   "frequency.new_broker_watch_days": { type: "days", default: 30, household: true },
+  /** Check everyone's email addresses against Have I Been Pwned. Needs an HIBP key; no agent runs. */
+  "frequency.breach_check_days": { type: "days", default: 7, household: true },
   /** Send the redacted ID on file to sites that ask for one, without asking each time. */
   "optout.send_id_without_asking": { type: "boolean", default: false },
 } as const;
@@ -26,7 +29,8 @@ export type UserSettingKey = keyof typeof USER_SETTINGS;
 type ValueOf<K extends UserSettingKey> = (typeof USER_SETTINGS)[K]["type"] extends "days" ? number : boolean;
 type DaysKey = { [K in UserSettingKey]: (typeof USER_SETTINGS)[K]["type"] extends "days" ? K : never }[UserSettingKey];
 
-export type TokenUsage = "low" | "medium" | "high" | "very high";
+/** "none": the check runs without an agent, so it uses no Claude tokens. */
+export type TokenUsage = "none" | "low" | "medium" | "high" | "very high";
 
 /** A setting's value for a person: their override, else the household's, else the default. */
 export function resolveSetting<K extends UserSettingKey>(ctx: Context, key: K, personId = ""): ValueOf<K> {
@@ -47,11 +51,13 @@ const JOBS_PER_RUN: Record<DaysKey, (brokers: number) => number> = {
   "frequency.known_listing_days": (brokers) => Math.ceil(brokers / 3),
   "frequency.web_search_days": () => WEB_JOB_WEIGHT,
   "frequency.new_broker_watch_days": () => WEB_JOB_WEIGHT,
+  "frequency.breach_check_days": () => 0,
 };
 
 /** Browser jobs per month per person, at a given frequency, for a catalog of `brokers` sites. */
 export function tokenUsage(key: DaysKey, days: number, brokers: number): TokenUsage {
   const perMonth = (30 / days) * JOBS_PER_RUN[key](brokers);
+  if (perMonth === 0) return "none";
   if (perMonth <= 40) return "low";
   if (perMonth <= 150) return "medium";
   if (perMonth <= 450) return "high";
@@ -88,6 +94,9 @@ function describe(key: UserSettingKey, value: number | boolean, brokers: number,
         }
       : {}),
     scope: householdOnly(key) ? "household" : personId || "household",
+    ...(key === "frequency.breach_check_days" && !readHibpKey()
+      ? { off: "Off: no Have I Been Pwned key in secrets/hibp_key." }
+      : {}),
   };
 }
 
