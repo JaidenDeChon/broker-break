@@ -1,12 +1,11 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
-import { message, person, settings, task } from "./db/schema";
+import { message, settings, task } from "./db/schema";
 import { PdError } from "./errors";
-import { newId } from "./ids";
+import { answerTask, compose, recordMessage, supersede, unpostedTasks } from "./messaging";
 import { readSecret } from "./secrets";
 import { getSetting, setSetting } from "./settings";
-import { completeTask, TASK_DECISIONS } from "./tasks";
 
 /**
  * Human steps over Discord. Each open task becomes one message in a channel
@@ -135,73 +134,6 @@ export function restApi(token: string, fetchImpl: typeof fetch = fetch): Discord
   };
 }
 
-/** Words people type, mapped to task answers. */
-const SYNONYMS: Record<string, string> = {
-  y: "yes",
-  yes: "yes",
-  yep: "yes",
-  ok: "yes",
-  n: "no",
-  no: "no",
-  nope: "no",
-  done: "done",
-  did: "done",
-  sent: "done",
-  skip: "skip",
-  match: "match",
-  "its me": "match",
-  "that's me": "match",
-  "thats me": "match",
-  "not match": "not_match",
-  "no match": "not_match",
-  "not me": "not_match",
-  not_match: "not_match",
-  removed: "removed",
-  gone: "removed",
-  "still listed": "still_listed",
-  "still there": "still_listed",
-  still_listed: "still_listed",
-};
-
-const ACKS = new Set(["ok", "okay", "k", "got it", "thanks", "thank you", "seen", "noted"]);
-
-/** Reads an answer from a reply, given the answers this task takes. */
-export function parseReply(text: string, allowed: readonly string[]): string | null {
-  const t = text
-    .toLowerCase()
-    .replace(/[’]/g, "'")
-    .replace(/[^a-z_' ]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (allowed.includes(t)) return t;
-  const answer = SYNONYMS[t];
-  if (answer && allowed.includes(answer)) return answer;
-  // A notice takes any acknowledgement.
-  if (allowed.includes("ok") && (ACKS.has(t) || answer === "yes" || answer === "done")) return "ok";
-  return null;
-}
-
-const HUMAN_ANSWERS: Record<string, string> = {
-  match: "match",
-  not_match: "not match",
-  still_listed: "still listed",
-};
-
-const answerList = (t: typeof task.$inferSelect, bold = false) =>
-  TASK_DECISIONS[t.kind].map((d) => (bold ? `**${HUMAN_ANSWERS[d] ?? d}**` : (HUMAN_ANSWERS[d] ?? d))).join(" or ");
-
-function compose(ctx: Context, t: typeof task.$inferSelect): string {
-  const p = t.personId ? ctx.db.select().from(person).where(eq(person.id, t.personId)).get() : undefined;
-  const who = p ? ctx.vault.open(p.displayNameSealed, "person.display_name") : "Household";
-  return [
-    `**${who}**${t.brokerSlug ? ` · ${t.brokerSlug}` : ""}`,
-    t.notes ?? "",
-    `Reply to this message with ${answerList(t, true)}.`,
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
 /** Sends a message about a task and records it, so a reply to it is matched to the task. */
 async function post(
   ctx: Context,
@@ -213,17 +145,7 @@ async function post(
   replyTo?: string,
 ) {
   const sent = await api.send(channelId, body, replyTo);
-  ctx.db
-    .insert(message)
-    .values({
-      id: newId("msg"),
-      taskId,
-      channel: "discord",
-      externalId: sent.id,
-      sentAt: now.toISOString(),
-      bodySealed: ctx.vault.seal(body, "message.body"),
-    })
-    .run();
+  recordMessage(ctx, "discord", taskId, sent.id, body, now);
 }
 
 /**
@@ -249,18 +171,9 @@ export async function syncDiscord(ctx: Context, api: DiscordApi, now = new Date(
     setSetting(ctx.db, CURSOR_KEY, m.id);
   }
 
-  const posted = new Set(
-    ctx.db
-      .select({ t: message.taskId })
-      .from(message)
-      .where(and(eq(message.channel, "discord"), isNull(message.supersededAt)))
-      .all()
-      .map((r) => r.t),
-  );
-  for (const t of ctx.db.select().from(task).where(isNull(task.doneAt)).orderBy(task.createdAt).all()) {
-    if (posted.has(t.id)) continue;
+  for (const t of unpostedTasks(ctx, "discord")) {
     try {
-      await post(ctx, api, setup.channelId, t.id, compose(ctx, t), now);
+      await post(ctx, api, setup.channelId, t.id, compose(ctx, t, { markdown: true }), now);
       out.posted++;
     } catch {
       out.failed++;
@@ -295,71 +208,12 @@ async function handleReply(
     out.ignored++;
     return;
   }
-  ctx.db
-    .update(message)
-    .set({ replyTextSealed: ctx.vault.seal(m.content, "message.reply"), repliedAt: now.toISOString() })
-    .where(eq(message.id, msg.id))
-    .run();
-  const answer = parseReply(m.content, TASK_DECISIONS[t.kind]);
-  if (!answer) {
-    await post(ctx, api, setup.channelId, t.id, `I didn't catch that. Reply with ${answerList(t)}.`, now, m.id);
-    return;
-  }
-  try {
-    completeTask(ctx, t.id, { decision: answer }, now);
-  } catch (e) {
-    await post(ctx, api, setup.channelId, t.id, `That didn't work: ${(e as Error).message}`, now, m.id);
+  const problem = answerTask(ctx, msg.id, t, m.content, now);
+  if (problem) {
+    await post(ctx, api, setup.channelId, t.id, problem, now, m.id);
     return;
   }
   out.answered++;
   // The task is done either way; a missing Add Reactions permission shouldn't say otherwise.
   await api.react(setup.channelId, m.id, "✅").catch(() => {});
-}
-
-/** Messages for the Messages page: what was sent and the reply, newest first. */
-export function listMessages(ctx: Context, limit = 200) {
-  return ctx.db
-    .select({ m: message, t: task })
-    .from(message)
-    .leftJoin(task, eq(task.id, message.taskId))
-    .orderBy(desc(message.sentAt))
-    .limit(limit)
-    .all()
-    .map(({ m, t }) => ({
-      id: m.id,
-      channel: m.channel,
-      taskId: m.taskId,
-      taskKind: t?.kind ?? null,
-      taskDone: Boolean(t?.doneAt),
-      personId: t?.personId ?? null,
-      sentAt: m.sentAt,
-      body: m.bodySealed ? ctx.vault.open(m.bodySealed, "message.body") : null,
-      reply: m.replyTextSealed ? ctx.vault.open(m.replyTextSealed, "message.reply") : null,
-      repliedAt: m.repliedAt,
-      superseded: Boolean(m.supersededAt),
-    }));
-}
-
-/** Marks messages as replaced, so their tasks are posted again; the old rows stay as history. */
-function supersede(ctx: Context, ids: string[]) {
-  if (ids.length === 0) return;
-  ctx.db.update(message).set({ supersededAt: new Date().toISOString() }).where(inArray(message.id, ids)).run();
-}
-
-/** Sends a task's message again on the next pass. */
-export function resendTaskMessage(ctx: Context, taskId: string) {
-  const t = ctx.db.select().from(task).where(eq(task.id, taskId)).get();
-  if (!t) throw new PdError("task_not_found", `No task ${taskId}.`);
-  if (t.doneAt) throw new PdError("task_done", "That task is already done.");
-  supersede(
-    ctx,
-    ctx.db
-      .select({ id: message.id })
-      .from(message)
-      .where(and(eq(message.taskId, taskId), eq(message.channel, "discord"), isNull(message.supersededAt)))
-      .all()
-      .map((m) => m.id),
-  );
-  audit(ctx.db, ctx.actor, "message.resend", "task", taskId);
-  return { taskId, queued: true };
 }

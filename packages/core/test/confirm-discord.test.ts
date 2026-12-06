@@ -5,16 +5,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { type Context, initialize, openContext } from "../src/context";
 import { listing, message } from "../src/db/schema";
-import {
-  type DiscordApi,
-  type DiscordMessage,
-  listMessages,
-  parseReply,
-  resendTaskMessage,
-  setDiscordSetup,
-  snowflakeAt,
-  syncDiscord,
-} from "../src/discord";
+import { type DiscordApi, type DiscordMessage, setDiscordSetup, snowflakeAt, syncDiscord } from "../src/discord";
 import {
   type ConfirmJob,
   checkMail,
@@ -27,6 +18,7 @@ import {
   reportJob,
   type ScanJob,
 } from "../src/jobs";
+import { listMessages, parseReply, resendTaskMessage } from "../src/messaging";
 import { addPerson, setMailbox, setOptOutEmail } from "../src/people";
 import { listTasks } from "../src/tasks";
 import { quietMonitoring, tempPaths } from "./helpers";

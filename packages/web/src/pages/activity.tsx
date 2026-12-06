@@ -7,7 +7,7 @@ import { type ActivityEvent, useApi } from "../lib/api";
 import { dateTime, humanize } from "../lib/utils";
 
 /** Actors that are a person; every other actor is an agent or the app itself. */
-const PEOPLE = new Set(["cli", "dashboard", "discord"]);
+const PEOPLE = new Set(["cli", "dashboard", "discord", "sms"]);
 
 /** Details are counts and ids, never personal values; show them as short key: value pairs. */
 function Details({ e }: { e: ActivityEvent }) {

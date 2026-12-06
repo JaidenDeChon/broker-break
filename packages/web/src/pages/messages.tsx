@@ -47,15 +47,16 @@ function MessageCard({ m }: { m: Message }) {
 export function MessagesPage() {
   const data = useApi<Messages>("/messages");
   return (
-    <Page title="Messages" intro="Steps sent to you over Discord, and your replies.">
+    <Page title="Messages" intro="Steps sent to you over Discord or text message, and your replies.">
       {!data.data ? (
         <Loading error={data.error} />
       ) : (
         <>
-          {!data.data.discord ? (
+          {!data.data.discord && !data.data.sms ? (
             <Card>
               <CardContent className="pt-4 text-sm">
-                Discord isn't set up, so steps wait on the Overview page instead. To get them as messages, follow{" "}
+                Neither Discord nor text messages are set up, so steps wait on the Overview page instead. To get them as
+                messages, follow{" "}
                 <a
                   className="text-primary underline"
                   href="https://github.com/JaidenDeChon/broker-break/blob/main/docs/guide.md#discord-messages"

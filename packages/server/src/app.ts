@@ -14,6 +14,7 @@ import {
   freezeStatus,
   getDiscordSetup,
   getPerson,
+  getSmsSetup,
   householdOverview,
   listBreaches,
   listBrokers,
@@ -256,7 +257,9 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     const { decision } = await body(c, DoneBody, true);
     return c.json(completeTask(ctx, c.req.param("id"), { decision }));
   });
-  api.get("/messages", (c) => c.json({ discord: Boolean(getDiscordSetup(ctx)), messages: listMessages(ctx) }));
+  api.get("/messages", (c) =>
+    c.json({ discord: Boolean(getDiscordSetup(ctx)), sms: Boolean(getSmsSetup(ctx)), messages: listMessages(ctx) }),
+  );
   api.post("/tasks/:id/resend", (c) => c.json(resendTaskMessage(ctx, c.req.param("id"))));
 
   /* Credit freezes and the printable report ------------------------------ */
