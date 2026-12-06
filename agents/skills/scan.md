@@ -35,7 +35,7 @@ If `job` is `null`, stop: nothing is due. Otherwise you have a job like this (va
 
 1. Open each URL in `search.urls`. If there are none, use the broker's search form with `search.names` and `search.cities`.
 2. If `broker.search.by` includes `phone` or `email` and the job gave you some, search those too.
-3. The search URLs in the catalog haven't all been checked on the live sites yet. If one leads to an error or a page that isn't a search result, use the site's own search box instead, and add a line to `agents/broker-notes/<slug>.md` saying what worked (no personal details).
+3. The search URLs in the catalog haven't all been checked on the live sites yet. If one leads to an error or a page that isn't a search result, use the site's own search box instead, and mention what worked in your final summary (no personal details) so it can be added to `agents/broker-notes/<slug>.md`.
 4. Read `broker.notes` and `agents/broker-notes/<slug>.md` (if it exists) for site quirks.
 5. If you hit a CAPTCHA, a "verify you are human" page, a login wall or a block, **stop**. Don't solve or bypass it. Report `blocked`.
 
@@ -60,7 +60,7 @@ Never report a listing that only shares the name. Opting out a stranger is worse
 
 ## 4. Capture evidence
 
-For each listing you report, save a full-page screenshot to a temporary file (for example `/tmp/pd-evidence/<job-id>-1.png`). `pd report` encrypts it into the vault. Delete your temporary files afterward.
+For each listing you report, save a full-page screenshot and pass its path as `evidence`. If you were given an output folder, save it there (the built-in agent's browser can only write there); otherwise use a temporary folder such as `/tmp/pd-evidence/`. `pd report` encrypts the file into the vault; delete your copy afterward if you made one.
 
 ## 5. Report
 
@@ -88,7 +88,7 @@ Listings found: write a JSON file and pass it with `--input` (or `-` for stdin):
 }
 ```
 
-`matched` lists the kinds of signals that matched, never the values. The listing URL must be on the broker's domain.
+`matched` lists the kinds of signals that matched, from: name, alias, age, city, address, phone, email, relative. Never the values; anything else is rejected. The listing URL must be on the broker's domain.
 
 ## 6. Repeat
 

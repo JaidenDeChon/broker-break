@@ -58,6 +58,8 @@ export const broker = sqliteTable("broker", {
   needsId: integer("needs_id", { mode: "boolean" }).notNull().default(false),
   recheckDays: integer("recheck_days").notNull(),
   catalogVersion: text("catalog_version").notNull(),
+  /** False once the broker leaves the catalog; kept only because history points at it. Never scanned again. */
+  inCatalog: integer("in_catalog", { mode: "boolean" }).notNull().default(true),
   /** The whole validated catalog entry, so jobs can hand agents the search and opt-out details. */
   entry: text("entry", { mode: "json" }).$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: now("updated_at"),

@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
 import { listing } from "./db/schema";
@@ -8,7 +8,7 @@ export function listListings(ctx: Context, opts: { personId?: string; reveal?: b
   const rows = ctx.db
     .select()
     .from(listing)
-    .where(opts.personId ? and(eq(listing.personId, opts.personId)) : undefined)
+    .where(opts.personId ? eq(listing.personId, opts.personId) : undefined)
     .orderBy(desc(listing.lastSeen))
     .all();
   if (opts.reveal)

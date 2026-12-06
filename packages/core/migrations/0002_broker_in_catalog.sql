@@ -1,0 +1,1 @@
+ALTER TABLE `broker` ADD `in_catalog` integer DEFAULT true NOT NULL;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recentEvents } from "../src/audit";
@@ -259,6 +259,92 @@ describe("pd report", () => {
   });
 });
 
+describe("review fixes", () => {
+  const day = (n: number, h = 12) => new Date(Date.UTC(2026, 11, 6 + n, h));
+
+  test("a blocked search is retried after a day, not after the full sweep", () => {
+    jane();
+    const a = nextJob(ctx, {}, day(0)).job!;
+    reportJob(ctx, a.id, { result: "blocked" }, day(0));
+    const b = nextJob(ctx, {}, day(0)).job!;
+    reportJob(ctx, b.id, { result: "not_found" }, day(0));
+    expect(nextJob(ctx, {}, day(0, 23)).job).toBeNull();
+    expect(nextJob(ctx, {}, day(1, 13)).job?.broker.slug).toBe(a.broker.slug);
+  });
+
+  test("a broker that left the catalog isn't scanned again", () => {
+    jane();
+    const a = nextJob(ctx, {}, day(0)).job!;
+    reportJob(ctx, a.id, { result: "not_found" }, day(0));
+    rmSync(join(catalogDir, `${a.broker.slug}.yaml`));
+    if (a.broker.slug === "parentco") writeFileSync(join(catalogDir, "childco.yaml"), broker("childco"));
+    const later = [nextJob(ctx, {}, day(40)).job, nextJob(ctx, {}, day(40)).job];
+    expect(later.map((j) => j?.broker.slug)).not.toContain(a.broker.slug);
+  });
+
+  test("matched accepts signal kinds only, so values can't be stored", () => {
+    jane();
+    const job = nextJob(ctx).job!;
+    expect(() =>
+      reportJob(ctx, job.id, {
+        result: "found",
+        listings: [{ url: "https://parentco.com/p/1", matched: ["Jane Q Doe"], confidence: 90 }],
+      }),
+    ).toThrow(/signal kinds only/);
+  });
+
+  test("errors don't echo listing URLs or evidence paths", () => {
+    jane();
+    const job = nextJob(ctx).job!;
+    const attempt = (l: { url: string; evidence?: string }) => {
+      try {
+        reportJob(ctx, job.id, { result: "found", listings: [{ matched: ["name"], confidence: 90, ...l }] });
+      } catch (e) {
+        return (e as Error).message;
+      }
+      return "";
+    };
+    expect(attempt({ url: "not a url jane-doe" })).not.toContain("jane");
+    expect(attempt({ url: "https://parentco.com/p/1", evidence: "/tmp/jane-doe.png" })).not.toContain("jane");
+  });
+
+  test("a failed report leaves no evidence files behind", () => {
+    jane();
+    const job = nextJob(ctx).job!;
+    const shot = join(catalogDir, "shot.png");
+    writeFileSync(shot, "x");
+    expect(() =>
+      reportJob(ctx, job.id, {
+        result: "found",
+        listings: [
+          { url: "https://parentco.com/p/1", matched: ["name"], confidence: 90, evidence: shot },
+          {
+            url: "https://parentco.com/p/2",
+            matched: ["name"],
+            confidence: 90,
+            evidence: join(catalogDir, "missing.png"),
+          },
+        ],
+      }),
+    ).toThrow();
+    const dir = join(paths.dataDir, "evidence");
+    const files = existsSync(dir)
+      ? readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith(".sealed"))
+      : [];
+    expect(files).toEqual([]);
+  });
+
+  test("an expired job that was handed out again can't be reported", () => {
+    jane();
+    const first = nextJob(ctx, {}, day(0)).job!;
+    nextJob(ctx, {}, day(0));
+    const again = nextJob(ctx, {}, day(0, 15)).job!;
+    expect(again.broker.slug).toBe(first.broker.slug);
+    expect(() => reportJob(ctx, first.id, { result: "not_found" })).toThrow(/expired/);
+    reportJob(ctx, again.id, { result: "not_found" });
+  });
+});
+
 describe("helpers", () => {
   test("fillTemplate encodes values and refuses missing ones", () => {
     expect(fillTemplate("https://x.com/?n={full_name}", { full_name: "Jane Doe" })).toBe("https://x.com/?n=Jane%20Doe");
@@ -271,9 +357,9 @@ describe("helpers", () => {
   });
 
   test("token usage labels", () => {
-    expect(tokenUsage("frequency.full_sweep_days", 30)).toBe("low");
-    expect(tokenUsage("frequency.full_sweep_days", 7)).toBe("medium");
-    expect(tokenUsage("frequency.full_sweep_days", 1)).toBe("very high");
+    expect(tokenUsage("frequency.full_sweep_days", 30, 30)).toBe("low");
+    expect(tokenUsage("frequency.full_sweep_days", 7, 30)).toBe("medium");
+    expect(tokenUsage("frequency.full_sweep_days", 1, 30)).toBe("very high");
     expect(listUserSettings(ctx).map((s) => s.key)).toContain("frequency.full_sweep_days");
   });
 

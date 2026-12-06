@@ -1,14 +1,15 @@
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
 import type { BrokerEntry } from "./catalog/schema";
 import { syncCatalogIfChanged } from "./catalog/sync";
 import type { Context } from "./context";
+import type { Tx } from "./db";
 import { broker, type IdentifierKind, identifier, type ListingStatus, listing, person, scan, task } from "./db/schema";
 import { PdError } from "./errors";
-import { storeEvidence } from "./evidence";
+import { removeEvidence, storeEvidence } from "./evidence";
 import { newId } from "./ids";
 import { assertTransition } from "./listing-status";
-import { getSetting } from "./settings";
+import { resolveSetting } from "./settings-keys";
 
 /**
  * The job engine. `nextJob` decides what is due and hands out only the data
@@ -21,17 +22,8 @@ export const LEASE_MINUTES = 120;
 export const AUTO_MATCH_CONFIDENCE = 70;
 const MAX_SEARCH_URLS = 8;
 
-export const FREQUENCY_DEFAULTS = {
-  /** Re-search brokers where the person has an open listing. */
-  "frequency.known_listing_days": 7,
-  /** Search every catalog broker. */
-  "frequency.full_sweep_days": 30,
-} as const;
-
-export function frequency(ctx: Context, key: keyof typeof FREQUENCY_DEFAULTS, personId: string): number {
-  const value = getSetting<number>(ctx.db, key, personId) ?? getSetting<number>(ctx.db, key) ?? FREQUENCY_DEFAULTS[key];
-  return Math.min(90, Math.max(1, Math.round(value)));
-}
+/** A blocked or failed search is retried after this long, not after the full interval. */
+export const RETRY_AFTER_HOURS = 24;
 
 const CLOSED: ListingStatus[] = ["removed", "dismissed", "failed"];
 
@@ -129,13 +121,27 @@ interface Candidate {
   isParent: boolean;
 }
 
-function dueCandidates(ctx: Context, opts: { personId?: string }, now: Date): Candidate[] {
-  const people = ctx.db
+/** Active people with at least one name or alias: the only people a search can be built for. */
+function searchablePeople(ctx: Context, personId?: string) {
+  const active = ctx.db
     .select()
     .from(person)
-    .where(opts.personId ? and(eq(person.active, true), eq(person.id, opts.personId)) : eq(person.active, true))
+    .where(personId ? and(eq(person.active, true), eq(person.id, personId)) : eq(person.active, true))
     .all();
-  const brokers = ctx.db.select().from(broker).all();
+  const named = new Set(
+    ctx.db
+      .selectDistinct({ p: identifier.personId })
+      .from(identifier)
+      .where(inArray(identifier.kind, ["name", "alias"]))
+      .all()
+      .map((r) => r.p),
+  );
+  return { ready: active.filter((p) => named.has(p.id)), unnamed: active.filter((p) => !named.has(p.id)) };
+}
+
+function dueCandidates(ctx: Context, opts: { personId?: string }, now: Date): Candidate[] {
+  const people = searchablePeople(ctx, opts.personId).ready;
+  const brokers = ctx.db.select().from(broker).where(eq(broker.inCatalog, true)).all();
   // A parent company is one other entries point to, or one whose opt-out covers other brands.
   const parents = new Set([
     ...brokers.map((b) => b.parentSlug).filter(Boolean),
@@ -143,13 +149,22 @@ function dueCandidates(ctx: Context, opts: { personId?: string }, now: Date): Ca
   ]);
   const leaseCutoff = new Date(now.getTime() - LEASE_MINUTES * 60_000).toISOString();
 
-  const lastFinished = new Map<string, string>();
+  // Only searches that got an answer count toward the interval. Blocked or failed
+  // ones are retried after RETRY_AFTER_HOURS.
+  const lastAnswered = new Map<string, string>();
+  const lastAttempt = new Map<string, string>();
   for (const r of ctx.db
-    .select({ p: scan.personId, b: scan.brokerSlug, at: sql<string>`max(${scan.finishedAt})` })
+    .select({
+      p: scan.personId,
+      b: scan.brokerSlug,
+      answered: sql<string | null>`max(case when ${scan.result} in ('found', 'not_found') then ${scan.finishedAt} end)`,
+      attempted: sql<string | null>`max(${scan.finishedAt})`,
+    })
     .from(scan)
     .groupBy(scan.personId, scan.brokerSlug)
     .all()) {
-    if (r.at) lastFinished.set(`${r.p}|${r.b}`, r.at);
+    if (r.answered) lastAnswered.set(`${r.p}|${r.b}`, r.answered);
+    if (r.attempted) lastAttempt.set(`${r.p}|${r.b}`, r.attempted);
   }
   const leased = new Set(
     ctx.db
@@ -167,11 +182,12 @@ function dueCandidates(ctx: Context, opts: { personId?: string }, now: Date): Ca
       .filter((l) => !CLOSED.includes(l.status))
       .map((l) => `${l.p}|${l.b}`),
   );
+  const retryCutoff = now.getTime() - RETRY_AFTER_HOURS * 3_600_000;
 
   const out: Candidate[] = [];
   for (const p of people) {
-    const known = frequency(ctx, "frequency.known_listing_days", p.id);
-    const sweep = frequency(ctx, "frequency.full_sweep_days", p.id);
+    const known = resolveSetting(ctx, "frequency.known_listing_days", p.id);
+    const sweep = resolveSetting(ctx, "frequency.full_sweep_days", p.id);
     for (const b of brokers) {
       const entry = b.entry as Partial<BrokerEntry>;
       // Brokers without a public search are handled by opt-outs alone (phase 3).
@@ -180,10 +196,12 @@ function dueCandidates(ctx: Context, opts: { personId?: string }, now: Date): Ca
       if (!jurisdictions.includes(p.jurisdiction as never)) continue;
       const key = `${p.id}|${b.slug}`;
       if (leased.has(key)) continue;
-      const last = lastFinished.get(key);
+      const answered = lastAnswered.get(key);
+      const attempted = lastAttempt.get(key);
       const days = openListings.has(key) ? known : sweep;
-      if (last && new Date(last).getTime() + days * 86_400_000 > now.getTime()) continue;
-      out.push({ personId: p.id, broker: b, neverScanned: !last, isParent: parents.has(b.slug) });
+      if (answered && new Date(answered).getTime() + days * 86_400_000 > now.getTime()) continue;
+      if (attempted && attempted !== answered && new Date(attempted).getTime() > retryCutoff) continue;
+      out.push({ personId: p.id, broker: b, neverScanned: !attempted, isParent: parents.has(b.slug) });
     }
   }
   // Never-scanned first, then parent companies (one opt-out covers many brands), then tier.
@@ -197,11 +215,10 @@ function dueCandidates(ctx: Context, opts: { personId?: string }, now: Date): Ca
   );
 }
 
-function buildScanJob(ctx: Context, c: Candidate, id: string, now: Date): ScanJob | { skip: string } {
+function buildScanJob(ctx: Context, c: Candidate, id: string, now: Date): ScanJob {
   const entry = c.broker.entry as unknown as BrokerEntry & { search: NonNullable<BrokerEntry["search"]> };
   const ids = identifiersFor(ctx, c.personId);
   const names = [...new Set(ids.filter((i) => i.kind === "name" || i.kind === "alias").map((i) => i.value))];
-  if (names.length === 0) return { skip: "no legal name recorded; add one with --legal-name" };
   const cities = ids.filter((i) => i.kind === "city" && i.current).map((i) => i.value);
   const by = new Set(entry.search.by);
   const phones = by.has("phone") ? ids.filter((i) => i.kind === "phone").map((i) => i.value) : undefined;
@@ -263,7 +280,8 @@ function buildScanJob(ctx: Context, c: Candidate, id: string, now: Date): ScanJo
 export interface NextResult {
   job: ScanJob | null;
   reason?: string;
-  skipped?: { personId: string; broker: string; reason: string }[];
+  /** Active people who can't be searched yet, and why. */
+  skipped?: { personId: string; reason: string }[];
   catalogSynced?: boolean;
 }
 
@@ -276,22 +294,21 @@ export function nextJob(
   if (opts.kind && opts.kind !== "scan") {
     return { job: null, reason: `${opts.kind} jobs arrive in phase 3.` };
   }
-  const skipped: NextResult["skipped"] = [];
-  const skippedPeople = new Set<string>();
-  for (const c of dueCandidates(ctx, opts, now)) {
-    if (skippedPeople.has(c.personId)) continue;
-    const id = newId("scn");
-    const job = buildScanJob(ctx, c, id, now);
-    if ("skip" in job) {
-      skippedPeople.add(c.personId);
-      skipped.push({ personId: c.personId, broker: c.broker.slug, reason: job.skip });
-      continue;
-    }
-    ctx.db
-      .insert(scan)
+  const skipped = searchablePeople(ctx, opts.personId).unnamed.map((p) => ({
+    personId: p.id,
+    reason: "no legal name recorded; add one with --legal-name",
+  }));
+  const extras = { ...(skipped.length ? { skipped } : {}), ...(synced ? { catalogSynced: true } : {}) };
+  const c = dueCandidates(ctx, opts, now)[0];
+  if (!c) return { job: null, reason: "Nothing is due.", ...extras };
+
+  const id = newId("scn");
+  const job = buildScanJob(ctx, c, id, now);
+  ctx.db.transaction((tx) => {
+    tx.insert(scan)
       .values({ id, personId: c.personId, brokerSlug: c.broker.slug, startedAt: now.toISOString(), agent: ctx.actor })
       .run();
-    audit(ctx.db, ctx.actor, "job.issue", "scan", id, {
+    audit(tx, ctx.actor, "job.issue", "scan", id, {
       personId: c.personId,
       broker: c.broker.slug,
       handedOut: {
@@ -303,14 +320,8 @@ export function nextJob(
         relatives: job.match.relatives.length,
       },
     });
-    return { job, ...(skipped.length ? { skipped } : {}), ...(synced ? { catalogSynced: true } : {}) };
-  }
-  return {
-    job: null,
-    reason: "Nothing is due.",
-    ...(skipped.length ? { skipped } : {}),
-    ...(synced ? { catalogSynced: true } : {}),
-  };
+  });
+  return { job, ...extras };
 }
 
 /* Reports ------------------------------------------------------------------- */
@@ -337,7 +348,8 @@ export function normalizeListingUrl(raw: string): string {
   try {
     u = new URL(raw.trim());
   } catch {
-    throw new PdError("invalid_listing_url", `"${raw}" isn't a URL.`);
+    // Don't echo the value: listing URLs contain names.
+    throw new PdError("invalid_listing_url", "A listing URL isn't a valid URL.");
   }
   if (u.protocol !== "https:" && u.protocol !== "http:")
     throw new PdError("invalid_listing_url", "Listing URLs use http(s).");
@@ -347,11 +359,22 @@ export function normalizeListingUrl(raw: string): string {
   return `${u.protocol}//${u.hostname}${u.port ? `:${u.port}` : ""}${path}${u.search}`;
 }
 
+/** Signals an agent may name in `matched`. Free text could carry personal values, so nothing else is accepted. */
+export const MATCH_SIGNALS = ["name", "alias", "age", "city", "address", "phone", "email", "relative"] as const;
+
 export function reportJob(ctx: Context, jobId: string, report: ScanReport, now = new Date()) {
   if (!jobId.startsWith("scn_")) throw new PdError("unknown_job", `${jobId} isn't a job id.`);
   const job = ctx.db.select().from(scan).where(eq(scan.id, jobId)).get();
   if (!job) throw new PdError("unknown_job", `No job ${jobId}.`);
   if (job.finishedAt) throw new PdError("already_reported", `Job ${jobId} was already reported.`);
+  const reissued = ctx.db
+    .select({ id: scan.id })
+    .from(scan)
+    .where(and(eq(scan.personId, job.personId), eq(scan.brokerSlug, job.brokerSlug), gt(scan.startedAt, job.startedAt)))
+    .get();
+  if (reissued) {
+    throw new PdError("lease_expired", `Job ${jobId} expired and was handed out again as ${reissued.id}.`);
+  }
   if (!(SCAN_REPORT_RESULTS as readonly string[]).includes(report.result)) {
     throw new PdError("invalid_report", `result must be one of ${SCAN_REPORT_RESULTS.join(", ")}.`);
   }
@@ -362,15 +385,42 @@ export function reportJob(ctx: Context, jobId: string, report: ScanReport, now =
   if (report.result !== "found" && listings.length > 0) {
     throw new PdError("invalid_report", 'Only a "found" report can include listings.');
   }
-  for (const l of listings) {
+  const brokerRow = ctx.db.select().from(broker).where(eq(broker.slug, job.brokerSlug)).get();
+  const prepared = listings.map((l) => {
     if (!Number.isFinite(l.confidence) || l.confidence < 0 || l.confidence > 100) {
       throw new PdError("invalid_report", "confidence must be 0 to 100.");
     }
-    const host = new URL(normalizeListingUrl(l.url)).hostname;
-    const entry = ctx.db.select().from(broker).where(eq(broker.slug, job.brokerSlug)).get();
-    if (entry && !(host === entry.domain || host.endsWith(`.${entry.domain}`))) {
-      throw new PdError("invalid_report", `Listing ${host} isn't on ${entry.domain}.`);
+    const bad = l.matched.find((m) => !(MATCH_SIGNALS as readonly string[]).includes(m));
+    if (bad !== undefined) {
+      throw new PdError("invalid_report", `matched lists signal kinds only: ${MATCH_SIGNALS.join(", ")}.`);
     }
+    const url = normalizeListingUrl(l.url);
+    const host = new URL(url).hostname;
+    if (brokerRow && !(host === brokerRow.domain || host.endsWith(`.${brokerRow.domain}`))) {
+      throw new PdError("invalid_report", `Listing ${host} isn't on ${brokerRow.domain}.`);
+    }
+    const urlHash = ctx.vault.hash(url, `listing.url:${job.personId}`);
+    const existing = ctx.db
+      .select()
+      .from(listing)
+      .where(and(eq(listing.personId, job.personId), eq(listing.urlHash, urlHash)))
+      .get();
+    return { ...l, matched: [...new Set(l.matched)], url, urlHash, existing, id: existing?.id ?? newId("lst") };
+  });
+
+  // Evidence is sealed to disk before the transaction, and removed again if the report fails.
+  const stored: string[] = [];
+  const evidencePaths = new Map<string, string>();
+  try {
+    for (const l of prepared) {
+      if (!l.evidence) continue;
+      const path = storeEvidence(ctx, l.evidence, l.id);
+      stored.push(path);
+      evidencePaths.set(l.id, path);
+    }
+  } catch (e) {
+    for (const path of stored) removeEvidence(ctx, path);
+    throw e;
   }
 
   const outcome: { listings: { id: string; status: ListingStatus; isNew: boolean }[]; tasks: string[] } = {
@@ -378,93 +428,86 @@ export function reportJob(ctx: Context, jobId: string, report: ScanReport, now =
     tasks: [],
   };
   const stamp = now.toISOString();
+  const addTask = (tx: Tx, values: Omit<typeof task.$inferInsert, "id" | "createdAt">) => {
+    const id = newId("tsk");
+    tx.insert(task)
+      .values({ ...values, id, createdAt: stamp })
+      .run();
+    outcome.tasks.push(id);
+  };
 
-  // Evidence is encrypted to disk inside the transaction; a missing file fails the whole report.
-  const prepared = listings.map((l) => {
-    const url = normalizeListingUrl(l.url);
-    return { ...l, url, urlHash: ctx.vault.hash(url, `listing.url:${job.personId}`) };
-  });
+  try {
+    ctx.db.transaction((tx) => {
+      tx.update(scan).set({ finishedAt: stamp, result: report.result }).where(eq(scan.id, jobId)).run();
 
-  ctx.db.transaction((tx) => {
-    tx.update(scan).set({ finishedAt: stamp, result: report.result }).where(eq(scan.id, jobId)).run();
-
-    for (const l of prepared) {
-      const existing = tx
-        .select()
-        .from(listing)
-        .where(and(eq(listing.personId, job.personId), eq(listing.urlHash, l.urlHash)))
-        .get();
-      const matched = [...new Set(l.matched.map(String))].slice(0, 20);
-      if (existing) {
-        let status = existing.status;
-        if (status === "removed") {
-          assertTransition(status, "reappeared");
-          status = "reappeared";
+      for (const l of prepared) {
+        const snapshotPath = evidencePaths.get(l.id) ?? l.existing?.snapshotPath ?? null;
+        if (l.existing) {
+          let status = l.existing.status;
+          if (status === "removed") {
+            assertTransition(status, "reappeared");
+            status = "reappeared";
+          }
+          tx.update(listing)
+            .set({
+              lastSeen: stamp,
+              status,
+              matchedIdentifiers: l.matched,
+              matchConfidence: l.confidence,
+              snapshotPath,
+            })
+            .where(eq(listing.id, l.id))
+            .run();
+          outcome.listings.push({ id: l.id, status, isNew: false });
+          continue;
         }
-        const snapshotPath = l.evidence ? storeEvidence(ctx, l.evidence, existing.id) : existing.snapshotPath;
-        tx.update(listing)
-          .set({ lastSeen: stamp, status, matchedIdentifiers: matched, matchConfidence: l.confidence, snapshotPath })
-          .where(eq(listing.id, existing.id))
-          .run();
-        outcome.listings.push({ id: existing.id, status, isNew: false });
-        continue;
-      }
-      const id = newId("lst");
-      const confident = l.confidence >= AUTO_MATCH_CONFIDENCE;
-      const status: ListingStatus = confident ? "found" : "needs_human";
-      tx.insert(listing)
-        .values({
-          id,
-          personId: job.personId,
-          brokerSlug: job.brokerSlug,
-          urlSealed: ctx.vault.seal(l.url, "listing.url"),
-          urlHash: l.urlHash,
-          matchedIdentifiers: matched,
-          matchConfidence: l.confidence,
-          snapshotPath: l.evidence ? storeEvidence(ctx, l.evidence, id) : null,
-          firstSeen: stamp,
-          lastSeen: stamp,
-          status,
-        })
-        .run();
-      outcome.listings.push({ id, status, isNew: true });
-      if (!confident) {
-        const taskId = newId("tsk");
-        tx.insert(task)
+        const confident = l.confidence >= AUTO_MATCH_CONFIDENCE;
+        const status: ListingStatus = confident ? "found" : "needs_human";
+        tx.insert(listing)
           .values({
-            id: taskId,
-            kind: "review_match",
+            id: l.id,
             personId: job.personId,
-            listingId: id,
-            createdAt: stamp,
-            notes: `Possible listing on ${job.brokerSlug} (confidence ${l.confidence}). Is it this person?`,
+            brokerSlug: job.brokerSlug,
+            urlSealed: ctx.vault.seal(l.url, "listing.url"),
+            urlHash: l.urlHash,
+            matchedIdentifiers: l.matched,
+            matchConfidence: l.confidence,
+            snapshotPath,
+            firstSeen: stamp,
+            lastSeen: stamp,
+            status,
           })
           .run();
-        outcome.tasks.push(taskId);
+        outcome.listings.push({ id: l.id, status, isNew: true });
+        if (!confident) {
+          addTask(tx, {
+            kind: "review_match",
+            personId: job.personId,
+            listingId: l.id,
+            notes: `Possible listing on ${job.brokerSlug} (confidence ${l.confidence}). Is it this person?`,
+          });
+        }
       }
-    }
 
-    if (report.result === "blocked") {
-      const taskId = newId("tsk");
-      tx.insert(task)
-        .values({
-          id: taskId,
+      if (report.result === "blocked") {
+        addTask(tx, {
           kind: "captcha",
           personId: job.personId,
-          createdAt: stamp,
-          notes: `${job.brokerSlug} blocked the search (bot check). A person can search it by hand, or it will be retried.`,
-        })
-        .run();
-      outcome.tasks.push(taskId);
-    }
-  });
+          notes: `${job.brokerSlug} blocked the search (bot check). A person can search it by hand; otherwise it's retried in ${RETRY_AFTER_HOURS} hours.`,
+        });
+      }
 
-  audit(ctx.db, ctx.actor, "job.report", "scan", jobId, {
-    broker: job.brokerSlug,
-    result: report.result,
-    listings: outcome.listings.map((l) => ({ id: l.id, status: l.status, isNew: l.isNew })),
-    tasks: outcome.tasks.length,
-  });
+      audit(tx, ctx.actor, "job.report", "scan", jobId, {
+        broker: job.brokerSlug,
+        result: report.result,
+        listings: outcome.listings,
+        tasks: outcome.tasks.length,
+      });
+    });
+  } catch (e) {
+    for (const path of stored) removeEvidence(ctx, path);
+    throw e;
+  }
   return { job: jobId, result: report.result, ...outcome };
 }
 

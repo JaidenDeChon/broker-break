@@ -70,6 +70,7 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
         needsId: b.opt_out.needs_id,
         recheckDays: b.recheck_days,
         catalogVersion: version,
+        inCatalog: true,
         entry: b as unknown as Record<string, unknown>,
         updatedAt: new Date().toISOString(),
       };
@@ -77,7 +78,7 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
       if (!before) {
         tx.insert(broker).values(row).run();
         result.added.push(b.slug);
-      } else if (before.catalogVersion !== version) {
+      } else if (before.catalogVersion !== version || !before.inCatalog) {
         tx.update(broker).set(row).where(eq(broker.slug, b.slug)).run();
         result.updated.push(b.slug);
       } else {
@@ -95,6 +96,7 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
         tx.select({ id: scan.id }).from(scan).where(eq(scan.brokerSlug, slug)).limit(1).get() ??
         tx.select({ id: listing.id }).from(listing).where(eq(listing.brokerSlug, slug)).limit(1).get();
       if (used) {
+        tx.update(broker).set({ inCatalog: false }).where(eq(broker.slug, slug)).run();
         result.kept.push(slug);
       } else {
         tx.delete(broker).where(eq(broker.slug, slug)).run();

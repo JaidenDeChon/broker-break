@@ -1,9 +1,9 @@
 import {
   type Actor,
-  completeTask,
   listListings,
   listPeople,
   listTasks,
+  MATCH_SIGNALS,
   nextJob,
   openContext,
   PdError,
@@ -17,10 +17,12 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 
 /**
- * The pd commands as MCP tools, over stdio. Same rules and same audit log as
+ * The pd commands as MCP tools, over stdio. There's deliberately no tool to
+ * finish tasks: match reviews and other human steps are for people. Same rules and same audit log as
  * the CLI; nothing here reveals identifier values beyond what a job hands out.
  */
-export async function serveMcp(actor: Actor) {
+export async function serveMcp(actor: Actor, opts: { maxJobs?: number } = {}) {
+  let issued = 0;
   const ctx = await openContext(resolvePaths(), actor);
   const server = new McpServer({ name: "broker-break", version: "0.1.0" });
 
@@ -47,7 +49,15 @@ export async function serveMcp(actor: Actor) {
         kind: z.enum(["scan", "optout", "confirm"]).optional(),
       },
     },
-    async ({ person, kind }) => reply(() => nextJob(ctx, { personId: person, kind })),
+    async ({ person, kind }) =>
+      reply(() => {
+        if (opts.maxJobs !== undefined && issued >= opts.maxJobs) {
+          return { job: null, reason: `This run's limit of ${opts.maxJobs} jobs is reached.` };
+        }
+        const result = nextJob(ctx, { personId: person, kind });
+        if (result.job) issued++;
+        return result;
+      }),
   );
 
   server.registerTool(
@@ -63,7 +73,7 @@ export async function serveMcp(actor: Actor) {
           .array(
             z.object({
               url: z.string(),
-              matched: z.array(z.string()),
+              matched: z.array(z.enum(MATCH_SIGNALS)),
               confidence: z.number().min(0).max(100),
               evidence: z.string().optional(),
             }),
@@ -84,17 +94,6 @@ export async function serveMcp(actor: Actor) {
     "list_tasks",
     { title: "Steps waiting on a person", description: "Open tasks such as match reviews and CAPTCHAs." },
     async () => reply(() => listTasks(ctx)),
-  );
-
-  server.registerTool(
-    "complete_task",
-    {
-      title: "Mark a task done",
-      description:
-        "Only after the person has done it or told you their decision. Match reviews need decision match or not_match.",
-      inputSchema: { task: z.string(), decision: z.enum(["match", "not_match"]).optional() },
-    },
-    async ({ task, decision }) => reply(() => completeTask(ctx, task, { decision })),
   );
 
   server.registerTool(

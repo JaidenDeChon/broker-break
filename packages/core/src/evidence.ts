@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { extname, join, relative } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { extname, join, relative, resolve, sep } from "node:path";
 import type { Context } from "./context";
 import { PdError } from "./errors";
 import { newId } from "./ids";
@@ -12,7 +12,8 @@ const MAX_BYTES = 25 * 1024 * 1024;
  * agents should write evidence to a temporary folder and delete it after.
  */
 export function storeEvidence(ctx: Context, sourcePath: string, ownerId: string): string {
-  if (!existsSync(sourcePath)) throw new PdError("evidence_missing", `No file at ${sourcePath}.`);
+  // Don't echo the path: agents may name files after the person.
+  if (!existsSync(sourcePath)) throw new PdError("evidence_missing", "An evidence file doesn't exist.");
   const size = statSync(sourcePath).size;
   if (size > MAX_BYTES) throw new PdError("evidence_too_large", "Evidence files are limited to 25 MB.");
   const dir = join(ctx.paths.dataDir, "evidence", ownerId);
@@ -26,8 +27,17 @@ export function storeEvidence(ctx: Context, sourcePath: string, ownerId: string)
   return relative(ctx.paths.dataDir, target);
 }
 
+function evidenceFile(ctx: Context, storedPath: string): string {
+  const root = join(ctx.paths.dataDir, "evidence") + sep;
+  const full = resolve(ctx.paths.dataDir, storedPath);
+  if (!full.startsWith(root)) throw new PdError("evidence_path", "Bad evidence path.");
+  return full;
+}
+
 export function readEvidence(ctx: Context, storedPath: string, ownerId: string): Uint8Array {
-  const full = join(ctx.paths.dataDir, storedPath);
-  if (!full.startsWith(join(ctx.paths.dataDir, "evidence"))) throw new PdError("evidence_path", "Bad evidence path.");
-  return ctx.vault.openBytes(readFileSync(full), `evidence:${ownerId}`);
+  return ctx.vault.openBytes(readFileSync(evidenceFile(ctx, storedPath)), `evidence:${ownerId}`);
+}
+
+export function removeEvidence(ctx: Context, storedPath: string): void {
+  rmSync(evidenceFile(ctx, storedPath), { force: true });
 }

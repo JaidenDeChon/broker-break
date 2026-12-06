@@ -1,5 +1,5 @@
 import { desc } from "drizzle-orm";
-import type { Db } from "./db";
+import type { Db, Tx } from "./db";
 import { event } from "./db/schema";
 
 /** Who did something: "cli", "dashboard", or an agent name like "claude-code". */
@@ -10,7 +10,7 @@ export type Actor = string;
  * decrypted values themselves.
  */
 export function audit(
-  db: Db,
+  db: Db | Tx,
   actor: Actor,
   action: string,
   entity: string,

@@ -10,6 +10,8 @@ import { PdError } from "../errors";
 import * as schema from "./schema";
 
 export type Db = ReturnType<typeof openDb>;
+/** A transaction handle, usable wherever a write needs to join the caller's transaction. */
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 const MIGRATIONS = join(import.meta.dir, "..", "..", "migrations");
 const PLAINTEXT_HEADER = "SQLite format 3\0";

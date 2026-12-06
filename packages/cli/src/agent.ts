@@ -1,17 +1,22 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { playwrightMcpServer } from "@broker-break/browser";
+import { playwrightMcpServer, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
 import { type Context, countDue, PdError, syncCatalogIfChanged } from "@broker-break/core";
 
 /**
  * Runs Claude Code inside the container to work through due jobs. The agent
  * gets two MCP servers and nothing else: broker-break (the pd job loop) and
- * Playwright (a headless, in-memory browser). No shell, no file access.
+ * Playwright (a headless, in-memory browser), each limited to named tools.
+ * Claude's own shell, file and web tools are disallowed.
  */
 
 const REPO = join(import.meta.dir, "..", "..", "..");
-const PD_TOOLS = ["next_job", "report_job", "status", "list_tasks"].map((t) => `mcp__broker-break__${t}`);
+const ALLOWED_TOOLS = [
+  ...["next_job", "report_job", "status", "list_tasks"].map((t) => `mcp__broker-break__${t}`),
+  ...SAFE_BROWSER_TOOLS.map((t) => `mcp__playwright__${t}`),
+];
+const MISSING_TOKEN = 'Run "claude setup-token" on your computer and save the token to secrets/claude_token.';
 
 export interface AgentRunOptions {
   maxJobs: number;
@@ -24,21 +29,8 @@ function readCredential(): Record<string, string> {
   const file = process.env.PD_CLAUDE_TOKEN_FILE ?? "/run/secrets/claude_token";
   if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return { CLAUDE_CODE_OAUTH_TOKEN: process.env.CLAUDE_CODE_OAUTH_TOKEN };
   if (process.env.ANTHROPIC_API_KEY) return { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY };
-  if (!existsSync(file)) {
-    // Missing entirely: same advice as empty.
-    throw new PdError(
-      "agent_not_configured",
-      `No Claude credential. Run "claude setup-token" on your computer and save the token to secrets/claude_token.`,
-      { file },
-    );
-  }
-  const token = readFileSync(file, "utf8").trim();
-  if (!token) {
-    throw new PdError(
-      "agent_not_configured",
-      'secrets/claude_token is empty. Run "claude setup-token" and save the token there.',
-    );
-  }
+  const token = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
+  if (!token) throw new PdError("agent_not_configured", `No Claude credential. ${MISSING_TOKEN}`, { file });
   return token.startsWith("sk-ant-api") ? { ANTHROPIC_API_KEY: token } : { CLAUDE_CODE_OAUTH_TOKEN: token };
 }
 
@@ -70,7 +62,10 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
     mcpConfig,
     JSON.stringify({
       mcpServers: {
-        "broker-break": { command: "pd", args: ["--actor", "claude-code", "mcp"] },
+        "broker-break": {
+          command: "pd",
+          args: ["--actor", "claude-code", "mcp", "--max-jobs", String(opts.maxJobs)],
+        },
         playwright: playwrightMcpServer({ outputDir }),
       },
     }),
@@ -86,7 +81,7 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
     mcpConfig,
     "--strict-mcp-config",
     "--allowedTools",
-    [...PD_TOOLS, "mcp__playwright"].join(","),
+    ALLOWED_TOOLS.join(","),
     "--disallowedTools",
     "Bash,Edit,Write,Read,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Task",
     "--output-format",
@@ -100,7 +95,7 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
   try {
     const proc = Bun.spawn(args, {
       cwd: work,
-      env: { ...process.env, ...credential, PD_ACTOR: "claude-code", DISABLE_AUTOUPDATER: "1" },
+      env: { ...process.env, ...credential, DISABLE_AUTOUPDATER: "1" },
       stdout: "pipe",
       stderr: "pipe",
     });

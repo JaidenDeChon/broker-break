@@ -381,9 +381,10 @@ program
 program
   .command("mcp")
   .description("Serve these commands as MCP tools over stdio, for agents that prefer tools to a shell")
-  .action(async () => {
+  .option("--max-jobs <n>", "hand out at most this many jobs in this session")
+  .action(async (opts: { maxJobs?: string }) => {
     try {
-      await serveMcp(actor());
+      await serveMcp(actor(), { maxJobs: opts.maxJobs ? Math.max(1, Number(opts.maxJobs) || 1) : undefined });
     } catch (e) {
       print({ error: { code: e instanceof PdError ? e.code : "internal", message: (e as Error).message } });
       process.exitCode = 1;
