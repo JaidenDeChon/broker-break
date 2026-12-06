@@ -21,7 +21,7 @@ import {
   type WatchJob,
 } from "../src/jobs";
 import { listListings } from "../src/listings";
-import { addPerson } from "../src/people";
+import { addPerson, editPerson } from "../src/people";
 import { listUserSettings, setUserSetting, tokenUsage } from "../src/settings-keys";
 import { status } from "../src/status";
 import { completeTask, listTasks } from "../src/tasks";
@@ -102,6 +102,10 @@ describe("setup steps", () => {
     completeTask(asPerson(), tasks[0]!.id, { decision: "done" }, day(1));
     queueHumanSteps(ctx, day(2));
     expect(listTasks(ctx).filter((t) => t.kind === "setup")).toHaveLength(0);
+    // Moving to California adds the DROP request.
+    editPerson(asPerson(), p.id, { jurisdiction: "CA" });
+    queueHumanSteps(ctx, day(3));
+    expect(listTasks(ctx).filter((t) => t.kind === "setup")[0]?.notes).toContain("https://privacy.ca.gov/drop/");
   });
 
   test("California residents also get the DROP request, once", () => {

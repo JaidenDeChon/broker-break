@@ -419,7 +419,12 @@ describe("review fixes", () => {
     catalog({
       mktco: yaml("mktco", "  method: form\n  url: https://mktco.com/optout\n  needs: [name]", ca, false),
       mailco: yaml("mailco", "  method: email\n  email: privacy@mailco.com\n  needs: [name]", ca, false),
-      azonly: yaml("azonly", "  method: form\n  url: https://azonly.com/optout\n  needs: [name]", "", false),
+      azonly: yaml(
+        "azonly",
+        "  method: form\n  url: https://azonly.com/optout\n  needs: [name]",
+        "jurisdictions: [AZ]",
+        false,
+      ),
     });
     jane(true, "CA");
     const job = optOutOf(day(0))!;
@@ -449,6 +454,7 @@ describe("review fixes", () => {
     const [t] = listTasks(ctx);
     expect(t).toMatchObject({ kind: "manual", brokerSlug: "faceco" });
     expect(t!.notes).toContain("photo of your face");
+    expect(t!.notes).not.toContain("If asked why"); // Arizona: no law to cite
     // No search, so no scans or rechecks: agents never visit the site at all.
     expect(() => addListing(ctx, p.id, "faceco", "https://faceco.com/r/1")).toThrow("can't be searched");
     const searchable = yaml("faceco", "  method: form\n  url: https://faceco.com/optout").replace(
@@ -456,6 +462,8 @@ describe("review fixes", () => {
       "category: face_search",
     );
     expect(() => brokerSchema.parse(parse(searchable))).toThrow("face search sites can't have a search");
+    // An entry that doesn't list states (like an agent's draft) covers every enabled one.
+    expect(brokerSchema.parse(parse(yaml("natco", FORM("natco")))).jurisdictions).toEqual(["AZ", "CA"]);
   });
 
   test("awaiting confirmation asks a person to click the link, and rechecks after", () => {

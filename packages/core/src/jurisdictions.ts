@@ -77,7 +77,7 @@ export const PRIVACY_LAWS: Partial<Record<JurisdictionCode, PrivacyLaw>> = {
   CA: {
     name: "California Consumer Privacy Act (CCPA)",
     reason:
-      "I'm a California resident. Under the California Consumer Privacy Act (Cal. Civ. Code §§ 1798.105 and 1798.120), please delete my personal information and don't sell or share it.",
+      "I'm a California resident. Under the California Consumer Privacy Act, I opt out of the sale and sharing of my personal information (Cal. Civ. Code § 1798.120) and ask you to delete it (§ 1798.105).",
   },
 };
 

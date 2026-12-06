@@ -139,7 +139,7 @@ Each person also gets a one-time step to turn on Google's free [Results about yo
 
 ### California
 
-California residents have a legal right to have data brokers delete their information, under the California Consumer Privacy Act (CCPA). For them, every opt-out cites that law: agents give it as the reason on forms, and steps you do by hand tell you the wording to use. Sites that refuse people in states without a privacy law should work for them.
+California residents can make brokers stop selling or sharing their information and can ask them to delete it, under the California Consumer Privacy Act (CCPA). The law has limits: it doesn't cover information a broker treats as public records, or small businesses. For California residents, every opt-out cites the CCPA: agents give it as the reason on forms, and steps you do by hand tell you what to say. Sites that refuse people in states without a privacy law are more likely to accept them.
 
 Each California resident also gets a one-time step to file a request through [DROP](https://privacy.ca.gov/drop/), the state's free Delete Request and Opt-out Platform. One DROP request reaches every data broker registered in California. They must delete the person's data and check again every 45 days, and the request stays on until it's cancelled. Filing it needs the person: the state checks California residency through its Identity Gateway or Login.gov. Keep the 8-digit DROP ID it gives you to check the status, and update the request when an email, phone number or car changes. A family member can file for someone with their permission.
 

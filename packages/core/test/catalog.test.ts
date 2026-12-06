@@ -35,7 +35,7 @@ describe("broker catalog", () => {
   test("loads a valid file and applies defaults", () => {
     const { brokers, problems } = catalog({ "examplebroker.yaml": good });
     expect(problems).toEqual([]);
-    expect(brokers[0]?.jurisdictions).toEqual(["AZ"]);
+    expect(brokers[0]?.jurisdictions).toEqual(["AZ", "CA"]);
     expect(brokers[0]?.opt_out.legal_basis).toBe("voluntary");
   });
 

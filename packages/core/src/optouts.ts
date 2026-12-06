@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { join } from "node:path";
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { audit } from "./audit";
-import type { BrokerEntry } from "./catalog/schema";
+import { type BrokerEntry, coversJurisdiction } from "./catalog/schema";
 import { LOCAL_DRAFT_VERSION } from "./catalog/sync";
 import type { Context } from "./context";
 import type { Tx } from "./db";
@@ -36,7 +36,7 @@ import {
   setListingStatus,
   withEvidence,
 } from "./job-common";
-import { type PrivacyLaw, privacyLawOf } from "./jurisdictions";
+import { privacyLawOf } from "./jurisdictions";
 import { getOptOutEmail, hasMailbox } from "./people";
 import { resolveSetting } from "./settings-keys";
 
@@ -175,7 +175,7 @@ export function dueOptOuts(
     for (const b of brokers) {
       // A site drafted on this machine is opted out only where someone was found, never household-wide.
       if (b.catalogVersion === LOCAL_DRAFT_VERSION) continue;
-      if (!entryOf(b).search && (entryOf(b).jurisdictions ?? ["AZ"]).includes(p.jurisdiction as never)) {
+      if (!entryOf(b).search && coversJurisdiction(entryOf(b), p.jurisdiction)) {
         targets.push({ broker: b });
       }
     }
@@ -264,10 +264,12 @@ export function dueOptOuts(
 }
 
 /** What an opt-out rests on: the person's state privacy law where there is one, else the site's own policy. */
-function legalFor(ctx: Context, personId: string, entry: BrokerEntry): { basis: string; law?: PrivacyLaw } {
+function legalFor(ctx: Context, personId: string, entry: BrokerEntry): { basis: string; legal?: OptOutJob["legal"] } {
   const p = ctx.db.select({ jurisdiction: person.jurisdiction }).from(person).where(eq(person.id, personId)).get();
   const law = p && privacyLawOf(p.jurisdiction);
-  return law ? { basis: "state_law", law } : { basis: entry.opt_out.legal_basis };
+  return law
+    ? { basis: "state_law", legal: { law: law.name, reason: law.reason } }
+    : { basis: entry.opt_out.legal_basis };
 }
 
 function queueHumanStep(ctx: Context, t: Target, b: BrokerRow, human: { step: HumanStep; say: string }, stamp: string) {
@@ -293,7 +295,7 @@ function queueHumanStep(ctx: Context, t: Target, b: BrokerRow, human: { step: Hu
       kind: human.step,
       ...t,
       requestId,
-      notes: `${b.name} needs a person for this opt-out. ${human.say} Start at ${where}.${legal.law ? ` For the reason, use: "${legal.law.reason}"` : ""} Mark the task done when it's sent, or skip it.`,
+      notes: `${b.name} needs a person for this opt-out. ${human.say} Start at ${where}.${legal.legal ? ` If asked why, say: "${legal.legal.reason}"` : ""} Mark the task done when it's sent, or skip it.`,
     });
     audit(tx, ctx.actor, "optout.human", "removal_request", requestId, { broker: b.slug, step: human.step, taskId });
   });
@@ -446,7 +448,7 @@ export function issueOptOut(ctx: Context, c: OptOutCandidate, now: Date, opts: R
     },
     fields,
     ...(files ? { files } : {}),
-    ...(legal.law ? { legal: { law: legal.law.name, reason: legal.law.reason } } : {}),
+    ...(legal.legal ? { legal: legal.legal } : {}),
     playbook: "agents/skills/opt-out.md",
     report: `pd report ${id} --result submitted`,
   };

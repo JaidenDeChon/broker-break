@@ -452,7 +452,7 @@ const SETUP_STEPS: { setting: string; appliesTo: (p: { jurisdiction: string }) =
   {
     setting: DROP_SETTING,
     appliesTo: (p) => p.jurisdiction === "CA",
-    notes: `File a California DROP request (free, run by the state): start at ${DROP_URL}. It checks California residency with the state's Identity Gateway or Login.gov, then asks for name, date of birth and ZIP code. Add every other name, email and phone number too, since brokers match exact values. One request reaches every data broker registered in California; they must delete the data and check again every 45 days, and it stays on until cancelled. Save the 8-digit DROP ID to check its status, and update the request when an email, phone or car changes. A family member may file it with the person's permission. Answer done once it's filed, or skip.`,
+    notes: `File a California DROP request (free, run by the state; registered brokers have had to act on it since August 1, 2026): start at ${DROP_URL}. It checks California residency with the state's Identity Gateway or Login.gov, then asks for name, date of birth and ZIP code. Add every other name, email and phone number too, since brokers match exact values. One request reaches every data broker registered in California; they must delete the data and check again every 45 days, and it stays on until cancelled. Save the 8-digit DROP ID to check its status, and update the request when an email, phone or car changes. A family member may file it with the person's permission. Answer done once it's filed, or skip.`,
   },
 ];
 
