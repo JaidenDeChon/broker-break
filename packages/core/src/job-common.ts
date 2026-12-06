@@ -61,6 +61,24 @@ export function identifiersFor(ctx: Context, personId: string): Ident[] {
     }));
 }
 
+/** What an agent may type into a search: every name and alias, and current cities. */
+export function searchTerms(ids: Ident[]) {
+  return {
+    names: [...new Set(ids.filter((i) => i.kind === "name" || i.kind === "alias").map((i) => i.value))],
+    cities: ids.filter((i) => i.kind === "city" && i.current).map((i) => i.value),
+  };
+}
+
+/** What an agent uses only to judge whether a result is this person. Never typed into a site. */
+export function matchHints(ids: Ident[], now: Date): { age?: number; pastCities: string[]; relatives: string[] } {
+  const dob = ids.find((i) => i.kind === "dob")?.value;
+  return {
+    ...(dob ? { age: ageFrom(dob, now) } : {}),
+    pastCities: ids.filter((i) => i.kind === "city" && !i.current).map((i) => i.value),
+    relatives: ids.filter((i) => i.kind === "relative").map((i) => i.value),
+  };
+}
+
 /** Active people with at least one name or alias: the only people a job can be built for. */
 export function searchablePeople(ctx: Context, personId?: string) {
   const active = ctx.db

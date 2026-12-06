@@ -31,9 +31,11 @@ export const TASK_DECISIONS: Record<TaskKind, readonly string[]> = {
   manual: ["done", "skip"],
   recheck: ["removed", "still_listed"],
   notice: ["ok"],
+  off_catalog: ["done", "not_me"],
+  setup: ["done", "skip"],
 };
 export const ALL_DECISIONS = [...new Set(Object.values(TASK_DECISIONS).flat())];
-const NEEDS_ANSWER: TaskKind[] = ["review_match", "approve", "recheck"];
+const NEEDS_ANSWER: TaskKind[] = ["review_match", "approve", "recheck", "off_catalog"];
 
 /**
  * Finishes a task with the person's answer, and moves the work on:
@@ -43,6 +45,8 @@ const NEEDS_ANSWER: TaskKind[] = ["review_match", "approve", "recheck"];
  *   as submitted and is rechecked after the turnaround; skip → the listing is marked failed
  *   (a broker-wide opt-out waits until the broker's recheck_days instead).
  * - recheck (by hand): removed or still_listed, as an agent's recheck would.
+ * - off_catalog (a site outside the catalog): done → the person opted out there, so the listing
+ *   counts as removed until a web search sees it again; not_me → dismissed.
  * Only people answer tasks; agents are refused.
  */
 export function completeTask(ctx: Context, id: string, opts: { decision?: string } = {}, now = new Date()) {
@@ -67,6 +71,13 @@ export function completeTask(ctx: Context, id: string, opts: { decision?: string
     else if (t.kind === "recheck" && t.requestId && t.listingId) {
       const l = tx.select().from(listing).where(eq(listing.id, t.listingId)).get();
       if (l) settleRecheck(tx, t.requestId, l, decision === "still_listed", stamp);
+    } else if (t.kind === "off_catalog") {
+      if (decision === "not_me") setListingStatus(tx, t.listingId, "dismissed", stamp);
+      else {
+        // No request to recheck: the person filed it themselves, and the next web search looks again.
+        setListingStatus(tx, t.listingId, "submitted", stamp);
+        setListingStatus(tx, t.listingId, "removed", stamp);
+      }
     } else if (t.requestId && decision === "done") markSent(tx, t.requestId, now);
     else if (t.requestId && decision === "skip") markSkippedByPerson(tx, t.requestId, now);
     tx.update(task).set({ doneAt: stamp, decision }).where(eq(task.id, id)).run();

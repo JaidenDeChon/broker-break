@@ -42,7 +42,7 @@ sources: [{ title: test, url: "https://example.org" }]
 
     const dry = pd("agent", "run", "--dry-run");
     expect(dry.dryRun).toBe(true);
-    expect(dry.due).toBe(1);
+    expect(dry.due).toBe(3); // the scan, a web search for Jane and the household's broker watch
     expect(dry.command).toContain("--strict-mcp-config");
     expect(dry.command[dry.command.indexOf("--disallowedTools") + 1]).toContain("Bash");
 

@@ -76,6 +76,8 @@ Also under **Campaign**:
 
 - **Check sites where someone is listed:** how often to look again at sites with an open listing, to see whether an opt-out worked or the listing came back. Weekly is the default.
 - **Search every site:** how often to search the whole catalog for new listings. Monthly is the default.
+- **Search the web:** how often the agent searches the open web for each person, to find sites the catalog doesn't cover. Monthly is the default.
+- **Look for new data brokers:** how often the agent checks a public list of brokers for sites the catalog is missing. This one is for the whole household. Monthly is the default.
 
 Each choice shows **Token usage: low, medium, high or very high**. That's a rough guide to how much of your Claude plan or API budget the agent will use. Checking more often finds things sooner and costs more.
 
@@ -97,6 +99,16 @@ Some steps need a person: a listing the agent isn't sure is them, a CAPTCHA, a p
 The **Board** shows every listing by where its removal stands: found, submitted, needs you, removed, reappeared or failed. Open a card to see the link, the screenshot the agent took, the opt-out requests with any confirmation numbers, and the history. **Listings** shows the same listings as a sortable table.
 
 When a removed listing comes back, it moves to **Reappeared** and a new opt-out is filed on its own. You get a heads-up, but nothing to do.
+
+### Sites outside the catalog
+
+The web search can find a person on a site the catalog doesn't cover. The agent can't opt out there, because nobody has written down how that site's opt-out works. You get a **Not in the catalog** step instead: open the link from the card, and if it's them, use the site's own opt-out and answer **Done**; otherwise answer **Not me**. If a later search finds the page again, you hear about it.
+
+When the new-broker check finds data brokers the catalog is missing, you get a heads-up listing them. Adding a site to the catalog is a file in `brokers/` (see `brokers/README.md`); a pull request is welcome.
+
+### Google's "Results about you"
+
+Each person also gets a one-time step to turn on Google's free [Results about you](https://myactivity.google.com/results-about-you) in their own Google account. Google then emails them when a search result shows their phone number, address or email, and lets them ask Google to remove it. No agent can do this, because it needs their Google sign-in.
 
 ## Opt-out email
 
