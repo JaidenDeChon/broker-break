@@ -8,7 +8,7 @@ How the dashboard looks and why. The tokens live in `packages/web/src/index.css`
 
 - **Name:** always "Broker Break", two words, title case. The CLI stays `pd`.
 - **Wordmark:** "Broker" in the text color, "**Break**" one weight heavier in `--primary`. Set with tight tracking (`tracking-tight`). Never in a gradient: text stays a solid, contrast-checked color.
-- **Mark:** one chain link snapped through the middle, tilted 45°, with small sparks at the break, on a rounded square (radius 9 of 32) filled with the brand gradient (`--brand-from` → `--brand-to`, top left to bottom right) and a faint white inner edge. The glyph is `--brand-ink`. Component: `BrandMark` / `Wordmark` in `components/brand.tsx`.
+- **Mark:** one chain link snapped through the middle, tilted 45°, with small sparks at the break, on a rounded square (radius 9 of 32) filled with the brand gradient (`--brand-from` → `--brand-to`, top left to bottom right; the horizontal version is the `bg-brand` utility) and a faint white inner edge. The glyph is `--brand-ink`. Component: `BrandMark` / `Wordmark` in `components/brand.tsx`.
 - **Clear space:** at least half the mark's width on every side. Minimum size 20px.
 - In high-contrast themes the gradient collapses to the solid primary.
 
@@ -32,7 +32,7 @@ Each theme defines the same set of tokens. The brand hue is **Signal indigo** wi
 - **Light / Dark:** the reference palettes above. Dark is charcoal with a hint of blue, not pure gray.
 - **OLED dark:** true black page, near-black cards (`#0b0b0f`). Shadows can't show on black, so depth comes from the lit top edge and a faint outer ring.
 - **Sepia light:** a deliberate exception to indigo. Its users chose it for warm, low-blue light, so primary and the brand gradient are burnt umber (`#7a4a12` → `#b4691f`) and shadows are brown-tinted.
-- **High-contrast light / dark:** no gradients, glows or soft shadows (`--elev-*: none`); borders are solid black or white and do all the separating. Primary is pure blue (`#0000b0`) or yellow (`#ffd400`).
+- **High-contrast light / dark:** no gradients, glows or soft shadows (`--elev-*` is an empty `0 0 #0000` shadow, so Tailwind rings still compose; `bg-brand` and the logo collapse to the solid primary; chart areas lose their fill); borders are solid black or white and do all the separating. Primary is pure blue (`#0000b0`) or yellow (`#ffd400`).
 
 Status colors (the lanes) are reserved for listing state. Each appears beside a text label or count, never alone.
 
@@ -57,7 +57,7 @@ Every raised surface has a lit top edge (the inset highlight), so things read as
 
 ## Motion
 
-- **Easing:** `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`). **Durations:** 120ms (exits), 200ms (hover, color), 320ms (entrances).
+- **Easing:** `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`). **Durations:** 120–200ms (exits: the overlay fades in 120ms, the drawer slides out in 200ms), 200ms (hover, color), 320ms (entrances).
 - **Patterns:** pages rise in 6px while fading in; the drawer slides in from the right over a blurred backdrop; interactive cards lift 2px on hover; buttons press down 1px.
 - **Reduced motion:** with `prefers-reduced-motion: reduce`, every animation and transition is cut to nothing. The "last check" pulse is hidden.
 - Charts don't animate: numbers should be readable the moment they appear.
@@ -66,7 +66,7 @@ Every raised surface has a lit top edge (the inset highlight), so things read as
 
 - **Series colors** come from the lane tokens in a fixed order (found, removed, reappeared, submitted, needs, failed), so they follow the theme and its contrast checks. A person keeps their color when the list is filtered.
 - **Never color alone:** multi-person lines also use dash patterns; segmented bars have a legend with labels and counts; every chart has a plain-language caption.
-- **Lines:** 2px, stepped (counts change in steps), with a soft vertical gradient fill from 28% to 0%.
+- **Lines:** 2px, stepped (counts change in steps), with a soft vertical gradient fill from 28% to 0% (none in high contrast).
 - **Bars:** 4px rounded tops anchored to the baseline, 2px gap between bars in a group.
 - **Axes and grid:** recessive. Dashed horizontal grid in `--border`, no vertical grid, no tick marks, 12px labels in `--muted-foreground`.
 - **Tooltips:** a raised card (`shadow-md`) with the date, a color dot, the series name and the value in tabular figures.

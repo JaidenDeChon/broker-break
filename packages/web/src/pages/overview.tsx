@@ -20,8 +20,8 @@ const WeeklyChart = lazy(() => import("../components/charts").then((m) => ({ def
 function Kpis({ stats }: { stats: Stats }) {
   const trend = useApi<Trend>("/trend?days=90");
   const spark = trend.data?.points.map((pt) => trend.data.people.reduce((n, p) => n + Number(pt[p.id] ?? 0), 0));
-  const monthAgo = spark?.at(-31);
-  const change = spark && monthAgo !== undefined ? stats.open - monthAgo : null;
+  // Both ends from the same series, so the change can't mix two calculations.
+  const change = spark && spark.length > 30 ? spark.at(-1)! - spark.at(-31)! : null;
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <KpiTile
@@ -51,7 +51,7 @@ function Kpis({ stats }: { stats: Stats }) {
         label="Time to removal"
         icon={Clock3}
         value={stats.medianDaysToRemoval === null ? "—" : `${stats.medianDaysToRemoval}d`}
-        sub="Median, from first seen to gone"
+        sub="Median, from opt-out sent to gone"
       />
       <KpiTile
         label="Waiting on you"

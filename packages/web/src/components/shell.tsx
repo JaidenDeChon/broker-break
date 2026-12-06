@@ -1,7 +1,7 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import { Activity, Columns3, Gauge, List, MessageSquare, Settings, SlidersHorizontal } from "lucide-react";
 import { type Status, type Task, useApi } from "../lib/api";
-import { dateTime } from "../lib/utils";
+import { cn, dateTime } from "../lib/utils";
 import { Wordmark } from "./brand";
 
 const NAV = [
@@ -54,17 +54,33 @@ export function Shell() {
             </li>
           ))}
         </ul>
-        <p className="mt-auto hidden items-center gap-2 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground shadow-xs md:flex">
-          <span className="relative flex size-2" aria-hidden>
-            <span className="absolute inset-0 animate-ping rounded-full bg-lane-removed opacity-60 motion-reduce:hidden" />
-            <span className="relative size-2 rounded-full bg-lane-removed" />
-          </span>
-          Last check: {dateTime(status.data?.schedulerLastTick)}
-        </p>
+        <SchedulerStatus lastTick={status.data?.schedulerLastTick} />
       </nav>
       <main id="main" className="min-w-0 flex-1">
         <Outlet />
       </main>
     </div>
+  );
+}
+
+/** The scheduler runs hourly by default; two missed runs means something's wrong. */
+const STALE_AFTER_MS = 2 * 60 * 60_000;
+
+/** When the scheduler last ran. The dot pulses only while it's keeping up, and the words say so either way. */
+function SchedulerStatus({ lastTick }: { lastTick: string | null | undefined }) {
+  const live = Boolean(lastTick && Date.now() - Date.parse(lastTick) < STALE_AFTER_MS);
+  return (
+    <p className="mt-auto hidden items-center gap-2 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground shadow-xs md:flex">
+      <span className="relative flex size-2 shrink-0" aria-hidden>
+        {live ? (
+          <span className="absolute inset-0 animate-ping rounded-full bg-lane-removed opacity-60 motion-reduce:hidden" />
+        ) : null}
+        <span className={cn("relative size-2 rounded-full", live ? "bg-lane-removed" : "bg-lane-needs")} />
+      </span>
+      <span>
+        {live ? "Running" : lastTick ? "Behind" : "Not run yet"}
+        <span className="block">Last check: {dateTime(lastTick)}</span>
+      </span>
+    </p>
   );
 }

@@ -41,7 +41,7 @@ function ThemePicker() {
             <span className="text-sm text-muted-foreground">{t.note}</span>
             {/* A peek at the theme: its brand gradient, a card and two lane colors. */}
             <span className="mt-2 flex gap-1.5" aria-hidden>
-              <span className="h-3 w-8 rounded-full bg-[linear-gradient(90deg,var(--brand-from),var(--brand-to))]" />
+              <span className="h-3 w-8 rounded-full bg-brand" />
               <span className="h-3 w-5 rounded-full border bg-card" />
               <span className="h-3 w-3 rounded-full bg-lane-found" />
               <span className="h-3 w-3 rounded-full bg-lane-removed" />

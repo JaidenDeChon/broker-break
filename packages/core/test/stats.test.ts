@@ -50,6 +50,27 @@ function addListing(personId: string, brokerSlug: string, status: ListingStatus,
   return id;
 }
 
+function addScan(
+  personId: string,
+  brokerSlug: string,
+  result: (typeof scan.$inferInsert)["result"],
+  purpose: "sweep" | "recheck",
+) {
+  ctx.db
+    .insert(scan)
+    .values({
+      id: newId("scn"),
+      personId,
+      brokerSlug,
+      agent: "test",
+      startedAt: at(-1),
+      finishedAt: at(-1),
+      result,
+      purpose,
+    })
+    .run();
+}
+
 function addRequest(personId: string, brokerSlug: string, values: Partial<typeof removalRequest.$inferInsert>) {
   ctx.db
     .insert(removalRequest)
@@ -58,50 +79,53 @@ function addRequest(personId: string, brokerSlug: string, values: Partial<typeof
 }
 
 test("dashboard stats count the household without decrypting anything", () => {
-  const p = addPerson(ctx, { displayName: "Jane", jurisdiction: "AZ", consent: true });
+  const p = addPerson(ctx, {
+    displayName: "Jane",
+    jurisdiction: "AZ",
+    consent: true,
+    identifiers: [{ kind: "name", value: "Jane Q Doe" }],
+  });
   addListing(p.id, "alpha", "found", at(-2));
-  addListing(p.id, "alpha", "needs_human", at(-40));
+  const stuck = addListing(p.id, "alpha", "needs_human", at(-40));
   addListing(p.id, "beta", "dismissed", at(-1));
   const gone = addListing(p.id, "beta", "removed", at(-10));
-  addRequest(p.id, "beta", { listingId: gone, outcome: "removed", outcomeAt: at(-6) });
-  addRequest(p.id, "alpha", { dueBy: at(-1) });
-  addRequest(p.id, "alpha", { dueBy: at(3) });
-  addRequest(p.id, "beta", { dueBy: at(20) });
+  const sentA = addListing(p.id, "alpha", "submitted", at(-30));
+  const sentB = addListing(p.id, "beta", "awaiting_confirmation", at(-30));
+  const sentC = addListing(p.id, "beta", "submitted", at(-30));
+  // Two removals, 4 and 6 days after their opt-outs went out: the median is 5.
+  addRequest(p.id, "beta", { listingId: gone, submittedAt: at(-10), outcome: "removed", outcomeAt: at(-6) });
+  addRequest(p.id, "alpha", { issuedAt: at(-8), outcome: "removed", outcomeAt: at(-2) });
+  addRequest(p.id, "alpha", { listingId: sentA, dueBy: at(-1) });
+  addRequest(p.id, "beta", { listingId: sentB, dueBy: at(3) });
+  addRequest(p.id, "beta", { listingId: sentC, dueBy: at(20) });
+  // The listing moved on to a person, so the scheduler will never recheck it: not counted.
+  addRequest(p.id, "alpha", { listingId: stuck, dueBy: at(-5) });
   for (const [result, purpose] of [
     ["found", "sweep"],
-    ["blocked", "sweep"],
     ["not_found", "recheck"],
   ] as const) {
-    ctx.db
-      .insert(scan)
-      .values({
-        id: newId("scn"),
-        personId: p.id,
-        brokerSlug: "alpha",
-        agent: "test",
-        startedAt: at(-1),
-        result,
-        purpose,
-      })
-      .run();
+    addScan(p.id, "alpha", result, purpose);
   }
+  // A blocked search got no answer, so beta isn't up to date.
+  addScan(p.id, "beta", "blocked", "sweep");
 
   const s = dashboardStats(ctx, NOW);
   expect(s).toMatchObject({
-    open: 2,
+    open: 5,
     removed: 1,
-    removalRate: 1 / 3,
-    medianDaysToRemoval: 4,
-    byStatus: { found: 1, needs_human: 1, dismissed: 1, removed: 1 },
-    topBrokers: [{ slug: "alpha", name: "ALPHA", open: 2 }],
+    removalRate: 1 / 6,
+    medianDaysToRemoval: 5,
+    byStatus: { found: 1, needs_human: 1, dismissed: 1, removed: 1, submitted: 2, awaiting_confirmation: 1 },
     rechecks: { overdue: 1, thisWeek: 1, later: 1 },
     scanResults: { found: 1, blocked: 1, not_found: 1, error: 0 },
-    // One person, two catalog brokers, only alpha swept.
-    coverage: { searched: 1, possible: 2 },
+    // One searchable person, two searchable brokers, only alpha answered.
+    coverage: { current: 1, possible: 2 },
   });
-  expect(s.rechecks.next.map((r) => r.broker)).toEqual(["ALPHA", "BETA"]);
+  expect(s.topBrokers[0]).toEqual({ slug: "alpha", name: "ALPHA", open: 3 });
+  // Overdue first.
+  expect(s.rechecks.next.map((r) => r.dueBy)).toEqual([at(-1), at(3), at(20)]);
   expect(s.weeks).toHaveLength(12);
-  expect(s.weeks.at(-1)).toEqual({ week: "2026-12-07", found: 1, removed: 0 });
+  expect(s.weeks.at(-1)).toEqual({ week: "2026-12-07", found: 1, removed: 1 });
   // The dismissed listing isn't counted as found; a removal lands in the week it happened.
   expect(s.weeks.at(-2)).toEqual({ week: "2026-11-30", found: 0, removed: 1 });
   expect(s.weeks.at(-3)).toEqual({ week: "2026-11-23", found: 1, removed: 0 });

@@ -1,11 +1,12 @@
-import { and, desc, eq, gte, inArray, isNotNull, isNull, notLike } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, notLike, sql } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
 import type { ListingStatus } from "./db/schema";
-import { broker, event, listing, person, removalRequest, SCAN_RESULTS, scan, task } from "./db/schema";
+import { broker, event, listing, removalRequest, SCAN_RESULTS, scan, task } from "./db/schema";
 import { PdError } from "./errors";
 import { EXPOSED } from "./listing-status";
 import { listPeople } from "./people";
+import { pendingRechecks, sweepCoverage } from "./scans";
 
 /** Numbers for the dashboard. Nothing here decrypts identifier values. */
 
@@ -71,17 +72,17 @@ export function exposureTrend(ctx: Context, days = 90, now = new Date()) {
 export function dashboardStats(ctx: Context, now = new Date()) {
   const nowIso = now.toISOString();
   const ago = (days: number) => new Date(now.getTime() - days * DAY).toISOString();
-  const brokers = ctx.db
-    .select({ slug: broker.slug, name: broker.name, inCatalog: broker.inCatalog })
-    .from(broker)
-    .all();
+  const brokers = ctx.db.select({ slug: broker.slug, name: broker.name }).from(broker).all();
   const nameOf = new Map(brokers.map((b) => [b.slug, b.name]));
   const listings = ctx.db
     .select({ id: listing.id, broker: listing.brokerSlug, status: listing.status, firstSeen: listing.firstSeen })
     .from(listing)
     .all();
   const removals = ctx.db
-    .select({ l: removalRequest.listingId, at: removalRequest.outcomeAt })
+    .select({
+      at: removalRequest.outcomeAt,
+      sent: sql<string>`coalesce(${removalRequest.submittedAt}, ${removalRequest.issuedAt})`,
+    })
     .from(removalRequest)
     .where(eq(removalRequest.outcome, "removed"))
     .all();
@@ -91,15 +92,16 @@ export function dashboardStats(ctx: Context, now = new Date()) {
   const open = listings.filter((l) => EXPOSED.includes(l.status)).length;
   const removed = byStatus.removed ?? 0;
 
-  // Days from first sighting to the removal that closed it, for listings that were removed.
-  const firstSeen = new Map(listings.map((l) => [l.id, l.firstSeen]));
+  // Days from an opt-out going out to its removal being confirmed.
   const durations = removals
-    .flatMap((r) => {
-      const seen = r.l ? firstSeen.get(r.l) : undefined;
-      return seen && r.at ? [(Date.parse(r.at) - Date.parse(seen)) / DAY] : [];
-    })
+    .flatMap((r) => (r.at ? [(Date.parse(r.at) - Date.parse(r.sent)) / DAY] : []))
     .sort((a, b) => a - b);
-  const median = durations.length ? durations[Math.floor((durations.length - 1) / 2)]! : null;
+  const mid = durations.length / 2;
+  const median = durations.length
+    ? durations.length % 2
+      ? durations[Math.floor(mid)]!
+      : (durations[mid - 1]! + durations[mid]!) / 2
+    : null;
 
   // Twelve weeks, oldest first, each starting on a Monday (UTC).
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
@@ -124,27 +126,21 @@ export function dashboardStats(ctx: Context, now = new Date()) {
     .slice(0, 6)
     .map(([slug, n]) => ({ slug, name: nameOf.get(slug) ?? slug, open: n }));
 
-  // Opt-outs sent and waiting for their recheck.
-  const pending = ctx.db
-    .select({ personId: removalRequest.personId, broker: removalRequest.brokerSlug, dueBy: removalRequest.dueBy })
-    .from(removalRequest)
-    .where(and(isNull(removalRequest.outcome), isNotNull(removalRequest.dueBy)))
-    .all()
-    .sort((a, b) => a.dueBy!.localeCompare(b.dueBy!));
+  // Opt-outs sent and waiting for their recheck, soonest (or most overdue) first.
+  const pending = pendingRechecks(ctx)
+    .map((r) => ({ personId: r.request.personId, broker: r.request.brokerSlug, dueBy: r.request.dueBy! }))
+    .sort((a, b) => a.dueBy.localeCompare(b.dueBy));
   const weekOut = new Date(now.getTime() + 7 * DAY).toISOString();
   const rechecks = {
-    overdue: pending.filter((r) => r.dueBy! < nowIso).length,
-    thisWeek: pending.filter((r) => r.dueBy! >= nowIso && r.dueBy! < weekOut).length,
-    later: pending.filter((r) => r.dueBy! >= weekOut).length,
-    next: pending
-      .filter((r) => r.dueBy! >= nowIso)
-      .slice(0, 5)
-      .map((r) => ({ personId: r.personId, broker: nameOf.get(r.broker) ?? r.broker, dueBy: r.dueBy! })),
+    overdue: pending.filter((r) => r.dueBy < nowIso).length,
+    thisWeek: pending.filter((r) => r.dueBy >= nowIso && r.dueBy < weekOut).length,
+    later: pending.filter((r) => r.dueBy >= weekOut).length,
+    next: pending.slice(0, 5).map((r) => ({ ...r, broker: nameOf.get(r.broker) ?? r.broker })),
   };
 
   // How the agents' searches went over the last 30 days. Many "blocked" means a site is fighting the browser.
   const scans = ctx.db
-    .select({ result: scan.result, person: scan.personId, broker: scan.brokerSlug, purpose: scan.purpose })
+    .select({ result: scan.result })
     .from(scan)
     .where(and(gte(scan.startedAt, ago(30)), isNotNull(scan.result)))
     .all();
@@ -152,27 +148,12 @@ export function dashboardStats(ctx: Context, now = new Date()) {
     SCAN_RESULTS.map((r) => [r, scans.filter((s) => s.result === r).length]),
   ) as Record<(typeof SCAN_RESULTS)[number], number>;
 
-  // Of every active person × catalog broker pair, how many were searched in the last 30 days.
-  const active = new Set(
-    ctx.db
-      .select({ id: person.id })
-      .from(person)
-      .where(eq(person.active, true))
-      .all()
-      .map((p) => p.id),
-  );
-  const catalog = new Set(brokers.filter((b) => b.inCatalog).map((b) => b.slug));
-  const searched = new Set(
-    scans
-      .filter((s) => s.purpose === "sweep" && active.has(s.person) && catalog.has(s.broker))
-      .map((s) => `${s.person}:${s.broker}`),
-  );
-
   return {
     open,
     removed,
     /** Share of listings ever found (not counting "not them") that are gone. */
     removalRate: open + removed ? removed / (open + removed) : null,
+    /** Median days from an opt-out going out to its removal being confirmed. */
     medianDaysToRemoval: median === null ? null : Math.round(median * 10) / 10,
     waitingOnYou: ctx.db.select({ id: task.id }).from(task).where(isNull(task.doneAt)).all().length,
     byStatus,
@@ -180,7 +161,8 @@ export function dashboardStats(ctx: Context, now = new Date()) {
     topBrokers,
     rechecks,
     scanResults,
-    coverage: { searched: searched.size, possible: active.size * catalog.size },
+    /** Person-site pairs a sweep covers, and how many were searched within the person's sweep interval. */
+    coverage: sweepCoverage(ctx, now),
   };
 }
 

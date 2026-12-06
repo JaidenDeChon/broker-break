@@ -92,7 +92,7 @@ export function Sparkline({ values, className }: { values: number[]; className?:
           <stop offset="1" stopColor="var(--primary)" stopOpacity="0" />
         </linearGradient>
       </defs>
-      <path d={`${line} L${w} ${h} L0 ${h} Z`} fill={`url(#${id})`} />
+      <path d={`${line} L${w} ${h} L0 ${h} Z`} fill={`url(#${id})`} className="hc:hidden" />
       <path d={line} fill="none" stroke="var(--primary)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
@@ -171,10 +171,7 @@ export function TopBrokers({ brokers }: { brokers: Stats["topBrokers"] }) {
             <span className="font-semibold tabular-nums">{b.open}</span>
           </span>
           <span className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
-            <span
-              className="block h-full rounded-full bg-[linear-gradient(90deg,var(--brand-from),var(--brand-to))]"
-              style={{ width: `${(b.open / max) * 100}%` }}
-            />
+            <span className="block h-full rounded-full bg-brand" style={{ width: `${(b.open / max) * 100}%` }} />
           </span>
         </li>
       ))}
@@ -262,17 +259,22 @@ const SCAN_PARTS = [
 
 /** How much of the catalog was searched lately, and how those searches went. */
 export function AgentHealth({ scans, coverage }: { scans: Stats["scanResults"]; coverage: Stats["coverage"] }) {
-  const share = coverage.possible ? coverage.searched / coverage.possible : null;
+  const share = coverage.possible ? coverage.current / coverage.possible : null;
   const total = SCAN_PARTS.reduce((n, p) => n + scans[p.id], 0);
   const trouble = total ? (scans.blocked + scans.error) / total : 0;
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center gap-4">
-        <Ring value={share} label="of sites searched" />
-        <p className="text-sm text-muted-foreground">
-          <span className="font-semibold text-foreground tabular-nums">{coverage.searched}</span> of{" "}
-          <span className="tabular-nums">{coverage.possible}</span> person-and-site pairs searched in the last 30 days.
-        </p>
+        <Ring value={share} label="of searches up to date" />
+        {coverage.possible === 0 ? (
+          <p className="text-sm text-muted-foreground">Nobody can be searched yet: each person needs a name.</p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            <span className="font-semibold text-foreground tabular-nums">{coverage.current}</span> of{" "}
+            <span className="tabular-nums">{coverage.possible}</span> person-and-site searches are up to date, by each
+            person's sweep schedule.
+          </p>
+        )}
       </div>
       <SegmentedBar
         parts={SCAN_PARTS.map((p) => ({ ...p, value: scans[p.id] }))}
