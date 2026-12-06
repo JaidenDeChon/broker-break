@@ -101,10 +101,7 @@ function personOnlyStep(entry: BrokerEntry): { step: HumanStep; say: string } | 
     const id = o.steps.find((s) => s.action === "human" && s.task === "id_upload");
     return {
       step: "manual",
-      say:
-        id && "say" in id
-          ? id.say
-          : "This site's opt-out starts from a photo of your face; do it on the site yourself.",
+      say: id && "say" in id ? id.say : "This site's opt-out starts from a photo of the person's face.",
     };
   }
   for (const s of o.steps) {

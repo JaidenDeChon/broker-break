@@ -3,6 +3,8 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
+import { parse } from "yaml";
+import { brokerSchema } from "../src/catalog/schema";
 import { type Context, initialize, openContext } from "../src/context";
 import { listing, removalRequest } from "../src/db/schema";
 import {
@@ -419,12 +421,19 @@ describe("review fixes", () => {
       false,
     ).replace("category: people_search", "category: face_search");
     catalog({ faceco: face });
-    jane();
+    const p = jane();
     expect(optOutOf(day(0))).toBeNull();
     queueHumanSteps(ctx, day(0));
     const [t] = listTasks(ctx);
     expect(t).toMatchObject({ kind: "manual", brokerSlug: "faceco" });
     expect(t!.notes).toContain("photo of your face");
+    // No search, so no scans or rechecks: agents never visit the site at all.
+    expect(() => addListing(ctx, p.id, "faceco", "https://faceco.com/r/1")).toThrow("can't be searched");
+    const searchable = yaml("faceco", "  method: form\n  url: https://faceco.com/optout").replace(
+      "category: people_search",
+      "category: face_search",
+    );
+    expect(() => brokerSchema.parse(parse(searchable))).toThrow("face search sites can't have a search");
   });
 
   test("awaiting confirmation asks a person to click the link, and rechecks after", () => {
