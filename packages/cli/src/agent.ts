@@ -1,6 +1,15 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { playwrightMcpServer, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
 import {
   type Context,
@@ -9,6 +18,7 @@ import {
   PdError,
   queueHumanSteps,
   readSecret,
+  resolveSetting,
   syncCatalogIfChanged,
 } from "@broker-break/core";
 
@@ -77,52 +87,155 @@ function agentInstructions(): string {
   ].join("\n");
 }
 
-export async function runAgent(ctx: Context, opts: AgentRunOptions) {
-  // Confirmation links become jobs; steps only a person can do are queued even when no agent job is due.
-  // A dry run only reads.
-  let mail = null;
-  if (!opts.prepared) {
-    syncCatalogIfChanged(ctx);
-    mail = opts.dryRun ? null : await checkMail(ctx).catch(() => null);
-    if (!opts.dryRun) queueHumanSteps(ctx);
-  }
-  const due = countDue(ctx);
-  if (due === 0) return { ran: false, reason: "Nothing is due.", due, ...(mail ? { mail } : {}) };
+// Belt and braces: --restricted and dontAsk already refuse anything not allowed.
+const DISALLOWED_TOOLS =
+  "Bash,PowerShell,Edit,Write,Read,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Task,Agent,Skill,LSP";
+const WORK_PREFIX = "pd-agent-";
+const HOST_PREFIX = "pd-host-";
+/** Stand-ins in the host's argument list for files the host script writes. */
+const SYSTEM_FILE = "{system_file}";
+const MCP_FILE = "{mcp_file}";
 
-  const credential = opts.dryRun ? {} : readCredential();
-  const work = mkdtempSync(join(tmpdir(), "pd-agent-"));
+/** Catalog sync, mail and person-only steps, before counting what's due. A dry run only reads. */
+async function prepare(ctx: Context, dryRun = false) {
+  syncCatalogIfChanged(ctx);
+  const mail = dryRun ? null : await checkMail(ctx).catch(() => null);
+  if (!dryRun) queueHumanSteps(ctx);
+  return mail;
+}
+
+type McpServer = { command: string; args: string[] };
+
+/**
+ * Everything one agent run needs, for Claude Code started here or on the
+ * person's computer: a private work folder (screenshots, files a job hands
+ * out), the two MCP servers, the instructions, and one argument list. The
+ * arguments allow only the two servers' named tools: --restricted drops
+ * command-running tools and ignores the person's own settings, hooks and
+ * plugins, dontAsk refuses anything not allowed instead of asking, and no
+ * transcript is saved (on a host it would hold personal details in plain
+ * text). `wrap` changes how each server starts (from the host, through
+ * docker compose exec).
+ */
+function agentPlan(maxJobs: number, prefix: string, wrap: (s: McpServer) => McpServer = (s) => s) {
+  const work = mkdtempSync(join(tmpdir(), prefix));
   const outputDir = join(work, "evidence");
   mkdirSync(outputDir, { mode: 0o700 });
-  const mcpConfig = join(work, "mcp.json");
-  writeFileSync(
-    mcpConfig,
-    JSON.stringify({
-      mcpServers: {
-        "broker-break": {
-          command: "pd",
-          args: ["--actor", "claude-code", "mcp", "--max-jobs", String(opts.maxJobs), "--files-dir", outputDir],
-        },
-        playwright: playwrightMcpServer({ outputDir }),
-      },
-    }),
-  );
-  const prompt = `Work through due jobs: call next_job, do the job, call report_job, and repeat. Stop after ${opts.maxJobs} jobs or when next_job returns no job. Save screenshots under ${outputDir}; files a job hands out are there too. End with a one-line summary of how many jobs you did and their results, without any personal details.`;
+  const mcp = {
+    mcpServers: {
+      "broker-break": wrap({
+        command: "pd",
+        args: ["--actor", "claude-code", "mcp", "--max-jobs", String(maxJobs), "--files-dir", outputDir],
+      }),
+      playwright: wrap(playwrightMcpServer({ outputDir })),
+    },
+  };
+  const prompt = `Work through due jobs: call next_job, do the job, call report_job, and repeat. Stop after ${maxJobs} jobs or when next_job returns no job. Save screenshots under ${outputDir}; files a job hands out are there too. End with a one-line summary of how many jobs you did and their results, without any personal details.`;
   const args = [
-    opts.claude ?? "claude",
     "-p",
     prompt,
-    "--append-system-prompt",
-    agentInstructions(),
+    "--append-system-prompt-file",
+    SYSTEM_FILE,
     "--mcp-config",
-    mcpConfig,
+    MCP_FILE,
     "--strict-mcp-config",
+    "--restricted",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--no-session-persistence",
     "--allowedTools",
     ALLOWED_TOOLS.join(","),
     "--disallowedTools",
-    "Bash,Edit,Write,Read,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Task",
+    DISALLOWED_TOOLS,
     "--output-format",
     "json",
   ];
+  return { work, parts: { system: agentInstructions(), mcp: JSON.stringify(mcp), args: args.join("\n") } };
+}
+
+type HostPart = keyof ReturnType<typeof agentPlan>["parts"];
+const HOST_PARTS: HostPart[] = ["system", "mcp", "args"];
+const PLAN_FILE = "plan.json";
+
+/** Host runs' work folders, oldest first. */
+function hostWorks() {
+  return readdirSync(tmpdir())
+    .filter((f) => f.startsWith(HOST_PREFIX))
+    .map((f) => join(tmpdir(), f))
+    .map((dir) => ({ dir, age: Date.now() - statSync(dir).mtimeMs }));
+}
+
+/** A host run's work folder that host-plan made, or nothing: host commands take a path from outside. */
+function ownWork(work: string): string {
+  const dir = resolve(work);
+  if (
+    dirname(dir) !== resolve(tmpdir()) ||
+    !basename(dir).startsWith(HOST_PREFIX) ||
+    !existsSync(join(dir, PLAN_FILE))
+  ) {
+    throw new PdError("invalid_args", "That isn't a host agent work folder.");
+  }
+  return dir;
+}
+
+/**
+ * For an agent on the person's computer (scripts/host-agent.sh): prepares a
+ * run inside the container and keeps its parts in the work folder. Claude
+ * Code on the host then starts both MCP servers in the container, so the key,
+ * the data and the browser never leave it. One run at a time: a folder older
+ * than a run may last was left by a run that didn't finish, and is removed.
+ */
+export async function planHostRun(ctx: Context, maxJobs: number) {
+  if (!resolveSetting(ctx, "agent.on_host")) {
+    throw new PdError("agent_in_container", 'The agent runs in the container. Turn on "agent.on_host" first.');
+  }
+  for (const w of hostWorks()) {
+    if (w.age < AGENT_TIMEOUT_MINUTES * 60_000) {
+      throw new PdError("agent_busy", "Another run from this computer is still going.");
+    }
+    rmSync(w.dir, { recursive: true, force: true });
+  }
+  await prepare(ctx);
+  const due = countDue(ctx);
+  if (due === 0) return { due };
+  const plan = agentPlan(maxJobs, HOST_PREFIX, (s) => ({
+    command: "docker",
+    // The host script sets COMPOSE_FILE, since Claude Code runs in an empty folder.
+    args: ["compose", "exec", "-T", "app", s.command, ...s.args],
+  }));
+  writeFileSync(join(plan.work, PLAN_FILE), JSON.stringify(plan.parts), { mode: 0o600 });
+  return { due, work: plan.work, parts: HOST_PARTS };
+}
+
+/** One part of a host run's plan, as plain text for a file. */
+export function hostPart(work: string, part: string): string {
+  if (!(HOST_PARTS as string[]).includes(part)) throw new PdError("invalid_args", `Parts: ${HOST_PARTS.join(", ")}.`);
+  return JSON.parse(readFileSync(join(ownWork(work), PLAN_FILE), "utf8"))[part];
+}
+
+/** Removes a host run's work folder; screenshots were sealed into the vault as they were reported. */
+export function finishHostRun(work: string) {
+  rmSync(ownWork(work), { recursive: true, force: true });
+  return { removed: true };
+}
+
+export async function runAgent(ctx: Context, opts: AgentRunOptions) {
+  // Confirmation links become jobs; steps only a person can do are queued even when no agent job is due.
+  const mail = opts.prepared ? null : await prepare(ctx, opts.dryRun);
+  const due = countDue(ctx);
+  if (due === 0) return { ran: false, reason: "Nothing is due.", due, ...(mail ? { mail } : {}) };
+  if (resolveSetting(ctx, "agent.on_host")) {
+    return { ran: false, reason: "The agent runs on your computer (agent.on_host), not in the container.", due };
+  }
+
+  const credential = opts.dryRun ? {} : readCredential();
+  const { work, parts } = agentPlan(opts.maxJobs, WORK_PREFIX);
+  const files: Record<string, string> = { [SYSTEM_FILE]: join(work, "system.md"), [MCP_FILE]: join(work, "mcp.json") };
+  writeFileSync(files[SYSTEM_FILE]!, parts.system);
+  writeFileSync(files[MCP_FILE]!, parts.mcp);
+  const args = [opts.claude ?? "claude", ...parts.args.split("\n").map((a) => files[a] ?? a)];
   if (opts.dryRun) {
     rmSync(work, { recursive: true, force: true });
     return { ran: false, dryRun: true, due, command: args.map((a) => (a.length > 120 ? `${a.slice(0, 117)}...` : a)) };

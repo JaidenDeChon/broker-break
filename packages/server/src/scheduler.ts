@@ -69,7 +69,7 @@ export async function tick(ctx: Context, opts: SchedulerOptions = {}, now = new 
     setSetting(ctx.db, LAST_TICK, result.at);
     audit(ctx.db, ctx.actor, "scheduler.tick", "scheduler", null, {
       due: result.due ?? null,
-      ranAgent: Boolean(result.agent),
+      ranAgent: Boolean((result.agent as { ran?: boolean } | undefined)?.ran),
       agentError: Boolean(result.agentError),
       error: Boolean(result.error),
     });

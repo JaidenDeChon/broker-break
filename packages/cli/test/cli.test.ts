@@ -106,4 +106,46 @@ describe("pd", () => {
     expect(r.code).toBe(0);
     expect(r.json.ok).toBe(true);
   });
+
+  test("a run on the host: only once a person turns it on, and both tools start in the container", () => {
+    pd("person", "add", "--name", "Jo", "--legal-name", "Jo Doe", "--city", "Tempe, AZ", "--state", "AZ", "--consent");
+    expect(pd("agent", "host-plan").json.error.code).toBe("agent_in_container");
+    expect(pd("--actor", "claude-code", "settings", "set", "agent.on_host", "true").json.error.code).toBe(
+      "person_only",
+    );
+    expect(pd("settings", "set", "agent.on_host", "true").code).toBe(0);
+    const r = pd("agent", "run").json;
+    expect(r.ran).toBe(false);
+    expect(r.reason).toContain("on your computer");
+
+    const plan = pd("agent", "host-plan", "--max-jobs", "3").json;
+    expect(plan.due).toBeGreaterThan(0);
+    expect(pd("agent", "host-plan").json.error.code).toBe("agent_busy"); // one run at a time
+    const part = (name: string, work = plan.work) =>
+      Bun.spawnSync(["bun", CLI, "agent", "host-part", work, name], { env }).stdout.toString();
+    const mcp = JSON.parse(part("mcp"));
+    for (const server of Object.values(mcp.mcpServers) as { command: string; args: string[] }[]) {
+      expect(server.command).toBe("docker");
+      expect(server.args.slice(0, 4)).toEqual(["compose", "exec", "-T", "app"]);
+    }
+    expect(mcp.mcpServers["broker-break"].args).toContain("claude-code");
+    expect(part("system")).toContain("Broker Break agent");
+    const args = part("args").split("\n");
+    expect(args[1]).toContain("Stop after 3 jobs");
+    for (const flag of [
+      "--restricted",
+      "--no-session-persistence",
+      "--strict-mcp-config",
+      "{system_file}",
+      "{mcp_file}",
+    ]) {
+      expect(args).toContain(flag);
+    }
+    expect(args[args.indexOf("--permission-mode") + 1]).toBe("dontAsk");
+    expect(args[args.indexOf("--disallowedTools") + 1]).toContain("PowerShell");
+    expect(part("nope")).toContain("invalid_args");
+    expect(part("mcp", root)).toContain("invalid_args"); // only folders host-plan made
+    expect(pd("agent", "host-done", plan.work).json).toEqual({ removed: true });
+    expect(pd("agent", "host-done", plan.work).json.error.code).toBe("invalid_args");
+  }, 30_000);
 });
