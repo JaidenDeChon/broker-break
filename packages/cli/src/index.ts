@@ -70,7 +70,7 @@ import {
 } from "@broker-break/core";
 import { serve, setPassword } from "@broker-break/server";
 import { Command, Option } from "commander";
-import { finishHostRun, hostPart, planHostRun, runAgent } from "./agent";
+import { finishHostRun, hostModelLines, hostPart, planHostRun, runAgent } from "./agent";
 import { serveMcp } from "./mcp";
 
 /**
@@ -752,13 +752,25 @@ agentCmd
   });
 
 agentCmd
+  .command("host-model")
+  .description("For scripts/host-agent.sh: the model settings from PD_OLLAMA_URL and PD_AGENT_MODEL, as lines")
+  .action(() => {
+    try {
+      process.stdout.write(hostModelLines(process.env));
+    } catch (e) {
+      printError(e);
+      process.exitCode = 1;
+    }
+  });
+
+agentCmd
   .command("host-done <work>")
   .description("For scripts/host-agent.sh: remove a finished run's work folder")
   .action(run(async (work: string) => finishHostRun(work)));
 
 agentCmd
   .command("run")
-  .description("Start Claude Code in this container to work through due jobs (needs secrets/claude_token)")
+  .description("Start Claude Code in this container to work through due jobs (needs secrets/claude_token, or Ollama)")
   .option("--max-jobs <n>", "stop after this many jobs", "10")
   .option("--dry-run", "show what would run without starting the agent", false)
   .action(

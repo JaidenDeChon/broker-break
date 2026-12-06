@@ -52,9 +52,70 @@ export interface AgentRunOptions {
 
 export const AGENT_TIMEOUT_MINUTES = 60;
 
-function readCredential(): Record<string, string> {
-  if (process.env.CLAUDE_CODE_OAUTH_TOKEN) return { CLAUDE_CODE_OAUTH_TOKEN: process.env.CLAUDE_CODE_OAUTH_TOKEN };
-  if (process.env.ANTHROPIC_API_KEY) return { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY };
+/** Variables that pick Claude Code's endpoint, credential or models: only agentModel's reach the agent. */
+const isModelVar = (k: string) =>
+  k.startsWith("ANTHROPIC_") || k.startsWith("CLAUDE_CODE_USE_") || k === "CLAUDE_CODE_OAUTH_TOKEN";
+
+/**
+ * Where the agent's model runs. Ollama (PD_OLLAMA_URL and PD_AGENT_MODEL):
+ * Claude Code talks to a local model through Ollama's Anthropic-compatible
+ * API, so nothing goes to a cloud model and no token is needed. Otherwise
+ * Claude, with the token from secrets/claude_token.
+ */
+export function agentModel(env: Record<string, string | undefined> = process.env): {
+  env: Record<string, string>;
+  args: string[];
+} {
+  const ollama = env.PD_OLLAMA_URL?.trim();
+  const model = env.PD_AGENT_MODEL?.trim();
+  if (ollama) {
+    if (!URL.canParse(ollama) || !/^https?:$/.test(new URL(ollama).protocol)) {
+      throw new PdError("agent_not_configured", "PD_OLLAMA_URL should look like http://host.docker.internal:11434.");
+    }
+    if (!model) {
+      throw new PdError(
+        "agent_not_configured",
+        "With Ollama, set PD_AGENT_MODEL to a tool-capable model, like qwen3.5.",
+      );
+    }
+    // The point of Ollama here is keeping personal details off other servers.
+    if (/(^|[-:])cloud$/i.test(model) || /(^|\.)ollama\.com$/i.test(new URL(ollama).hostname)) {
+      throw new PdError("agent_not_configured", "Use a model running on your own computer, not an Ollama cloud model.");
+    }
+    return {
+      env: {
+        ANTHROPIC_BASE_URL: ollama,
+        ANTHROPIC_AUTH_TOKEN: "ollama",
+        ANTHROPIC_API_KEY: "",
+        // Claude Code's side calls use these names; Ollama only has the one model.
+        ANTHROPIC_DEFAULT_HAIKU_MODEL: model,
+        ANTHROPIC_DEFAULT_SONNET_MODEL: model,
+        ANTHROPIC_DEFAULT_OPUS_MODEL: model,
+        CLAUDE_CODE_SUBAGENT_MODEL: model,
+        // No telemetry or error reports to Anthropic either.
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      },
+      args: ["--model", model],
+    };
+  }
+  return { env: readCredential(env), args: model ? ["--model", model] : [] };
+}
+
+/**
+ * For the host scripts: the model settings as lines, "env=KEY=VALUE" and
+ * "arg=VALUE", so the checks and variables live here only. On the host,
+ * Claude uses the person's own login, so only Ollama sets variables.
+ */
+export function hostModelLines(env: Record<string, string | undefined>): string {
+  const m = env.PD_OLLAMA_URL?.trim()
+    ? agentModel(env)
+    : { env: {}, args: env.PD_AGENT_MODEL?.trim() ? ["--model", env.PD_AGENT_MODEL.trim()] : [] };
+  return [...Object.entries(m.env).map(([k, v]) => `env=${k}=${v}`), ...m.args.map((a) => `arg=${a}`)].join("\n");
+}
+
+function readCredential(env: Record<string, string | undefined>): Record<string, string> {
+  if (env.CLAUDE_CODE_OAUTH_TOKEN) return { CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN };
+  if (env.ANTHROPIC_API_KEY) return { ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY };
   const token = readSecret("claude_token", { fileVar: "PD_CLAUDE_TOKEN_FILE" });
   if (!token) throw new PdError("agent_not_configured", `No Claude credential. ${MISSING_TOKEN}`);
   return token.startsWith("sk-ant-api") ? { ANTHROPIC_API_KEY: token } : { CLAUDE_CODE_OAUTH_TOKEN: token };
@@ -230,12 +291,12 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
     return { ran: false, reason: "The agent runs on your computer (agent.on_host), not in the container.", due };
   }
 
-  const credential = opts.dryRun ? {} : readCredential();
+  const model = opts.dryRun ? { env: {}, args: [] } : agentModel();
   const { work, parts } = agentPlan(opts.maxJobs, WORK_PREFIX);
   const files: Record<string, string> = { [SYSTEM_FILE]: join(work, "system.md"), [MCP_FILE]: join(work, "mcp.json") };
   writeFileSync(files[SYSTEM_FILE]!, parts.system);
   writeFileSync(files[MCP_FILE]!, parts.mcp);
-  const args = [opts.claude ?? "claude", ...parts.args.split("\n").map((a) => files[a] ?? a)];
+  const args = [opts.claude ?? "claude", ...parts.args.split("\n").map((a) => files[a] ?? a), ...model.args];
   if (opts.dryRun) {
     rmSync(work, { recursive: true, force: true });
     return { ran: false, dryRun: true, due, command: args.map((a) => (a.length > 120 ? `${a.slice(0, 117)}...` : a)) };
@@ -244,7 +305,12 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
   try {
     const proc = Bun.spawn(args, {
       cwd: work,
-      env: { ...process.env, ...credential, DISABLE_AUTOUPDATER: "1" },
+      // Only the chosen model's credential: a Claude token in the environment must not reach Ollama, or the reverse.
+      env: {
+        ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !isModelVar(k))),
+        ...model.env,
+        DISABLE_AUTOUPDATER: "1",
+      },
       stdout: "pipe",
       stderr: "pipe",
     });

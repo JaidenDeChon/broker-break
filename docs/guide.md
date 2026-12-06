@@ -90,6 +90,22 @@ The built-in agent is Claude Code, running inside the container with only two to
 
 Then the app checks every hour for due work and starts the agent when there is some. **Check now** on the Overview page starts a check right away. Without a token, the app still tracks everything and queues the steps that need you, but nothing searches or files opt-outs.
 
+### Use a local model (Ollama) instead of Claude
+
+The agent can use a model running on your own computer through [Ollama](https://docs.ollama.com/integrations/claude-code), so searches and personal details never go to a cloud model and no Claude token is needed. Claude Code still drives it, with the same tools and limits; Ollama answers in Claude's place.
+
+1. Install Ollama and pull a model that can call tools, such as `ollama pull qwen3.5`. Cloud models (names ending in `cloud`) run on Ollama's servers, so Broker Break refuses them.
+2. Give it a large context window: Ollama's default is too small for the agent's instructions and web pages, and it drops the overflow without saying so. Set `OLLAMA_CONTEXT_LENGTH=65536` (or more) where Ollama starts. With the usual Linux install that's `sudo systemctl edit ollama`, adding `Environment="OLLAMA_CONTEXT_LENGTH=65536"` under `[Service]`; on macOS and Windows, set it as a user environment variable and restart Ollama.
+3. Let the container reach it. Docker Desktop (macOS and Windows) does this already. On Linux, Ollama listens only on `127.0.0.1`, which the container can't reach: in the same `systemctl edit ollama`, add `Environment="OLLAMA_HOST=172.17.0.1"` (Docker's bridge address; `ip addr show docker0` shows yours). Avoid `0.0.0.0`: Ollama has no password, so that lets anyone on your network use it.
+4. Add two lines to `.env` next to `compose.yaml`, then run `docker compose up -d`:
+
+   ```sh
+   PD_OLLAMA_URL=http://host.docker.internal:11434
+   PD_AGENT_MODEL=qwen3.5
+   ```
+
+Remove them to go back to Claude. Claude Code's own error reports and telemetry are turned off in this mode too. Smaller models make more mistakes: expect more matches sent to you for review and more jobs reported as needing a person. With the agent on your computer (below), set the same two variables when running the script instead, with Ollama's local address: `PD_OLLAMA_URL=http://localhost:11434 PD_AGENT_MODEL=qwen3.5 ./scripts/host-agent.sh` (`-OllamaUrl` and `-Model` on Windows).
+
 ### Run the agent on your computer instead
 
 If you'd rather Claude Code ran on your own computer, signed in as you (no token in `secrets/`), turn on **Settings > Run the agent on my computer**. The app then stops starting agent runs, and you run `scripts/host-agent.sh` (`scripts\host-agent.ps1` on Windows) from the Broker Break folder whenever you like. It asks the app what's due, starts Claude Code with the same limits as the built-in agent, and points both of its tools into the container, so your data, the key and the browser stay there. Claude Code runs in an empty folder with only those tools: your own Claude Code settings, hooks and plugins aren't loaded, and it keeps no transcript, since one would hold personal details. One run goes at a time; a run that died is cleaned up after an hour. It needs Claude Code installed and the app running.

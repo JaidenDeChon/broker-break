@@ -27,6 +27,15 @@ services:
     # The dashboard, on this computer only: http://localhost:4321
     ports:
       - "127.0.0.1:4321:4321"
+    # Optional: a local model through Ollama instead of Claude. Set both in
+    # .env next to this file, e.g. PD_OLLAMA_URL=http://host.docker.internal:11434
+    # and PD_AGENT_MODEL=qwen3.5. See docs/guide.md.
+    environment:
+      PD_OLLAMA_URL: ${PD_OLLAMA_URL:-}
+      PD_AGENT_MODEL: ${PD_AGENT_MODEL:-}
+    # Lets the container reach Ollama on this computer on Linux too.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
   # Optional: posts tasks to Discord and takes answers from replies.
   # Start it with: docker compose --profile discord up -d
   discord:
