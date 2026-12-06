@@ -1,8 +1,8 @@
 import { and, eq } from "drizzle-orm";
-import type { Db } from "./db";
+import type { Db, Tx } from "./db";
 import { settings } from "./db/schema";
 
-export function getSetting<T>(db: Db, key: string, personId = ""): T | undefined {
+export function getSetting<T>(db: Db | Tx, key: string, personId = ""): T | undefined {
   const row = db
     .select()
     .from(settings)
@@ -11,7 +11,7 @@ export function getSetting<T>(db: Db, key: string, personId = ""): T | undefined
   return row?.value as T | undefined;
 }
 
-export function setSetting(db: Db, key: string, value: unknown, personId = ""): void {
+export function setSetting(db: Db | Tx, key: string, value: unknown, personId = ""): void {
   db.insert(settings)
     .values({ personId, key, value })
     .onConflictDoUpdate({

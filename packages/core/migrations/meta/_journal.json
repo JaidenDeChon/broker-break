@@ -50,6 +50,13 @@
       "when": 1796522401580,
       "tag": "0006_listing_status_changed",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796525115924,
+      "tag": "0007_web_jobs",
+      "breakpoints": true
     }
   ]
 }

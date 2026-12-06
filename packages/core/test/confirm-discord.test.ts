@@ -29,7 +29,7 @@ import {
 } from "../src/jobs";
 import { addPerson, setMailbox, setOptOutEmail } from "../src/people";
 import { listTasks } from "../src/tasks";
-import { tempPaths } from "./helpers";
+import { quietMonitoring, tempPaths } from "./helpers";
 
 const SPOKEO = `
 slug: confirmco
@@ -82,6 +82,7 @@ function awaiting(mailbox = true) {
     identifiers: [{ kind: "name", value: "Jane Q Doe" }],
   });
   setOptOutEmail(ctx, p.id, "jane.optout@example.com");
+  quietMonitoring(ctx, p.id);
   if (mailbox) {
     setMailbox(ctx, p.id, { host: "imap.example.com", port: 993, user: "jane", password: "pw", secure: true });
   }

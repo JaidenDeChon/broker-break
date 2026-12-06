@@ -1,4 +1,4 @@
-import { isNull, sql } from "drizzle-orm";
+import { eq, isNull, sql } from "drizzle-orm";
 import type { Context } from "./context";
 import { broker, listing, person, task } from "./db/schema";
 import { ENABLED_JURISDICTIONS } from "./jurisdictions";
@@ -16,7 +16,8 @@ export function status(ctx: Context) {
     .groupBy(listing.status)
     .all();
   const openTasks = ctx.db.select({ n: sql<number>`count(*)` }).from(task).where(isNull(task.doneAt)).get();
-  const brokers = ctx.db.select({ n: sql<number>`count(*)` }).from(broker).get();
+  // Placeholders for sites outside the catalog (found by web search) aren't catalog sites.
+  const brokers = ctx.db.select({ n: sql<number>`count(*)` }).from(broker).where(eq(broker.inCatalog, true)).get();
   const activePeople = people.find((p) => p.active)?.n ?? 0;
   const inactivePeople = people.find((p) => !p.active)?.n ?? 0;
   return {

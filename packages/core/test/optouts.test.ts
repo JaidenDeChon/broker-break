@@ -20,7 +20,7 @@ import { addListing, listListings } from "../src/listings";
 import { addPerson, removePerson, setIdDocument, setOptOutEmail } from "../src/people";
 import { setUserSetting } from "../src/settings-keys";
 import { completeTask, listTasks } from "../src/tasks";
-import { tempPaths } from "./helpers";
+import { quietMonitoring, tempPaths } from "./helpers";
 
 const yaml = (slug: string, optOut: string, extra = "", search = true) => `
 slug: ${slug}
@@ -81,6 +81,7 @@ const jane = (optOutEmail = true) => {
     ],
   });
   if (optOutEmail) setOptOutEmail(ctx, p.id, "jane.optout@example.com");
+  quietMonitoring(ctx, p.id);
   return p;
 };
 

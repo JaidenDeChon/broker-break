@@ -15,6 +15,8 @@ const KIND_LABEL: Record<Task["kind"], string> = {
   manual: "Do it by hand",
   recheck: "Check by hand",
   notice: "Heads up",
+  off_catalog: "Not in the catalog",
+  setup: "One-time setup",
 };
 
 /** A step waiting on a person, with its answers as buttons. */

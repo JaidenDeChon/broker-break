@@ -20,7 +20,7 @@ import { listListings } from "../src/listings";
 import { addPerson } from "../src/people";
 import { listUserSettings, setUserSetting, tokenUsage } from "../src/settings-keys";
 import { completeTask, listTasks } from "../src/tasks";
-import { tempPaths } from "./helpers";
+import { quietMonitoring, tempPaths } from "./helpers";
 
 const broker = (slug: string, extra = "") => `
 slug: ${slug}
@@ -69,8 +69,8 @@ afterEach(() => {
   delete process.env.PD_BROKERS_DIR;
 });
 
-const jane = () =>
-  addPerson(ctx, {
+const jane = () => {
+  const p = addPerson(ctx, {
     displayName: "Jane",
     jurisdiction: "AZ",
     consent: true,
@@ -84,6 +84,9 @@ const jane = () =>
       { kind: "relative", value: "John Doe" },
     ],
   });
+  quietMonitoring(ctx, p.id);
+  return p;
+};
 
 describe("pd next", () => {
   test("syncs the catalog and hands out a parent company first, with only the data the search uses", () => {

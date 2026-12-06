@@ -61,6 +61,10 @@ function agentInstructions(): string {
     read("agents/skills/opt-out.md"),
     "",
     read("agents/skills/confirm-email.md"),
+    "",
+    read("agents/skills/discover.md"),
+    "",
+    read("agents/skills/watch.md"),
   ].join("\n");
 }
 

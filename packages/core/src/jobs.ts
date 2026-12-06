@@ -31,6 +31,16 @@ import {
   type ScanJob,
   type ScanReport,
 } from "./scans";
+import {
+  type DiscoverJob,
+  dueWebJobs,
+  issueWebJob,
+  queueSetupReminders,
+  reportDiscover,
+  reportWatch,
+  type WatchJob,
+  type WatchReport,
+} from "./web-jobs";
 
 /**
  * The job engine. `nextJob` decides what is due and hands out only the data
@@ -48,13 +58,14 @@ export {
 export * from "./mail";
 export * from "./optouts";
 export * from "./scans";
+export * from "./web-jobs";
 
 /** Every result an agent may report, for scans and opt-outs. */
 export const REPORT_RESULTS = [...new Set([...SCAN_REPORT_RESULTS, ...AGENT_RESULTS, ...CONFIRM_REPORT_RESULTS])];
 
-export const JOB_KINDS = ["optout", "confirm", "recheck", "scan"] as const;
+export const JOB_KINDS = ["optout", "confirm", "recheck", "scan", "discover", "watch"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
-export type Job = ScanJob | OptOutJob | ConfirmJob;
+export type Job = ScanJob | OptOutJob | ConfirmJob | DiscoverJob | WatchJob;
 
 export interface NextResult {
   job: Job | null;
@@ -66,11 +77,14 @@ export interface NextResult {
 
 export interface NextOptions extends RunnerOptions {
   personId?: string;
-  /** optout, confirm (open an emailed link), recheck (a scan that checks submitted listings) or scan (sweeps and spot checks). */
+  /**
+   * optout, confirm (open an emailed link), recheck (a scan that checks submitted listings),
+   * scan (sweeps and spot checks), discover (a web search for a person) or watch (look for brokers the catalog is missing).
+   */
   kind?: JobKind;
 }
 
-/** Opt-outs first (they're the point), then confirmation links, then rechecks, then sweeps. */
+/** Opt-outs first (they're the point), then confirmation links, then rechecks, then sweeps, then web searches. */
 export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()): NextResult {
   if (opts.kind && !(JOB_KINDS as readonly string[]).includes(opts.kind)) {
     throw new PdError("invalid_kind", `kind is one of ${JOB_KINDS.join(", ")}.`);
@@ -79,6 +93,7 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
   sweepJobFiles(ctx, now, opts);
   queuePersonRechecks(ctx, now);
   queueConfirmFallbacks(ctx, now);
+  queueSetupReminders(ctx, now);
   const skipped: Skip[] = searchablePeople(ctx, opts.personId).unnamed.map((p) => ({
     personId: p.id,
     reason: "no legal name recorded; add one with --legal-name",
@@ -100,27 +115,34 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     const c = dueScans(ctx, opts, now).find((s) => (s.purpose === "recheck" ? wants("recheck") : wants("scan")));
     if (c) return { job: issueScan(ctx, c, now), ...extras() };
   }
+  if (wants("discover") || wants("watch")) {
+    const c = dueWebJobs(ctx, opts, now).find((w) => wants(w.kind));
+    if (c) return { job: issueWebJob(ctx, c, now), ...extras() };
+  }
   return { job: null, reason: "Nothing is due.", ...extras() };
 }
 
-export type Report = ScanReport | OptOutReport | ConfirmReport;
+export type Report = ScanReport | OptOutReport | ConfirmReport | WatchReport;
 
 export function reportJob(ctx: Context, jobId: string, report: Report, now = new Date(), opts: RunnerOptions = {}) {
   if (jobId.startsWith("scn_")) return reportScan(ctx, jobId, report as ScanReport, now, opts);
   if (jobId.startsWith("opt_")) return reportOptOut(ctx, jobId, report as OptOutReport, now, opts);
   if (jobId.startsWith("cnf_")) return reportConfirm(ctx, jobId, report as ConfirmReport, now);
+  if (jobId.startsWith("dsc_")) return reportDiscover(ctx, jobId, report as ScanReport, now, opts);
+  if (jobId.startsWith("wch_")) return reportWatch(ctx, jobId, report as WatchReport, now);
   throw new PdError("unknown_job", `${jobId} isn't a job id.`);
 }
 
 /**
  * Creates the tasks for work only a person can do: calls, letters, ID
- * approvals, rechecks behind an account, links nobody could click. nextJob does this too; call it on
+ * approvals, rechecks behind an account, links nobody could click, one-time setup steps. nextJob does this too; call it on
  * its own when no agent will run (the scheduler, pd task list).
  */
 export function queueHumanSteps(ctx: Context, now = new Date()) {
   syncCatalogIfChanged(ctx);
   queuePersonRechecks(ctx, now);
   queueConfirmFallbacks(ctx, now);
+  queueSetupReminders(ctx, now);
   return { skipped: dueOptOuts(ctx, {}, now, true).skipped };
 }
 
@@ -130,6 +152,9 @@ export function queueHumanSteps(ctx: Context, now = new Date()) {
  */
 export function countDue(ctx: Context, now = new Date()): number {
   return (
-    dueOptOuts(ctx, {}, now, false).due.length + dueConfirmations(ctx, {}, now).length + dueScans(ctx, {}, now).length
+    dueOptOuts(ctx, {}, now, false).due.length +
+    dueConfirmations(ctx, {}, now).length +
+    dueScans(ctx, {}, now).length +
+    dueWebJobs(ctx, {}, now).length
   );
 }

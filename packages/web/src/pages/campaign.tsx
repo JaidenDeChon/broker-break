@@ -43,6 +43,14 @@ const SETTING_TEXT: Record<string, { title: string; help: string }> = {
     title: "Search every site",
     help: "How often to search the whole catalog for new listings.",
   },
+  "frequency.web_search_days": {
+    title: "Search the web",
+    help: "How often to search the open web for each person, to find sites the catalog doesn't cover.",
+  },
+  "frequency.new_broker_watch_days": {
+    title: "Look for new data brokers",
+    help: "How often to check a public list of brokers for sites the catalog is missing. One check for the whole household.",
+  },
   "optout.send_id_without_asking": {
     title: "Send the redacted ID without asking",
     help: "Some sites want an ID. Off: you're asked each time. On: the redacted ID on file is sent when a site asks.",

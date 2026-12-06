@@ -14,6 +14,10 @@ export const USER_SETTINGS = {
   "frequency.known_listing_days": { type: "days", default: 7 },
   /** Search every catalog broker. */
   "frequency.full_sweep_days": { type: "days", default: 30 },
+  /** Search the open web for the person, to find sites the catalog doesn't cover. */
+  "frequency.web_search_days": { type: "days", default: 30 },
+  /** Look for data brokers the catalog is missing. One search for the whole household. */
+  "frequency.new_broker_watch_days": { type: "days", default: 30, household: true },
   /** Send the redacted ID on file to sites that ask for one, without asking each time. */
   "optout.send_id_without_asking": { type: "boolean", default: false },
 } as const;
@@ -26,14 +30,28 @@ export type TokenUsage = "low" | "medium" | "high" | "very high";
 
 /** A setting's value for a person: their override, else the household's, else the default. */
 export function resolveSetting<K extends UserSettingKey>(ctx: Context, key: K, personId = ""): ValueOf<K> {
-  return ((personId ? getSetting(ctx.db, key, personId) : undefined) ??
+  return ((personId && !householdOnly(key) ? getSetting(ctx.db, key, personId) : undefined) ??
     getSetting(ctx.db, key) ??
     USER_SETTINGS[key].default) as ValueOf<K>;
 }
 
+const householdOnly = (key: UserSettingKey) => "household" in USER_SETTINGS[key];
+
+/** A web search job runs several searches and reads many pages: about this many broker searches' worth. */
+const WEB_JOB_WEIGHT = 10;
+
+/** Browser jobs one run of a setting's check creates, for a catalog of `brokers` sites. */
+const JOBS_PER_RUN: Record<DaysKey, (brokers: number) => number> = {
+  "frequency.full_sweep_days": (brokers) => brokers,
+  // Open listings are on a fraction of brokers; a third is a fair guess.
+  "frequency.known_listing_days": (brokers) => Math.ceil(brokers / 3),
+  "frequency.web_search_days": () => WEB_JOB_WEIGHT,
+  "frequency.new_broker_watch_days": () => WEB_JOB_WEIGHT,
+};
+
 /** Browser jobs per month per person, at a given frequency, for a catalog of `brokers` sites. */
 export function tokenUsage(key: DaysKey, days: number, brokers: number): TokenUsage {
-  const perMonth = (30 / days) * (key === "frequency.full_sweep_days" ? brokers : Math.ceil(brokers / 3));
+  const perMonth = (30 / days) * JOBS_PER_RUN[key](brokers);
   if (perMonth <= 40) return "low";
   if (perMonth <= 150) return "medium";
   if (perMonth <= 450) return "high";
@@ -69,15 +87,15 @@ function describe(key: UserSettingKey, value: number | boolean, brokers: number,
             .map((days) => ({ days, tokenUsage: tokenUsage(key, days, brokers) })),
         }
       : {}),
-    scope: personId || "household",
+    scope: householdOnly(key) ? "household" : personId || "household",
   };
 }
 
 export function listUserSettings(ctx: Context, personId = "") {
   const brokers = catalogSize(ctx);
-  return (Object.keys(USER_SETTINGS) as UserSettingKey[]).map((key) =>
-    describe(key, resolveSetting(ctx, key, personId), brokers, personId),
-  );
+  return (Object.keys(USER_SETTINGS) as UserSettingKey[])
+    .filter((key) => !(personId && householdOnly(key)))
+    .map((key) => describe(key, resolveSetting(ctx, key, personId), brokers, personId));
 }
 
 function parse(key: UserSettingKey, raw: string): number | boolean {
@@ -95,6 +113,9 @@ function parse(key: UserSettingKey, raw: string): number | boolean {
 export function setUserSetting(ctx: Context, key: string, raw: string, personId = "") {
   assertKey(key);
   if (key.startsWith("optout.")) requirePerson(ctx.actor, `change ${key}`);
+  if (personId && householdOnly(key)) {
+    throw new PdError("household_setting", `${key} is set for the whole household, not per person.`);
+  }
   const value = parse(key, raw);
   setSetting(ctx.db, key, value, personId);
   audit(ctx.db, ctx.actor, "settings.set", "settings", key, { value, personId: personId || null });

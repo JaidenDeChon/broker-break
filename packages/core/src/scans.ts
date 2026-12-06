@@ -8,7 +8,6 @@ import { PdError } from "./errors";
 import { newId } from "./ids";
 import {
   addTask,
-  ageFrom,
   type BrokerRow,
   childrenOf,
   DAY,
@@ -18,12 +17,14 @@ import {
   identifiersFor,
   leaseCutoff,
   leaseExpiry,
+  matchHints,
   normalizeListingUrl,
   onDomain,
   parentSlugs,
   RETRY_AFTER_HOURS,
   type RunnerOptions,
   searchablePeople,
+  searchTerms,
   setListingStatus,
   slug,
   splitCity,
@@ -206,8 +207,7 @@ export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): 
 export function buildScanJob(ctx: Context, c: ScanCandidate, id: string, now: Date): ScanJob {
   const entry = entryOf(c.broker);
   const ids = identifiersFor(ctx, c.personId);
-  const names = [...new Set(ids.filter((i) => i.kind === "name" || i.kind === "alias").map((i) => i.value))];
-  const cities = ids.filter((i) => i.kind === "city" && i.current).map((i) => i.value);
+  const { names, cities } = searchTerms(ids);
   const by = new Set(entry.search?.by ?? []);
   const phones = by.has("phone") ? ids.filter((i) => i.kind === "phone").map((i) => i.value) : undefined;
   const emails = by.has("email") ? ids.filter((i) => i.kind === "email").map((i) => i.value) : undefined;
@@ -241,7 +241,6 @@ export function buildScanJob(ctx: Context, c: ScanCandidate, id: string, now: Da
         }
       : undefined;
 
-  const dob = ids.find((i) => i.kind === "dob")?.value;
   return {
     id,
     kind: "scan",
@@ -259,11 +258,7 @@ export function buildScanJob(ctx: Context, c: ScanCandidate, id: string, now: Da
     },
     search: { names, cities, ...(phones ? { phones } : {}), ...(emails ? { emails } : {}), urls },
     ...(recheck ? { recheck } : {}),
-    match: {
-      ...(dob ? { age: ageFrom(dob, now) } : {}),
-      pastCities: ids.filter((i) => i.kind === "city" && !i.current).map((i) => i.value),
-      relatives: ids.filter((i) => i.kind === "relative").map((i) => i.value),
-    },
+    match: matchHints(ids, now),
     playbook: c.purpose === "recheck" ? "agents/skills/recheck.md" : "agents/skills/scan.md",
     report: `pd report ${id} --input <file>`,
   };
@@ -320,8 +315,163 @@ export interface ScanReport {
   listings?: ReportedListing[];
 }
 
+/**
+ * Checks a scan-style report: result is one of SCAN_REPORT_RESULTS, and only
+ * "found" carries items (at least one, at most `max`). Returns the items.
+ */
+export function checkFoundReport<T>(result: string, items: T[] | undefined, what: string, max = Infinity): T[] {
+  if (!(SCAN_REPORT_RESULTS as readonly string[]).includes(result)) {
+    throw new PdError("invalid_report", `result must be one of ${SCAN_REPORT_RESULTS.join(", ")}.`);
+  }
+  const list = items ?? [];
+  if (result === "found" && list.length === 0) {
+    throw new PdError("invalid_report", `A "found" report needs at least one ${what}.`);
+  }
+  if (result !== "found" && list.length > 0) {
+    throw new PdError("invalid_report", `Only a "found" report can include ${what}s.`);
+  }
+  if (list.length > max) throw new PdError("invalid_report", `Report at most ${max} ${what}s.`);
+  return list;
+}
+
 /** Signals an agent may name in `matched`. Free text could carry personal values, so nothing else is accepted. */
 export const MATCH_SIGNALS = ["name", "alias", "age", "city", "address", "phone", "email", "relative"] as const;
+
+export type PreparedListing = ReturnType<typeof prepareListings>[number];
+
+/**
+ * Checks reported listings and finds the ones already recorded for this person.
+ * The same page reported twice (www. or a trailing slash apart) is kept once,
+ * with the higher confidence and every signal that matched.
+ */
+export function prepareListings(ctx: Context, personId: string, listings: ReportedListing[]) {
+  const checked = listings.map((l) => {
+    if (!Number.isFinite(l.confidence) || l.confidence < 0 || l.confidence > 100) {
+      throw new PdError("invalid_report", "confidence must be 0 to 100.");
+    }
+    const bad = l.matched.find((m) => !(MATCH_SIGNALS as readonly string[]).includes(m));
+    if (bad !== undefined) {
+      throw new PdError("invalid_report", `matched lists signal kinds only: ${MATCH_SIGNALS.join(", ")}.`);
+    }
+    const url = normalizeListingUrl(l.url);
+    const urlHash = ctx.vault.hash(url, `listing.url:${personId}`);
+    const existing = ctx.db
+      .select()
+      .from(listing)
+      .where(and(eq(listing.personId, personId), eq(listing.urlHash, urlHash)))
+      .get();
+    return { ...l, matched: [...new Set(l.matched)], url, urlHash, existing, id: existing?.id ?? newId("lst") };
+  });
+  const byHash = new Map<string, (typeof checked)[number]>();
+  for (const l of checked) {
+    const seen = byHash.get(l.urlHash);
+    if (!seen) byHash.set(l.urlHash, l);
+    else {
+      const best = l.confidence > seen.confidence ? l : seen;
+      byHash.set(l.urlHash, {
+        ...best,
+        id: seen.id,
+        matched: [...new Set([...seen.matched, ...l.matched])],
+        evidence: best.evidence ?? seen.evidence ?? l.evidence,
+      });
+    }
+  }
+  return [...byHash.values()];
+}
+
+/**
+ * Records one listing an agent saw. A new one is found (or needs_human under
+ * AUTO_MATCH_CONFIDENCE, with a review task); a removed one seen again has
+ * reappeared and is filed again. On a site outside the catalog (`offCatalog`)
+ * no agent can opt out, so the person gets an off_catalog task instead.
+ */
+export function recordListing(
+  ctx: Context,
+  tx: Tx,
+  where: { personId: string; brokerSlug: string; offCatalog?: { domain: string } },
+  l: PreparedListing,
+  stored: Map<string, string>,
+  stamp: string,
+): { listing: { id: string; status: ListingStatus; isNew: boolean }; task?: string } {
+  const snapshotPath = stored.get(l.id) ?? l.existing?.snapshotPath ?? null;
+  const off = where.offCatalog;
+  const offCatalogTask = (notes: string) =>
+    addTask(tx, stamp, {
+      kind: "off_catalog",
+      personId: where.personId,
+      listingId: l.id,
+      brokerSlug: where.brokerSlug,
+      notes,
+    });
+  const offNotes = (lead: string) =>
+    `${lead} ${off?.domain} isn't in the catalog, so no agent can opt out there. Open the page (confidence ${l.confidence}); if it's this person, use the site's own opt-out and answer done. Otherwise answer not_me. Don't give the site anything it doesn't already show, and skip it if it asks for payment or a login.`;
+
+  if (l.existing) {
+    let status = l.existing.status;
+    let taskId: string | undefined;
+    if (status === "removed") {
+      assertTransition(status, "reappeared");
+      status = "reappeared";
+      if (off) {
+        // Nothing files it again by itself, so it goes back to the person.
+        assertTransition(status, "needs_human");
+        status = "needs_human";
+        taskId = offCatalogTask(offNotes("A page you opted out of is back."));
+      } else {
+        // A new opt-out is filed automatically; the person hears about it.
+        taskId = addTask(tx, stamp, {
+          kind: "notice",
+          personId: where.personId,
+          listingId: l.id,
+          brokerSlug: where.brokerSlug,
+          notes: `A listing on ${where.brokerSlug} that was removed is back. A new opt-out has been queued; nothing to do unless it needs you.`,
+        });
+      }
+    }
+    tx.update(listing)
+      .set({
+        lastSeen: stamp,
+        status,
+        ...(status !== l.existing.status ? { statusChangedAt: stamp } : {}),
+        matchedIdentifiers: l.matched,
+        matchConfidence: l.confidence,
+        snapshotPath,
+      })
+      .where(eq(listing.id, l.id))
+      .run();
+    return { listing: { id: l.id, status, isNew: false }, ...(taskId ? { task: taskId } : {}) };
+  }
+
+  const confident = !off && l.confidence >= AUTO_MATCH_CONFIDENCE;
+  const status: ListingStatus = confident ? "found" : "needs_human";
+  tx.insert(listing)
+    .values({
+      id: l.id,
+      personId: where.personId,
+      brokerSlug: where.brokerSlug,
+      urlSealed: ctx.vault.seal(l.url, "listing.url"),
+      urlHash: l.urlHash,
+      matchedIdentifiers: l.matched,
+      matchConfidence: l.confidence,
+      snapshotPath,
+      firstSeen: stamp,
+      lastSeen: stamp,
+      status,
+    })
+    .run();
+  const taskId = off
+    ? offCatalogTask(offNotes("A web search found a page that may be about this person."))
+    : confident
+      ? undefined
+      : addTask(tx, stamp, {
+          kind: "review_match",
+          personId: where.personId,
+          listingId: l.id,
+          brokerSlug: where.brokerSlug,
+          notes: `Possible listing on ${where.brokerSlug} (confidence ${l.confidence}). Is it this person?`,
+        });
+  return { listing: { id: l.id, status, isNew: true }, ...(taskId ? { task: taskId } : {}) };
+}
 
 export function reportScan(ctx: Context, jobId: string, report: ScanReport, now: Date, opts: RunnerOptions = {}) {
   const job = ctx.db.select().from(scan).where(eq(scan.id, jobId)).get();
@@ -335,38 +485,15 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
   if (reissued) {
     throw new PdError("lease_expired", `Job ${jobId} expired and was handed out again as ${reissued.id}.`);
   }
-  if (!(SCAN_REPORT_RESULTS as readonly string[]).includes(report.result)) {
-    throw new PdError("invalid_report", `result must be one of ${SCAN_REPORT_RESULTS.join(", ")}.`);
-  }
-  const listings = report.listings ?? [];
-  if (report.result === "found" && listings.length === 0) {
-    throw new PdError("invalid_report", 'A "found" report needs at least one listing.');
-  }
-  if (report.result !== "found" && listings.length > 0) {
-    throw new PdError("invalid_report", 'Only a "found" report can include listings.');
-  }
+  const listings = checkFoundReport(report.result, report.listings, "listing");
   const brokerRow = ctx.db.select().from(broker).where(eq(broker.slug, job.brokerSlug)).get();
-  const prepared = listings.map((l) => {
-    if (!Number.isFinite(l.confidence) || l.confidence < 0 || l.confidence > 100) {
-      throw new PdError("invalid_report", "confidence must be 0 to 100.");
-    }
-    const bad = l.matched.find((m) => !(MATCH_SIGNALS as readonly string[]).includes(m));
-    if (bad !== undefined) {
-      throw new PdError("invalid_report", `matched lists signal kinds only: ${MATCH_SIGNALS.join(", ")}.`);
-    }
-    const url = normalizeListingUrl(l.url);
-    const host = new URL(url).hostname;
+  const prepared = prepareListings(ctx, job.personId, listings);
+  for (const l of prepared) {
+    const host = new URL(l.url).hostname;
     if (brokerRow && !onDomain(host, brokerRow.domain)) {
       throw new PdError("invalid_report", `Listing ${host} isn't on ${brokerRow.domain}.`);
     }
-    const urlHash = ctx.vault.hash(url, `listing.url:${job.personId}`);
-    const existing = ctx.db
-      .select()
-      .from(listing)
-      .where(and(eq(listing.personId, job.personId), eq(listing.urlHash, urlHash)))
-      .get();
-    return { ...l, matched: [...new Set(l.matched)], url, urlHash, existing, id: existing?.id ?? newId("lst") };
-  });
+  }
 
   const outcome: {
     listings: { id: string; status: ListingStatus; isNew: boolean }[];
@@ -384,66 +511,9 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
         tx.update(scan).set({ finishedAt: stamp, result: report.result }).where(eq(scan.id, jobId)).run();
 
         for (const l of prepared) {
-          const snapshotPath = stored.get(l.id) ?? l.existing?.snapshotPath ?? null;
-          if (l.existing) {
-            let status = l.existing.status;
-            if (status === "removed") {
-              assertTransition(status, "reappeared");
-              status = "reappeared";
-              // A new opt-out is filed automatically; the person hears about it.
-              outcome.tasks.push(
-                addTask(tx, stamp, {
-                  kind: "notice",
-                  personId: job.personId,
-                  listingId: l.id,
-                  brokerSlug: job.brokerSlug,
-                  notes: `A listing on ${job.brokerSlug} that was removed is back. A new opt-out has been queued; nothing to do unless it needs you.`,
-                }),
-              );
-            }
-            tx.update(listing)
-              .set({
-                lastSeen: stamp,
-                status,
-                ...(status !== l.existing.status ? { statusChangedAt: stamp } : {}),
-                matchedIdentifiers: l.matched,
-                matchConfidence: l.confidence,
-                snapshotPath,
-              })
-              .where(eq(listing.id, l.id))
-              .run();
-            outcome.listings.push({ id: l.id, status, isNew: false });
-            continue;
-          }
-          const confident = l.confidence >= AUTO_MATCH_CONFIDENCE;
-          const status: ListingStatus = confident ? "found" : "needs_human";
-          tx.insert(listing)
-            .values({
-              id: l.id,
-              personId: job.personId,
-              brokerSlug: job.brokerSlug,
-              urlSealed: ctx.vault.seal(l.url, "listing.url"),
-              urlHash: l.urlHash,
-              matchedIdentifiers: l.matched,
-              matchConfidence: l.confidence,
-              snapshotPath,
-              firstSeen: stamp,
-              lastSeen: stamp,
-              status,
-            })
-            .run();
-          outcome.listings.push({ id: l.id, status, isNew: true });
-          if (!confident) {
-            outcome.tasks.push(
-              addTask(tx, stamp, {
-                kind: "review_match",
-                personId: job.personId,
-                listingId: l.id,
-                brokerSlug: job.brokerSlug,
-                notes: `Possible listing on ${job.brokerSlug} (confidence ${l.confidence}). Is it this person?`,
-              }),
-            );
-          }
+          const r = recordListing(ctx, tx, { personId: job.personId, brokerSlug: job.brokerSlug }, l, stored, stamp);
+          outcome.listings.push(r.listing);
+          if (r.task) outcome.tasks.push(r.task);
         }
 
         if (job.purpose === "recheck" && (report.result === "found" || report.result === "not_found")) {

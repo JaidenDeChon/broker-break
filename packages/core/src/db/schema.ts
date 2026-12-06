@@ -194,6 +194,10 @@ export const TASK_KINDS = [
   "recheck",
   /** Something the person should know, like a removed listing coming back. Nothing to decide. */
   "notice",
+  /** A page found by web search on a site the catalog doesn't cover. Agents can't opt out there; the person can. */
+  "off_catalog",
+  /** A one-time setup step, like turning on Google's "Results about you" alerts. */
+  "setup",
 ] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 
@@ -225,6 +229,27 @@ export const event = sqliteTable(
     details: text("details", { mode: "json" }).$type<Record<string, unknown>>(),
   },
   (t) => [index("event_entity_idx").on(t.entity, t.entityId)],
+);
+
+/**
+ * Jobs that aren't about one broker: a web search for a person (discover)
+ * and a look for brokers the catalog is missing (watch, household-wide).
+ */
+export const WEB_JOB_KINDS = ["discover", "watch"] as const;
+
+export const webJob = sqliteTable(
+  "web_job",
+  {
+    id: id(),
+    kind: text("kind", { enum: WEB_JOB_KINDS }).notNull(),
+    /** discover only. */
+    personId: text("person_id").references(() => person.id, { onDelete: "cascade" }),
+    startedAt: now("started_at"),
+    finishedAt: text("finished_at"),
+    agent: text("agent").notNull(),
+    result: text("result", { enum: SCAN_RESULTS }),
+  },
+  (t) => [index("web_job_kind_person_idx").on(t.kind, t.personId)],
 );
 
 /** Key/value settings. person_id "" means household-wide. */

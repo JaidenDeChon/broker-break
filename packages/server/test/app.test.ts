@@ -13,6 +13,7 @@ import {
   restoreBackup,
   type ScanJob,
 } from "@broker-break/core";
+import { quietMonitoring } from "../../core/test/helpers";
 import { createApp } from "../src/app";
 import { Sessions, setPassword } from "../src/auth";
 import { startScheduler, tick } from "../src/scheduler";
@@ -170,6 +171,7 @@ describe("dashboard API", () => {
       identifiers: [{ kind: "name", value: "Jane Doe" }],
     });
     expect(p.identifierCounts).toEqual({ name: 1 });
+    quietMonitoring(ctx, p.id);
     expect(
       (await c.json("POST", "/api/people", { displayName: "T", jurisdiction: "TX", consent: true })).error.code,
     ).toBe("jurisdiction_disabled");
@@ -252,24 +254,30 @@ describe("scheduler", () => {
     const runs: number[] = [];
     const runAgent = async (_c: Context, o: { maxJobs: number }) => runs.push(o.maxJobs);
     expect((await tick(ctx, { runAgent, maxJobsPerRun: 3 })).due).toBe(0);
-    addPerson(ctx, {
-      displayName: "Jane",
-      jurisdiction: "AZ",
-      consent: true,
-      identifiers: [{ kind: "name", value: "Jane Doe" }],
-    });
+    quietMonitoring(
+      ctx,
+      addPerson(ctx, {
+        displayName: "Jane",
+        jurisdiction: "AZ",
+        consent: true,
+        identifiers: [{ kind: "name", value: "Jane Doe" }],
+      }).id,
+    );
     const r = await tick(ctx, { runAgent, maxJobsPerRun: 3 });
     expect(r.due).toBe(1);
     expect(runs).toEqual([3]);
   });
 
   test("an agent failure is recorded apart from the tick, and runs don't overlap", async () => {
-    addPerson(ctx, {
-      displayName: "Jane",
-      jurisdiction: "AZ",
-      consent: true,
-      identifiers: [{ kind: "name", value: "Jane Doe" }],
-    });
+    quietMonitoring(
+      ctx,
+      addPerson(ctx, {
+        displayName: "Jane",
+        jurisdiction: "AZ",
+        consent: true,
+        identifiers: [{ kind: "name", value: "Jane Doe" }],
+      }).id,
+    );
     const r = await tick(ctx, {
       runAgent: async () => {
         throw new Error("No Claude credential.");
