@@ -20,9 +20,9 @@ services:
     secrets:
       - vault_key
       - claude_token
-    # The dashboard arrives in phase 4. It will listen on localhost only:
-    # ports:
-    #   - "127.0.0.1:4321:4321"
+    # The dashboard, on this computer only: http://localhost:4321
+    ports:
+      - "127.0.0.1:4321:4321"
   # Optional: posts tasks to Discord and takes answers from replies.
   # Start it with: docker compose --profile discord up -d
   discord:

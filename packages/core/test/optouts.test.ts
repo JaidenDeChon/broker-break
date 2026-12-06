@@ -491,3 +491,18 @@ describe("review fixes", () => {
     expect([spot.broker.slug, spot.purpose]).toEqual(["brandco", "spot_check"]);
   });
 });
+
+describe("reappearance", () => {
+  test("a removed listing found again tells the person and is filed again", () => {
+    jane();
+    const { listingId, url } = findListing();
+    reportOptOutJob(optOutOf(day(0))!.id, { result: "submitted" }, day(0));
+    reportScanJob((nextJob(ctx, { kind: "recheck" }, day(3)).job as ScanJob).id, { result: "not_found" }, day(3));
+    expect(statusOf(listingId)).toBe("removed");
+    const s = nextJob(ctx, { kind: "scan" }, day(40)).job as ScanJob;
+    reportScanJob(s.id, { result: "found", listings: [{ url, matched: ["name"], confidence: 90 }] }, day(40));
+    expect(statusOf(listingId)).toBe("reappeared");
+    expect(listTasks(ctx).map((t) => t.kind)).toEqual(["notice"]);
+    expect(optOutOf(day(40))?.listingId).toBe(listingId); // the notice doesn't hold it up
+  });
+});

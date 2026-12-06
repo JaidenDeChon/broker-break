@@ -29,6 +29,7 @@
       "dependencies": {
         "@broker-break/browser": "workspace:*",
         "@broker-break/core": "workspace:*",
+        "@broker-break/server": "workspace:*",
         "@modelcontextprotocol/sdk": "^1.32.2",
         "commander": "^15.1.0",
         "zod": "^4.6.7",
@@ -50,6 +51,14 @@
         "@types/better-sqlite3": "^9.6.0",
         "@types/libsodium-wrappers": "^0.7.14",
         "@types/mailparser": "^3.9.0",
+      },
+    },
+    "packages/server": {
+      "name": "@broker-break/server",
+      "version": "0.0.0",
+      "dependencies": {
+        "@broker-break/core": "workspace:*",
+        "hono": "^4",
       },
     },
   },
@@ -81,6 +90,8 @@
     "@broker-break/cli": ["@broker-break/cli@workspace:packages/cli"],
 
     "@broker-break/core": ["@broker-break/core@workspace:packages/core"],
+
+    "@broker-break/server": ["@broker-break/server@workspace:packages/server"],
 
     "@drizzle-team/brocli": ["@drizzle-team/brocli@0.10.2", "", {}, "sha512-z33Il7l5dKjUgGULTqBsQBQwckHh5AbIuxhdsIxDDiZAzBOrZO6q9ogcWC65kU382AfynTfgNumVcNIjuIua6w=="],
 

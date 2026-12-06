@@ -10,6 +10,7 @@ COPY package.json bun.lock bunfig.toml ./
 COPY packages/core/package.json packages/core/
 COPY packages/cli/package.json packages/cli/
 COPY packages/browser/package.json packages/browser/
+COPY packages/server/package.json packages/server/
 RUN bun install --frozen-lockfile --production
 
 FROM oven/bun:1.4-slim AS base
@@ -19,6 +20,7 @@ ENV NODE_ENV=production \
     PD_VAULT_KEY_FILE=/run/secrets/vault_key \
     PD_CLAUDE_TOKEN_FILE=/run/secrets/claude_token \
     PD_BROKERS_DIR=/app/brokers \
+    PD_LISTEN_HOST=0.0.0.0 \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json AGENTS.md ./
@@ -30,9 +32,9 @@ RUN printf '#!/bin/sh\nexec bun /app/packages/cli/src/index.ts "$@"\n' > /usr/lo
  && mkdir -p /data \
  && chown bun:bun /data
 VOLUME /data
-# Phase 4 replaces this with `pd serve` (dashboard and scheduler). Until then the
-# container stays up so `docker compose exec app pd ...` works.
-CMD ["sleep", "infinity"]
+EXPOSE 4321
+# The dashboard and the hourly scheduler. Compose publishes the port on localhost only.
+CMD ["pd", "serve"]
 
 FROM base AS app
 USER bun

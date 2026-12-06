@@ -1,0 +1,14 @@
+{
+  "name": "@broker-break/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@broker-break/core": "workspace:*",
+    "hono": "^4"
+  }
+}

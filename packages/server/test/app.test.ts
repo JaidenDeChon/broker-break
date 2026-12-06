@@ -1,0 +1,188 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  addPerson,
+  type Context,
+  createBackup,
+  initialize,
+  nextJob,
+  openContext,
+  reportJob,
+  restoreBackup,
+  type ScanJob,
+} from "@broker-break/core";
+import { createApp } from "../src/app";
+import { tick } from "../src/scheduler";
+
+let root: string;
+let ctx: Context;
+const paths = () => ({ dataDir: join(root, "data"), keyFile: join(root, "vault.key") });
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), "pd-server-"));
+  const brokers = join(root, "brokers");
+  Bun.spawnSync(["mkdir", "-p", brokers]);
+  writeFileSync(
+    join(brokers, "testco.yaml"),
+    `slug: testco
+name: TestCo
+domain: testco.com
+category: people_search
+tier: 1
+search: { url: "https://testco.com/s/{name_slug}", by: [name] }
+opt_out: { method: form, url: "https://testco.com/optout", needs: [listing_url] }
+recheck_days: 30
+sources: [{ title: test, url: "https://example.org" }]
+`,
+  );
+  process.env.PD_BROKERS_DIR = brokers;
+  await initialize(paths(), { actor: "test" });
+  ctx = await openContext(paths(), "dashboard");
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+  delete process.env.PD_BROKERS_DIR;
+});
+
+function client(app = createApp(ctx)) {
+  let cookie = "";
+  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const res = await app.request(path, {
+      method,
+      headers: {
+        Host: "localhost:4321",
+        ...(method !== "GET" ? { "X-Broker-Break": "1", "Content-Type": "application/json" } : {}),
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...headers,
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const set = res.headers.get("set-cookie");
+    if (set) cookie = set.split(";")[0]!;
+    return res;
+  };
+  return {
+    call,
+    // biome-ignore lint/suspicious/noExplicitAny: test responses are checked field by field
+    json: async (method: string, path: string, body?: unknown): Promise<any> => (await call(method, path, body)).json(),
+  };
+}
+
+describe("dashboard API", () => {
+  test("first run: set a password, then everything needs the session", async () => {
+    const c = client();
+    expect(await c.json("GET", "/api/session")).toEqual({ signedIn: false, needsPassword: true });
+    expect((await c.call("GET", "/api/people")).status).toBe(401);
+    expect((await c.call("POST", "/api/setup", { password: "short" })).status).toBe(400);
+    expect((await c.call("POST", "/api/setup", { password: "correct horse battery" })).status).toBe(200);
+    expect((await c.call("GET", "/api/people")).status).toBe(200);
+    expect((await c.call("POST", "/api/setup", { password: "another long one" })).status).toBe(400);
+
+    const other = client();
+    expect((await other.call("POST", "/api/login", { password: "wrong password!" })).status).toBe(400);
+    expect((await other.call("POST", "/api/login", { password: "correct horse battery" })).status).toBe(200);
+    expect((await other.call("GET", "/api/overview")).status).toBe(200);
+  });
+
+  test("refuses other hosts and changes without the header", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    expect((await c.call("GET", "/api/people", undefined, { Host: "evil.example" })).status).toBe(421);
+    const res = await c.call("POST", "/api/people", { displayName: "X" }, { "X-Broker-Break": "" });
+    expect(res.status).toBe(403);
+  });
+
+  test("people, listings, the drawer, evidence and tasks", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const p = await c.json("POST", "/api/people", {
+      displayName: "Jane",
+      jurisdiction: "AZ",
+      consent: true,
+      identifiers: [{ kind: "name", value: "Jane Doe" }],
+    });
+    expect(p.identifierCounts).toEqual({ name: 1 });
+    expect(
+      (await c.json("POST", "/api/people", { displayName: "T", jurisdiction: "TX", consent: true })).error.code,
+    ).toBe("jurisdiction_disabled");
+
+    const shot = join(root, "shot.png");
+    writeFileSync(shot, "png-bytes");
+    const job = nextJob(ctx, { kind: "scan" }).job as ScanJob;
+    reportJob(ctx, job.id, {
+      result: "found",
+      listings: [{ url: "https://testco.com/p/1", matched: ["name"], confidence: 50, evidence: shot }],
+    });
+    const [l] = await c.json("GET", "/api/listings");
+    expect(l.status).toBe("needs_human");
+    expect(l.url).toBeUndefined();
+    const detail = await c.json("GET", `/api/listings/${l.id}`);
+    expect(detail.url).toBe("https://testco.com/p/1");
+    expect(detail.tasks).toHaveLength(1);
+    const ev = await c.call("GET", `/api/evidence/${l.id}`);
+    expect(ev.headers.get("content-type")).toBe("image/png");
+    expect(await ev.text()).toBe("png-bytes");
+
+    const [t] = await c.json("GET", "/api/tasks");
+    expect((await c.json("POST", `/api/tasks/${t.id}/done`, {})).error.code).toBe("decision_required");
+    expect((await c.json("POST", `/api/tasks/${t.id}/done`, { decision: "match" })).decision).toBe("match");
+    const [card] = await c.json("GET", "/api/overview");
+    expect(card).toMatchObject({ displayName: "Jane", openListings: 1, waitingOnYou: 0 });
+    const trend = await c.json("GET", "/api/trend?days=3");
+    expect(trend.points.at(-1)[p.id]).toBe(1);
+    expect((await c.json("GET", "/api/activity")).some((e: { action: string }) => e.action === "listing.reveal")).toBe(
+      true,
+    );
+  });
+
+  test("settings show token usage and only accept valid values", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const s = await c.json("GET", "/api/settings");
+    expect(s.find((x: { key: string }) => x.key === "frequency.full_sweep_days").tokenUsage).toBeString();
+    expect((await c.json("PUT", "/api/settings/frequency.full_sweep_days", { value: 200 })).error.code).toBe(
+      "invalid_setting",
+    );
+    expect((await c.json("PUT", "/api/settings/optout.send_id_without_asking", { value: true })).value).toBe(true);
+  });
+
+  test("backup downloads one archive that restores into an empty folder", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    addPerson(ctx, { displayName: "Jane", jurisdiction: "AZ", consent: true });
+    const res = await c.call("GET", "/api/backup");
+    expect(res.headers.get("content-disposition")).toContain(".bbbackup");
+    const archive = join(root, "b.bbbackup");
+    writeFileSync(archive, new Uint8Array(await res.arrayBuffer()));
+    expect(new TextDecoder().decode(new Uint8Array(await Bun.file(archive).arrayBuffer())).includes("Jane")).toBe(
+      false,
+    );
+
+    const restored = { dataDir: join(root, "restored"), keyFile: join(root, "vault.key") };
+    await restoreBackup(restored, archive);
+    const back = await openContext(restored, "test");
+    expect((await import("@broker-break/core")).listPeople(back).map((p) => p.displayName)).toEqual(["Jane"]);
+    await expect(restoreBackup(restored, archive)).rejects.toThrow("already has a database");
+    expect(createBackup(ctx).length).toBeGreaterThan(100);
+  });
+});
+
+describe("scheduler", () => {
+  test("a tick syncs, queues and starts an agent only when work is due", async () => {
+    const runs: number[] = [];
+    const runAgent = async (_c: Context, o: { maxJobs: number }) => runs.push(o.maxJobs);
+    expect((await tick(ctx, { runAgent, maxJobsPerRun: 3 })).due).toBe(0);
+    addPerson(ctx, {
+      displayName: "Jane",
+      jurisdiction: "AZ",
+      consent: true,
+      identifiers: [{ kind: "name", value: "Jane Doe" }],
+    });
+    const r = await tick(ctx, { runAgent, maxJobsPerRun: 3 });
+    expect(r.due).toBe(1);
+    expect(runs).toEqual([3]);
+  });
+});

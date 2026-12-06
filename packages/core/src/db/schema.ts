@@ -190,6 +190,8 @@ export const TASK_KINDS = [
   "manual",
   /** Check by hand whether a listing is gone (sites agents can't open, like those behind an account). */
   "recheck",
+  /** Something the person should know, like a removed listing coming back. Nothing to decide. */
+  "notice",
 ] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { audit } from "./audit";
 import type { BrokerEntry } from "./catalog/schema";
 import type { Context } from "./context";
@@ -185,7 +185,7 @@ export function dueOptOuts(
       const openTask = ctx.db
         .select({ id: task.id })
         .from(task)
-        .where(and(sameTaskTarget(target), isNull(task.doneAt)))
+        .where(and(sameTaskTarget(target), isNull(task.doneAt), ne(task.kind, "notice")))
         .get();
       if (openTask) continue; // waiting on a person
       // Blocked and refused attempts always leave a task or a final state; only errors retry.

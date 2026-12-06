@@ -42,7 +42,7 @@ If your agent prefers tools to a shell, `pd mcp` serves the same commands over M
 
 ## Part 2: Working on this codebase
 
-- **Stack:** TypeScript on Bun, Bun workspaces (`packages/core`, `packages/cli`, `packages/browser`; `server` and `web` come later), SQLite encrypted with SQLite3 Multiple Ciphers (`better-sqlite3-multiple-ciphers`, aliased as `better-sqlite3`, not `bun:sqlite`) through Drizzle, libsodium for field encryption, Playwright for the agent browser, Zod for validation, Biome for lint and format. Spike findings are in `docs/spikes.md`.
+- **Stack:** TypeScript on Bun, Bun workspaces (`packages/core`, `packages/cli`, `packages/browser`, `packages/server` for the Hono API and scheduler; `web` comes next), SQLite encrypted with SQLite3 Multiple Ciphers (`better-sqlite3-multiple-ciphers`, aliased as `better-sqlite3`, not `bun:sqlite`) through Drizzle, libsodium for field encryption, Playwright for the agent browser, Zod for validation, Biome for lint and format. Spike findings are in `docs/spikes.md`.
 - **Checks before every PR:** `bun run typecheck && bun run lint && bun test && bun run catalog:check`.
 - **Schema changes:** edit `packages/core/src/db/schema.ts`, then `bun run db:generate` and commit the new migration.
 - **Personal data:** any column holding a personal value ends in `_sealed` and is written through `Vault.seal` with a context string. Never put personal values in the `event` table, logs, test snapshots or fixtures; tests use obvious fakes like `jane@example.com` and `602-555-01xx`.

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
 import { message, person, settings, task } from "./db/schema";
@@ -304,4 +304,40 @@ async function handleReply(
   out.answered++;
   // The task is done either way; a missing Add Reactions permission shouldn't say otherwise.
   await api.react(setup.channelId, m.id, "✅").catch(() => {});
+}
+
+/** Messages for the Messages page: what was sent and the reply, newest first. */
+export function listMessages(ctx: Context, limit = 200) {
+  return ctx.db
+    .select({ m: message, t: task })
+    .from(message)
+    .leftJoin(task, eq(task.id, message.taskId))
+    .orderBy(desc(message.sentAt))
+    .limit(limit)
+    .all()
+    .map(({ m, t }) => ({
+      id: m.id,
+      channel: m.channel,
+      taskId: m.taskId,
+      taskKind: t?.kind ?? null,
+      taskDone: Boolean(t?.doneAt),
+      personId: t?.personId ?? null,
+      sentAt: m.sentAt,
+      body: m.bodySealed ? ctx.vault.open(m.bodySealed, "message.body") : null,
+      reply: m.replyTextSealed ? ctx.vault.open(m.replyTextSealed, "message.reply") : null,
+      repliedAt: m.repliedAt,
+    }));
+}
+
+/** Sends a task's message again on the next pass, by forgetting it was sent. */
+export function resendTaskMessage(ctx: Context, taskId: string) {
+  const t = ctx.db.select().from(task).where(eq(task.id, taskId)).get();
+  if (!t) throw new PdError("task_not_found", `No task ${taskId}.`);
+  if (t.doneAt) throw new PdError("task_done", "That task is already done.");
+  ctx.db
+    .delete(message)
+    .where(and(eq(message.taskId, taskId), eq(message.channel, "discord")))
+    .run();
+  audit(ctx.db, ctx.actor, "message.resend", "task", taskId);
+  return { taskId, queued: true };
 }

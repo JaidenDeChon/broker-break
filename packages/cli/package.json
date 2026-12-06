@@ -10,6 +10,7 @@
   "dependencies": {
     "@broker-break/browser": "workspace:*",
     "@broker-break/core": "workspace:*",
+    "@broker-break/server": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "commander": "^15.1.0",
     "zod": "^4.6.7"
