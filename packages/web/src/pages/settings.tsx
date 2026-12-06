@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { Download, LogOut } from "lucide-react";
 import { useState } from "react";
+import { AgentSetup } from "../components/agent-setup";
 import { FirstRunNotice } from "../components/first-run-notice";
 import { Page } from "../components/page";
 import { Button } from "../components/ui/button";
@@ -58,6 +59,8 @@ export function SettingsPage() {
   const signOut = useMutation({ mutationFn: () => api("/logout", { method: "POST" }), onSuccess: endSession });
   return (
     <Page title="Settings">
+      <AgentSetup />
+
       <Card>
         <CardHeader>
           <CardTitle>Theme</CardTitle>

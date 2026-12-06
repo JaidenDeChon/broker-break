@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import {
   type Actor,
   HUMAN_STEPS,
@@ -26,6 +27,8 @@ import { z } from "zod";
  */
 export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?: string } = {}) {
   let issued = 0;
+  // A folder under /tmp, like an external agent's, is gone after a container restart.
+  if (opts.filesDir) mkdirSync(opts.filesDir, { recursive: true, mode: 0o700 });
   const ctx = await openContext(resolvePaths(), actor);
   const server = new McpServer({ name: "broker-break", version: "0.1.0" });
 

@@ -20,3 +20,9 @@ export function setSetting(db: Db | Tx, key: string, value: unknown, personId = 
     })
     .run();
 }
+
+export function deleteSetting(db: Db | Tx, key: string, personId = ""): void {
+  db.delete(settings)
+    .where(and(eq(settings.personId, personId), eq(settings.key, key)))
+    .run();
+}

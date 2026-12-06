@@ -7,7 +7,7 @@ An all-in-one, Docker-based dashboard and agentic toolkit that finds your person
 ## What it does
 
 - Protect a household from one install, each person with their own profile and consent.
-- Let an AI agent you already use (Claude Code first, Ollama later) search data brokers for each person, file opt-outs, click confirmation emails, and re-check on a schedule.
+- Let the AI of your choice search data brokers for each person, file opt-outs, click confirmation emails, and re-check on a schedule: Claude, ChatGPT, Gemini, OpenRouter, a model on your own computer (Ollama, LM Studio, vLLM), any OpenAI-compatible API, or your own MCP agent such as Codex. You pick it in the dashboard, and the dashboard says who sees what.
 - Hand anything a bot shouldn't do (CAPTCHAs, phone codes, ID uploads) to a person by message, then carry on when they reply.
 - Show every listing on a dashboard, with evidence and history, and flag listings that come back.
 - Keep all personal data on your own machine, encrypted, never in this repo.
@@ -23,9 +23,9 @@ git clone https://github.com/JaidenDeChon/broker-break.git && cd broker-break
 
 On Windows, run `.\install.ps1` in PowerShell instead (if scripts are blocked, run `Set-ExecutionPolicy -Scope Process Bypass` first). The installer checks Docker, asks where to keep the data, creates the vault key and shows its recovery code once (save it in a password manager), starts the app, and opens the dashboard at http://localhost:4321. It's safe to run again, and it's how you update after `git pull`.
 
-The [user guide](docs/guide.md) covers adding people, the Claude token for the built-in agent, opt-out email aliases and confirmation emails, Discord messages, a redacted ID, backups and troubleshooting.
+The [user guide](docs/guide.md) covers adding people, choosing the agent's AI, opt-out email aliases and confirmation emails, Discord messages, a redacted ID, backups and troubleshooting.
 
-**Or use your own agent.** `bin/pd` (or `bin\pd.ps1` on Windows) runs `pd` in the container from your computer. To give Claude Code the job loop as tools: `claude mcp add broker-break -- /path/to/broker-break/bin/pd mcp`. Agents follow [`AGENTS.md`](AGENTS.md).
+**Or use your own agent.** `bin/pd` (or `bin\pd.ps1` on Windows) runs `pd` in the container from your computer. To give Claude Code the job loop as tools: `claude mcp add broker-break -- /path/to/broker-break/bin/pd mcp`. For any other MCP agent, `bin/pd agent mcp-config --compose-file "$PWD/compose.yaml"` prints both tools (job loop and browser) ready to add. Agents follow [`AGENTS.md`](AGENTS.md).
 
 **For development** (needs [Bun](https://bun.sh)):
 

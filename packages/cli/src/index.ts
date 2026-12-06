@@ -2,15 +2,19 @@
 import { readFileSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import {
+  AGENT_PROVIDERS,
+  type AgentProviderId,
   ALL_DECISIONS,
   addIdentifier,
   addListing,
   addPerson,
+  agentProvider,
   breachStatus,
   checkBreaches,
   checkMail,
   completeTask,
   defaultBrokersDir,
+  describeAgent,
   draftYaml,
   editPerson,
   forgetUnlocked,
@@ -54,6 +58,7 @@ import {
   resolvePaths,
   restApi,
   restoreBackup,
+  setAgentConfig,
   setDiscordSetup,
   setFrozen,
   setIdDocument,
@@ -66,6 +71,7 @@ import {
   syncCatalog,
   syncDiscord,
   syncSms,
+  testAgent,
   toRecoveryCode,
   twilioApi,
   unlockVault,
@@ -74,7 +80,15 @@ import {
 } from "@broker-break/core";
 import { serve, setPassword } from "@broker-break/server";
 import { Command, Option } from "commander";
-import { finishHostRun, hostModelLines, hostPart, planHostRun, runAgent } from "./agent";
+import {
+  agentInstructionsText,
+  externalAgentConfig,
+  finishHostRun,
+  hostModelLines,
+  hostPart,
+  planHostRun,
+  runAgent,
+} from "./agent";
 import { serveMcp } from "./mcp";
 
 /**
@@ -822,8 +836,54 @@ agentCmd
   .action(run(async (work: string) => finishHostRun(work)));
 
 agentCmd
+  .command("show")
+  .description("Which AI the agent uses, and who sees job details with it (never the key)")
+  .action(run(async () => describeAgent(await context())));
+
+agentCmd
+  .command("use <provider>")
+  .description(
+    `Choose the agent's AI: ${AGENT_PROVIDERS.map((p) => p.id).join(", ")}. The key, if any, is read from stdin with --key-stdin`,
+  )
+  .option("--model <id>", "the model id, like gpt-6-luna or qwen3.5")
+  .option("--base-url <url>", "the API's address (custom and ollama)")
+  .option("--key-stdin", "read the API key or Claude token from stdin", false)
+  .option("--clear-key", "remove the saved key", false)
+  .action(
+    run(async (provider: string, opts: { model?: string; baseUrl?: string; keyStdin: boolean; clearKey: boolean }) =>
+      setAgentConfig(await context(), {
+        provider: agentProvider(provider).id as AgentProviderId,
+        model: opts.model,
+        baseUrl: opts.baseUrl,
+        apiKey: opts.keyStdin ? (await Bun.stdin.text()).trim() : undefined,
+        clearKey: opts.clearKey,
+      }),
+    ),
+  );
+
+agentCmd
+  .command("test")
+  .description("Check the agent's AI with one small request that holds no personal details")
+  .action(run(async () => testAgent(await context())));
+
+agentCmd
+  .command("mcp-config")
+  .description(
+    "MCP servers for an agent you run yourself (Codex, Gemini CLI, Cursor...), started through docker compose",
+  )
+  .option("--compose-file <path>", "compose.yaml's path on your computer, for agents started outside its folder")
+  .action(run(async (opts: { composeFile?: string }) => externalAgentConfig(opts.composeFile)));
+
+agentCmd
+  .command("instructions")
+  .description("The agent's instructions as plain text, for an agent you run yourself")
+  .action(() => {
+    process.stdout.write(agentInstructionsText());
+  });
+
+agentCmd
   .command("run")
-  .description("Start Claude Code in this container to work through due jobs (needs secrets/claude_token, or Ollama)")
+  .description('Start the agent in this container to work through due jobs, with the AI from "pd agent show"')
   .option("--max-jobs <n>", "stop after this many jobs", "10")
   .option("--dry-run", "show what would run without starting the agent", false)
   .action(

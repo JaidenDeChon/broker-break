@@ -9,7 +9,10 @@ import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/
 type Out<F extends (...args: never[]) => unknown> = ReturnType<F>;
 
 export type Session = { signedIn: boolean; needsPassword: boolean };
-export type Status = Out<typeof core.status> & { schedulerLastTick: string | null };
+export type AgentProvider = core.AgentProvider;
+export type AgentInfo = Out<typeof core.describeAgent>;
+export type AgentTest = Awaited<Out<typeof core.testAgent>>;
+export type Status = Out<typeof core.status> & { schedulerLastTick: string | null; agent: AgentInfo["current"] };
 export type PersonCard = Out<typeof core.householdOverview>[number];
 export type Trend = Out<typeof core.exposureTrend>;
 export type Stats = Out<typeof core.dashboardStats>;

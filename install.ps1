@@ -9,7 +9,7 @@
 # existing key and data.
 #
 # Options:
-#   -Yes            don't ask; keep the data in a Docker volume, skip the Claude token
+#   -Yes            don't ask; keep the data in a Docker volume, choose the AI later
 #   -Data <folder>  keep the data in this folder (new or empty) instead of a Docker volume
 #   -Dir <folder>   where to put the app when not run from a clone (default ~\broker-break)
 #   -Recover        rebuild a lost secrets\vault.key from its recovery code
@@ -183,18 +183,6 @@ if (-not $hasKey) {
   Fail "secrets\vault.key already exists. Move it aside first if you mean to replace it."
 }
 
-$tokenFile = Join-Path $Repo "secrets\claude_token"
-if ((Get-Item $tokenFile).Length -eq 0 -and -not $Yes) {
-  Write-Host "`nOptional: let the built-in agent search and file opt-outs. Run"
-  Write-Host "`"claude setup-token`" on this computer and paste the token here."
-  Write-Host "You can also add it later to secrets\claude_token and run this again."
-  $token = AskSecret "Token (Enter to skip)"
-  if ($token) {
-    WriteText $tokenFile $token
-    Write-Host "Saved."
-  }
-}
-
 Say "Starting Broker Break"
 # --force-recreate picks up a changed key or token file.
 Run docker compose up -d --force-recreate app
@@ -206,6 +194,43 @@ if ((Get-Content -Raw $keyFile) -match "pd-locked-key" -and (Native docker compo
 }
 $init = Native docker compose exec -T app pd init
 if (-not $init.Ok) { Fail "Setup didn't finish: $($init.Out)" }
+
+# Optional: the AI the agent uses, asked until one is ready. Any provider
+# works; the common ones are asked here and the rest are in the dashboard.
+# The key goes to pd on stdin, which keeps it sealed in the vault.
+$show = Native docker compose exec -T app pd agent show
+$agent = $null
+if ($show.Ok) { try { $agent = $show.Out | ConvertFrom-Json } catch { } }
+if ($agent -and $agent.current.problem -and -not $Yes) {
+  Write-Host "`nOptional: choose the AI that searches and files opt-outs. Any AI works:"
+  Write-Host "  1) Claude      a token from `"claude setup-token`", or an Anthropic API key"
+  Write-Host "  2) ChatGPT     an OpenAI API key (platform.openai.com)"
+  Write-Host "  3) Gemini      a Google AI Studio API key"
+  Write-Host "  4) OpenRouter  one key for hundreds of models"
+  Write-Host "  Others (a model on this computer with Ollama, any OpenAI-compatible API,"
+  Write-Host "  or your own agent like Codex) are under Settings > AI agent in the dashboard."
+  $provider = @{ "1" = "claude"; "2" = "openai"; "3" = "gemini"; "4" = "openrouter" }[(Ask "Choice (Enter to skip)")]
+  if ($provider) {
+    $useArgs = @("agent", "use", $provider, "--key-stdin")
+    if ($provider -ne "claude") {
+      $hint = ($agent.providers | Where-Object { $_.id -eq $provider }).modelHint
+      $model = Ask "Model (Enter for $hint)"
+      $useArgs += @("--model", $(if ($model) { $model } else { $hint }))
+    }
+    $key = AskSecret "Key (it isn't shown)"
+    if ($key) {
+      $use = PipeTo $key docker compose exec -T app pd @useArgs
+      if ($use.Ok) {
+        Write-Host "Saved. Checking it with one small request..."
+        $test = Native docker compose exec -T app pd agent test
+        try { Write-Host "  $(($test.Out | ConvertFrom-Json).message)" } catch { }
+      } else {
+        Write-Host "That didn't save: $($use.Out)"
+        Write-Host "You can finish this under Settings > AI agent."
+      }
+    }
+  }
+}
 
 Say "Waiting for the dashboard"
 $ready = $false

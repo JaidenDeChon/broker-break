@@ -12,32 +12,45 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { playwrightMcpServer, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
 import {
+  type AgentConfig,
+  agentKey,
+  agentProvider,
   type Context,
+  checkAgentConfig,
   checkMail,
   countDue,
+  getAgentConfig,
+  loopSettings,
   PdError,
   queueHumanSteps,
-  readSecret,
   resolveSetting,
   syncCatalogIfChanged,
 } from "@broker-break/core";
+import { type McpServer, runLoop } from "./agent-loop";
 
 /**
- * Runs Claude Code inside the container to work through due jobs. The agent
+ * Runs the agent inside the container to work through due jobs, with the AI
+ * chosen under Settings > AI agent (or "pd agent use"). Whatever the AI, it
  * gets two MCP servers and nothing else: broker-break (the pd job loop) and
  * Playwright (a headless, in-memory browser), each limited to named tools.
- * Claude's own shell, file and web tools are disallowed.
+ * Claude and Ollama run through Claude Code, with its own shell, file and web
+ * tools disallowed; API-key providers run through pd's own loop
+ * (agent-loop.ts), which has no other tools to give.
  */
 
 const REPO = join(import.meta.dir, "..", "..", "..");
-const ALLOWED_TOOLS = [
-  ...["next_job", "report_job", "status", "list_tasks"].map((t) => `mcp__broker-break__${t}`),
-  ...SAFE_BROWSER_TOOLS.map((t) => `mcp__playwright__${t}`),
+/** The tools each MCP server may offer the agent, whichever AI runs it. */
+export const AGENT_TOOLS = {
+  "broker-break": ["next_job", "report_job", "status", "list_tasks"],
   // Playwright only uploads files from its output folder, where the only
   // things are this run's screenshots and a redacted ID while a job that may send it is open.
-  "mcp__playwright__browser_file_upload",
-];
-const MISSING_TOKEN = 'Run "claude setup-token" on your computer and save the token to secrets/claude_token.';
+  playwright: [...SAFE_BROWSER_TOOLS, "browser_file_upload"],
+} as const;
+const ALLOWED_TOOLS = Object.entries(AGENT_TOOLS).flatMap(([server, tools]) =>
+  tools.map((t) => `mcp__${server}__${t}`),
+);
+const MISSING_TOKEN =
+  'Run "claude setup-token" on your computer and paste the token under Settings > AI agent, or save it to secrets/claude_token.';
 
 export interface AgentRunOptions {
   maxJobs: number;
@@ -51,40 +64,26 @@ export interface AgentRunOptions {
 }
 
 export const AGENT_TIMEOUT_MINUTES = 60;
+/** Model turns per job for pd's own loop; a job rarely needs half this many. */
+const TURNS_PER_JOB = 60;
 
-/** Variables that pick Claude Code's endpoint, credential or models: only agentModel's reach the agent. */
+/** Variables that pick Claude Code's endpoint, credential or models: only claudeCodeModel's reach the agent. */
 const isModelVar = (k: string) =>
   k.startsWith("ANTHROPIC_") || k.startsWith("CLAUDE_CODE_USE_") || k === "CLAUDE_CODE_OAUTH_TOKEN";
 
 /**
- * Where the agent's model runs. Ollama (PD_OLLAMA_URL and PD_AGENT_MODEL):
- * Claude Code talks to a local model through Ollama's Anthropic-compatible
- * API, so nothing goes to a cloud model and no token is needed. Otherwise
- * Claude, with the token from secrets/claude_token.
+ * Claude Code's settings for Claude or Ollama. Ollama: Claude Code talks to a
+ * local model through Ollama's Anthropic-compatible API, so nothing goes to a
+ * cloud model and no token is needed. Claude: the token or API key.
  */
-export function agentModel(env: Record<string, string | undefined> = process.env): {
-  env: Record<string, string>;
-  args: string[];
-} {
-  const ollama = env.PD_OLLAMA_URL?.trim();
-  const model = env.PD_AGENT_MODEL?.trim();
-  if (ollama) {
-    if (!URL.canParse(ollama) || !/^https?:$/.test(new URL(ollama).protocol)) {
-      throw new PdError("agent_not_configured", "PD_OLLAMA_URL should look like http://host.docker.internal:11434.");
-    }
-    if (!model) {
-      throw new PdError(
-        "agent_not_configured",
-        "With Ollama, set PD_AGENT_MODEL to a tool-capable model, like qwen3.5.",
-      );
-    }
-    // The point of Ollama here is keeping personal details off other servers.
-    if (/(^|[-:])cloud$/i.test(model) || /(^|\.)ollama\.com$/i.test(new URL(ollama).hostname)) {
-      throw new PdError("agent_not_configured", "Use a model running on your own computer, not an Ollama cloud model.");
-    }
+export function claudeCodeModel(cfg: AgentConfig, credential: string): { env: Record<string, string>; args: string[] } {
+  const c = checkAgentConfig(cfg);
+  const args = c.model ? ["--model", c.model] : [];
+  if (c.provider === "ollama") {
+    const model = c.model!;
     return {
       env: {
-        ANTHROPIC_BASE_URL: ollama,
+        ANTHROPIC_BASE_URL: c.baseUrl!,
         ANTHROPIC_AUTH_TOKEN: "ollama",
         ANTHROPIC_API_KEY: "",
         // Claude Code's side calls use these names; Ollama only has the one model.
@@ -95,30 +94,32 @@ export function agentModel(env: Record<string, string | undefined> = process.env
         // No telemetry or error reports to Anthropic either.
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
       },
-      args: ["--model", model],
+      args,
     };
   }
-  return { env: readCredential(env), args: model ? ["--model", model] : [] };
+  if (c.provider !== "claude") throw new PdError("agent_not_configured", "Claude Code runs Claude or Ollama only.");
+  if (!credential) throw new PdError("agent_not_configured", `No Claude credential. ${MISSING_TOKEN}`);
+  return {
+    env: credential.startsWith("sk-ant-api")
+      ? { ANTHROPIC_API_KEY: credential }
+      : { CLAUDE_CODE_OAUTH_TOKEN: credential },
+    args,
+  };
 }
 
 /**
  * For the host scripts: the model settings as lines, "env=KEY=VALUE" and
  * "arg=VALUE", so the checks and variables live here only. On the host,
- * Claude uses the person's own login, so only Ollama sets variables.
+ * Claude uses the person's own login, so only Ollama sets variables. The
+ * host's own PD_OLLAMA_URL is used: the container's address for Ollama isn't
+ * the host's.
  */
 export function hostModelLines(env: Record<string, string | undefined>): string {
+  const model = env.PD_AGENT_MODEL?.trim();
   const m = env.PD_OLLAMA_URL?.trim()
-    ? agentModel(env)
-    : { env: {}, args: env.PD_AGENT_MODEL?.trim() ? ["--model", env.PD_AGENT_MODEL.trim()] : [] };
+    ? claudeCodeModel({ provider: "ollama", baseUrl: env.PD_OLLAMA_URL, model }, "")
+    : { env: {}, args: model ? ["--model", model] : [] };
   return [...Object.entries(m.env).map(([k, v]) => `env=${k}=${v}`), ...m.args.map((a) => `arg=${a}`)].join("\n");
-}
-
-function readCredential(env: Record<string, string | undefined>): Record<string, string> {
-  if (env.CLAUDE_CODE_OAUTH_TOKEN) return { CLAUDE_CODE_OAUTH_TOKEN: env.CLAUDE_CODE_OAUTH_TOKEN };
-  if (env.ANTHROPIC_API_KEY) return { ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY };
-  const token = readSecret("claude_token", { fileVar: "PD_CLAUDE_TOKEN_FILE" });
-  if (!token) throw new PdError("agent_not_configured", `No Claude credential. ${MISSING_TOKEN}`);
-  return token.startsWith("sk-ant-api") ? { ANTHROPIC_API_KEY: token } : { CLAUDE_CODE_OAUTH_TOKEN: token };
 }
 
 function agentInstructions(): string {
@@ -165,36 +166,53 @@ async function prepare(ctx: Context, dryRun = false) {
   return mail;
 }
 
-type McpServer = { command: string; args: string[] };
+/** The two MCP servers for one run, with handed-out files and screenshots in `outputDir`. */
+function agentServers(opts: { actor: string; outputDir: string; maxJobs?: number }): Record<string, McpServer> {
+  return {
+    "broker-break": {
+      command: "pd",
+      args: [
+        "--actor",
+        opts.actor,
+        "mcp",
+        ...(opts.maxJobs ? ["--max-jobs", String(opts.maxJobs)] : []),
+        "--files-dir",
+        opts.outputDir,
+      ],
+    },
+    playwright: playwrightMcpServer({ outputDir: opts.outputDir }),
+  };
+}
 
-/**
- * Everything one agent run needs, for Claude Code started here or on the
- * person's computer: a private work folder (screenshots, files a job hands
- * out), the two MCP servers, the instructions, and one argument list. The
- * arguments allow only the two servers' named tools: --restricted drops
- * command-running tools and ignores the person's own settings, hooks and
- * plugins, dontAsk refuses anything not allowed instead of asking, and no
- * transcript is saved (on a host it would hold personal details in plain
- * text). `wrap` changes how each server starts (from the host, through
- * docker compose exec).
- */
-function agentPlan(maxJobs: number, prefix: string, wrap: (s: McpServer) => McpServer = (s) => s) {
+/** The instruction that starts a run. */
+const runPrompt = (maxJobs: number, outputDir: string) =>
+  `Work through due jobs: call next_job, do the job, call report_job, and repeat. Stop after ${maxJobs} jobs or when next_job returns no job. Save screenshots under ${outputDir}; files a job hands out are there too. End with a one-line summary of how many jobs you did and their results, without any personal details.`;
+
+/** A private work folder for one run: screenshots and files a job hands out go in its evidence folder. */
+function workFolder(prefix: string) {
   const work = mkdtempSync(join(tmpdir(), prefix));
   const outputDir = join(work, "evidence");
   mkdirSync(outputDir, { mode: 0o700 });
-  const mcp = {
-    mcpServers: {
-      "broker-break": wrap({
-        command: "pd",
-        args: ["--actor", "claude-code", "mcp", "--max-jobs", String(maxJobs), "--files-dir", outputDir],
-      }),
-      playwright: wrap(playwrightMcpServer({ outputDir })),
-    },
-  };
-  const prompt = `Work through due jobs: call next_job, do the job, call report_job, and repeat. Stop after ${maxJobs} jobs or when next_job returns no job. Save screenshots under ${outputDir}; files a job hands out are there too. End with a one-line summary of how many jobs you did and their results, without any personal details.`;
+  return { work, outputDir };
+}
+
+/**
+ * Everything one Claude Code run needs, started here or on the person's
+ * computer: a work folder, the two MCP servers, the instructions, and one
+ * argument list. The arguments allow only the two servers' named tools:
+ * --restricted drops command-running tools and ignores the person's own
+ * settings, hooks and plugins, dontAsk refuses anything not allowed instead
+ * of asking, and no transcript is saved (on a host it would hold personal
+ * details in plain text). `wrap` changes how each server starts (from the
+ * host, through docker compose exec).
+ */
+function agentPlan(maxJobs: number, prefix: string, wrap: (s: McpServer) => McpServer = (s) => s) {
+  const { work, outputDir } = workFolder(prefix);
+  const servers = agentServers({ actor: "claude-code", outputDir, maxJobs });
+  const mcp = { mcpServers: Object.fromEntries(Object.entries(servers).map(([k, s]) => [k, wrap(s)])) };
   const args = [
     "-p",
-    prompt,
+    runPrompt(maxJobs, outputDir),
     "--append-system-prompt-file",
     SYSTEM_FILE,
     "--mcp-config",
@@ -261,11 +279,8 @@ export async function planHostRun(ctx: Context, maxJobs: number) {
   await prepare(ctx);
   const due = countDue(ctx);
   if (due === 0) return { due };
-  const plan = agentPlan(maxJobs, HOST_PREFIX, (s) => ({
-    command: "docker",
-    // The host script sets COMPOSE_FILE, since Claude Code runs in an empty folder.
-    args: ["compose", "exec", "-T", "app", s.command, ...s.args],
-  }));
+  // The host script sets COMPOSE_FILE, since Claude Code runs in an empty folder.
+  const plan = agentPlan(maxJobs, HOST_PREFIX, (s) => viaCompose(s));
   writeFileSync(join(plan.work, PLAN_FILE), JSON.stringify(plan.parts), { mode: 0o600 });
   return { due, work: plan.work, parts: HOST_PARTS };
 }
@@ -282,6 +297,35 @@ export function finishHostRun(work: string) {
   return { removed: true };
 }
 
+/** How a run starts docker compose exec from the person's computer. */
+const viaCompose = (s: McpServer, composeFile?: string): McpServer => ({
+  command: "docker",
+  args: ["compose", ...(composeFile ? ["-f", composeFile] : []), "exec", "-T", "app", s.command, ...s.args],
+});
+
+/**
+ * For an agent the person runs themselves (Codex, Gemini CLI, Cursor...):
+ * the same two servers, started in the container through docker compose, so
+ * the key, the data and the browser stay there. Broker Break can't limit an
+ * agent it doesn't start, so the answer lists the tools to allow.
+ */
+export function externalAgentConfig(composeFile?: string) {
+  const outputDir = join(tmpdir(), "pd-external-agent");
+  mkdirSync(outputDir, { recursive: true, mode: 0o700 });
+  const servers = agentServers({ actor: "external-agent", outputDir });
+  const wrapped = Object.fromEntries(Object.entries(servers).map(([k, s]) => [k, viaCompose(s, composeFile)]));
+  return {
+    mcpServers: wrapped,
+    allowTools: AGENT_TOOLS,
+    codex: Object.entries(wrapped).map(([k, s]) => ["codex mcp add", k, "--", s.command, ...s.args].join(" ")),
+    instructions: 'Give your agent the output of "pd agent instructions" as its instructions.',
+    prompt: runPrompt(10, outputDir),
+  };
+}
+
+/** The agent's instructions, for an agent the person runs themselves. */
+export const agentInstructionsText = () => agentInstructions();
+
 export async function runAgent(ctx: Context, opts: AgentRunOptions) {
   // Confirmation links become jobs; steps only a person can do are queued even when no agent job is due.
   const mail = opts.prepared ? null : await prepare(ctx, opts.dryRun);
@@ -290,8 +334,53 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
   if (resolveSetting(ctx, "agent.on_host")) {
     return { ran: false, reason: "The agent runs on your computer (agent.on_host), not in the container.", due };
   }
+  const cfg = getAgentConfig(ctx);
+  const engine = agentProvider(cfg.provider).engine;
+  if (engine === "external") {
+    return { ran: false, reason: "You run your own agent (Settings > AI agent), so the app doesn't start one.", due };
+  }
+  return engine === "claude-code" ? runClaudeCode(ctx, cfg, opts, due) : runOwnLoop(ctx, opts, due);
+}
 
-  const model = opts.dryRun ? { env: {}, args: [] } : agentModel();
+const timeLimit = (opts: AgentRunOptions) => (opts.timeoutMinutes ?? AGENT_TIMEOUT_MINUTES) * 60_000;
+
+/** OpenAI, Gemini, OpenRouter and any OpenAI-compatible API, through pd's own loop. */
+async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
+  const s = loopSettings(ctx);
+  const tools = Object.values(AGENT_TOOLS).flat();
+  if (opts.dryRun) return { ran: false, dryRun: true, due, provider: s.provider.id, model: s.model, tools };
+  const { work, outputDir } = workFolder(WORK_PREFIX);
+  const signal = AbortSignal.timeout(timeLimit(opts));
+  try {
+    const summary = await runLoop({
+      servers: agentServers({ actor: `${s.provider.id}-agent`, outputDir, maxJobs: opts.maxJobs }),
+      allowed: AGENT_TOOLS,
+      system: agentInstructions(),
+      prompt: runPrompt(opts.maxJobs, outputDir),
+      model: s,
+      maxTurns: opts.maxJobs * TURNS_PER_JOB,
+      signal,
+      // No model credentials reach the tools' processes.
+      env: serverEnv(),
+    });
+    return { ran: true, provider: s.provider.id, model: s.model, dueBefore: due, dueAfter: countDue(ctx), summary };
+  } catch (e) {
+    if (!signal.aborted) throw e;
+    return { ran: true, timedOut: true, provider: s.provider.id, dueBefore: due, dueAfter: countDue(ctx) };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+/** This process's environment without any model endpoint or credential. */
+const serverEnv = (): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && !isModelVar(e[0])),
+  );
+
+/** Claude or Ollama, through Claude Code. */
+async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptions, due: number) {
+  const model = opts.dryRun ? { env: {}, args: [] } : claudeCodeModel(cfg, agentKey(ctx));
   const { work, parts } = agentPlan(opts.maxJobs, WORK_PREFIX);
   const files: Record<string, string> = { [SYSTEM_FILE]: join(work, "system.md"), [MCP_FILE]: join(work, "mcp.json") };
   writeFileSync(files[SYSTEM_FILE]!, parts.system);
@@ -306,22 +395,15 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
     const proc = Bun.spawn(args, {
       cwd: work,
       // Only the chosen model's credential: a Claude token in the environment must not reach Ollama, or the reverse.
-      env: {
-        ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !isModelVar(k))),
-        ...model.env,
-        DISABLE_AUTOUPDATER: "1",
-      },
+      env: { ...serverEnv(), ...model.env, DISABLE_AUTOUPDATER: "1" },
       stdout: "pipe",
       stderr: "pipe",
     });
     let timedOut = false;
-    const timer = setTimeout(
-      () => {
-        timedOut = true;
-        proc.kill();
-      },
-      (opts.timeoutMinutes ?? AGENT_TIMEOUT_MINUTES) * 60_000,
-    );
+    const timer = setTimeout(() => {
+      timedOut = true;
+      proc.kill();
+    }, timeLimit(opts));
     const [out, err, exitCode] = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
