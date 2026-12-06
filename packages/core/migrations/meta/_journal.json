@@ -29,6 +29,13 @@
       "when": 1796519733722,
       "tag": "0003_opt_outs",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796520749714,
+      "tag": "0004_email_and_messages",
+      "breakpoints": true
     }
   ]
 }

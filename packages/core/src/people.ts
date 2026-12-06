@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
 import {
@@ -6,9 +6,11 @@ import {
   type IdentifierKind,
   identifier,
   listing,
+  message,
   person,
   removalRequest,
   settings,
+  task,
 } from "./db/schema";
 import { PdError } from "./errors";
 import { removeEvidence, removeEvidenceFor, storeEvidence } from "./evidence";
@@ -20,6 +22,7 @@ import { getSetting, setSetting } from "./settings";
 const CTX = {
   displayName: "person.display_name",
   optOutEmail: "settings.optout_email",
+  mailbox: "settings.optout_mailbox",
   identifier: (kind: IdentifierKind) => `identifier.value.${kind}`,
 };
 
@@ -121,6 +124,7 @@ export interface PersonSummary {
   identifierCounts: Partial<Record<IdentifierKind, number>>;
   hasIdDocument: boolean;
   hasOptOutEmail: boolean;
+  hasMailbox: boolean;
   createdAt: string;
 }
 
@@ -131,14 +135,17 @@ export function listPeople(ctx: Context): PersonSummary[] {
     .from(identifier)
     .groupBy(identifier.personId, identifier.kind)
     .all();
-  const withOptOutEmail = new Set(
-    ctx.db
-      .select({ p: settings.personId })
-      .from(settings)
-      .where(eq(settings.key, OPT_OUT_EMAIL_KEY))
-      .all()
-      .map((r) => r.p),
-  );
+  const scoped = (key: string) =>
+    new Set(
+      ctx.db
+        .select({ p: settings.personId })
+        .from(settings)
+        .where(eq(settings.key, key))
+        .all()
+        .map((r) => r.p),
+    );
+  const withOptOutEmail = scoped(OPT_OUT_EMAIL_KEY);
+  const withMailbox = scoped(MAILBOX_KEY);
   return rows.map((p) => ({
     id: p.id,
     displayName: ctx.vault.open(p.displayNameSealed, CTX.displayName),
@@ -148,6 +155,7 @@ export function listPeople(ctx: Context): PersonSummary[] {
     identifierCounts: Object.fromEntries(counts.filter((c) => c.personId === p.id).map((c) => [c.kind, c.n])),
     hasIdDocument: Boolean(p.idDocumentPath),
     hasOptOutEmail: withOptOutEmail.has(p.id),
+    hasMailbox: withMailbox.has(p.id),
     createdAt: p.createdAt,
   }));
 }
@@ -260,6 +268,14 @@ export function removePerson(ctx: Context, id: string) {
   ];
   const res = ctx.db.transaction((tx) => {
     tx.delete(settings).where(eq(settings.personId, id)).run();
+    // Messages about their tasks hold their display name; tasks cascade, messages would only lose the link.
+    const taskIds = tx
+      .select({ id: task.id })
+      .from(task)
+      .where(eq(task.personId, id))
+      .all()
+      .map((t) => t.id);
+    if (taskIds.length) tx.delete(message).where(inArray(message.taskId, taskIds)).run();
     return tx.delete(person).where(eq(person.id, id)).returning({ id: person.id }).all();
   });
   if (res.length === 0) throw new PdError("person_not_found", `No person with id ${id}.`);
@@ -307,4 +323,46 @@ export function removeIdDocument(ctx: Context, personId: string) {
   ctx.db.update(person).set({ idDocumentPath: null }).where(eq(person.id, personId)).run();
   audit(ctx.db, ctx.actor, "person.id_document.remove", "person", personId);
   return { personId, hasIdDocument: false };
+}
+
+/** IMAP login for the person's opt-out inbox. Only that inbox is ever read. */
+export interface Mailbox {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  /** TLS from the start (port 993). False uses STARTTLS. */
+  secure: boolean;
+}
+
+const MAILBOX_KEY = "optout.mailbox";
+
+export function getMailbox(ctx: Context, personId: string): Mailbox | undefined {
+  const sealed = getSetting<string>(ctx.db, MAILBOX_KEY, personId);
+  return sealed ? (JSON.parse(ctx.vault.open(sealed, CTX.mailbox)) as Mailbox) : undefined;
+}
+
+export const hasMailbox = (ctx: Context, personId: string) => Boolean(getSetting(ctx.db, MAILBOX_KEY, personId));
+
+export function setMailbox(ctx: Context, personId: string, mailbox: Mailbox) {
+  getPerson(ctx, personId, { reveal: false });
+  if (!/^[a-z0-9.-]+$/i.test(mailbox.host)) throw new PdError("invalid_mailbox", "The IMAP host should be a hostname.");
+  if (!Number.isInteger(mailbox.port) || mailbox.port < 1 || mailbox.port > 65535) {
+    throw new PdError("invalid_mailbox", "The IMAP port should be a number like 993.");
+  }
+  if (!mailbox.user || !mailbox.password)
+    throw new PdError("invalid_mailbox", "The mailbox needs a user and a password.");
+  setSetting(ctx.db, MAILBOX_KEY, ctx.vault.seal(JSON.stringify(mailbox), CTX.mailbox), personId);
+  audit(ctx.db, ctx.actor, "person.mailbox.set", "person", personId, { host: mailbox.host });
+  return { personId, hasMailbox: true };
+}
+
+export function removeMailbox(ctx: Context, personId: string) {
+  getPerson(ctx, personId, { reveal: false });
+  ctx.db
+    .delete(settings)
+    .where(and(eq(settings.personId, personId), eq(settings.key, MAILBOX_KEY)))
+    .run();
+  audit(ctx.db, ctx.actor, "person.mailbox.remove", "person", personId);
+  return { personId, hasMailbox: false };
 }

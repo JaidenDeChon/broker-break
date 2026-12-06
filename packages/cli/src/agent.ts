@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { playwrightMcpServer, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
-import { type Context, countDue, PdError, queueHumanSteps } from "@broker-break/core";
+import { type Context, checkMail, countDue, PdError, queueHumanSteps, syncCatalogIfChanged } from "@broker-break/core";
 
 /**
  * Runs Claude Code inside the container to work through due jobs. The agent
@@ -53,14 +53,19 @@ function agentInstructions(): string {
     read("agents/skills/recheck.md"),
     "",
     read("agents/skills/opt-out.md"),
+    "",
+    read("agents/skills/confirm-email.md"),
   ].join("\n");
 }
 
 export async function runAgent(ctx: Context, opts: AgentRunOptions) {
-  // Steps only a person can do are queued even when no agent job is due.
-  queueHumanSteps(ctx);
+  // Confirmation links become jobs; steps only a person can do are queued even when no agent job is due.
+  // A dry run only reads.
+  syncCatalogIfChanged(ctx);
+  const mail = opts.dryRun ? null : await checkMail(ctx).catch(() => null);
+  if (!opts.dryRun) queueHumanSteps(ctx);
   const due = countDue(ctx);
-  if (due === 0) return { ran: false, reason: "Nothing is due.", due };
+  if (due === 0) return { ran: false, reason: "Nothing is due.", due, ...(mail ? { mail } : {}) };
 
   const credential = opts.dryRun ? {} : readCredential();
   const work = mkdtempSync(join(tmpdir(), "pd-agent-"));

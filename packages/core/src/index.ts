@@ -5,6 +5,7 @@ export * from "./catalog/sync";
 export * from "./config";
 export * from "./context";
 export { type Db, openDb, schema } from "./db";
+export * from "./discord";
 export * from "./errors";
 export * from "./evidence";
 export * from "./jobs";

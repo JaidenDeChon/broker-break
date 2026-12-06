@@ -10,12 +10,15 @@
   "dependencies": {
     "better-sqlite3": "npm:better-sqlite3-multiple-ciphers@^13.2.0",
     "drizzle-orm": "^0.45.4",
+    "imapflow": "^2",
     "libsodium-wrappers": "^0.8.4",
+    "mailparser": "^3",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
-    "@types/libsodium-wrappers": "^0.7.14"
+    "@types/libsodium-wrappers": "^0.7.14",
+    "@types/mailparser": "^3.9.0"
   }
 }
