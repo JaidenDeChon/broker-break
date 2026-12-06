@@ -8,7 +8,9 @@ import { listing, message } from "../src/db/schema";
 import {
   type DiscordApi,
   type DiscordMessage,
+  listMessages,
   parseReply,
+  resendTaskMessage,
   setDiscordSetup,
   snowflakeAt,
   syncDiscord,
@@ -275,6 +277,9 @@ describe("discord", () => {
     expect(parseReply("That’s me", ["match", "not_match"])).toBe("match");
     expect(parseReply("done", ["yes", "no"])).toBeNull();
     expect(parseReply("yes please send everything", ["yes", "no"])).toBeNull();
+    // A notice only takes "ok"; everyday acknowledgements close it.
+    for (const word of ["ok", "OK!", "yes", "done", "got it", "thanks"]) expect(parseReply(word, ["ok"])).toBe("ok");
+    expect(parseReply("ok", ["yes", "no"])).toBe("yes");
   });
 
   test("posts each task once and finishes it from an allowed reply, on a fresh channel", async () => {
@@ -307,6 +312,18 @@ describe("discord", () => {
       .filter((m) => m.replyTextSealed);
     expect(replies.length).toBe(2);
     expect(replies.some((m) => m.replyTextSealed!.includes("Done"))).toBe(false);
+  });
+
+  test("resending keeps the old message as history and posts the task again", async () => {
+    awaiting(false);
+    const discord = { ...ctx, actor: "discord" };
+    setDiscordSetup(discord, { channelId: "123456789", allowedUserIds: ["555555555"] });
+    const fake = fakeDiscord();
+    await syncDiscord(discord, fake.api, hours(1));
+    const [t] = listTasks(ctx);
+    resendTaskMessage(ctx, t!.id);
+    expect(await syncDiscord(discord, fake.api, hours(2))).toMatchObject({ posted: 1 });
+    expect(listMessages(ctx).map((m) => m.superseded)).toEqual([false, true]);
   });
 
   test("setup needs real ids", () => {

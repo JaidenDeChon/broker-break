@@ -16,6 +16,7 @@ import {
   initialize,
   JOB_KINDS,
   type JobKind,
+  listBrokers,
   listJurisdictions,
   listListings,
   listPeople,
@@ -38,7 +39,7 @@ import {
   reportJob,
   resolvePaths,
   restApi,
-  schema,
+  restoreBackup,
   setDiscordSetup,
   setIdDocument,
   setMailbox,
@@ -49,8 +50,10 @@ import {
   syncCatalog,
   syncDiscord,
   toRecoveryCode,
+  writeBackup,
   writeKeyFile,
 } from "@broker-break/core";
+import { serve, setPassword } from "@broker-break/server";
 import { Command, Option } from "commander";
 import { runAgent } from "./agent";
 import { serveMcp } from "./mcp";
@@ -69,6 +72,9 @@ const program = new Command("pd")
 const collect = (v: string, prev: string[] = []) => [...prev, v];
 const actor = () => program.opts<{ actor: string }>().actor;
 const context = () => openContext(resolvePaths(), actor());
+
+const printError = (e: unknown) =>
+  print({ error: { code: e instanceof PdError ? e.code : "internal", message: (e as Error).message } });
 
 function print(data: unknown) {
   const pretty = program.opts<{ pretty: boolean }>().pretty;
@@ -299,9 +305,6 @@ discordCmd
     }),
   );
 
-const printError = (e: unknown) =>
-  print({ error: { code: e instanceof PdError ? e.code : "internal", message: (e as Error).message } });
-
 discordCmd
   .command("run")
   .description(
@@ -402,17 +405,7 @@ brokersCmd
 brokersCmd
   .command("list")
   .description("Brokers in the database")
-  .action(
-    run(async () => {
-      const ctx = await context();
-      return ctx.db
-        .select()
-        .from(schema.broker)
-        .orderBy(schema.broker.tier, schema.broker.slug)
-        .all()
-        .map(({ entry: _entry, ...b }) => b);
-    }),
-  );
+  .action(run(async () => listBrokers(await context())));
 
 /* jobs -------------------------------------------------------------- */
 
@@ -552,6 +545,102 @@ program
       runAgent(await context(), { maxJobs: Math.max(1, Number(opts.maxJobs) || 10), dryRun: opts.dryRun }),
     ),
   );
+
+/** The container starts before "pd init" has run; wait for it instead of exiting. */
+async function waitForInit() {
+  let said = false;
+  for (;;) {
+    try {
+      return await openContext(resolvePaths(), "dashboard");
+    } catch (e) {
+      if (!(e instanceof PdError) || e.code !== "not_initialized") throw e;
+      if (!said) print({ waiting: 'Run "pd init" to finish setup; the dashboard starts right after.' });
+      said = true;
+      await Bun.sleep(3000);
+    }
+  }
+}
+
+program
+  .command("serve")
+  .description("Start the dashboard (localhost) and the scheduler, which runs due work every hour")
+  .option("--port <port>", "port", process.env.PD_PORT ?? "4321")
+  .option("--host <host>", "address to listen on", process.env.PD_LISTEN_HOST ?? "127.0.0.1")
+  .option(
+    "--allow-host <name>",
+    "another hostname the dashboard answers to (repeatable; also PD_ALLOWED_HOSTS, comma-separated)",
+    collect,
+  )
+  .option(
+    "--secure-cookies",
+    "mark the session cookie Secure, for https through a proxy",
+    process.env.PD_SECURE_COOKIES === "1",
+  )
+  .option("--every <minutes>", "minutes between scheduler ticks", "60")
+  .option("--max-jobs <n>", "jobs per agent run", "10")
+  .option("--no-agent", "don't start agent runs (only queue tasks and check mail)")
+  .option("--no-scheduler", "dashboard only")
+  .action(
+    async (opts: {
+      port: string;
+      host: string;
+      allowHost?: string[];
+      secureCookies: boolean;
+      every: string;
+      maxJobs: string;
+      agent: boolean;
+      scheduler: boolean;
+    }) => {
+      try {
+        const ctx = await waitForInit();
+        const s = serve(ctx, {
+          port: Number(opts.port),
+          hostname: opts.host,
+          allowedHosts: [
+            ...(opts.allowHost ?? []),
+            ...(process.env.PD_ALLOWED_HOSTS ?? "")
+              .split(",")
+              .map((h) => h.trim().toLowerCase())
+              .filter(Boolean),
+          ],
+          secureCookies: opts.secureCookies,
+          scheduler: opts.scheduler && {
+            everyMinutes: Number(opts.every) || 60,
+            maxJobsPerRun: Math.max(1, Number(opts.maxJobs) || 10),
+            runAgent: opts.agent ? (c, o) => runAgent(c, { ...o, prepared: true }) : undefined,
+          },
+        });
+        print({ serving: s.url, scheduler: opts.scheduler });
+      } catch (e) {
+        printError(e);
+        process.exitCode = 1;
+      }
+    },
+  );
+
+program
+  .command("dashboard")
+  .description("The dashboard")
+  .command("password")
+  .description("Set the dashboard password (read from stdin)")
+  .action(
+    run(async () => {
+      const password = (await Bun.stdin.text()).trim();
+      await setPassword(await context(), password);
+      return { set: true };
+    }),
+  );
+
+program
+  .command("backup")
+  .description("Write one encrypted archive of everything (needs the same key to restore)")
+  .requiredOption("--out <file>", "where to write it, like /data/backups/2026-12-06.bbbackup")
+  .action(run(async (opts: { out: string }) => writeBackup(await context(), opts.out)));
+
+program
+  .command("restore <archive>")
+  .description("Restore a backup into an empty data folder, using the key it was made with")
+  .action(run(async (archive: string) => restoreBackup(resolvePaths(), archive)));
 
 program
   .command("mcp")

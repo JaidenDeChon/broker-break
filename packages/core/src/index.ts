@@ -1,4 +1,5 @@
 export * from "./audit";
+export * from "./backup";
 export * from "./catalog/load";
 export * from "./catalog/schema";
 export * from "./catalog/sync";
@@ -15,6 +16,7 @@ export * from "./listings";
 export * from "./people";
 export * from "./settings";
 export * from "./settings-keys";
+export * from "./stats";
 export * from "./status";
 export * from "./tasks";
 export * from "./vault";

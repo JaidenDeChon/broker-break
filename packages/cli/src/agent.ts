@@ -26,7 +26,13 @@ export interface AgentRunOptions {
   dryRun?: boolean;
   /** Path to the claude binary. */
   claude?: string;
+  /** The caller already synced the catalog, checked mail and queued human steps (the scheduler does). */
+  prepared?: boolean;
+  /** Stop the agent after this long. */
+  timeoutMinutes?: number;
 }
+
+export const AGENT_TIMEOUT_MINUTES = 60;
 
 function readCredential(): Record<string, string> {
   const file = process.env.PD_CLAUDE_TOKEN_FILE ?? "/run/secrets/claude_token";
@@ -61,9 +67,12 @@ function agentInstructions(): string {
 export async function runAgent(ctx: Context, opts: AgentRunOptions) {
   // Confirmation links become jobs; steps only a person can do are queued even when no agent job is due.
   // A dry run only reads.
-  syncCatalogIfChanged(ctx);
-  const mail = opts.dryRun ? null : await checkMail(ctx).catch(() => null);
-  if (!opts.dryRun) queueHumanSteps(ctx);
+  let mail = null;
+  if (!opts.prepared) {
+    syncCatalogIfChanged(ctx);
+    mail = opts.dryRun ? null : await checkMail(ctx).catch(() => null);
+    if (!opts.dryRun) queueHumanSteps(ctx);
+  }
   const due = countDue(ctx);
   if (due === 0) return { ran: false, reason: "Nothing is due.", due, ...(mail ? { mail } : {}) };
 
@@ -113,11 +122,19 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
       stdout: "pipe",
       stderr: "pipe",
     });
+    let timedOut = false;
+    const timer = setTimeout(
+      () => {
+        timedOut = true;
+        proc.kill();
+      },
+      (opts.timeoutMinutes ?? AGENT_TIMEOUT_MINUTES) * 60_000,
+    );
     const [out, err, exitCode] = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
       proc.exited,
-    ]);
+    ]).finally(() => clearTimeout(timer));
     let summary: unknown = out.trim();
     try {
       const parsed = JSON.parse(out);
@@ -133,6 +150,7 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
     return {
       ran: true,
       exitCode,
+      ...(timedOut ? { timedOut: true } : {}),
       dueBefore: due,
       dueAfter: countDue(ctx),
       summary,

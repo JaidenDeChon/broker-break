@@ -11,6 +11,9 @@ import { PdError } from "./errors";
  */
 const OPEN: ListingStatus[] = ["found", "pending_approval", "submitted", "awaiting_confirmation", "reappeared"];
 
+/** Listings still on the web: every status but removed and dismissed, including the stuck ones. */
+export const EXPOSED: readonly ListingStatus[] = [...OPEN, "needs_human", "failed"];
+
 const NEXT: Record<ListingStatus, readonly ListingStatus[]> = {
   found: ["pending_approval", "submitted", "awaiting_confirmation"],
   pending_approval: ["submitted", "awaiting_confirmation"],

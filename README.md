@@ -31,6 +31,8 @@ docker compose exec app pd person edit <id> --optout-email jane.optout@example.c
 docker compose exec app pd status
 ```
 
+The app checks for due work every hour on its own (`pd serve`, the container's main process). Its dashboard API is at http://localhost:4321 on this computer only; the dashboard pages are on the way.
+
 `keygen` prints a recovery code once. Save it in a password manager: without it or `secrets/vault.key`, the data can't be recovered. The install scripts in phase 4 will do all of this in one step.
 
 Opt-out forms get the opt-out email, not the person's own address, wherever the form allows it: make one alias per person. It should accept plus-addresses (`name+tag@...`), because sites that allow one opt-out per address get a `+tag` version for each extra listing.
@@ -57,6 +59,8 @@ Some sites only remove a listing after a phone call, a letter or a photo ID. Tho
 The agent gets two tools and nothing else: the job loop and a headless browser. It never sees more than one broker's search fields at a time.
 
 **Or use your own agent.** `bin/pd` (or `bin\pd.ps1` on Windows) runs `pd` in the container from your computer. To give Claude Code the job loop as tools: `claude mcp add broker-break -- /path/to/broker-break/bin/pd mcp`. Agents follow [`AGENTS.md`](AGENTS.md).
+
+**Backups.** `docker compose exec app pd backup --out /data/backups/today.bbbackup` writes one encrypted file with everything. It needs the same key (or the recovery code) to restore: `pd restore <file>` into an empty data folder. That file is inside the Docker volume, so copy it somewhere else to make it a real backup: `docker compose cp app:/data/backups/today.bbbackup .` (the dashboard's backup button downloads one directly). Backup files are only readable by their owner.
 
 **Data location.** Data lives in a Docker volume by default. To keep it in a folder instead, put `BROKER_BREAK_DATA=/path/to/folder` in a `.env` file next to `compose.yaml`. On macOS and Windows a volume is faster and more reliable.
 

@@ -190,6 +190,8 @@ export const TASK_KINDS = [
   "manual",
   /** Check by hand whether a listing is gone (sites agents can't open, like those behind an account). */
   "recheck",
+  /** Something the person should know, like a removed listing coming back. Nothing to decide. */
+  "notice",
 ] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 
@@ -273,4 +275,6 @@ export const message = sqliteTable("message", {
   bodySealed: text("body_sealed"),
   replyTextSealed: text("reply_text_sealed"),
   repliedAt: text("replied_at"),
+  /** Set when the task's message is sent again (resend, or a new channel); the row stays as history. */
+  supersededAt: text("superseded_at"),
 });

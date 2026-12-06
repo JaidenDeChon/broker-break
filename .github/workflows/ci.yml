@@ -32,7 +32,7 @@ jobs:
         run: |
           docker run --rm broker-break:local bun packages/browser/src/smoke.ts
           docker run --rm broker-break:local bun packages/browser/src/mcp-smoke.ts
-      - name: Phase 1 and 2 smoke test (key, init, person, restart, jobs)
+      - name: Smoke test (key, init, person, restart, jobs, dashboard)
         run: |
           mkdir -p secrets && touch secrets/claude_token secrets/discord_token && sudo chown -R 1000:1000 secrets
           docker run --rm -v "$PWD/secrets:/keys" broker-break:local pd keygen --out /keys/vault.key > /dev/null
@@ -46,5 +46,8 @@ jobs:
           docker compose exec -T app pd agent run --dry-run | tee agent.json
           grep -q -e '"dryRun":true' -e '"Nothing is due."' agent.json
           docker compose exec -T app claude --version
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:4321/api/session > session.json && break; sleep 2; done
+          cat session.json && grep -q '"needsPassword":true' session.json
+          docker compose exec -T app pd backup --out /data/ci.bbbackup | grep -q '"bytes"'
       - if: always()
         run: docker compose down -v

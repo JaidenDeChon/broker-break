@@ -26,6 +26,7 @@ export const TASK_DECISIONS: Record<TaskKind, readonly string[]> = {
   payment: ["done", "skip"],
   manual: ["done", "skip"],
   recheck: ["removed", "still_listed"],
+  notice: ["ok"],
 };
 export const ALL_DECISIONS = [...new Set(Object.values(TASK_DECISIONS).flat())];
 const NEEDS_ANSWER: TaskKind[] = ["review_match", "approve", "recheck"];

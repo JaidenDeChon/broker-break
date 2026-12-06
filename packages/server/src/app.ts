@@ -1,0 +1,266 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import {
+  addIdentifier,
+  addPerson,
+  type Context,
+  completeTask,
+  createBackup,
+  editPerson,
+  evidenceFor,
+  exposureTrend,
+  getDiscordSetup,
+  getPerson,
+  householdOverview,
+  listBrokers,
+  listingDetail,
+  listJurisdictions,
+  listListings,
+  listMessages,
+  listPeople,
+  listTasks,
+  listUserSettings,
+  PdError,
+  parseIdentifierKind,
+  readEvidence,
+  recentActivity,
+  removeIdentifier,
+  removePerson,
+  resendTaskMessage,
+  setOptOutEmail,
+  setUserSetting,
+  status,
+} from "@broker-break/core";
+import { Hono, type Context as HonoContext } from "hono";
+import { serveStatic } from "hono/bun";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { z } from "zod";
+import { hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
+import { lastTick } from "./scheduler";
+
+/**
+ * The dashboard's API, over the same core library as pd. It listens on
+ * localhost only. Every route but login needs a session; every change needs
+ * the X-Broker-Break header (a cross-site page can't send it), and requests
+ * whose Host isn't a local name are refused, which stops DNS rebinding.
+ */
+
+export interface AppOptions {
+  /** Hostnames the dashboard answers to, besides localhost and 127.0.0.1. */
+  allowedHosts?: string[];
+  /** The built dashboard, served at /. */
+  webDir?: string;
+  /** Runs the scheduler once, now. */
+  runNow?: () => Promise<{ started: boolean; reason?: string }>;
+  /** Mark cookies Secure (when served over https by a proxy). */
+  secureCookies?: boolean;
+}
+
+const NOT_FOUND = /not_found$/;
+/** API paths open without a session. */
+const OPEN_PATHS = new Set(["/api/session", "/api/login", "/api/setup"]);
+const CSP =
+  "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+const PasswordBody = z.object({ password: z.string() });
+const IdentifierBody = z.object({ kind: z.string(), value: z.string(), current: z.boolean().optional() });
+const NewPersonBody = z.object({
+  displayName: z.string(),
+  jurisdiction: z.string(),
+  consent: z.boolean(),
+  identifiers: z.array(IdentifierBody).optional(),
+  optOutEmail: z.string().optional(),
+});
+const EditPersonBody = z.object({
+  displayName: z.string().optional(),
+  jurisdiction: z.string().optional(),
+  consent: z.boolean().optional(),
+  active: z.boolean().optional(),
+  optOutEmail: z.string().optional(),
+});
+const DoneBody = z.object({ decision: z.string().optional() });
+const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
+
+/** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
+async function body<T>(c: HonoContext, schema: z.ZodType<T>, optional = false): Promise<T> {
+  const raw = await c.req.json().catch(() => (optional ? {} : undefined));
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) throw new PdError("bad_request", "The request body isn't valid.");
+  return parsed.data;
+}
+
+export function createApp(ctx: Context, opts: AppOptions = {}) {
+  const sessions = new Sessions(ctx);
+  const hosts = new Set(["localhost", "127.0.0.1", "[::1]", ...(opts.allowedHosts ?? []).map((h) => h.toLowerCase())]);
+  const app = new Hono();
+
+  app.onError((e, c) => {
+    if (e instanceof PdError) {
+      return c.json({ error: { code: e.code, message: e.message } }, NOT_FOUND.test(e.code) ? 404 : 400);
+    }
+    console.error(e);
+    return c.json({ error: { code: "internal", message: "Something went wrong." } }, 500);
+  });
+
+  app.use("*", async (c, next) => {
+    const host = (c.req.header("host") ?? "").replace(/:\d+$/, "").toLowerCase();
+    if (!hosts.has(host)) return c.text("Unknown host", 421);
+    await next();
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Referrer-Policy", "no-referrer");
+    c.header("X-Frame-Options", "DENY");
+    // A route that set its own policy (evidence files are sandboxed) keeps it.
+    if (!c.res.headers.has("Content-Security-Policy")) c.header("Content-Security-Policy", CSP);
+  });
+
+  const api = new Hono();
+  api.use("*", async (c, next) => {
+    // Only the dashboard's own pages may call the API: not another site, not even for a GET.
+    const site = c.req.header("sec-fetch-site");
+    const origin = c.req.header("origin");
+    const originHost = origin ? (URL.parse(origin)?.hostname ?? "").toLowerCase() : null;
+    if (
+      (site && site !== "same-origin" && site !== "none") ||
+      (originHost !== null && !hosts.has(originHost) && !hosts.has(`[${originHost}]`))
+    ) {
+      return c.json({ error: { code: "cross_site", message: "Requests from other sites aren't allowed." } }, 403);
+    }
+    if (c.req.method !== "GET" && c.req.header("x-broker-break") !== "1") {
+      return c.json({ error: { code: "csrf", message: "Missing X-Broker-Break header." } }, 403);
+    }
+    if (!OPEN_PATHS.has(c.req.path) && !sessions.valid(getCookie(c, SESSION_COOKIE))) {
+      return c.json({ error: { code: "unauthorized", message: "Sign in first." } }, 401);
+    }
+    await next();
+    c.header("Cache-Control", "no-store");
+  });
+
+  const startSession = (c: HonoContext, token: string) =>
+    setCookie(c, SESSION_COOKIE, token, {
+      httpOnly: true,
+      sameSite: "Strict",
+      secure: Boolean(opts.secureCookies),
+      path: "/",
+      maxAge: SESSION_HOURS * 3600,
+    });
+
+  /* Session ---------------------------------------------------------------- */
+
+  api.get("/session", (c) =>
+    c.json({ signedIn: sessions.valid(getCookie(c, SESSION_COOKIE)), needsPassword: !hasPassword(ctx) }),
+  );
+  // First run only: set the password from the dashboard. Afterward it's changed with pd.
+  api.post("/setup", async (c) => {
+    const { password } = await body(c, PasswordBody);
+    await setFirstPassword(ctx, password);
+    startSession(c, await sessions.login(password));
+    return c.json({ signedIn: true });
+  });
+  api.post("/login", async (c) => {
+    const { password } = await body(c, PasswordBody);
+    startSession(c, await sessions.login(password));
+    return c.json({ signedIn: true });
+  });
+  api.post("/logout", (c) => {
+    sessions.logout(getCookie(c, SESSION_COOKIE));
+    deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    return c.json({ signedIn: false });
+  });
+
+  /* Overview -------------------------------------------------------------- */
+
+  api.get("/status", (c) => c.json({ ...status(ctx), schedulerLastTick: lastTick(ctx) }));
+  api.get("/overview", (c) => c.json(householdOverview(ctx)));
+  api.get("/trend", (c) => c.json(exposureTrend(ctx, Math.min(365, Number(c.req.query("days") ?? 90) || 90))));
+  api.get("/jurisdictions", (c) => c.json(listJurisdictions()));
+  api.get("/brokers", (c) => c.json(listBrokers(ctx)));
+  api.get("/activity", (c) =>
+    c.json(recentActivity(ctx, { limit: Number(c.req.query("limit") ?? 200), actor: c.req.query("actor") })),
+  );
+  api.post("/scheduler/run", async (c) => {
+    if (!opts.runNow) throw new PdError("no_scheduler", "The scheduler isn't running in this process.");
+    return c.json(await opts.runNow());
+  });
+  api.get("/backup", (c) => {
+    const data = createBackup(ctx);
+    const name = `broker-break-${new Date().toISOString().slice(0, 10)}.bbbackup`;
+    return c.body(new Uint8Array(data), 200, {
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition": `attachment; filename="${name}"`,
+    });
+  });
+
+  /* People --------------------------------------------------------------- */
+
+  api.get("/people", (c) => c.json(listPeople(ctx)));
+  api.post("/people", async (c) => {
+    const b = await body(c, NewPersonBody);
+    const p = addPerson(ctx, {
+      displayName: b.displayName,
+      jurisdiction: b.jurisdiction,
+      consent: b.consent,
+      identifiers: (b.identifiers ?? []).map((i) => ({ ...i, kind: parseIdentifierKind(i.kind) })),
+    });
+    if (b.optOutEmail) setOptOutEmail(ctx, p.id, b.optOutEmail);
+    return c.json(getPerson(ctx, p.id, { reveal: false }), 201);
+  });
+  api.get("/people/:id", (c) => c.json(getPerson(ctx, c.req.param("id"), { reveal: c.req.query("reveal") === "1" })));
+  api.patch("/people/:id", async (c) => {
+    const b = await body(c, EditPersonBody);
+    const id = c.req.param("id");
+    const out = editPerson(ctx, id, b);
+    if (b.optOutEmail) setOptOutEmail(ctx, id, b.optOutEmail);
+    return c.json(b.optOutEmail ? { ...out, hasOptOutEmail: true } : out);
+  });
+  api.delete("/people/:id", (c) => c.json(removePerson(ctx, c.req.param("id"))));
+  api.post("/people/:id/identifiers", async (c) => {
+    const b = await body(c, IdentifierBody);
+    return c.json(addIdentifier(ctx, c.req.param("id"), { ...b, kind: parseIdentifierKind(b.kind) }), 201);
+  });
+  api.delete("/people/:id/identifiers/:identifierId", (c) =>
+    c.json(removeIdentifier(ctx, c.req.param("id"), c.req.param("identifierId"))),
+  );
+
+  /* Listings, evidence, tasks, messages ----------------------------------- */
+
+  api.get("/listings", (c) => c.json(listListings(ctx, { personId: c.req.query("person") })));
+  api.get("/listings/:id", (c) => c.json(listingDetail(ctx, c.req.param("id"))));
+  api.get("/evidence/:owner", (c) => {
+    const e = evidenceFor(ctx, c.req.param("owner"));
+    const bytes = readEvidence(ctx, e.path, e.ownerId);
+    const ext =
+      e.path
+        .replace(/\.sealed$/, "")
+        .split(".")
+        .pop() ?? "";
+    const type =
+      { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", html: "text/plain" }[ext] ??
+      "application/octet-stream";
+    return c.body(new Uint8Array(bytes), 200, { "Content-Type": type, "Content-Security-Policy": "sandbox" });
+  });
+  api.get("/tasks", (c) =>
+    c.json(listTasks(ctx, { all: c.req.query("all") === "1", personId: c.req.query("person") })),
+  );
+  api.post("/tasks/:id/done", async (c) => {
+    const { decision } = await body(c, DoneBody, true);
+    return c.json(completeTask(ctx, c.req.param("id"), { decision }));
+  });
+  api.get("/messages", (c) => c.json({ discord: Boolean(getDiscordSetup(ctx)), messages: listMessages(ctx) }));
+  api.post("/tasks/:id/resend", (c) => c.json(resendTaskMessage(ctx, c.req.param("id"))));
+
+  /* Settings ------------------------------------------------------------- */
+
+  api.get("/settings", (c) => c.json(listUserSettings(ctx, c.req.query("person") ?? "")));
+  api.put("/settings/:key", async (c) => {
+    const { value, person } = await body(c, SettingBody);
+    return c.json(setUserSetting(ctx, c.req.param("key"), String(value), person ?? ""));
+  });
+
+  app.route("/api", api);
+
+  if (opts.webDir && existsSync(join(opts.webDir, "index.html"))) {
+    app.use("/*", serveStatic({ root: opts.webDir }));
+    app.get("*", serveStatic({ path: join(opts.webDir, "index.html") }));
+  }
+  return app;
+}

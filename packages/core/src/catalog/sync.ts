@@ -123,3 +123,17 @@ export function syncCatalogIfChanged(ctx: Context, dir = defaultBrokersDir()): S
   if (getSetting<string>(ctx.db, DIGEST) === digest) return null;
   return syncCatalog(ctx, dir);
 }
+
+/** Brokers in the database, catalog order, without their full entries. */
+export function listBrokers(ctx: Context) {
+  return ctx.db
+    .select()
+    .from(broker)
+    .orderBy(broker.tier, broker.slug)
+    .all()
+    .map(({ entry, ...b }) => ({
+      ...b,
+      searchable: Boolean((entry as { search?: unknown }).search),
+      honors: (entry as { opt_out?: { honors?: string } }).opt_out?.honors ?? "everyone",
+    }));
+}

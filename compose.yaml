@@ -15,20 +15,23 @@ services:
       target: app-browser
     image: broker-break:local
     restart: unless-stopped
+    # A small init process reaps the agent's browser and child processes.
+    init: true
     volumes:
       - ${BROKER_BREAK_DATA:-broker-break-data}:/data
     secrets:
       - vault_key
       - claude_token
-    # The dashboard arrives in phase 4. It will listen on localhost only:
-    # ports:
-    #   - "127.0.0.1:4321:4321"
+    # The dashboard, on this computer only: http://localhost:4321
+    ports:
+      - "127.0.0.1:4321:4321"
   # Optional: posts tasks to Discord and takes answers from replies.
   # Start it with: docker compose --profile discord up -d
   discord:
     image: broker-break:local
     profiles: [discord]
     restart: unless-stopped
+    init: true
     command: ["pd", "--actor", "discord", "discord", "run"]
     volumes:
       - ${BROKER_BREAK_DATA:-broker-break-data}:/data

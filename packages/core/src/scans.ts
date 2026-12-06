@@ -389,6 +389,16 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
             if (status === "removed") {
               assertTransition(status, "reappeared");
               status = "reappeared";
+              // A new opt-out is filed automatically; the person hears about it.
+              outcome.tasks.push(
+                addTask(tx, stamp, {
+                  kind: "notice",
+                  personId: job.personId,
+                  listingId: l.id,
+                  brokerSlug: job.brokerSlug,
+                  notes: `A listing on ${job.brokerSlug} that was removed is back. A new opt-out has been queued; nothing to do unless it needs you.`,
+                }),
+              );
             }
             tx.update(listing)
               .set({
