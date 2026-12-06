@@ -4,14 +4,16 @@ import type { ComponentProps } from "react";
 import { cn } from "../../lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-60 [&_svg]:size-4 [&_svg]:shrink-0 cursor-pointer",
+  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-[background-color,box-shadow,transform,filter] duration-200 ease-out active:translate-y-px disabled:pointer-events-none disabled:opacity-60 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        outline: "border border-input bg-background hover:bg-muted",
+        // A light sheen from the top gives the main action some body; high contrast keeps it solid.
+        default:
+          "bg-primary bg-[linear-gradient(to_bottom,rgb(255_255_255/0.12),rgb(255_255_255/0))] text-primary-foreground shadow-sm hover:shadow-md hover:brightness-105 hc:bg-none",
+        outline: "border border-input bg-card shadow-xs hover:bg-muted",
         ghost: "hover:bg-muted",
-        destructive: "border border-destructive text-destructive hover:bg-muted",
+        destructive: "border border-destructive bg-card text-destructive shadow-xs hover:bg-muted",
       },
       size: {
         default: "h-9 px-4",

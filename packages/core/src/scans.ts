@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
 import type { BrokerEntry } from "./catalog/schema";
 import type { Context } from "./context";
@@ -85,8 +85,12 @@ export interface ScanCandidate {
   isParent: boolean;
 }
 
-/** Requests whose recheck date has passed and whose listing is still waiting on the broker. */
-function dueRechecks(ctx: Context, now: Date, where?: { personId: string; brokerSlug: string }) {
+/**
+ * Opt-outs waiting for their recheck: no outcome yet, a recheck date set, and
+ * the listing still waiting on the broker. Requests whose listing moved on
+ * (needs a person, failed, dismissed) are never rechecked, so they're left out.
+ */
+export function pendingRechecks(ctx: Context, where?: { personId: string; brokerSlug: string }) {
   return ctx.db
     .select({ request: removalRequest, listing })
     .from(removalRequest)
@@ -94,7 +98,7 @@ function dueRechecks(ctx: Context, now: Date, where?: { personId: string; broker
     .where(
       and(
         isNull(removalRequest.outcome),
-        lte(removalRequest.dueBy, now.toISOString()),
+        isNotNull(removalRequest.dueBy),
         where ? eq(removalRequest.personId, where.personId) : undefined,
         where ? eq(removalRequest.brokerSlug, where.brokerSlug) : undefined,
       ),
@@ -103,16 +107,16 @@ function dueRechecks(ctx: Context, now: Date, where?: { personId: string; broker
     .filter((r) => IN_FLIGHT.includes(r.listing.status));
 }
 
-export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): ScanCandidate[] {
-  const people = searchablePeople(ctx, opts.personId).ready;
-  const brokers = ctx.db.select().from(broker).where(eq(broker.inCatalog, true)).all();
-  const parents = parentSlugs(brokers);
-  const bySlug = new Map(brokers.map((b) => [b.slug, b]));
+/** Pending rechecks whose date has passed. */
+function dueRechecks(ctx: Context, now: Date, where?: { personId: string; brokerSlug: string }) {
+  const at = now.toISOString();
+  return pendingRechecks(ctx, where).filter((r) => r.request.dueBy! <= at);
+}
 
-  // Only searches that got an answer count toward the interval. Blocked or failed
-  // ones are retried after RETRY_AFTER_HOURS.
-  const lastAnswered = new Map<string, string>();
-  const lastAttempt = new Map<string, string>();
+/** When each person-broker pair last got an answer (found or not found), and when it was last tried at all. */
+function lastSearches(ctx: Context) {
+  const answered = new Map<string, string>();
+  const attempted = new Map<string, string>();
   for (const r of ctx.db
     .select({
       p: scan.personId,
@@ -123,9 +127,48 @@ export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): 
     .from(scan)
     .groupBy(scan.personId, scan.brokerSlug)
     .all()) {
-    if (r.answered) lastAnswered.set(`${r.p}|${r.b}`, r.answered);
-    if (r.attempted) lastAttempt.set(`${r.p}|${r.b}`, r.attempted);
+    if (r.answered) answered.set(`${r.p}|${r.b}`, r.answered);
+    if (r.attempted) attempted.set(`${r.p}|${r.b}`, r.attempted);
   }
+  return { answered, attempted };
+}
+
+const coversJurisdiction = (entry: BrokerEntry, jurisdiction: string) =>
+  (entry.jurisdictions ?? ["AZ"]).includes(jurisdiction as never);
+/** Brokers without a public search get opt-outs only; they're never swept. */
+const sweepable = (entry: BrokerEntry) => Boolean(entry.search && !entry.search.requires_account);
+
+/**
+ * Of every person-broker pair a sweep would cover, how many got an answer
+ * within that person's sweep interval. For the dashboard; counts only.
+ */
+export function sweepCoverage(ctx: Context, now: Date) {
+  const people = searchablePeople(ctx).ready;
+  const brokers = ctx.db.select().from(broker).where(eq(broker.inCatalog, true)).all();
+  const { answered } = lastSearches(ctx);
+  let possible = 0;
+  let current = 0;
+  for (const p of people) {
+    const since = new Date(now.getTime() - resolveSetting(ctx, "frequency.full_sweep_days", p.id) * DAY).toISOString();
+    for (const b of brokers) {
+      const entry = entryOf(b);
+      if (!coversJurisdiction(entry, p.jurisdiction) || !sweepable(entry)) continue;
+      possible++;
+      if ((answered.get(`${p.id}|${b.slug}`) ?? "") >= since) current++;
+    }
+  }
+  return { current, possible };
+}
+
+export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): ScanCandidate[] {
+  const people = searchablePeople(ctx, opts.personId).ready;
+  const brokers = ctx.db.select().from(broker).where(eq(broker.inCatalog, true)).all();
+  const parents = parentSlugs(brokers);
+  const bySlug = new Map(brokers.map((b) => [b.slug, b]));
+
+  // Only searches that got an answer count toward the interval. Blocked or failed
+  // ones are retried after RETRY_AFTER_HOURS.
+  const { answered: lastAnswered, attempted: lastAttempt } = lastSearches(ctx);
   const leased = new Set(
     ctx.db
       .select({ p: scan.personId, b: scan.brokerSlug })
@@ -168,8 +211,7 @@ export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): 
     const sweep = resolveSetting(ctx, "frequency.full_sweep_days", p.id);
     for (const b of brokers) {
       const entry = entryOf(b);
-      const jurisdictions = entry.jurisdictions ?? ["AZ"];
-      if (!jurisdictions.includes(p.jurisdiction as never)) continue;
+      if (!coversJurisdiction(entry, p.jurisdiction)) continue;
       const key = `${p.id}|${b.slug}`;
       if (leased.has(key)) continue;
       const answered = lastAnswered.get(key);
@@ -180,8 +222,7 @@ export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): 
         out.push({ ...base, purpose: "recheck", neverScanned: false });
         continue;
       }
-      // Brokers without a public search get opt-outs only.
-      if (!entry.search || entry.search.requires_account) continue;
+      if (!sweepable(entry)) continue;
       const removedParentAt = parentRemovedAt.get(key);
       if (removedParentAt && (!answered || answered < removedParentAt)) {
         out.push({ ...base, purpose: "spot_check", neverScanned: !attempted });
