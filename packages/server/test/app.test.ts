@@ -417,6 +417,7 @@ describe("dashboard API", () => {
     new RunLog(ctx, run).message("Looking for Jane Example.");
     expect((await c.json("GET", "/api/status")).currentRun).toMatchObject({ id: run, number: 1 });
     expect(await c.json("GET", "/api/runs")).toMatchObject([{ id: run, status: "running" }]);
+    expect(await c.json("GET", "/api/runs/current")).toMatchObject({ id: run, number: 1 });
     expect(await c.json("GET", `/api/runs/${run}`)).toMatchObject({ number: 1, canStop: false });
     expect((await c.json("GET", `/api/runs/${run}/steps`)).steps[0].body).toBe("Looking for [name].");
     expect((await c.json("GET", `/api/runs/${run}/steps?reveal=1`)).steps[0].body).toBe("Looking for Jane Example.");

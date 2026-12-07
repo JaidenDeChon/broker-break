@@ -1,10 +1,10 @@
-import { and, asc, count, desc, eq, gt, inArray, lt, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, lt, max, or } from "drizzle-orm";
 import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import { agentRun, agentRunStep, broker, event, type IdentifierKind, type RunStepKind } from "./db/schema";
 import { PdError } from "./errors";
 import { householdValues, listPeople } from "./people";
-import { claudeCodeUsage, emptyUsage, type RunUsage, type TurnUsage } from "./usage";
+import { ClaudeStreamReader, type RunUsage } from "./usage";
 
 /**
  * An agent run's log, written as the run happens, for the dashboard's Runs
@@ -25,8 +25,13 @@ const BODY_CONTEXT = "agent_run_step.body";
 const MAX_BODY = { thinking: 20_000, message: 20_000, tool_call: 8_000, tool_result: 8_000, note: 4_000 } as const;
 /** Steps of runs older than this are removed; the run itself (its tokens and jobs) stays. */
 export const RUN_LOG_DAYS = 30;
-/** A run still marked running after this long was cut off (the app restarted) and is shown as interrupted. */
-export const RUN_STALE_MINUTES = 75;
+/**
+ * A run still marked running is shown as cut off (the app restarted mid-run)
+ * once its log has been quiet this long, or once it is older than the
+ * agent's time limit allows.
+ */
+export const RUN_QUIET_MINUTES = 15;
+export const RUN_MAX_MINUTES = 75;
 
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max)}\n… (${text.length - max} more characters not kept)` : text;
@@ -193,7 +198,9 @@ export class RunLog {
   }
 
   call(callId: string, name: string, args: unknown) {
-    const tool = bareTool(name);
+    // The name comes from the AI, so one that isn't a plain tool name isn't kept.
+    const bare = bareTool(name);
+    const tool = /^[\w-]{1,64}$/.test(bare) ? bare : "unknown_tool";
     this.tools.set(callId, tool);
     const a = args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
     this.write("tool_call", stepSummary(tool, a), JSON.stringify(args ?? {}, null, 2), { tool, callId });
@@ -226,79 +233,37 @@ export class RunLog {
 }
 
 /**
- * Feeds Claude Code's --output-format stream-json to a run log as it arrives,
- * and keeps the output for readClaudeStream at the end. A message can arrive
- * in parts that repeat earlier blocks; each block is logged once.
+ * Reads Claude Code's stream into a run log as it arrives. A message can
+ * arrive in parts that repeat earlier blocks; each block is logged once.
  */
-export class ClaudeStreamTap {
-  private buffer = "";
-  private seen = new Set<string>();
-  private usage = new Map<string, TurnUsage | null>();
-  out = "";
-
-  constructor(private log: RunLog | undefined) {}
-
-  push(chunk: string) {
-    this.out += chunk;
-    this.buffer += chunk;
-    let i = this.buffer.indexOf("\n");
-    while (i >= 0) {
-      this.line(this.buffer.slice(0, i));
-      this.buffer = this.buffer.slice(i + 1);
-      i = this.buffer.indexOf("\n");
-    }
-  }
-
-  end() {
-    if (this.buffer) this.line(this.buffer);
-    this.buffer = "";
-  }
-
-  private once(key: string) {
-    if (this.seen.has(key)) return false;
-    this.seen.add(key);
-    return true;
-  }
-
-  private line(line: string) {
-    const log = this.log;
-    if (!log || !line.trim()) return;
-    let m: { type?: string; message?: { id?: string; content?: unknown; usage?: unknown } };
-    try {
-      m = JSON.parse(line);
-    } catch {
-      return;
-    }
-    const blocks = Array.isArray(m?.message?.content) ? (m.message.content as Record<string, unknown>[]) : [];
-    if (m?.type === "assistant" && m.message) {
-      const id = m.message.id ?? `#${this.usage.size}`;
-      for (const [n, b] of blocks.entries()) {
-        if (b.type === "tool_use" && typeof b.id === "string") {
-          if (this.once(`call:${b.id}`)) log.call(b.id, String(b.name ?? "tool"), b.input);
-        } else if (b.type === "thinking" && typeof b.thinking === "string") {
-          if (this.once(`${id}:${n}:t:${b.thinking.length}`)) log.thinking(b.thinking);
-        } else if (b.type === "text" && typeof b.text === "string") {
-          if (this.once(`${id}:${n}:x:${b.text.length}`)) log.message(b.text);
+export function claudeStreamTap(log: RunLog | undefined) {
+  if (!log) return new ClaudeStreamReader();
+  const seen = new Set<string>();
+  const once = (key: string) => !seen.has(key) && Boolean(seen.add(key));
+  return new ClaudeStreamReader({
+    onUsage: (u) => log.tokens(u),
+    onLine: (m) => {
+      const blocks = Array.isArray(m.message?.content) ? (m.message.content as Record<string, unknown>[]) : [];
+      if (m.type === "assistant") {
+        const id = m.message?.id ?? "";
+        for (const [n, b] of blocks.entries()) {
+          if (b.type === "tool_use" && typeof b.id === "string") {
+            if (once(`call:${b.id}`)) log.call(b.id, String(b.name ?? "tool"), b.input);
+          } else if (b.type === "thinking" && typeof b.thinking === "string") {
+            if (once(`${id}:${n}:t:${b.thinking.length}`)) log.thinking(b.thinking);
+          } else if (b.type === "text" && typeof b.text === "string") {
+            if (once(`${id}:${n}:x:${b.text.length}`)) log.message(b.text);
+          }
+        }
+      } else if (m.type === "user") {
+        for (const b of blocks) {
+          if (b.type === "tool_result" && typeof b.tool_use_id === "string" && once(`result:${b.tool_use_id}`)) {
+            log.result(b.tool_use_id, b.content, b.is_error === true);
+          }
         }
       }
-      this.usage.set(id, claudeCodeUsage(m.message.usage));
-      const total = emptyUsage();
-      for (const u of this.usage.values()) {
-        if (!u) continue;
-        total.input += u.input;
-        total.output += u.output;
-        total.cached += u.cached;
-        total.reported = true;
-      }
-      log.tokens(total);
-    } else if (m?.type === "user") {
-      for (const b of blocks) {
-        if (b.type === "tool_result" && typeof b.tool_use_id === "string" && this.once(`result:${b.tool_use_id}`)) {
-          log.result(b.tool_use_id, b.content, b.is_error === true);
-        }
-      }
-    }
-  }
+    },
+  });
 }
 
 /* Stopping a run ---------------------------------------------------------- */
@@ -325,18 +290,8 @@ export function stopRun(ctx: Context, runId: string) {
 /** Removes the logs of runs older than RUN_LOG_DAYS. */
 export function pruneRunLogs(ctx: Context, now = new Date()) {
   const before = new Date(now.getTime() - RUN_LOG_DAYS * 86_400_000).toISOString();
-  const old = ctx.db.select({ id: agentRun.id }).from(agentRun).where(lt(agentRun.startedAt, before)).all();
-  if (old.length) {
-    ctx.db
-      .delete(agentRunStep)
-      .where(
-        inArray(
-          agentRunStep.runId,
-          old.map((r) => r.id),
-        ),
-      )
-      .run();
-  }
+  const old = ctx.db.select({ id: agentRun.id }).from(agentRun).where(lt(agentRun.startedAt, before));
+  ctx.db.delete(agentRunStep).where(inArray(agentRunStep.runId, old)).run();
 }
 
 /* Reading runs ------------------------------------------------------------ */
@@ -354,10 +309,8 @@ const jobStatus = (result: string | null | undefined): JobStatus =>
 
 type RunRow = typeof agentRun.$inferSelect;
 
-function runStatus(r: RunRow, jobs: { status: JobStatus }[], now: number): RunStatus {
-  if (r.outcome === "running") {
-    return now - Date.parse(r.startedAt) > RUN_STALE_MINUTES * 60_000 ? "interrupted" : "running";
-  }
+function runStatus(r: RunRow, live: boolean, jobs: { status: JobStatus }[]): RunStatus {
+  if (r.outcome === "running") return live ? "running" : "interrupted";
   if (r.outcome === "stopped") return "stopped";
   if (r.outcome === "error") return "failed";
   if (jobs.some((j) => j.status === "failed")) return "failed";
@@ -391,18 +344,42 @@ function jobEvents(ctx: Context, ids: string[]) {
   return out;
 }
 
+/** When each run's log last moved. */
+function lastSteps(ctx: Context, runIds: string[]) {
+  if (!runIds.length) return new Map<string, string>();
+  return new Map(
+    ctx.db
+      .select({ runId: agentRunStep.runId, at: max(agentRunStep.at) })
+      .from(agentRunStep)
+      .where(inArray(agentRunStep.runId, runIds))
+      .groupBy(agentRunStep.runId)
+      .all()
+      .map((r) => [r.runId, r.at ?? ""]),
+  );
+}
+
 function describeRuns(ctx: Context, rows: RunRow[], now = Date.now()) {
   const ids = rows.flatMap((r) => r.jobs.map((j) => j.id).filter((id): id is string => Boolean(id)));
   const events = jobEvents(ctx, ids);
+  const slugs = [...new Set(rows.flatMap((r) => r.jobs.map((j) => j.broker).filter((b): b is string => Boolean(b))))];
   const brokers = new Map(
-    ctx.db
-      .select({ slug: broker.slug, name: broker.name })
-      .from(broker)
-      .all()
-      .map((b) => [b.slug, b.name]),
+    (slugs.length
+      ? ctx.db.select({ slug: broker.slug, name: broker.name }).from(broker).where(inArray(broker.slug, slugs)).all()
+      : []
+    ).map((b) => [b.slug, b.name]),
+  );
+  const lastStep = lastSteps(
+    ctx,
+    rows.filter((r) => r.outcome === "running").map((r) => r.id),
   );
   const people = new Map(listPeople(ctx).map((p) => [p.id, p.displayName]));
   return rows.map((r) => {
+    const started = Date.parse(r.startedAt);
+    const quietSince = Math.max(started, Date.parse(lastStep.get(r.id) ?? r.startedAt));
+    const live =
+      r.outcome === "running" &&
+      now - quietSince <= RUN_QUIET_MINUTES * 60_000 &&
+      now - started <= RUN_MAX_MINUTES * 60_000;
     const jobs = r.jobs.map((j, i) => {
       const e = (j.id && events.get(j.id)) || {};
       const last = i === r.jobs.length - 1;
@@ -411,7 +388,7 @@ function describeRuns(ctx: Context, rows: RunRow[], now = Date.now()) {
         ? "untracked"
         : e.result !== undefined
           ? jobStatus(e.result)
-          : r.outcome === "running" && last && now - Date.parse(r.startedAt) <= RUN_STALE_MINUTES * 60_000
+          : live && last
             ? "running"
             : "unfinished";
       return {
@@ -435,7 +412,7 @@ function describeRuns(ctx: Context, rows: RunRow[], now = Date.now()) {
       provider: r.provider,
       model: r.model,
       outcome: r.outcome,
-      status: runStatus(r, jobs, now),
+      status: runStatus(r, live, jobs),
       tokens: { input: r.inputTokens, output: r.outputTokens, cached: r.cachedTokens, reported: r.usageReported },
       costUsd: r.costUsd,
       jobs,
@@ -455,16 +432,16 @@ export type RunSummary = ReturnType<typeof listRuns>[number];
 
 /** The run going now (the newest, if several), or null. */
 export function currentRun(ctx: Context) {
-  const since = new Date(Date.now() - RUN_STALE_MINUTES * 60_000).toISOString();
-  const row = ctx.db
+  const since = new Date(Date.now() - RUN_MAX_MINUTES * 60_000).toISOString();
+  const rows = ctx.db
     .select()
     .from(agentRun)
     .where(and(eq(agentRun.outcome, "running"), gt(agentRun.startedAt, since)))
     .orderBy(desc(agentRun.startedAt))
-    .get();
-  if (!row) return null;
-  const [r] = describeRuns(ctx, [row]);
-  return { ...r!, number: runNumber(ctx, row) };
+    .all();
+  const described = describeRuns(ctx, rows);
+  const i = described.findIndex((r) => r.status === "running");
+  return i < 0 ? null : { ...described[i]!, number: runNumber(ctx, rows[i]!) };
 }
 
 const runNumber = (ctx: Context, row: RunRow) =>
@@ -544,6 +521,14 @@ function patterns(kind: IdentifierKind, value: string): string[] {
   }
   if (kind === "address" || kind === "city") {
     for (const part of v.split(",").map((p) => p.trim())) if (part.length >= 4) out.push(whole(escapeRe(part)));
+    // A ZIP code typed into its own field.
+    for (const zip of v.match(/\b\d{5}(?:-\d{4})?\b/g) ?? []) out.push(whole(zip.slice(0, 5)));
+    // "120 Main St" also as "120 Main Street" or "120 Main".
+    const street =
+      /^\s*(\d+[A-Za-z]?\s+(?:[NSEW]\.?\s+)?[\p{L}\d]+(?:\s+[\p{L}\d]+)*?)(?:\s+(?:st|street|ave|avenue|rd|road|dr|drive|ln|lane|blvd|boulevard|ct|court|way|pl|place|cir|circle|pkwy|parkway|ter|terrace|trl|trail)\.?)?(?=,|$)/iu.exec(
+        v.split(",")[0] ?? "",
+      );
+    if (street?.[1]) out.push(whole(`${escapeRe(street[1].trim()).replace(/\s+/g, "\\s+")}(?:\\s+\\p{L}+\\.?)?`));
   }
   if (kind === "dob") {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
@@ -552,7 +537,7 @@ function patterns(kind: IdentifierKind, value: string): string[] {
       const nm = Number(mo);
       const nd = Number(d);
       out.push(
-        whole(`0?${nm}[/.-]0?${nd}[/.-]${y}`),
+        whole(`0?${nm}[/.-]0?${nd}[/.-](?:${y}|${y.slice(2)})`),
         whole(`${y}[/.-]0?${nm}[/.-]0?${nd}`),
         whole(`${MONTHS[nm - 1]}\\.?\\s+${nd}(?:st|nd|rd|th)?,?\\s+${y}`),
         whole(`${MONTHS[nm - 1]!.slice(0, 3)}\\.?\\s+${nd}(?:st|nd|rd|th)?,?\\s+${y}`),
@@ -582,6 +567,9 @@ export function householdRedactor(ctx: Context): (text: string) => string {
  * tool results are left out; with it, everything, and the caller audits it.
  */
 export function runSteps(ctx: Context, runId: string, opts: { after?: number; reveal?: boolean; limit?: number } = {}) {
+  if (!ctx.db.select({ id: agentRun.id }).from(agentRun).where(eq(agentRun.id, runId)).get()) {
+    throw new PdError("run_not_found", `No agent run ${runId}.`);
+  }
   const limit = Math.min(1000, Math.max(1, opts.limit ?? 500));
   const rows = ctx.db
     .select()

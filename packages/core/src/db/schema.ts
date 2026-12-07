@@ -263,7 +263,8 @@ export const event = sqliteTable(
     entityId: text("entity_id"),
     details: text("details", { mode: "json" }).$type<Record<string, unknown>>(),
   },
-  (t) => [index("event_entity_idx").on(t.entity, t.entityId)],
+  // By id alone too: a run's jobs are looked up by id across kinds of job, every few seconds while it's watched.
+  (t) => [index("event_entity_idx").on(t.entity, t.entityId), index("event_entity_id_idx").on(t.entityId)],
 );
 
 /**

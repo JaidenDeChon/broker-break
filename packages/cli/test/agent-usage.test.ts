@@ -2,7 +2,15 @@ import { afterAll, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addPerson, initialize, openContext, recentActivity, tokenReport } from "@broker-break/core";
+import {
+  addPerson,
+  initialize,
+  listRuns,
+  openContext,
+  recentActivity,
+  runSteps,
+  tokenReport,
+} from "@broker-break/core";
 import { runAgent } from "../src/agent";
 
 const root = mkdtempSync(join(tmpdir(), "pd-usage-"));
@@ -54,7 +62,7 @@ test("Claude Code runs: tokens and cost recorded, a stopped run keeps what it st
   expect(r.ran).toBe(true);
   expect(r.summary).toMatchObject({ result: "Did 0 jobs.", costUsd: 0.42 });
 
-  // Stopped at the time limit: no result line, but the messages so far count.
+  // Stopped at the time limit: no result line, but the messages so far count, and the log shows it.
   const slow = fake(
     "slow",
     `${line({ type: "assistant", message: { id: "m1", usage: { input_tokens: 400, output_tokens: 20 } } })}\nexec sleep 30`,
@@ -64,11 +72,18 @@ test("Claude Code runs: tokens and cost recorded, a stopped run keeps what it st
   };
   expect(t.timedOut).toBe(true);
 
-  // A claude that fails before doing anything isn't a run worth showing.
+  // A claude that fails before doing anything stays on the Runs page with what it said, but isn't counted.
   await runAgent(ctx, { maxJobs: 1, prepared: true, claude: fake("broken", "echo oops >&2\nexit 2") });
+  const [broken] = listRuns(ctx);
+  expect(broken!.status).toBe("failed");
+  expect(runSteps(ctx, broken!.id, { reveal: true }).steps.at(-1)).toMatchObject({
+    summary: "Ended with an error",
+    body: "oops\n",
+  });
 
   const runs = recentActivity(ctx, { limit: 20 }).filter((e) => e.action === "agent.run");
   expect(runs.map((e) => e.details)).toEqual([
+    { provider: "claude", jobs: 0, tokens: null, outcome: "error" },
     { provider: "claude", jobs: 0, tokens: 420, outcome: "timeout" },
     { provider: "claude", jobs: 0, tokens: 1000, outcome: "ok" },
   ]);

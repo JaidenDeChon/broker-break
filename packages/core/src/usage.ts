@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
-import { agentRun, event } from "./db/schema";
+import { agentRun, agentRunStep, event } from "./db/schema";
 import { PdError } from "./errors";
 import { newId } from "./ids";
 
@@ -46,32 +46,77 @@ export function claudeCodeUsage(u: unknown): TurnUsage | null {
 
 type ClaudeResult = { result?: unknown; num_turns?: number; total_cost_usd?: number; is_error?: boolean };
 
+/** One line of Claude Code's --output-format stream-json. */
+export type ClaudeStreamLine = {
+  type?: string;
+  message?: { id?: string; content?: unknown; usage?: unknown };
+  usage?: unknown;
+} & ClaudeResult;
+
 /**
- * Claude Code's --output-format stream-json, one JSON object a line: the run's
- * tokens and its final result. The result line has the run's total; without
- * one (the run was stopped), each assistant message's usage is added up. A
- * message can arrive in parts that repeat its usage, so each counts once.
+ * Reads Claude Code's --output-format stream-json, one JSON object a line, as
+ * it arrives: the run's tokens and its final result. The result line has the
+ * run's total; without one (the run was stopped), each assistant message's
+ * usage is added up. A message can arrive in parts that repeat its usage, so
+ * each counts once. `onLine` sees every line, and `onUsage` the tokens so far.
  */
-export function readClaudeStream(out: string): { usage: RunUsage; result: ClaudeResult | null } {
-  const messages = new Map<string, TurnUsage | null>();
-  let result: (ClaudeResult & { usage?: unknown }) | null = null;
-  for (const line of out.split("\n")) {
-    let m: { type?: string; message?: { id?: string; usage?: unknown }; usage?: unknown } & ClaudeResult;
+export class ClaudeStreamReader {
+  private buffer = "";
+  private messages = new Map<string, TurnUsage | null>();
+  private result: ClaudeStreamLine | null = null;
+  /** Everything read, for a run that ends without a result. */
+  out = "";
+
+  constructor(private hooks: { onLine?: (m: ClaudeStreamLine) => void; onUsage?: (u: RunUsage) => void } = {}) {}
+
+  push(chunk: string) {
+    this.out += chunk;
+    this.buffer += chunk;
+    let i = this.buffer.indexOf("\n");
+    while (i >= 0) {
+      this.line(this.buffer.slice(0, i));
+      this.buffer = this.buffer.slice(i + 1);
+      i = this.buffer.indexOf("\n");
+    }
+    return this;
+  }
+
+  end() {
+    if (this.buffer) this.line(this.buffer);
+    this.buffer = "";
+    return this;
+  }
+
+  read(): { usage: RunUsage; result: ClaudeResult | null } {
+    return { usage: streamUsage(this.messages, this.result), result: this.result };
+  }
+
+  private line(line: string) {
+    let m: ClaudeStreamLine;
     try {
       m = JSON.parse(line);
     } catch {
-      continue;
+      return;
     }
-    if (m?.type === "result") result = m;
-    else if (m?.type === "assistant" && m.message) {
-      messages.set(m.message.id ?? `#${messages.size}`, claudeCodeUsage(m.message.usage));
+    if (!m || typeof m !== "object") return;
+    if (m.type === "result") this.result = m;
+    else if (m.type === "assistant" && m.message) {
+      this.messages.set(m.message.id ?? `#${this.messages.size}`, claudeCodeUsage(m.message.usage));
+      this.hooks.onUsage?.(streamUsage(this.messages, null));
     }
+    this.hooks.onLine?.(m);
   }
+}
+
+export const readClaudeStream = (out: string) => new ClaudeStreamReader().push(out).end().read();
+
+/** A Claude Code stream's tokens: the result line's total, else each message's once. */
+export function streamUsage(messages: Map<string, TurnUsage | null>, result: { usage?: unknown } | null): RunUsage {
   const usage = emptyUsage();
   const total = result ? claudeCodeUsage(result.usage) : null;
-  if (total) addUsage(usage, total);
-  else for (const u of messages.values()) addUsage(usage, u);
-  return { usage, result };
+  if (total) return addUsage(usage, total);
+  for (const u of messages.values()) addUsage(usage, u);
+  return usage;
 }
 
 /** What a job.issue event says about the job: its kind and, for a person's job, whose. */
@@ -95,6 +140,10 @@ function jobOf(entity: string, details: Record<string, unknown> | null) {
 }
 
 export type RunOutcome = "ok" | "timeout" | "stopped" | "error";
+
+/** A run that failed before its AI did anything: no tokens, no jobs. */
+const neverStarted = (r: { usageReported: boolean; jobs: unknown[]; outcome: string }) =>
+  !r.usageReported && r.jobs.length === 0 && r.outcome === "error";
 
 /** Records a run as it starts. Its id goes to pd mcp --run, so the jobs it hands out are added to it. */
 export function startAgentRun(ctx: Context, r: { actor: string; provider: string; model?: string | null }) {
@@ -137,7 +186,8 @@ export function addRunJob(ctx: Context, runId: string, jobId: string) {
 /**
  * Records how a run ended and the tokens its AI reported. A run that failed
  * before it did anything (no tokens, no jobs, like a missing claude command)
- * is removed rather than shown as a run that wasn't counted.
+ * is removed rather than shown as a run that wasn't counted, unless it has a
+ * log, which says what went wrong; the token report leaves those out.
  */
 export function finishAgentRun(
   ctx: Context,
@@ -147,7 +197,8 @@ export function finishAgentRun(
   const row = ctx.db.select().from(agentRun).where(eq(agentRun.id, id)).get();
   if (!row) return;
   const reported = r.usage.reported;
-  if (!reported && row.jobs.length === 0 && r.outcome === "error") {
+  const logged = ctx.db.select({ id: agentRunStep.id }).from(agentRunStep).where(eq(agentRunStep.runId, id)).get();
+  if (neverStarted({ usageReported: reported, jobs: row.jobs, outcome: r.outcome }) && !logged) {
     ctx.db.delete(agentRun).where(eq(agentRun.id, id)).run();
     return;
   }
@@ -258,7 +309,8 @@ export function tokenReport(ctx: Context, range: UsageRange = "week", timeZone =
     .select()
     .from(agentRun)
     .where(and(gte(agentRun.startedAt, since.toISOString()), ne(agentRun.outcome, "running")))
-    .all();
+    .all()
+    .filter((r) => !neverStarted(r));
   const points = current.map((k) => ({ key: k, input: 0, output: 0, cached: 0 }));
   const byProvider = new Map<string, Share & { runs: number }>();
   const byKind = new Map<string, Share>();

@@ -24,8 +24,8 @@ export function StatusIcon({ status, className }: { status: keyof typeof STATUS;
 
 /** A slim bar while a run goes, linking to it: what it's on and how long it's been going. */
 export function LiveRunBanner() {
-  const run = useApi<Status>("/status", { refetchInterval: 10_000 });
-  const r = run.data?.currentRun;
+  const run = useApi<Status["currentRun"]>("/runs/current", { refetchInterval: 10_000 });
+  const r = run.data;
   const now = useNow(Boolean(r));
   if (!r) return null;
   const current = r.jobs.find((j) => j.status === "running");

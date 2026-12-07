@@ -1,6 +1,7 @@
 import { CircleCheck, CircleDashed, CircleStop, CircleX, LoaderCircle, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type JobStatus, type RunDetail, type RunStatus, type RunStep } from "./api";
+import { JOB_KINDS } from "./tokens";
 
 /** How each run or job state looks: an icon and words, so color is never the only sign. */
 export const STATUS: Record<RunStatus | JobStatus, { label: string; icon: typeof CircleCheck; tone: string }> = {
@@ -92,17 +93,6 @@ export type Node = {
   finishedAt: string | null;
 };
 
-const STAGES: Record<string, string> = {
-  scan: "Searches",
-  recheck: "Rechecks",
-  discover: "Web searches",
-  watch: "Broker watch",
-  opt_out: "Opt-outs",
-  confirm_email: "Confirmations",
-  confirm: "Confirmations",
-  draft: "Drafts",
-};
-
 /**
  * The run as a pipeline: Set up, then a stage per kind of job in the order
  * the agent reached them, then Wrap up. Set up and Wrap up appear only when
@@ -138,7 +128,7 @@ export function pipeline(run: RunDetail, steps: RunStep[]) {
     });
   }
   for (const j of run.jobs) {
-    const name = STAGES[j.kind] ?? "Other jobs";
+    const name = JOB_KINDS[j.kind === "confirm" ? "confirm_email" : j.kind] ?? "Other jobs";
     let stage = stages.find((s) => s.name === name);
     if (!stage) {
       stage = { name, nodes: [] };

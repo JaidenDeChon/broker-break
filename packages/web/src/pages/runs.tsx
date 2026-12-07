@@ -288,12 +288,17 @@ function LogPanel({
   now: number;
 }) {
   const entries = useMemo(() => logEntries(steps), [steps]);
-  const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const [follow, setFollow] = useState(true);
-  // While the job runs, keep the newest step in view, unless the person scrolled away (turn Follow back on).
+  // While the job runs, keep the newest step in view inside the log, without moving the page.
   useEffect(() => {
-    if (live && follow && entries.length) end.current?.scrollIntoView({ block: "nearest" });
+    if (live && follow && entries.length && box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [live, follow, entries.length]);
+  // Scrolling up to read stops following; scrolling back to the bottom starts it again.
+  const onScroll = () => {
+    const b = box.current;
+    if (live && b) setFollow(b.scrollHeight - b.scrollTop - b.clientHeight < 24);
+  };
   const start = steps[0] ? Date.parse(steps[0].at) : 0;
   return (
     <Card className="overflow-hidden">
@@ -330,7 +335,13 @@ function LogPanel({
           that's noted in Activity.
         </p>
       ) : null}
-      <div className="max-h-[36rem] overflow-y-auto bg-muted/20 py-2 font-mono text-[13px]" role="log" aria-live="off">
+      <div
+        ref={box}
+        onScroll={onScroll}
+        className="max-h-[36rem] overflow-y-auto bg-muted/20 py-2 font-mono text-[13px]"
+        role="log"
+        aria-live="off"
+      >
         {error ? (
           <p role="alert" className="px-4 py-2 text-destructive">
             Couldn't load the log: {error}
@@ -352,7 +363,6 @@ function LogPanel({
             Working…
           </p>
         ) : null}
-        <div ref={end} />
       </div>
     </Card>
   );

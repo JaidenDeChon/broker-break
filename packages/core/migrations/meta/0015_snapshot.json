@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8ba86c1a-92c8-4641-a90b-c575fe2833df",
+  "id": "50f30caa-0faf-430c-b7ce-515bf9a520d4",
   "prevId": "90978c67-0249-41b7-bd69-3a72328f8e41",
   "tables": {
     "agent_run": {
@@ -608,6 +608,13 @@
           "name": "event_entity_idx",
           "columns": [
             "entity",
+            "entity_id"
+          ],
+          "isUnique": false
+        },
+        "event_entity_id_idx": {
+          "name": "event_entity_id_idx",
+          "columns": [
             "entity_id"
           ],
           "isUnique": false

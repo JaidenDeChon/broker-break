@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 import { audit } from "../src/audit";
 import { type Context, initialize, openContext } from "../src/context";
 import { agentRun, agentRunStep, event } from "../src/db/schema";
 import { addPerson } from "../src/people";
 import {
   auditRunReveal,
-  ClaudeStreamTap,
+  claudeStreamTap,
   currentRun,
   getRun,
   householdRedactor,
@@ -17,7 +18,7 @@ import {
   stepSummary,
   stopRun,
 } from "../src/run-log";
-import { addRunJob, emptyUsage, finishAgentRun, startAgentRun } from "../src/usage";
+import { addRunJob, emptyUsage, finishAgentRun, startAgentRun, tokenReport } from "../src/usage";
 import { tempPaths } from "./helpers";
 
 let paths: ReturnType<typeof tempPaths>;
@@ -40,6 +41,7 @@ const jane = () =>
       { kind: "phone", value: "602-555-0142" },
       { kind: "email", value: "jane@example.com" },
       { kind: "city", value: "Phoenix, AZ" },
+      { kind: "address", value: "120 Main St, Phoenix, AZ 85001" },
       { kind: "dob", value: "1990-04-07" },
     ],
   });
@@ -68,13 +70,17 @@ describe("run log", () => {
     ).toBe("Searching for [name] [name] ([email]), [phone], born [birth date] in [city]. Also Q. Janet stays.");
     expect(redact("https://site.test/jane-example")).toBe("https://site.test/[name]-[name]");
     expect(redact("?name=Jane%20Example&age=36")).toBe("?name=[name]%20[name]&age=36");
+    expect(redact('{"zip": "85001", "street": "120 Main Street", "born": "04/07/90"}')).toBe(
+      '{"zip": "[address]", "street": "[address]", "born": "[birth date]"}',
+    );
+    expect(redact("Unit 1200 on Main")).toBe("Unit 1200 on Main");
   });
 
   test("Claude Code's stream becomes a log, each job's steps under it, with live tokens", () => {
     const p = jane();
     const run = startAgentRun(ctx, { actor: "claude-code", provider: "claude" });
     const log = new RunLog(ctx, run);
-    const tap = new ClaudeStreamTap(log);
+    const tap = claudeStreamTap(log);
     const line = (o: unknown) => `${JSON.stringify(o)}\n`;
     const assistant = (id: string, content: unknown[]) => ({
       type: "assistant",
@@ -149,6 +155,12 @@ describe("run log", () => {
   test("runs list like pipelines: numbered, with each job's state from its report", () => {
     const first = startAgentRun(ctx, { actor: "openai-agent", provider: "openai" });
     finishAgentRun(ctx, first, { usage: { ...emptyUsage(), input: 5, output: 5, reported: true }, outcome: "ok" });
+    // An hour earlier, so the two can't start in the same millisecond.
+    ctx.db
+      .update(agentRun)
+      .set({ startedAt: new Date(Date.now() - 3_600_000).toISOString() })
+      .where(eq(agentRun.id, first))
+      .run();
     const run = startAgentRun(ctx, { actor: "openai-agent", provider: "openai" });
     for (const [id, result] of [
       ["scn_a", "not_found"],
@@ -174,6 +186,25 @@ describe("run log", () => {
     ctx.db.update(agentRun).set({ startedAt: "2026-01-01T00:00:00.000Z" }).run();
     expect(getRun(ctx, run).status).toBe("interrupted");
     expect(currentRun(ctx)).toBeNull();
+  });
+
+  test("a run whose log went quiet is cut off; a run still logging is live", () => {
+    const run = startAgentRun(ctx, { actor: "claude-code", provider: "claude" });
+    const twentyAgo = new Date(Date.now() - 20 * 60_000).toISOString();
+    ctx.db.update(agentRun).set({ startedAt: twentyAgo }).run();
+    expect(getRun(ctx, run).status).toBe("interrupted");
+    new RunLog(ctx, run).note("Still going");
+    expect(getRun(ctx, run).status).toBe("running");
+    expect(currentRun(ctx)?.id).toBe(run);
+  });
+
+  test("a run that failed at the start keeps its log, and stays out of the token report", () => {
+    const run = startAgentRun(ctx, { actor: "openai-agent", provider: "openai" });
+    new RunLog(ctx, run).note("Ended with an error", "401: bad key");
+    finishAgentRun(ctx, run, { usage: emptyUsage(), outcome: "error" });
+    expect(getRun(ctx, run).status).toBe("failed");
+    expect(runSteps(ctx, run).steps[0]!.body).toBe("401: bad key");
+    expect(tokenReport(ctx, "day").totals.runs).toBe(0);
   });
 
   test("only a person stops a run, and only one going in this app", () => {

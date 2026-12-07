@@ -15,10 +15,10 @@ import {
   type AgentConfig,
   agentKey,
   agentProvider,
-  ClaudeStreamTap,
   type Context,
   checkAgentConfig,
   checkMail,
+  claudeStreamTap,
   countDue,
   emptyUsage,
   finishAgentRun,
@@ -30,7 +30,6 @@ import {
   queueHumanSteps,
   RunLog,
   type RunOutcome,
-  readClaudeStream,
   resolveSetting,
   startAgentRun,
   syncCatalogIfChanged,
@@ -525,7 +524,7 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
     if (run) release = onRunStop(run, () => end("stopped"));
     const timer = setTimeout(() => end("timeout"), timeLimit(opts));
     // Each line is logged as it arrives, so the dashboard can follow the run.
-    const tap = new ClaudeStreamTap(log);
+    const tap = claudeStreamTap(log);
     const reading = (async () => {
       const text = new TextDecoder();
       for await (const chunk of proc.stdout) tap.push(text.decode(chunk, { stream: true }));
@@ -536,7 +535,7 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
       clearTimeout(timer),
     );
     // A run stopped early has no final answer, but its messages so far carry their tokens.
-    const read = readClaudeStream(tap.out);
+    const read = tap.read();
     usage = read.usage;
     const final = read.result;
     // Claude Code prices every model as Claude, so its figure means nothing for Ollama.

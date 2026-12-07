@@ -12,4 +12,5 @@ CREATE TABLE `agent_run_step` (
 	FOREIGN KEY (`run_id`) REFERENCES `agent_run`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE INDEX `agent_run_step_run_idx` ON `agent_run_step` (`run_id`,`id`);
+CREATE INDEX `agent_run_step_run_idx` ON `agent_run_step` (`run_id`,`id`);--> statement-breakpoint
+CREATE INDEX `event_entity_id_idx` ON `event` (`entity_id`);

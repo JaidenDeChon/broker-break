@@ -313,13 +313,14 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   });
   /* Agent runs: a list like CI pipelines, each run's jobs, and its live log. */
   api.get("/runs", (c) => c.json(listRuns(ctx, { limit: Number(c.req.query("limit") ?? 50) || 50 })));
+  api.get("/runs/current", (c) => c.json(currentRun(ctx)));
   api.get("/runs/:id", (c) => c.json(getRun(ctx, c.req.param("id"))));
   api.get("/runs/:id/steps", (c) => {
     const id = c.req.param("id");
-    getRun(ctx, id);
     const reveal = c.req.query("reveal") === "1";
+    const steps = runSteps(ctx, id, { after: Number(c.req.query("after") ?? 0) || 0, reveal });
     if (reveal) auditRunReveal(ctx, id);
-    return c.json(runSteps(ctx, id, { after: Number(c.req.query("after") ?? 0) || 0, reveal }));
+    return c.json(steps);
   });
   api.post("/runs/:id/stop", (c) => c.json(stopRun(ctx, c.req.param("id"))));
   api.post("/scheduler/run", async (c) => {
