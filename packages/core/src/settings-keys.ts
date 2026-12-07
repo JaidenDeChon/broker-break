@@ -1,10 +1,10 @@
 import { eq, sql } from "drizzle-orm";
 import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
+import { credentialSource } from "./credentials";
 import { broker } from "./db/schema";
 import { PdError } from "./errors";
-import { readHibpKey } from "./secrets";
-import { getSetting, setSetting } from "./settings";
+import { deleteSetting, getSetting, setSetting } from "./settings";
 
 /**
  * Settings a person may change. Check frequencies show a token-usage label,
@@ -81,7 +81,7 @@ function catalogSize(ctx: Context): number {
 /** The frequencies a settings screen offers, from daily to every 90 days. */
 export const DAY_CHOICES = [1, 3, 7, 14, 30, 60, 90] as const;
 
-function describe(key: UserSettingKey, value: number | boolean, brokers: number, personId: string) {
+function describe(ctx: Context, key: UserSettingKey, value: number | boolean, brokers: number, personId: string) {
   return {
     key,
     value,
@@ -96,8 +96,10 @@ function describe(key: UserSettingKey, value: number | boolean, brokers: number,
         }
       : {}),
     scope: householdOnly(key) ? "household" : personId || "household",
-    ...(key === "frequency.breach_check_days" && !readHibpKey()
-      ? { off: "Off: no Have I Been Pwned key in secrets/hibp_key." }
+    /** For one person: whether they have their own value, or follow the household's. */
+    ...(personId ? { overridden: getSetting(ctx.db, key, personId) !== undefined } : {}),
+    ...(key === "frequency.breach_check_days" && !credentialSource(ctx, "hibp_key")
+      ? { off: "Off until a Have I Been Pwned key is added under Settings > Breach watch." }
       : {}),
   };
 }
@@ -106,7 +108,7 @@ export function listUserSettings(ctx: Context, personId = "") {
   const brokers = catalogSize(ctx);
   return (Object.keys(USER_SETTINGS) as UserSettingKey[])
     .filter((key) => !(personId && householdOnly(key)))
-    .map((key) => describe(key, resolveSetting(ctx, key, personId), brokers, personId));
+    .map((key) => describe(ctx, key, resolveSetting(ctx, key, personId), brokers, personId));
 }
 
 function parse(key: UserSettingKey, raw: string): number | boolean {
@@ -130,5 +132,15 @@ export function setUserSetting(ctx: Context, key: string, raw: string, personId 
   const value = parse(key, raw);
   setSetting(ctx.db, key, value, personId);
   audit(ctx.db, ctx.actor, "settings.set", "settings", key, { value, personId: personId || null });
-  return describe(key, value, catalogSize(ctx), personId);
+  return describe(ctx, key, value, catalogSize(ctx), personId);
+}
+
+/** Drops a person's own value, so they follow the household's again. */
+export function clearPersonSetting(ctx: Context, key: string, personId: string) {
+  assertKey(key);
+  if (key.startsWith("optout.") || key.startsWith("agent.")) requirePerson(ctx.actor, `change ${key}`);
+  if (!personId) throw new PdError("bad_request", "Name the person whose setting to reset.");
+  deleteSetting(ctx.db, key, personId);
+  audit(ctx.db, ctx.actor, "settings.reset", "settings", key, { personId });
+  return describe(ctx, key, resolveSetting(ctx, key, personId), catalogSize(ctx), personId);
 }

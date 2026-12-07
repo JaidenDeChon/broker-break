@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
-import type { ListingStatus, Stats } from "../lib/api";
+import type { ListingStatus, PersonCard, Stats } from "../lib/api";
 import { LANES } from "../lib/lanes";
 import { cn, shortDate } from "../lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
@@ -293,6 +293,26 @@ export function AgentHealth({ scans, coverage }: { scans: Stats["scanResults"]; 
           {Math.round(trouble * 100)}% of searches were blocked or failed. The Activity page shows which sites.
         </p>
       ) : null}
+    </div>
+  );
+}
+
+/** One person's headline numbers, on the Overview, the People page and their own page. */
+export function PersonStats({ card, boxed = false }: { card: PersonCard; boxed?: boolean }) {
+  const stats = [
+    ["Open listings", card.openListings, ""],
+    ["Removed this month", card.removedThisMonth, "text-lane-removed"],
+    ["Removed in all", card.removedTotal, ""],
+    ["Waiting on you", card.waitingOnYou, card.waitingOnYou ? "text-lane-needs" : ""],
+  ] as const;
+  return (
+    <div className={cn("grid grid-cols-2 gap-3", boxed && "lg:grid-cols-4")}>
+      {stats.map(([label, value, tone]) => (
+        <div key={label} className={cn("flex flex-col", boxed && "rounded-xl border bg-card p-4 shadow-xs")}>
+          <span className={cn("text-2xl font-semibold tabular-nums", tone)}>{value}</span>
+          <span className="text-xs text-muted-foreground">{label}</span>
+        </div>
+      ))}
     </div>
   );
 }

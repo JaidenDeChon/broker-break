@@ -1,11 +1,13 @@
 import { join } from "node:path";
 import type { Context } from "@broker-break/core";
 import { type AppOptions, createApp } from "./app";
+import { type BridgeOptions, startBridges } from "./bridges";
 import { type PhoneUploadOptions, PhoneUploads } from "./phone";
 import { type AgentRunner, startScheduler } from "./scheduler";
 
 export * from "./app";
 export * from "./auth";
+export * from "./bridges";
 export * from "./phone";
 export * from "./scheduler";
 
@@ -18,13 +20,17 @@ export interface ServeOptions extends AppOptions {
   /** Adding a redacted ID from a phone over the local network. On unless false. */
   phoneUpload?: false | PhoneUploadOptions;
   scheduler?: false | { everyMinutes?: number; maxJobsPerRun?: number; runAgent?: AgentRunner };
+  /** Discord and text messages set up in the dashboard. On with the scheduler, unless turned off. */
+  bridges?: false | BridgeOptions;
 }
 
-/** Starts the dashboard and, unless turned off, the scheduler. */
+/** Starts the dashboard and, unless turned off, the scheduler and the message bridges. */
 export function serve(ctx: Context, opts: ServeOptions = {}) {
   // The scheduler isn't a person: it can't finish tasks or change opt-out settings.
   const scheduler =
     opts.scheduler === false ? null : startScheduler({ ...ctx, actor: "scheduler" }, opts.scheduler ?? {});
+  // "Dashboard only" (no scheduler) starts no background work at all.
+  const stopBridges = opts.bridges === false || opts.scheduler === false ? null : startBridges(ctx, opts.bridges ?? {});
   const webDir = opts.webDir ?? DEFAULT_WEB_DIR;
   const phone = opts.phoneUpload === false ? undefined : new PhoneUploads(ctx, { webDir, ...opts.phoneUpload });
   const app = createApp(ctx, { ...opts, webDir, runNow: scheduler?.runNow, phone });
@@ -33,6 +39,7 @@ export function serve(ctx: Context, opts: ServeOptions = {}) {
     url: `http://localhost:${server.port}`,
     stop: () => {
       scheduler?.stop();
+      stopBridges?.();
       phone?.close();
       server.stop();
     },

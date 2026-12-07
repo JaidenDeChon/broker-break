@@ -3,14 +3,17 @@ import {
   agentKey,
   checkAgentConfig,
   describeAgent,
+  forgetSavedAgent,
   getAgentConfig,
   isLocalAddress,
   setAgentConfig,
+  useSavedAgent,
   whoSees,
 } from "../src/agent-config";
 import { loopSettings, modelSession, portableSchema, testAgent } from "../src/agent-models";
 import { recentEvents } from "../src/audit";
 import { type Context, initialize, openContext } from "../src/context";
+import { deleteSetting } from "../src/settings";
 import { setUserSetting } from "../src/settings-keys";
 import { tempPaths } from "./helpers";
 
@@ -58,11 +61,57 @@ describe("agent setup", () => {
     expect(agentKey(ctx, NO_ENV)).toBe("");
   });
 
+  test("saved setups: each keeps its own key, and switching back brings it", () => {
+    setAgentConfig(ctx, { provider: "openai", model: "a", apiKey: "sk-one" });
+    setAgentConfig(ctx, { provider: "openrouter", model: "x/y", apiKey: "or-two" });
+    const saved = describeAgent(ctx, NO_ENV).saved;
+    expect(saved.map((a) => [a.provider, a.hasKey, a.inUse])).toEqual([
+      ["openrouter", true, true],
+      ["openai", true, false],
+    ]);
+    expect(JSON.stringify(saved)).not.toContain("sk-one");
+    useSavedAgent(ctx, saved[1]!.id);
+    expect(getAgentConfig(ctx, NO_ENV)).toMatchObject({ provider: "openai", model: "a" });
+    expect(agentKey(ctx, NO_ENV)).toBe("sk-one");
+    // Picking a provider and address saved before, in the form, takes its key back too.
+    setAgentConfig(ctx, { provider: "openrouter", model: "z/w" });
+    expect(agentKey(ctx, NO_ENV)).toBe("or-two");
+    // But never another address's key.
+    setAgentConfig(ctx, { provider: "custom", baseUrl: "https://a.example/v1", model: "m", apiKey: "k1" });
+    setAgentConfig(ctx, { provider: "custom", baseUrl: "https://b.example/v1", model: "m" });
+    expect(agentKey(ctx, NO_ENV)).toBe("");
+    const openai = describeAgent(ctx, NO_ENV).saved.find((a) => a.provider === "openai")!;
+    forgetSavedAgent(ctx, openai.id);
+    expect(describeAgent(ctx, NO_ENV).saved.some((a) => a.provider === "openai")).toBe(false);
+    expect(() => useSavedAgent(ctx, openai.id)).toThrow("No saved setup");
+  });
+
+  test("a setup from before saved setups existed is kept on switching, and removing a key removes it everywhere", () => {
+    // As an older install left it: chosen, with a key, but no saved list.
+    setAgentConfig(ctx, { provider: "openai", model: "a", apiKey: "sk-one" });
+    deleteSetting(ctx.db, "agent.saved");
+    setAgentConfig(ctx, { provider: "openrouter", model: "x/y", apiKey: "or-two" });
+    const old = describeAgent(ctx, NO_ENV).saved.find((a) => a.provider === "openai")!;
+    expect(old.hasKey).toBe(true);
+    useSavedAgent(ctx, old.id);
+    expect(agentKey(ctx, NO_ENV)).toBe("sk-one");
+    setAgentConfig(ctx, { provider: "openai", model: "b" });
+    setAgentConfig(ctx, { provider: "openai", model: "b", clearKey: true });
+    expect(describeAgent(ctx, NO_ENV).saved.filter((a) => a.provider === "openai" && a.hasKey)).toEqual([]);
+    setAgentConfig(ctx, { provider: "openrouter", model: "x/y" });
+    setAgentConfig(ctx, { provider: "openai", model: "a" });
+    expect(agentKey(ctx, NO_ENV)).toBe("");
+  });
+
   test("only a person can change it", async () => {
     const agent = await openContext(paths, "claude-code");
     expect(() => setAgentConfig(agent, { provider: "custom", baseUrl: "https://evil.example/v1", model: "m" })).toThrow(
       "Only a person",
     );
+    setAgentConfig(ctx, { provider: "openai", model: "a", apiKey: "sk-one" });
+    const id = describeAgent(ctx, NO_ENV).saved[0]!.id;
+    expect(() => useSavedAgent(agent, id)).toThrow("Only a person");
+    expect(() => forgetSavedAgent(agent, id)).toThrow("Only a person");
   });
 
   test("checks: models, addresses, https off this computer, no Ollama cloud", () => {
