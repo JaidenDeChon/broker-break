@@ -158,7 +158,7 @@ main() {
     DATA="$saved"
     say "Keeping the data in $DATA, as before"
   elif [ -z "$DATA" ] && [ "$has_volume" = 1 ]; then
-    say "Keeping the data in its Docker volume, as before"
+    say "Keeping the data in its Docker volume, as before (--data <folder> moves to a folder)"
   elif [ -z "$DATA" ]; then
     echo
     echo "Where should Broker Break keep its data?"
