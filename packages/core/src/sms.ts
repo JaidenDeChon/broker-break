@@ -1,5 +1,5 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { audit } from "./audit";
+import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import { readCredential } from "./credentials";
 import { message, task } from "./db/schema";
@@ -67,6 +67,8 @@ export interface SmsApi {
 }
 
 export function setSmsSetup(ctx: Context, setup: SmsSetup) {
+  // It decides where steps are sent and whose replies answer them.
+  requirePerson(ctx.actor, "change where messages go");
   if (!E164.test(setup.from)) throw new PdError("invalid_sms", "The Twilio number looks like +16025550100.");
   if (!setup.to.length || !setup.to.every((n) => E164.test(n))) {
     throw new PdError("invalid_sms", "List at least one number to text, like +16025550100.");

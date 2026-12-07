@@ -346,6 +346,10 @@ export function setAgentConfig(ctx: Context, setup: AgentSetup) {
   }
   const moved = !sameEndpoint(before, cfg);
   ctx.db.transaction((tx) => {
+    // The setup being left is kept to switch back to (one saved before the list existed, too).
+    if (before.source === "settings") remember(tx, before, getSetting<string>(tx, KEY_KEY));
+    // Removing the key removes it from every saved setup for this provider and address.
+    if (setup.clearKey) forgetKeys(tx, cfg);
     setSetting(tx, CONFIG_KEY, cfg);
     // Moving to a provider and address saved before takes that setup's key back, never another's.
     const earlierKey = savedAgents(tx).find((a) => sameEndpoint(a, cfg) && a.keySealed)?.keySealed;
@@ -364,7 +368,12 @@ export function setAgentConfig(ctx: Context, setup: AgentSetup) {
 }
 
 /** Adds or refreshes a setup in the saved list, newest first. */
-function remember(tx: Tx, cfg: AgentConfig, keySealed: string | undefined) {
+function remember(tx: Tx, setup: AgentConfig, keySealed: string | undefined) {
+  const cfg: AgentConfig = {
+    provider: setup.provider,
+    ...(setup.model ? { model: setup.model } : {}),
+    ...(setup.baseUrl ? { baseUrl: setup.baseUrl } : {}),
+  };
   const list = savedAgents(tx);
   const old = list.find((a) => sameSetup(a, cfg));
   const entry: SavedAgent = {
@@ -374,6 +383,16 @@ function remember(tx: Tx, cfg: AgentConfig, keySealed: string | undefined) {
     savedAt: new Date().toISOString(),
   };
   setSetting(tx, SAVED_KEY, [entry, ...list.filter((a) => a !== old)].slice(0, MAX_SAVED));
+}
+
+function forgetKeys(tx: Tx, cfg: AgentConfig) {
+  setSetting(
+    tx,
+    SAVED_KEY,
+    savedAgents(tx).map(({ keySealed, ...a }) =>
+      sameEndpoint(a, cfg) ? a : { ...a, ...(keySealed ? { keySealed } : {}) },
+    ),
+  );
 }
 
 function findSaved(ctx: Context, id: string): SavedAgent {
@@ -387,7 +406,9 @@ export function useSavedAgent(ctx: Context, id: string) {
   requirePerson(ctx.actor, "change the agent's provider");
   const a = findSaved(ctx, id);
   const cfg = checkAgentConfig(a);
+  const before = getAgentConfig(ctx);
   ctx.db.transaction((tx) => {
+    if (before.source === "settings") remember(tx, before, getSetting<string>(tx, KEY_KEY));
     setSetting(tx, CONFIG_KEY, cfg);
     if (a.keySealed) setSetting(tx, KEY_KEY, a.keySealed);
     else deleteSetting(tx, KEY_KEY);

@@ -13,6 +13,7 @@ import {
 import { loopSettings, modelSession, portableSchema, testAgent } from "../src/agent-models";
 import { recentEvents } from "../src/audit";
 import { type Context, initialize, openContext } from "../src/context";
+import { deleteSetting } from "../src/settings";
 import { setUserSetting } from "../src/settings-keys";
 import { tempPaths } from "./helpers";
 
@@ -83,6 +84,23 @@ describe("agent setup", () => {
     forgetSavedAgent(ctx, openai.id);
     expect(describeAgent(ctx, NO_ENV).saved.some((a) => a.provider === "openai")).toBe(false);
     expect(() => useSavedAgent(ctx, openai.id)).toThrow("No saved setup");
+  });
+
+  test("a setup from before saved setups existed is kept on switching, and removing a key removes it everywhere", () => {
+    // As an older install left it: chosen, with a key, but no saved list.
+    setAgentConfig(ctx, { provider: "openai", model: "a", apiKey: "sk-one" });
+    deleteSetting(ctx.db, "agent.saved");
+    setAgentConfig(ctx, { provider: "openrouter", model: "x/y", apiKey: "or-two" });
+    const old = describeAgent(ctx, NO_ENV).saved.find((a) => a.provider === "openai")!;
+    expect(old.hasKey).toBe(true);
+    useSavedAgent(ctx, old.id);
+    expect(agentKey(ctx, NO_ENV)).toBe("sk-one");
+    setAgentConfig(ctx, { provider: "openai", model: "b" });
+    setAgentConfig(ctx, { provider: "openai", model: "b", clearKey: true });
+    expect(describeAgent(ctx, NO_ENV).saved.filter((a) => a.provider === "openai" && a.hasKey)).toEqual([]);
+    setAgentConfig(ctx, { provider: "openrouter", model: "x/y" });
+    setAgentConfig(ctx, { provider: "openai", model: "a" });
+    expect(agentKey(ctx, NO_ENV)).toBe("");
   });
 
   test("only a person can change it", async () => {

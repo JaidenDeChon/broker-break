@@ -1,27 +1,17 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Mail, ScanSearch, Wand2 } from "lucide-react";
 import { Loading, Page } from "../components/page";
-import { AddPerson, kindLabel, SettingRow } from "../components/people-forms";
+import { AddPerson, identifierSummary, SettingRow } from "../components/people-forms";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
+import { PersonStats } from "../components/widgets";
 import { type Jurisdiction, type Person, type PersonCard, type Setting, useApi } from "../lib/api";
 import { useSetupWizard } from "../lib/setup";
 
-function Count({ label, value, tone }: { label: string; value: number; tone?: string }) {
-  return (
-    <span className="flex flex-col">
-      <span className={`text-xl font-semibold tabular-nums ${tone ?? ""}`}>{value}</span>
-      <span className="text-xs text-muted-foreground">{label}</span>
-    </span>
-  );
-}
-
 /** One person, with where their campaign stands. The whole card opens their page. */
 function PersonTile({ p, card }: { p: Person; card?: PersonCard }) {
-  const details = Object.entries(p.identifierCounts)
-    .map(([k, n]) => `${n} ${kindLabel(k).toLowerCase()}`)
-    .join(", ");
+  const details = identifierSummary(p);
   return (
     <Link
       to="/people/$personId"
@@ -34,13 +24,7 @@ function PersonTile({ p, card }: { p: Person; card?: PersonCard }) {
         {!p.active ? <Badge>Paused</Badge> : null}
         <ChevronRight aria-hidden className="ml-auto size-4 text-muted-foreground" />
       </span>
-      {card ? (
-        <span className="grid grid-cols-3 gap-2">
-          <Count label="Open listings" value={card.openListings} />
-          <Count label="Removed" value={card.removedTotal} tone="text-lane-removed" />
-          <Count label="Waiting on you" value={card.waitingOnYou} tone={card.waitingOnYou ? "text-lane-needs" : ""} />
-        </span>
-      ) : null}
+      {card ? <PersonStats card={card} /> : null}
       <span className="flex flex-col gap-1 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
           <ScanSearch aria-hidden className="size-3.5" /> {details || "Nothing to search for yet"}

@@ -8,7 +8,7 @@ import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
-import { AgentHealth, KpiTile, Pipeline, Rechecks, TopBrokers, Widget } from "../components/widgets";
+import { AgentHealth, KpiTile, PersonStats, Pipeline, Rechecks, TopBrokers, Widget } from "../components/widgets";
 import { api, type PersonCard, type Stats, type Status, type Task, type Trend, useApi, useChange } from "../lib/api";
 import { useNames } from "../lib/people";
 import { useSetupWizard } from "../lib/setup";
@@ -61,15 +61,6 @@ function Kpis({ stats }: { stats: Stats }) {
         sub={stats.waitingOnYou ? "Steps only you can do" : "You're all caught up"}
         href="#waiting"
       />
-    </div>
-  );
-}
-
-function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
-  return (
-    <div className="flex flex-col">
-      <span className={`text-2xl font-semibold tabular-nums ${tone ?? ""}`}>{value}</span>
-      <span className="text-xs text-muted-foreground">{label}</span>
     </div>
   );
 }
@@ -217,11 +208,8 @@ function HouseholdOverview({ cards }: { cards: ReturnType<typeof useApi<PersonCa
                   </CardTitle>
                   {!p.active ? <Badge className="self-start">Paused</Badge> : null}
                 </CardHeader>
-                <CardContent className="grid grid-cols-2 gap-3">
-                  <Stat label="Open listings" value={p.openListings} />
-                  <Stat label="Removed this month" value={p.removedThisMonth} tone="text-lane-removed" />
-                  <Stat label="Removed in all" value={p.removedTotal} />
-                  <Stat label="Waiting on you" value={p.waitingOnYou} tone={p.waitingOnYou ? "text-lane-needs" : ""} />
+                <CardContent>
+                  <PersonStats card={p} />
                 </CardContent>
               </Card>
             </li>

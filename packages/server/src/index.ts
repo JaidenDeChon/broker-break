@@ -16,7 +16,7 @@ export interface ServeOptions extends AppOptions {
   /** 127.0.0.1 by default. The container listens on 0.0.0.0 and Compose publishes it on localhost only. */
   hostname?: string;
   scheduler?: false | { everyMinutes?: number; maxJobsPerRun?: number; runAgent?: AgentRunner };
-  /** Discord and text messages set up in the dashboard. On unless turned off. */
+  /** Discord and text messages set up in the dashboard. On with the scheduler, unless turned off. */
   bridges?: false | BridgeOptions;
 }
 
@@ -25,7 +25,8 @@ export function serve(ctx: Context, opts: ServeOptions = {}) {
   // The scheduler isn't a person: it can't finish tasks or change opt-out settings.
   const scheduler =
     opts.scheduler === false ? null : startScheduler({ ...ctx, actor: "scheduler" }, opts.scheduler ?? {});
-  const stopBridges = opts.bridges === false ? null : startBridges(ctx, opts.bridges ?? {});
+  // "Dashboard only" (no scheduler) starts no background work at all.
+  const stopBridges = opts.bridges === false || opts.scheduler === false ? null : startBridges(ctx, opts.bridges ?? {});
   const app = createApp(ctx, { webDir: DEFAULT_WEB_DIR, ...opts, runNow: scheduler?.runNow });
   const server = Bun.serve({ port: opts.port ?? 4321, hostname: opts.hostname ?? "127.0.0.1", fetch: app.fetch });
   return {

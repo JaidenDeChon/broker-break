@@ -1,4 +1,5 @@
 import {
+  bridgeLeaseMs,
   type Context,
   getDiscordSetup,
   getSmsSetup,
@@ -56,7 +57,7 @@ export function startBridges(ctx: Context, opts: BridgeOptions = {}) {
       if (running) return;
       running = true;
       try {
-        await bridgePass(ctx, which, owner, seconds * 3000);
+        await bridgePass(ctx, which, owner, bridgeLeaseMs(seconds * 1000));
       } catch (e) {
         console.error(`${which}: ${(e as Error).message}`);
       } finally {

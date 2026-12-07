@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { audit } from "./audit";
+import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import { readCredential } from "./credentials";
 import { message, settings, task } from "./db/schema";
@@ -50,6 +50,8 @@ export function snowflakeAt(when: Date): string {
 }
 
 export function setDiscordSetup(ctx: Context, setup: DiscordSetup) {
+  // It decides where steps are sent and whose replies answer them.
+  requirePerson(ctx.actor, "change where messages go");
   if (!SNOWFLAKE.test(setup.channelId)) throw new PdError("invalid_discord", "The channel id is a long number.");
   if (!setup.allowedUserIds.length || !setup.allowedUserIds.every((u) => SNOWFLAKE.test(u))) {
     throw new PdError("invalid_discord", "List at least one Discord user id (a long number) who may answer.");

@@ -1,6 +1,14 @@
 import { Plus, Trash2 } from "lucide-react";
-import { type FormEvent, useState } from "react";
-import { api, type IdentifierKind, type Jurisdiction, type PersonDetail, type Setting, useChange } from "../lib/api";
+import { type FormEvent, useId, useState } from "react";
+import {
+  api,
+  type IdentifierKind,
+  type Jurisdiction,
+  type Person,
+  type PersonDetail,
+  type Setting,
+  useChange,
+} from "../lib/api";
 import { humanize } from "../lib/utils";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -19,6 +27,11 @@ export const KINDS: { kind: IdentifierKind; label: string; placeholder: string }
   { kind: "relative", label: "Relative", placeholder: "John Doe" },
 ];
 export const kindLabel = (k: string) => KINDS.find((x) => x.kind === k)?.label ?? humanize(k);
+/** "1 full name, 2 city", or "" when there's nothing to search for. */
+export const identifierSummary = (p: Pick<Person, "identifierCounts">) =>
+  Object.entries(p.identifierCounts)
+    .map(([k, n]) => `${n} ${kindLabel(k).toLowerCase()}`)
+    .join(", ");
 
 function Usage({ level }: { level: string }) {
   return <Badge className="border-muted-foreground text-muted-foreground">Token usage: {level}</Badge>;
@@ -67,6 +80,7 @@ const every = (days: number) =>
           : `Every ${days} days`;
 
 export function SettingRow({ s, person }: { s: Setting; person?: string }) {
+  const uid = useId();
   const save = useChange((value: number | boolean) =>
     api(`/settings/${s.key}`, { method: "PUT", body: { value, ...(person ? { person } : {}) } }),
   );
@@ -74,7 +88,7 @@ export function SettingRow({ s, person }: { s: Setting; person?: string }) {
     api(`/settings/${s.key}?person=${encodeURIComponent(person ?? "")}`, { method: "DELETE" }),
   );
   const text = SETTING_TEXT[s.key] ?? { title: s.key, help: "" };
-  const id = `setting-${s.key}${person ? `-${person}` : ""}`;
+  const id = `${uid}setting-${s.key}`;
   const own = person && "overridden" in s && s.overridden;
   return (
     <div className="flex flex-col gap-2 border-b py-4 last:border-b-0">
@@ -204,6 +218,7 @@ export function AddPerson({
   jurisdictions: Jurisdiction[];
   onAdded?: (p: PersonDetail) => void;
 }) {
+  const uid = useId();
   const [name, setName] = useState("");
   const [state, setState] = useState("AZ");
   const [consent, setConsent] = useState(false);
@@ -241,12 +256,23 @@ export function AddPerson({
     <form onSubmit={submit} className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1">
-          <Label htmlFor="new-name">Name to show here</Label>
-          <Input id="new-name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane" />
+          <Label htmlFor={`${uid}new-name`}>Name to show here</Label>
+          <Input
+            id={`${uid}new-name`}
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Jane"
+          />
         </div>
         <div className="flex flex-col gap-1">
-          <Label htmlFor="new-state">Where they live</Label>
-          <Select id="new-state" value={state} onChange={(e) => setState(e.target.value)} aria-describedby="state-help">
+          <Label htmlFor={`${uid}new-state`}>Where they live</Label>
+          <Select
+            id={`${uid}new-state`}
+            value={state}
+            onChange={(e) => setState(e.target.value)}
+            aria-describedby={`${uid}state-help`}
+          >
             {jurisdictions.map((j) => (
               <option key={j.code} value={j.code} disabled={!j.enabled}>
                 {j.name}
@@ -254,29 +280,29 @@ export function AddPerson({
               </option>
             ))}
           </Select>
-          <p id="state-help" className="text-xs text-muted-foreground">
+          <p id={`${uid}state-help`} className="text-xs text-muted-foreground">
             In a state with a privacy law, opt-outs cite it.
           </p>
         </div>
         <div className="flex flex-col gap-1 sm:col-span-2">
-          <Label htmlFor="new-optout">Email for opt-out forms (optional)</Label>
+          <Label htmlFor={`${uid}new-optout`}>Email for opt-out forms (optional)</Label>
           <Input
-            id="new-optout"
+            id={`${uid}new-optout`}
             type="email"
             value={optOutEmail}
             onChange={(e) => setOptOutEmail(e.target.value)}
             placeholder="jane.optout@example.com"
-            aria-describedby="optout-help"
+            aria-describedby={`${uid}optout-help`}
           />
-          <p id="optout-help" className="text-xs text-muted-foreground">
+          <p id={`${uid}optout-help`} className="text-xs text-muted-foreground">
             A separate address keeps their real one off broker sites.
           </p>
         </div>
       </div>
       <IdentifierInputs rows={rows} onChange={setRows} />
       <div className="flex items-start gap-2">
-        <Checkbox id="new-consent" checked={consent} onChange={(e) => setConsent(e.target.checked)} required />
-        <Label htmlFor="new-consent" className="font-normal">
+        <Checkbox id={`${uid}new-consent`} checked={consent} onChange={(e) => setConsent(e.target.checked)} required />
+        <Label htmlFor={`${uid}new-consent`} className="font-normal">
           They've said yes to having their details stored here and used to ask sites to remove them.
         </Label>
       </div>

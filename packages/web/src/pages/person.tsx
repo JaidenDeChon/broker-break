@@ -3,11 +3,12 @@ import { ArrowLeft, Columns3, FileText, List, ShieldCheck, Trash2 } from "lucide
 import { type FormEvent, useState } from "react";
 import { PersonInbox } from "../components/integrations";
 import { Loading, Page } from "../components/page";
-import { IdentifierInputs, kindLabel, SettingRow } from "../components/people-forms";
+import { IdentifierInputs, identifierSummary, kindLabel, SettingRow } from "../components/people-forms";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { FormError, Input, Label, Select } from "../components/ui/form";
+import { PersonStats } from "../components/widgets";
 import {
   api,
   type IdentifierKind,
@@ -74,9 +75,7 @@ function Identifiers({ p }: { p: Person }) {
     for (const i of list) await api(`/people/${p.id}/identifiers`, { method: "POST", body: i });
     if (show) await detail.refetch();
   });
-  const counts = Object.entries(p.identifierCounts)
-    .map(([k, n]) => `${n} ${kindLabel(k).toLowerCase()}`)
-    .join(", ");
+  const counts = identifierSummary(p);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -126,17 +125,13 @@ function Identifiers({ p }: { p: Person }) {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
-  return (
-    <div className="flex flex-col rounded-xl border bg-card p-4 shadow-xs">
-      <span className={`text-2xl font-semibold tabular-nums ${tone ?? ""}`}>{value}</span>
-      <span className="text-xs text-muted-foreground">{label}</span>
-    </div>
-  );
-}
-
 export function PersonPage() {
   const { personId } = useParams({ from: "/people/$personId" });
+  // A fresh page per person: nothing typed or revealed for one carries over to the next.
+  return <PersonView key={personId} personId={personId} />;
+}
+
+function PersonView({ personId }: { personId: string }) {
   const people = useApi<Person[]>("/people");
   const cards = useApi<PersonCard[]>("/overview");
   const jurisdictions = useApi<Jurisdiction[]>("/jurisdictions");
@@ -207,14 +202,7 @@ export function PersonPage() {
         </div>
       ) : null}
 
-      {card ? (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Open listings" value={card.openListings} />
-          <Stat label="Removed this month" value={card.removedThisMonth} tone="text-lane-removed" />
-          <Stat label="Removed in all" value={card.removedTotal} />
-          <Stat label="Waiting on you" value={card.waitingOnYou} tone={card.waitingOnYou ? "text-lane-needs" : ""} />
-        </div>
-      ) : null}
+      {card ? <PersonStats card={card} boxed /> : null}
       <nav aria-label={`${p.displayName}'s pages`} className="flex flex-wrap gap-2">
         {(
           [
@@ -239,7 +227,7 @@ export function PersonPage() {
           </CardHeader>
           <CardContent>
             {jurisdictions.data ? (
-              <Basics key={`${p.displayName}|${p.jurisdiction}`} p={p} jurisdictions={jurisdictions.data} />
+              <Basics key={`${p.id}|${p.displayName}|${p.jurisdiction}`} p={p} jurisdictions={jurisdictions.data} />
             ) : (
               <Loading error={jurisdictions.error} />
             )}

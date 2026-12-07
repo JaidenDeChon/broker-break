@@ -1,5 +1,5 @@
 import { ExternalLink } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { api, type CredentialName, type Person, type SetupProgress, useChange } from "../lib/api";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -55,6 +55,7 @@ function CredentialField({
   /** "bot token", "Twilio account": for the status line. */
   what: string;
 }) {
+  const uid = useId();
   const [replacing, setReplacing] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const save = useChange((value: string) => api(`/credentials/${name}`, { method: "PUT", body: { value } }));
@@ -97,9 +98,9 @@ function CredentialField({
       <div className="grid gap-3 sm:grid-cols-2">
         {fields.map((f) => (
           <div key={f.id} className="flex flex-col gap-1">
-            <Label htmlFor={`cred-${name}-${f.id}`}>{f.label}</Label>
+            <Label htmlFor={`${uid}cred-${f.id}`}>{f.label}</Label>
             <Input
-              id={`cred-${name}-${f.id}`}
+              id={`${uid}cred-${f.id}`}
               type="password"
               required
               autoComplete="off"
@@ -133,6 +134,7 @@ const ids = (text: string) =>
     .filter(Boolean);
 
 export function DiscordSetup({ progress }: { progress: SetupProgress["discord"] }) {
+  const uid = useId();
   const [channel, setChannel] = useState(progress.channelId ?? "");
   const [users, setUsers] = useState(progress.allowedUserIds.join(", "));
   const save = useChange(() =>
@@ -177,9 +179,9 @@ export function DiscordSetup({ progress }: { progress: SetupProgress["discord"] 
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
-            <Label htmlFor="discord-channel">Channel ID</Label>
+            <Label htmlFor={`${uid}discord-channel`}>Channel ID</Label>
             <Input
-              id="discord-channel"
+              id={`${uid}discord-channel`}
               required
               inputMode="numeric"
               placeholder="112233445566778899"
@@ -188,16 +190,16 @@ export function DiscordSetup({ progress }: { progress: SetupProgress["discord"] 
             />
           </div>
           <div className="flex flex-col gap-1">
-            <Label htmlFor="discord-users">Who may answer (user IDs)</Label>
+            <Label htmlFor={`${uid}discord-users`}>Who may answer (user IDs)</Label>
             <Input
-              id="discord-users"
+              id={`${uid}discord-users`}
               required
               placeholder="998877665544332211, 887766554433221100"
               value={users}
               onChange={(e) => setUsers(e.target.value)}
-              aria-describedby="discord-users-help"
+              aria-describedby={`${uid}discord-users-help`}
             />
-            <span id="discord-users-help" className="text-xs text-muted-foreground">
+            <span id={`${uid}discord-users-help`} className="text-xs text-muted-foreground">
               Replies from anyone else in the channel are ignored.
             </span>
           </div>
@@ -238,6 +240,7 @@ const numbers = (text: string) =>
     .filter(Boolean);
 
 export function SmsSetup({ progress }: { progress: SetupProgress["sms"] }) {
+  const uid = useId();
   const [from, setFrom] = useState(progress.from ?? "");
   const [to, setTo] = useState("");
   const save = useChange(() => api("/sms", { method: "PUT", body: { from: from.trim(), to: numbers(to) } }));
@@ -279,9 +282,9 @@ export function SmsSetup({ progress }: { progress: SetupProgress["sms"] }) {
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
-            <Label htmlFor="sms-from">Your Twilio number</Label>
+            <Label htmlFor={`${uid}sms-from`}>Your Twilio number</Label>
             <Input
-              id="sms-from"
+              id={`${uid}sms-from`}
               required
               type="tel"
               placeholder="+16025550100"
@@ -290,17 +293,17 @@ export function SmsSetup({ progress }: { progress: SetupProgress["sms"] }) {
             />
           </div>
           <div className="flex flex-col gap-1">
-            <Label htmlFor="sms-to">Numbers to text</Label>
+            <Label htmlFor={`${uid}sms-to`}>Numbers to text</Label>
             <Input
-              id="sms-to"
+              id={`${uid}sms-to`}
               required
               type="tel"
               placeholder="+16025550101, +16025550102"
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              aria-describedby="sms-to-help"
+              aria-describedby={`${uid}sms-to-help`}
             />
-            <span id="sms-to-help" className="text-xs text-muted-foreground">
+            <span id={`${uid}sms-to-help`} className="text-xs text-muted-foreground">
               {progress.numbers
                 ? `${progress.numbers} saved. Entering numbers here replaces them.`
                 : "Only replies from these numbers count."}
@@ -345,11 +348,11 @@ const MAIL_HOSTS = [
   ["iCloud", "imap.mail.me.com"],
   ["Outlook", "outlook.office365.com"],
   ["Fastmail", "imap.fastmail.com"],
-  ["Proton (Bridge)", "127.0.0.1"],
 ] as const;
 
 /** A person's opt-out email address and the inbox it lands in. */
 export function PersonInbox({ person }: { person: Person }) {
+  const uid = useId();
   const [email, setEmail] = useState("");
   const [editingMailbox, setEditingMailbox] = useState(false);
   const [box, setBox] = useState({ host: "", port: "993", user: "", password: "", secure: true });
@@ -364,7 +367,7 @@ export function PersonInbox({ person }: { person: Person }) {
   );
   const removeBox = useChange(() => api(`/people/${person.id}/mailbox`, { method: "DELETE" }));
   const set = (k: keyof typeof box, v: string | boolean) => setBox({ ...box, [k]: v });
-  const idp = `inbox-${person.id}`;
+  const idp = `${uid}inbox`;
   return (
     <div className="flex flex-col gap-5">
       <form

@@ -1,5 +1,5 @@
 import { Bot, Cloud, ExternalLink, HardDrive, PlugZap } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import {
   type AgentInfo,
   type AgentProvider,
@@ -42,6 +42,7 @@ function ProviderPicker({
   value: string;
   onChange: (id: string) => void;
 }) {
+  const uid = useId();
   return (
     <fieldset className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
       <legend className="sr-only">AI provider</legend>
@@ -55,7 +56,7 @@ function ProviderPicker({
         >
           <input
             type="radio"
-            name="agent-provider"
+            name={`${uid}agent-provider`}
             value={p.id}
             checked={value === p.id}
             onChange={() => onChange(p.id)}
@@ -101,12 +102,13 @@ function ExternalSteps() {
 
 /** Setups saved before: switch to one (with its own key) or forget it. */
 function SavedAgents({ saved }: { saved: readonly SavedAgent[] }) {
+  const uid = useId();
   const use = useChange((id: string) => api(`/agent/saved/${id}/use`, { method: "POST" }));
   const forget = useChange((id: string) => api(`/agent/saved/${id}`, { method: "DELETE" }));
   if (saved.length < 2 && saved.every((a) => a.inUse)) return null;
   return (
-    <section aria-labelledby="saved-agents" className="flex flex-col gap-2">
-      <h3 id="saved-agents" className="text-sm font-medium">
+    <section aria-labelledby={`${uid}saved-agents`} className="flex flex-col gap-2">
+      <h3 id={`${uid}saved-agents`} className="text-sm font-medium">
         Saved setups
       </h3>
       <ul className="flex flex-col divide-y rounded-lg border">
@@ -146,6 +148,7 @@ function SavedAgents({ saved }: { saved: readonly SavedAgent[] }) {
 
 /** Which AI the agent uses. `bare` leaves off the card, for the setup wizard. */
 export function AgentSetup({ bare = false }: { bare?: boolean }) {
+  const uid = useId();
   const info = useApi<AgentInfo>("/agent");
   const [provider, setProvider] = useState("");
   const [model, setModel] = useState("");
@@ -164,11 +167,13 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
     setBaseUrl(saved ? (current?.baseUrl ?? "") : "");
     setApiKey("");
   };
-  // Start from what's saved, and again after a save.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: pick only reads current
+  // Start from what's saved, and again when that changes (a save, or a switch), but not when
+  // only its status does, so an unsaved form survives toggling a setting elsewhere.
+  const savedSetup = current ? [current.provider, current.model ?? "", current.baseUrl ?? ""].join("|") : "";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pick only reads current, which savedSetup stands for
   useEffect(() => {
     if (current) pick(current.provider);
-  }, [current]);
+  }, [savedSetup]);
 
   const save = useChange(() =>
     api("/agent", {
@@ -193,7 +198,8 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     test.reset();
-    save.mutate(undefined);
+    // The key field empties once it's saved (the rest of the form follows what's saved).
+    save.mutate(undefined, { onSuccess: () => setApiKey("") });
   };
 
   const description =
@@ -225,9 +231,9 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1">
-              <Label htmlFor="agent-model">Model{p.modelRequired ? "" : " (optional)"}</Label>
+              <Label htmlFor={`${uid}agent-model`}>Model{p.modelRequired ? "" : " (optional)"}</Label>
               <Input
-                id="agent-model"
+                id={`${uid}agent-model`}
                 value={model}
                 placeholder={p.modelHint}
                 required={p.modelRequired}
@@ -238,9 +244,9 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
             </div>
             {!p.takesUrl ? null : (
               <div className="flex flex-col gap-1">
-                <Label htmlFor="agent-url">API address</Label>
+                <Label htmlFor={`${uid}agent-url`}>API address</Label>
                 <Input
-                  id="agent-url"
+                  id={`${uid}agent-url`}
                   value={baseUrl}
                   placeholder={p.baseUrlHint}
                   required
@@ -252,12 +258,12 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
             )}
             {p.key === "none" ? null : (
               <div className="flex flex-col gap-1 sm:col-span-2">
-                <Label htmlFor="agent-key">
+                <Label htmlFor={`${uid}agent-key`}>
                   {p.id === "claude" ? "Token or API key" : "API key"}
                   {p.key === "optional" ? " (optional)" : ""}
                 </Label>
                 <Input
-                  id="agent-key"
+                  id={`${uid}agent-key`}
                   type="password"
                   value={apiKey}
                   placeholder={keyOnFile ? "Saved. Leave empty to keep it." : (p.keyHint ?? "API key")}
@@ -266,7 +272,9 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
                 />
                 <span className="text-xs text-muted-foreground">
                   Stored encrypted with your other data, and never shown again.
-                  {!sameAsSaved && current.keySaved ? " Switching provider removes the key saved for the old one." : ""}
+                  {!sameAsSaved && current.keySaved
+                    ? " The old provider's key stays with its saved setup, below, until you forget it."
+                    : ""}
                   {p.docs ? (
                     <>
                       {" "}

@@ -15,7 +15,3 @@ export function readSecret(
   const file = env[vars.fileVar] || `/run/secrets/${name}`;
   return existsSync(file) ? readFileSync(file, "utf8").trim() : "";
 }
-
-/** The Have I Been Pwned key: HIBP_API_KEY, or the hibp_key secret. Empty means breach watch is off. */
-export const readHibpKey = (env: Record<string, string | undefined> = process.env) =>
-  readSecret("hibp_key", { env: "HIBP_API_KEY", fileVar: "PD_HIBP_KEY_FILE" }, env);
