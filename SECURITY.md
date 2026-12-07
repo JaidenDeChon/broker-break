@@ -13,6 +13,7 @@ Broker Break stores sensitive personal details about the people it protects. Ple
 - The opt-out inbox's IMAP password and the confirmation links found there are sealed; emails themselves are never stored. IMAP always uses TLS (or required STARTTLS). Only emails with a passing DKIM signature from the broker's domain are used, and only https links on that domain without an embedded redirect reach an agent.
 - Discord messages carry a person's display name, the site and what's needed, never identifier values. Only replies from the Discord user ids you list can answer a task.
 - Screenshots, confirmation pages and the optional redacted ID are sealed with XChaCha20-Poly1305 before they're written to the data folder.
+- Adding a redacted ID from a phone opens a second listener on the local network only while a one-time link is open: one upload, one person, ten minutes, a 256-bit code kept in the URL fragment, closed after ten wrong codes. It serves only the phone page and its upload call. Redaction happens in the browser before the upload.
 - Agents get one job's fields at a time. A redacted ID is decrypted only for an opt-out the person approved (or after they turned on auto-send), into that job's own folder, and deleted when the job is reported. The built-in agent's browser can upload files only from its output folder.
 
 ## What it does not protect against

@@ -1,0 +1,228 @@
+import { timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
+import { join } from "node:path";
+import { type Context, getPerson, MAX_ID_IMAGE_BYTES, PdError, setIdDocumentBytes } from "@broker-break/core";
+import { Hono } from "hono";
+import { serveStatic } from "hono/bun";
+
+/**
+ * Adding a redacted ID from a phone. The dashboard listens on this computer
+ * only, so a phone can't reach it. When a person asks for a phone link, a
+ * second, tiny server starts on the local network that does one thing: take
+ * one photo for one person. It needs a random one-time code that's in the
+ * link's #fragment (so it's never in a URL a server or proxy logs), it closes
+ * after one upload, ten minutes or a cancel, and it serves no other data or
+ * route of the app (only the phone page and its scripts). Only one link is
+ * open at a time.
+ */
+
+export interface PhoneUploadOptions {
+  /** Port for the phone server. 4322 by default. */
+  port?: number;
+  /** Address to listen on while a link is open. All interfaces by default, so the phone can reach it. */
+  hostname?: string;
+  /** This computer's address on the network, for the link. Detected when not given (not inside a container). */
+  advertiseHost?: string;
+  /** Running in a container, where the detected address is the container's, not the computer's. */
+  inContainer?: boolean;
+  /** The built dashboard; the phone page is its phone.html. */
+  webDir?: string;
+  /** How long a link works. Ten minutes by default. */
+  ttlMs?: number;
+}
+
+export type PhoneLinkState = "waiting" | "received" | "expired";
+
+interface Link {
+  id: string;
+  token: Buffer;
+  personId: string;
+  expires: number;
+  state: PhoneLinkState;
+  badTries: number;
+}
+
+const TOKEN_HEADER = "x-upload-token";
+const MAX_BAD_TRIES = 10;
+const DEFAULT_TTL_MS = 10 * 60_000;
+const HOST_RE =
+  /^(?:\d{1,3}(?:\.\d{1,3}){3}|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*)$/i;
+const CSP =
+  "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+const random = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes)));
+
+/** The computer's address on a home or office network: the first private IPv4 address. */
+export function detectLanAddress(): string | undefined {
+  const isPrivate = (a: string) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a);
+  for (const list of Object.values(networkInterfaces())) {
+    for (const i of list ?? []) {
+      if (i.family === "IPv4" && !i.internal && isPrivate(i.address)) return i.address;
+    }
+  }
+  return undefined;
+}
+
+export class PhoneUploads {
+  #link: Link | null = null;
+  #server: ReturnType<typeof Bun.serve> | null = null;
+  #timer: ReturnType<typeof setTimeout> | null = null;
+  readonly #port: number;
+  readonly #ttl: number;
+
+  constructor(
+    private readonly ctx: Context,
+    private readonly opts: PhoneUploadOptions = {},
+  ) {
+    this.#port = opts.port ?? 4322;
+    this.#ttl = opts.ttlMs ?? DEFAULT_TTL_MS;
+  }
+
+  /** Whether a phone can be offered, and the address the link will use. */
+  info() {
+    const host = this.opts.advertiseHost || (this.opts.inContainer ? undefined : detectLanAddress());
+    return {
+      host: host ?? null,
+      port: this.#port,
+      minutes: Math.round(this.#ttl / 60_000),
+      container: Boolean(this.opts.inContainer),
+    };
+  }
+
+  /**
+   * Opens a one-time link for one person's redacted ID, closing any link
+   * already open. `host` overrides the detected address (the person can
+   * correct it in the dashboard).
+   */
+  open(personId: string, host?: string, now = Date.now()) {
+    getPerson(this.ctx, personId, { reveal: false });
+    const address = (host?.trim() || this.info().host || "").toLowerCase();
+    if (!address) {
+      throw new PdError("phone_no_address", "Enter this computer's address on your network, like 192.168.1.20.");
+    }
+    if (!HOST_RE.test(address)) throw new PdError("phone_bad_address", "That doesn't look like a network address.");
+    this.close();
+    this.#listen();
+    const token = random(32);
+    const link: Link = {
+      id: random(9).toString("base64url"),
+      token,
+      personId,
+      expires: now + this.#ttl,
+      state: "waiting",
+      badTries: 0,
+    };
+    this.#link = link;
+    this.#timer = setTimeout(() => this.#end(link, "expired"), this.#ttl);
+    return {
+      id: link.id,
+      url: `http://${address}:${this.#port}/#${token.toString("base64url")}`,
+      expiresAt: new Date(link.expires).toISOString(),
+    };
+  }
+
+  /** How a link stands. A link that's gone (closed, replaced, or from before a restart) reads as expired. */
+  status(id: string, now = Date.now()): { state: PhoneLinkState } {
+    const l = this.#link;
+    if (!l || l.id !== id) return { state: "expired" };
+    if (l.state === "waiting" && now >= l.expires) this.#end(l, "expired");
+    return { state: l.state };
+  }
+
+  /** Closes the open link (if any) and the phone server. */
+  close() {
+    if (this.#link) this.#end(this.#link, "expired");
+  }
+
+  /** Whether the phone server is listening. For tests. */
+  get listening() {
+    return this.#server !== null;
+  }
+
+  #end(link: Link, state: PhoneLinkState) {
+    if (this.#link !== link) return;
+    if (link.state === "waiting") link.state = state;
+    link.token.fill(0);
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = null;
+    // The finished link stays readable (status) until the next one; only the server goes.
+    this.#server?.stop();
+    this.#server = null;
+  }
+
+  #listen() {
+    if (this.#server) return;
+    try {
+      this.#server = Bun.serve({
+        port: this.#port,
+        hostname: this.opts.hostname ?? "0.0.0.0",
+        maxRequestBodySize: MAX_ID_IMAGE_BYTES + 64 * 1024,
+        fetch: this.app().fetch,
+      });
+    } catch {
+      throw new PdError("phone_port_busy", `Port ${this.#port} is in use, so a phone can't connect.`);
+    }
+  }
+
+  /** Checks the one-time code. Too many wrong codes close the link. */
+  #check(given: string | undefined, now = Date.now()): Link {
+    const l = this.#link;
+    const bad = () => new PdError("phone_link_not_found", "This link has expired. Make a new one on the computer.");
+    if (l?.state !== "waiting") throw bad();
+    if (now >= l.expires) {
+      this.#end(l, "expired");
+      throw bad();
+    }
+    const token = Buffer.from(given ?? "", "base64url");
+    if (token.length !== l.token.length || !timingSafeEqual(token, l.token)) {
+      if (++l.badTries >= MAX_BAD_TRIES) this.#end(l, "expired");
+      throw bad();
+    }
+    return l;
+  }
+
+  /** The phone server's routes: the phone page, its scripts, and the two calls it makes. */
+  app() {
+    const app = new Hono();
+    app.onError((e, c) => {
+      if (e instanceof PdError) {
+        return c.json({ error: { code: e.code, message: e.message } }, e.code === "phone_link_not_found" ? 404 : 400);
+      }
+      console.error(e);
+      return c.json({ error: { code: "internal", message: "Something went wrong." } }, 500);
+    });
+    app.use("*", async (c, next) => {
+      await next();
+      c.header("X-Content-Type-Options", "nosniff");
+      c.header("Referrer-Policy", "no-referrer");
+      c.header("X-Frame-Options", "DENY");
+      c.header("Cache-Control", "no-store");
+      c.header("Content-Security-Policy", CSP);
+    });
+
+    app.get("/api/link", (c) => {
+      const l = this.#check(c.req.header(TOKEN_HEADER));
+      const p = getPerson(this.ctx, l.personId, { reveal: false });
+      return c.json({ displayName: p.displayName, expiresAt: new Date(l.expires).toISOString() });
+    });
+    // A custom header can't be sent cross-site without a preflight this server never answers.
+    app.post("/api/upload", async (c) => {
+      const l = this.#check(c.req.header(TOKEN_HEADER));
+      const bytes = new Uint8Array(await c.req.arrayBuffer());
+      setIdDocumentBytes(this.ctx, l.personId, bytes);
+      this.#end(l, "received");
+      return c.json({ received: true });
+    });
+    app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "No such route." } }, 404));
+
+    const web = this.opts.webDir;
+    if (web && existsSync(join(web, "phone.html"))) {
+      const page = readFileSync(join(web, "phone.html"), "utf8");
+      app.use("/assets/*", serveStatic({ root: web }));
+      app.get("/", (c) => c.html(page));
+    }
+    app.all("*", (c) => c.text("Not found", 404));
+    return app;
+  }
+}

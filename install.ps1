@@ -108,11 +108,20 @@ if ($PSScriptRoot -and (IsRepo $PSScriptRoot)) {
 }
 $Repo = (Get-Location).Path
 
-# Where the data lives: a Docker volume unless a folder is chosen. Kept in .env.
+# Settings kept in .env, as KEY='value' lines.
 $envFile = Join-Path $Repo ".env"
-$envLines = if (Test-Path $envFile) { @(Get-Content $envFile) } else { @() }
-$savedLine = $envLines | Where-Object { $_ -like "BROKER_BREAK_DATA=*" } | Select-Object -First 1
-$saved = if ($savedLine) { $savedLine.Substring("BROKER_BREAK_DATA=".Length).Trim("'") -replace "/", "\" } else { "" }
+function GetEnv($key) {
+  if (-not (Test-Path $envFile)) { return "" }
+  $line = @(Get-Content $envFile) | Where-Object { $_ -like "$key=*" } | Select-Object -First 1
+  if ($line) { return $line.Substring($key.Length + 1).Trim("'") } else { return "" }
+}
+function SetEnv($key, $value) {
+  $kept = if (Test-Path $envFile) { @(Get-Content $envFile | Where-Object { $_ -notlike "$key=*" }) } else { @() }
+  WriteText $envFile ((($kept + "$key='$value'") -join "`n") + "`n")
+}
+
+# Where the data lives: a Docker volume unless a folder is chosen.
+$saved = (GetEnv "BROKER_BREAK_DATA") -replace "/", "\"
 if (-not $Data -and $saved) {
   $Data = $saved
   Say "Keeping the data in $Data, as before"
@@ -136,8 +145,29 @@ if ($Data) {
   if ($Data -ne $saved -and $hasFiles -and -not $isOurs) { Fail "$Data isn't empty. Choose a new or empty folder." }
   New-Item -ItemType Directory -Force -Path $Data | Out-Null
   # Compose reads forward slashes on Windows too.
-  $kept = @($envLines | Where-Object { $_ -notlike "BROKER_BREAK_DATA=*" })
-  WriteText $envFile ((($kept + "BROKER_BREAK_DATA='$($Data -replace '\\', '/')'") -join "`n") + "`n")
+  SetEnv "BROKER_BREAK_DATA" ($Data -replace '\\', '/')
+}
+
+# Optional: adding a redacted ID from a phone on the same Wi-Fi. The app
+# listens on the network only while a one-time link is open. Asked once; a
+# yes is kept and its address refreshed on every run (addresses change).
+$lan = Get-NetIPConfiguration -ErrorAction SilentlyContinue |
+  Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq "Up" } |
+  Select-Object -First 1
+$addr = if ($lan) { @($lan.IPv4Address)[0].IPAddress } else { "" }
+if ((GetEnv "PD_PHONE_BIND") -eq "0.0.0.0") {
+  if ($addr) { SetEnv "PD_PHONE_HOST" $addr }
+} elseif ($addr -and -not $Yes -and -not (GetEnv "PD_PHONE_ASKED")) {
+  Write-Host "`nSome sites want a redacted photo ID (a driver's license or state ID with the"
+  Write-Host "number, address and barcode covered). The dashboard can show a QR code so you"
+  Write-Host "can take that photo with your phone. While the code is on screen (ten minutes"
+  Write-Host "at most), the app accepts that one photo from your Wi-Fi at $addr."
+  $answer = Ask "Allow adding an ID from your phone? [Y/n]"
+  SetEnv "PD_PHONE_ASKED" "1"
+  if ($answer -notmatch "^(n|no)$") {
+    SetEnv "PD_PHONE_BIND" "0.0.0.0"
+    SetEnv "PD_PHONE_HOST" $addr
+  }
 }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Repo "secrets") | Out-Null

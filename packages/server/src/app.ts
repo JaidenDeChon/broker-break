@@ -28,26 +28,32 @@ import {
   listPeople,
   listTasks,
   listUserSettings,
+  MAX_ID_IMAGE_BYTES,
   PdError,
   parseIdentifierKind,
   personReport,
   readEvidence,
+  readIdDocument,
   recentActivity,
+  removeIdDocument,
   removeIdentifier,
   removePerson,
   resendTaskMessage,
   setAgentConfig,
   setFrozen,
+  setIdDocumentBytes,
   setOptOutEmail,
   setUserSetting,
   status,
   testAgent,
 } from "@broker-break/core";
 import { Hono, type Context as HonoContext } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { serveStatic } from "hono/bun";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
+import type { PhoneUploads } from "./phone";
 import { lastTick } from "./scheduler";
 
 /**
@@ -66,6 +72,8 @@ export interface AppOptions {
   runNow?: () => Promise<{ started: boolean; reason?: string }>;
   /** Mark cookies Secure (when served over https by a proxy). */
   secureCookies?: boolean;
+  /** One-time links for adding a redacted ID from a phone. Off when not given. */
+  phone?: PhoneUploads;
 }
 
 const NOT_FOUND = /not_found$/;
@@ -99,6 +107,7 @@ const AgentBody = z.object({
   apiKey: z.string().max(4096).optional(),
   clearKey: z.boolean().optional(),
 });
+const PhoneLinkBody = z.object({ host: z.string().max(253).optional() });
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
 /** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
@@ -249,6 +258,42 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.delete("/people/:id/identifiers/:identifierId", (c) =>
     c.json(removeIdentifier(ctx, c.req.param("id"), c.req.param("identifierId"))),
   );
+
+  /* Redacted ID ---------------------------------------------------------- */
+
+  const phone = () => {
+    if (!opts.phone) throw new PdError("phone_off", "Adding an ID from a phone isn't available in this setup.");
+    return opts.phone;
+  };
+  // Looking decrypts it, and each look is logged. Sandboxed like evidence.
+  api.get("/people/:id/id-document", (c) => {
+    const { bytes, type } = readIdDocument(ctx, c.req.param("id"));
+    return c.body(new Uint8Array(bytes), 200, { "Content-Type": type, "Content-Security-Policy": "sandbox" });
+  });
+  api.put(
+    "/people/:id/id-document",
+    bodyLimit({
+      maxSize: MAX_ID_IMAGE_BYTES,
+      onError: () => {
+        throw new PdError("id_too_large", "The ID should be under 10 MB.");
+      },
+    }),
+    async (c) => c.json(setIdDocumentBytes(ctx, c.req.param("id"), new Uint8Array(await c.req.arrayBuffer()))),
+  );
+  api.delete("/people/:id/id-document", (c) => c.json(removeIdDocument(ctx, c.req.param("id"))));
+  api.get("/phone-upload", (c) =>
+    c.json(opts.phone ? { available: true, ...opts.phone.info() } : { available: false }),
+  );
+  api.post("/people/:id/id-document/phone-link", async (c) => {
+    const { host } = await body(c, PhoneLinkBody, true);
+    return c.json(phone().open(c.req.param("id"), host), 201);
+  });
+  api.get("/phone-upload/:linkId", (c) => c.json(phone().status(c.req.param("linkId"))));
+  api.delete("/phone-upload/:linkId", (c) => {
+    const p = phone();
+    if (p.status(c.req.param("linkId")).state === "waiting") p.close();
+    return c.json({ closed: true });
+  });
 
   /* Listings, evidence, tasks, messages ----------------------------------- */
 
