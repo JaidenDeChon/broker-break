@@ -2,6 +2,14 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { join } from "node:path";
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { audit } from "./audit";
+import {
+  blockedCaptcha,
+  blockedTask,
+  type CaptchaReport,
+  captchaEvidence,
+  isStale,
+  refreshBlockedTask,
+} from "./captcha";
 import { type BrokerEntry, coversJurisdiction } from "./catalog/schema";
 import { LOCAL_DRAFT_VERSION } from "./catalog/sync";
 import type { Context } from "./context";
@@ -174,7 +182,8 @@ export function dueOptOuts(
     for (const l of ctx.db
       .select()
       .from(listing)
-      .where(and(eq(listing.personId, p.id), inArray(listing.status, TO_FILE)))
+      // needs_human only for a block from an older pipeline, checked below.
+      .where(and(eq(listing.personId, p.id), inArray(listing.status, [...TO_FILE, "needs_human"])))
       .all()) {
       const b = bySlug.get(l.brokerSlug);
       if (b) targets.push({ broker: b, listing: l });
@@ -203,12 +212,16 @@ export function dueOptOuts(
         .all();
       const last = requests[0];
       if (last && !last.finishedAt && last.issuedAt > leaseCutoff(now)) continue; // leased
-      const openTask = ctx.db
-        .select({ id: task.id })
+      const openTasks = ctx.db
+        .select({ kind: task.kind, pipeline: task.pipeline, requestId: task.requestId })
         .from(task)
         .where(and(sameTaskTarget(target), isNull(task.doneAt), ne(task.kind, "notice")))
-        .get();
-      if (openTask) continue; // waiting on a person
+        .all();
+      // Waiting on a person, unless it's only a block from an older pipeline: that's tried again now.
+      const staleBlock = (t: (typeof openTasks)[number]) =>
+        t.kind === "captcha" && isStale(t) && blockedBy(requests, t.requestId);
+      if (openTasks.some((t) => !staleBlock(t))) continue;
+      if (l?.status === "needs_human" && !openTasks.some(staleBlock)) continue;
       // Blocked and refused attempts always leave a task or a final state; only errors retry.
       if (last?.result === "error") {
         if (new Date(last.finishedAt!).getTime() > now.getTime() - RETRY_AFTER_HOURS * HOUR) continue;
@@ -471,6 +484,8 @@ export const AGENT_RESULTS = REQUEST_RESULTS.filter((r) => r !== "skipped") as E
 
 export interface OptOutReport {
   result: Exclude<RequestResult, "skipped">;
+  /** With blocked: a CAPTCHA the agent couldn't pass. */
+  captcha?: CaptchaReport;
   /** A reference number the site showed, if any. Letters, digits and - _ . # only. */
   confirmationRef?: string;
   /** Path to a screenshot of the confirmation page; stored encrypted. */
@@ -524,12 +539,17 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
   const sent = report.result === "submitted" || report.result === "awaiting_confirmation";
   const where = entry.opt_out.url ?? b.domain;
   const tasks: string[] = [];
+  const captcha = blockedCaptcha(report.result, report.captcha);
 
   return withEvidence(
     ctx,
-    report.evidence ? [{ ownerId: jobId, source: report.evidence }] : [],
+    [
+      ...(report.evidence ? [{ ownerId: jobId, source: report.evidence }] : []),
+      ...captchaEvidence(req.personId, captcha),
+    ],
     (stored) => {
       ctx.db.transaction((tx) => {
+        settleStaleBlocks(tx, target, jobId, report.result, stamp);
         tx.update(removalRequest)
           .set({
             finishedAt: stamp,
@@ -551,12 +571,15 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
         if (report.result === "needs_human" || report.result === "blocked") {
           const step: HumanStep = report.result === "blocked" ? "captcha" : report.step!;
           setListingStatus(tx, req.listingId, "needs_human", stamp);
+          const notes = `${b.name}'s opt-out stopped at a step only a person can do (${step}). Finish it at ${where}, then mark this task done, or skip it.`;
           tasks.push(
             addTask(tx, stamp, {
               kind: step,
               ...target,
               requestId: jobId,
-              notes: `${b.name}'s opt-out stopped at a step only a person can do (${step}). Finish it at ${where}, then mark this task done, or skip it.`,
+              ...(report.result === "blocked"
+                ? blockedTask(b.name, notes, captcha, stored.get(req.personId))
+                : { notes }),
             }),
           );
         }
@@ -571,6 +594,26 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
     },
     opts,
   );
+}
+
+const blockedBy = (requests: (typeof removalRequest.$inferSelect)[], id: string | null) =>
+  requests.some((r) => r.id === id && r.result === "blocked");
+
+/**
+ * An opt-out tried again because its block was from an older pipeline: its old
+ * CAPTCHA task is closed now that there's a newer answer. After an error the
+ * task stays, marked current, so it isn't retried right away again.
+ */
+function settleStaleBlocks(tx: Tx, target: Target, jobId: string, result: string, stamp: string) {
+  const stale = tx
+    .select({ id: task.id, pipeline: task.pipeline })
+    .from(task)
+    .where(and(sameTaskTarget(target), eq(task.kind, "captcha"), isNull(task.doneAt), ne(task.requestId, jobId)))
+    .all();
+  for (const t of stale) {
+    if (result === "error") refreshBlockedTask(tx, t.id, blockedTask("", "", undefined, undefined), stamp);
+    else tx.update(task).set({ doneAt: stamp, decision: "retried" }).where(eq(task.id, t.id)).run();
+  }
 }
 
 /**

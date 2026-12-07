@@ -61,6 +61,17 @@ services:
       - discord_token
     depends_on: [app]
 
+  # Optional: a local vision model that answers simple picture CAPTCHAs, so
+  # their pictures stay on this computer. Pick the model and download it under
+  # Settings > CAPTCHAs. Start it with: docker compose --profile captcha-model up -d
+  # It runs on the processor; Docker on macOS and Windows can't use the GPU.
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [captcha-model]
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+    # Reachable from the app as http://ollama:11434, not from outside Docker.
   # Optional, paid: texts tasks through Twilio and takes answers from replies.
   # Start it with: docker compose --profile sms up -d
   sms:
@@ -105,6 +116,7 @@ secrets:
 
 volumes:
   broker-break-data:
+  ollama-models:
   unlocked:
     # Passphrase mode only ("pd vault"): the unlocked key, in memory (tmpfs),
     # shared by the services and cleared once they have all stopped.

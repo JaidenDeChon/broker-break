@@ -114,7 +114,7 @@ Plugins and patched browsers (playwright-extra stealth, Camoufox, CloakBrowser a
 
 Jaiden decided on Dec 7 2026: when the CAPTCHA is a simple kind, such as "type the characters in this picture" or "select every square with a crosswalk", the agent tries it. If the first answer fails, it tries once more. If that fails too, the person gets it through their messaging channel, with a picture of the first CAPTCHA and a plain-English note of what the agent answered and that it was wrong.
 
-AGENTS.md rule 3 and the playbooks now say this (two tries at a simple picture puzzle, then `blocked`). The rest is to build.
+Built Dec 7 2026: AGENTS.md rule 3 and its CAPTCHAs section, the playbooks, the `captcha` block on reports, the handoff, the Settings switch and the local model.
 
 **Who answers.** In this order:
 
@@ -126,12 +126,15 @@ AGENTS.md rule 3 and the playbooks now say this (two tries at a simple picture p
 
 **The handoff message.** The challenge in the picture will have expired by the time the person reads it, so the message is context, not the thing to solve. It says, for example: "Spokeo asked which squares show a crosswalk. I picked squares 2, 5 and 7, and it said that was wrong; I tried a second puzzle and that failed too. Open the page and do it yourself, or open the live view." Then it links the live view (option 5) or the search and opt-out links, as tasks do today.
 
-To build:
+How it works:
 
-- `pd report` takes a `captcha` block on `blocked`: the kind, a screenshot of the first puzzle (stored like other evidence, in the data volume), and the answers tried in words. It never includes personal data; the screenshot is cropped to the puzzle.
-- The task card and the Discord/SMS message show that picture and note.
-- A Settings switch, on by default, to turn the agent's tries off, and an optional local model download with its size.
-- Count tries and successes per broker in the block telemetry (option 1), so we can see whether it's worth it.
+- `pd next` hands out `captcha` with every job: `tries` (2, or 0 when the household turned them off) and `answeredBy` (`local_model`, `yourself` or `nobody`).
+- With a local model, the agent screenshots only the puzzle and calls `pd captcha ask` (MCP `ask_captcha_model`), which sends the picture and the puzzle's own words to the household's Ollama.
+- `pd report` takes a `captcha` block on `blocked`: kind, prompt, the answers tried, and the first puzzle's screenshot, sealed under the person like other evidence. The note on the task says it in plain English; the dashboard card and the Discord message show the picture; a text message says where to see it.
+- Settings > CAPTCHAs has the switch (on by default, household-wide, only a person can change it) and the model: `qwen2.5vl:3b` suggested, run by the `ollama` service in the `captcha-model` compose profile or by Ollama on the host, downloaded from the dashboard or with `pd captcha model pull`.
+- `UNBLOCK_PIPELINE` in `packages/core/src/captcha.ts` is bumped with each change that should help past blocks. Open "Search by hand" tasks and blocked opt-outs from an older pipeline are tried again on the next run: a search that gets through closes its task, one blocked again updates it (and its Discord message), and a retried opt-out closes its old puzzle task.
+
+Still to do: count tries and successes per broker in the block telemetry (option 1), so we can see whether it's worth it.
 
 **Risks to know about:**
 

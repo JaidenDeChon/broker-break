@@ -45,7 +45,7 @@ import { type McpServer, runLoop } from "./agent-loop";
 const REPO = join(import.meta.dir, "..", "..", "..");
 /** The tools each MCP server may offer the agent, whichever AI runs it. */
 export const AGENT_TOOLS = {
-  "broker-break": ["next_job", "report_job", "status", "list_tasks"],
+  "broker-break": ["next_job", "report_job", "ask_captcha_model", "status", "list_tasks"],
   // Playwright only uploads files from its output folder, where the only
   // things are this run's screenshots and a redacted ID while a job that may send it is open.
   playwright: [...SAFE_BROWSER_TOOLS, "browser_file_upload"],
@@ -139,7 +139,7 @@ export function agentInstructions(): string {
   const contract = read("AGENTS.md").split("## Part 2")[0];
   return [
     "You are the Broker Break agent. You find a household's listings on data broker sites and file opt-outs to remove them.",
-    "Use only the broker-break tools for jobs and the playwright tools for browsing. Where a playbook shows a pd command, call the matching tool instead: `pd next` is next_job and `pd report` is report_job.",
+    "Use only the broker-break tools for jobs and the playwright tools for browsing. Where a playbook shows a pd command, call the matching tool instead: `pd next` is next_job, `pd report` is report_job and `pd captcha ask` is ask_captcha_model.",
     "Use browser_file_upload only for a file a job lists under `files`, and only on that job's opt-out form.",
     "Save screenshots with browser_take_screenshot using a filename inside the output folder, and pass that path as the listing's evidence.",
     "",

@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { audit, requirePerson } from "./audit";
+import { captchaPicture } from "./captcha";
 import type { Context } from "./context";
 import { readCredential } from "./credentials";
 import { message, settings, task } from "./db/schema";
@@ -36,10 +37,17 @@ export interface DiscordMessage {
 
 /** The few Discord calls this needs. Tests pass a fake. */
 export interface DiscordApi {
-  send(channelId: string, content: string, replyTo?: string): Promise<{ id: string }>;
+  send(channelId: string, content: string, replyTo?: string, file?: DiscordFile): Promise<{ id: string }>;
   /** Messages after a message id, oldest first. */
   messagesAfter(channelId: string, after?: string): Promise<DiscordMessage[]>;
   react(channelId: string, messageId: string, emoji: string): Promise<void>;
+}
+
+/** A picture sent with a message, such as the CAPTCHA the agent couldn't pass. */
+export interface DiscordFile {
+  name: string;
+  type: string;
+  bytes: Uint8Array;
 }
 
 const SNOWFLAKE = /^\d{5,25}$/;
@@ -106,33 +114,55 @@ export function readDiscordToken(ctx?: Context): string {
 }
 
 export function restApi(token: string, fetchImpl: typeof fetch = fetch): DiscordApi {
-  const call = async (method: string, path: string, body?: unknown, retried = false): Promise<unknown> => {
+  const call = async (
+    method: string,
+    path: string,
+    body?: unknown,
+    retried = false,
+    file?: DiscordFile,
+  ): Promise<unknown> => {
+    // With a file, the message goes as multipart: its JSON in payload_json, the file as files[0].
+    let form: FormData | undefined;
+    if (file) {
+      form = new FormData();
+      form.append(
+        "payload_json",
+        JSON.stringify({ ...(body as object), attachments: [{ id: 0, filename: file.name }] }),
+      );
+      form.append("files[0]", new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.name);
+    }
     const res = await fetchImpl(`${API}${path}`, {
       method,
       headers: {
         Authorization: `Bot ${token}`,
-        "Content-Type": "application/json",
+        ...(form ? {} : { "Content-Type": "application/json" }),
         "User-Agent": "DiscordBot (https://github.com/JaidenDeChon/broker-break, 0.1)",
       },
-      ...(body ? { body: JSON.stringify(body) } : {}),
+      ...(form ? { body: form } : body ? { body: JSON.stringify(body) } : {}),
     });
     if (res.status === 429 && !retried) {
       // Rate limited: wait as long as Discord asks (capped), then try once more.
       const wait = Number(((await res.json().catch(() => ({}))) as { retry_after?: number }).retry_after ?? 1);
       await Bun.sleep(Math.min(Math.max(wait, 0.1), 30) * 1000);
-      return call(method, path, body, true);
+      return call(method, path, body, true, file);
     }
     if (!res.ok)
       throw new PdError("discord_error", `Discord answered ${res.status} for ${method} ${path.split("?")[0]}.`);
     return res.status === 204 ? null : res.json();
   };
   return {
-    send: async (channelId, content, replyTo) =>
-      (await call("POST", `/channels/${channelId}/messages`, {
-        content,
-        allowed_mentions: { parse: [] },
-        ...(replyTo ? { message_reference: { message_id: replyTo, fail_if_not_exists: false } } : {}),
-      })) as { id: string },
+    send: async (channelId, content, replyTo, file) =>
+      (await call(
+        "POST",
+        `/channels/${channelId}/messages`,
+        {
+          content,
+          allowed_mentions: { parse: [] },
+          ...(replyTo ? { message_reference: { message_id: replyTo, fail_if_not_exists: false } } : {}),
+        },
+        false,
+        file,
+      )) as { id: string },
     messagesAfter: async (channelId, after) => {
       const list = (await call(
         "GET",
@@ -155,9 +185,20 @@ async function post(
   body: string,
   now: Date,
   replyTo?: string,
+  file?: DiscordFile,
 ) {
-  const sent = await api.send(channelId, body, replyTo);
+  const sent = await api.send(channelId, body, replyTo, file);
   recordMessage(ctx, "discord", taskId, sent.id, body, now);
+}
+
+/** The CAPTCHA picture to send with a task's message, if it has one and it can be read. */
+function pictureOf(ctx: Context, t: typeof task.$inferSelect): DiscordFile | undefined {
+  if (!t.captcha?.picture) return undefined;
+  try {
+    return captchaPicture(ctx, t);
+  } catch {
+    return undefined; // The words alone still say what happened.
+  }
 }
 
 /** Posts a hello to the channel, to show the token, channel and permissions work. */
@@ -196,7 +237,16 @@ export async function syncDiscord(ctx: Context, api: DiscordApi, now = new Date(
 
   for (const t of unpostedTasks(ctx, "discord")) {
     try {
-      await post(ctx, api, setup.channelId, t.id, compose(ctx, t, { markdown: true }), now);
+      await post(
+        ctx,
+        api,
+        setup.channelId,
+        t.id,
+        compose(ctx, t, { markdown: true }),
+        now,
+        undefined,
+        pictureOf(ctx, t),
+      );
       out.posted++;
     } catch {
       out.failed++;

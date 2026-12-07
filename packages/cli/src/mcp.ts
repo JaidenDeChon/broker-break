@@ -2,6 +2,9 @@ import { mkdirSync } from "node:fs";
 import {
   type Actor,
   addRunJob,
+  askCaptchaModel,
+  CAPTCHA_KINDS,
+  CAPTCHA_TRIES,
   HUMAN_STEPS,
   JOB_KINDS,
   listListings,
@@ -82,7 +85,7 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
     {
       title: "Report a job's outcome",
       description:
-        "Record what a job did. Scans and rechecks (scn_...): result found, not_found, blocked (CAPTCHA, login wall, bot check) or error; found needs listings with url, matched (kinds like name, city, age; never values), confidence 0-100, and optional evidence (a screenshot path). Opt-outs (opt_...): result submitted, awaiting_confirmation (the site emails a link), needs_human (with step), refused, blocked or error, with optional confirmationRef and evidence. Confirm jobs (cnf_...): confirmed, blocked, expired (the link no longer works) or error. Web searches (dsc_...): like scans, with pages on any site as listings. Broker watches (wch_...): found with brokers (name and bare domain), not_found, blocked or error. Drafts (drf_...): found with entry (name, category, optional search, opt_out), not_found (no opt-out on the site), blocked or error.",
+        "Record what a job did. Scans and rechecks (scn_...): result found, not_found, blocked (CAPTCHA, login wall, bot check; with captcha when it was one) or error; found needs listings with url, matched (kinds like name, city, age; never values), confidence 0-100, and optional evidence (a screenshot path). Opt-outs (opt_...): result submitted, awaiting_confirmation (the site emails a link), needs_human (with step), refused, blocked or error, with optional confirmationRef and evidence. Confirm jobs (cnf_...): confirmed, blocked, expired (the link no longer works) or error. Web searches (dsc_...): like scans, with pages on any site as listings. Broker watches (wch_...): found with brokers (name and bare domain), not_found, blocked or error. Drafts (drf_...): found with entry (name, category, optional search, opt_out), not_found (no opt-out on the site), blocked or error.",
       inputSchema: {
         job: z.string().describe("the job id, like scn_... or opt_..."),
         result: z.enum(REPORT_RESULTS as [string, ...string[]]),
@@ -107,10 +110,44 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
         confirmationRef: z.string().max(64).optional().describe("opt-outs: the confirmation number shown, if any"),
         evidence: z.string().optional().describe("opt-outs: screenshot of the confirmation page"),
         step: z.enum(HUMAN_STEPS).optional().describe("opt-outs with needs_human: what the person has to do"),
+        captcha: z
+          .object({
+            kind: z.enum(CAPTCHA_KINDS),
+            prompt: z.string().max(400),
+            tries: z.array(z.string().max(400)).max(CAPTCHA_TRIES).optional(),
+            picture: z.string().optional(),
+          })
+          .optional()
+          .describe(
+            "scans and opt-outs with blocked: the CAPTCHA you couldn't pass. kind text, pick_images or other; prompt as the site worded it; tries are your answers in words; picture is a screenshot of only the first puzzle",
+          ),
       },
     },
     async ({ job, ...report }) =>
       reply(() => reportJob(ctx, job, report as Report, new Date(), { filesDir: opts.filesDir })),
+  );
+
+  server.registerTool(
+    "ask_captcha_model",
+    {
+      title: "Ask the local CAPTCHA model",
+      description:
+        "When next_job's captcha.answeredBy is local_model: send a screenshot of only the puzzle and its instructions, and get an answer to try (characters, or square numbers counted left to right, top to bottom, from 1). Nothing leaves the household's machine.",
+      inputSchema: {
+        picture: z.string().describe("path of a .png, .jpg or .webp screenshot of the puzzle"),
+        prompt: z.string().max(400).describe('the puzzle\'s instructions, like "Select all squares with crosswalks"'),
+      },
+    },
+    async ({ picture, prompt }) => {
+      try {
+        const out = await askCaptchaModel(ctx, { picture, prompt });
+        return reply(() => out);
+      } catch (e) {
+        return reply(() => {
+          throw e;
+        });
+      }
+    },
   );
 
   server.registerTool(

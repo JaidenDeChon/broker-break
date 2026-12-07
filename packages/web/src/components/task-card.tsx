@@ -64,9 +64,24 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
         <span className="ml-auto text-xs text-muted-foreground">{shortDate(task.createdAt)}</span>
       </div>
       {task.notes ? <p className="text-sm">{task.notes}</p> : null}
+      {task.captcha?.hasPicture && !task.doneAt ? (
+        <figure className="flex flex-col gap-1">
+          <img
+            src={`/api/tasks/${task.id}/captcha-picture`}
+            alt={`The first CAPTCHA the agent tried: ${task.captcha.prompt}`}
+            className="max-h-72 self-start rounded-md border"
+            loading="lazy"
+          />
+          <figcaption className="text-xs text-muted-foreground">
+            The first puzzle. It has expired; the site will show you a new one.
+          </figcaption>
+        </figure>
+      ) : null}
       {task.doneAt ? (
         <p className="text-sm text-muted-foreground">
-          Answered {task.decision ? humanize(task.decision).toLowerCase() : "done"} on {shortDate(task.doneAt)}.
+          {task.decision === "retried"
+            ? `The agent tried again with a newer way past the block on ${shortDate(task.doneAt)}.`
+            : `Answered ${task.decision ? humanize(task.decision).toLowerCase() : "done"} on ${shortDate(task.doneAt)}.`}
         </p>
       ) : (
         <>

@@ -1,3 +1,4 @@
+import { captchaPolicy } from "./captcha";
 import { syncCatalogIfChanged } from "./catalog/sync";
 import type { Context } from "./context";
 import type { DraftReport } from "./drafts";
@@ -76,6 +77,8 @@ export interface NextResult {
   /** Work that can't start yet, and what would unblock it. */
   skipped?: Skip[];
   catalogSynced?: boolean;
+  /** With a job: how many tries the agent gets at a simple CAPTCHA, and who answers (AGENTS.md rule 3). */
+  captcha?: ReturnType<typeof captchaPolicy>;
 }
 
 export interface NextOptions extends RunnerOptions {
@@ -103,7 +106,11 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     reason: "no legal name recorded; add one with --legal-name",
   }));
   const wants = (k: JobKind) => !opts.kind || opts.kind === k;
-  const extras = () => ({ ...(skipped.length ? { skipped } : {}), ...(synced ? { catalogSynced: true } : {}) });
+  const extras = () => ({
+    captcha: captchaPolicy(ctx),
+    ...(skipped.length ? { skipped } : {}),
+    ...(synced ? { catalogSynced: true } : {}),
+  });
 
   if (wants("optout")) {
     const o = dueOptOuts(ctx, opts, now, true);
@@ -123,7 +130,8 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     const c = dueWebJobs(ctx, opts, now).find((w) => wants(w.kind));
     if (c) return { job: issueWebJob(ctx, c, now), ...extras() };
   }
-  return { job: null, reason: "Nothing is due.", ...extras() };
+  const { captcha: _, ...rest } = extras();
+  return { job: null, reason: "Nothing is due.", ...rest };
 }
 
 export type Report = ScanReport | OptOutReport | ConfirmReport | WatchReport | DraftReport;

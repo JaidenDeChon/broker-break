@@ -92,6 +92,13 @@
       "when": 1796608719452,
       "tag": "0012_agent_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796615234857,
+      "tag": "0013_mute_goblin_queen",
+      "breakpoints": true
     }
   ]
 }
