@@ -257,10 +257,10 @@ A few sites only remove a listing if they get a copy of a photo ID. A **redacted
 
 On the **Campaign** page, press **Add redacted ID** next to a person. Then either:
 
-- **Use my phone.** A QR code appears. Scan it with your phone's camera (the phone must be on the same Wi-Fi), take a photo of the ID, drag black boxes over the number, address and barcode, and save. The dashboard shows when it arrives.
+- **Use my phone.** A QR code appears. Scan it with your phone's camera (the phone must be on the same Wi-Fi) and take a photo of the ID. Then choose where to cover the number, address and barcode: **On my computer** sends the photo to the dashboard, which opens it on the bigger screen for you to drag the black boxes and save; **Here on my phone** does it on the phone. The dashboard shows when it's saved.
 - **Choose a photo** (or drop one) that's already on this computer, and cover the same parts there.
 
-The boxes are burned into the picture in your browser, and redrawing it drops the photo's hidden details (like where it was taken), so the uncovered original never leaves your phone or browser. The app keeps an encrypted copy; **Show the ID on file** lets you check it, and each look is logged.
+The boxes are burned into the picture in your browser, and redrawing it drops the photo's hidden details (like where it was taken). Covered on the phone, the uncovered photo never leaves it. Sent to the computer, it crosses your Wi-Fi once and is kept only in the app's memory, never on disk, until you save, close the window or ten minutes pass. The app keeps an encrypted copy; **Show the ID on file** lets you check it, and each look is logged.
 
 How the phone link stays safe: the dashboard itself only listens on this computer. When you press **Use my phone**, a second, tiny server starts on your network that accepts one photo for that one person and nothing else. The link carries a long random code, works once, and closes after ten minutes, when you close the dialog, or after ten wrong codes. It's plain HTTP on your own network, so use it at home, not on public Wi-Fi.
 

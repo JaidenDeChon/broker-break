@@ -16,12 +16,33 @@ type Box = { x: number; y: number; w: number; h: number };
 const MAX_EDGE = 2000;
 const MIN_BOX = 6;
 
+/** The size a photo is worked on and sent at. */
+const fit = (p: ImageBitmap) => {
+  const scale = Math.min(1, MAX_EDGE / Math.max(p.width, p.height));
+  return { width: Math.round(p.width * scale), height: Math.round(p.height * scale) };
+};
+
 /** Opens a photo, turned the way the camera meant (browsers apply the orientation tag). */
 export async function loadPhoto(file: Blob): Promise<ImageBitmap> {
   try {
     return await createImageBitmap(file, { imageOrientation: "from-image" });
   } catch {
     throw new Error("This photo can't be opened here. Try a JPEG or PNG, or take a screenshot of it.");
+  }
+}
+
+/** The photo at upload size, as a fresh JPEG: smaller, and without the camera's hidden details. */
+export async function shrinkPhoto(file: Blob): Promise<Blob> {
+  const photo = await loadPhoto(file);
+  try {
+    const c = document.createElement("canvas");
+    Object.assign(c, fit(photo));
+    c.getContext("2d")?.drawImage(photo, 0, 0, c.width, c.height);
+    return await new Promise<Blob>((ok, fail) =>
+      c.toBlob((b) => (b ? ok(b) : fail(new Error("The photo couldn't be prepared. Try again."))), "image/jpeg", 0.9),
+    );
+  } finally {
+    photo.close();
   }
 }
 
@@ -64,9 +85,7 @@ export function RedactEditor({
     };
   }, [file]);
 
-  const scale = photo ? Math.min(1, MAX_EDGE / Math.max(photo.width, photo.height)) : 1;
-  const width = photo ? Math.round(photo.width * scale) : 0;
-  const height = photo ? Math.round(photo.height * scale) : 0;
+  const { width, height } = photo ? fit(photo) : { width: 0, height: 0 };
 
   // The canvas is the output: what's shown is exactly what's sent.
   useEffect(() => {

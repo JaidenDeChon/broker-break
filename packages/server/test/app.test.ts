@@ -536,6 +536,48 @@ describe("redacted ID", () => {
     }
   });
 
+  test("a phone can send the photo as taken, to be covered on the computer", async () => {
+    const phone = new PhoneUploads(ctx, { port: 0, hostname: "127.0.0.1", advertiseHost: "192.168.1.20" });
+    const { c, p } = await signedIn(phone);
+    try {
+      const lan = phone.app();
+      const send = (t: string, body: Uint8Array) =>
+        lan.request("/api/photo", { method: "POST", body, headers: { "X-Upload-Token": t } });
+      const link = await c.json("POST", `/api/people/${p.id}/id-document/phone-link`, {});
+      let token = link.url.split("#")[1];
+      expect((await c.call("GET", `/api/phone-upload/${link.id}/photo`)).status).toBe(404);
+      expect((await send(token, new TextEncoder().encode("%PDF-1.7"))).status).toBe(400);
+      expect((await send(token, JPEG)).status).toBe(200);
+      expect(phone.listening).toBe(false);
+      // Nothing is saved: the photo waits, in memory, for the dashboard.
+      expect(hasId(p.id)).toBe(false);
+      expect(await c.json("GET", `/api/phone-upload/${link.id}`)).toEqual({ state: "photo" });
+      const got = await c.call("GET", `/api/phone-upload/${link.id}/photo`);
+      expect(got.headers.get("content-type")).toBe("image/jpeg");
+      expect(got.headers.get("content-security-policy")).toBe("sandbox");
+      expect(new Uint8Array(await got.arrayBuffer())).toEqual(JPEG);
+      // Without a session it isn't there.
+      expect((await client(createApp(ctx, { phone })).call("GET", `/api/phone-upload/${link.id}/photo`)).status).toBe(
+        401,
+      );
+      // Single use, and closing forgets it.
+      expect((await send(token, PNG)).status).toBe(404);
+      expect((await c.call("DELETE", `/api/phone-upload/${link.id}`)).status).toBe(200);
+      expect((await c.call("GET", `/api/phone-upload/${link.id}/photo`)).status).toBe(404);
+      expect(await c.json("GET", `/api/phone-upload/${link.id}`)).toEqual({ state: "expired" });
+
+      // A waiting photo is forgotten when the link's time is up.
+      const t0 = Date.now();
+      const timed = phone.open(p.id, undefined, t0);
+      token = timed.url.split("#")[1];
+      expect((await send(token, JPEG)).status).toBe(200);
+      expect(phone.status(timed.id, t0 + 10 * 60_000).state).toBe("expired");
+      expect(() => phone.photo(timed.id)).toThrow("That photo is gone");
+    } finally {
+      phone.close();
+    }
+  });
+
   test("a phone link closes after too many wrong codes, a cancel, or its time", async () => {
     const phone = new PhoneUploads(ctx, { port: 0, hostname: "127.0.0.1", advertiseHost: "192.168.1.20" });
     const { c, p } = await signedIn(phone);

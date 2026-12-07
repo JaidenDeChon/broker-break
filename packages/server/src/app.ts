@@ -333,9 +333,13 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     return c.json(phone().open(c.req.param("id"), host), 201);
   });
   api.get("/phone-upload/:linkId", (c) => c.json(phone().status(c.req.param("linkId"))));
+  // The photo a phone sent to be covered here, as taken. Sandboxed, and dropped when the link closes.
+  api.get("/phone-upload/:linkId/photo", (c) => {
+    const { bytes, type } = phone().photo(c.req.param("linkId"));
+    return c.body(new Uint8Array(bytes), 200, { "Content-Type": type, "Content-Security-Policy": "sandbox" });
+  });
   api.delete("/phone-upload/:linkId", (c) => {
-    const p = phone();
-    if (p.status(c.req.param("linkId")).state === "waiting") p.close();
+    phone().discard(c.req.param("linkId"));
     return c.json({ closed: true });
   });
 

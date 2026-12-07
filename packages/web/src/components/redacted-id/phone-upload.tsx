@@ -6,6 +6,7 @@ import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { FormError, Input, Label } from "../ui/form";
 import { QrCode } from "./qr-code";
+import { RedactEditor } from "./redact-editor";
 
 const closeLink = (id: string) => api(`/phone-upload/${id}`, { method: "DELETE" }).catch(() => undefined);
 
@@ -20,11 +21,15 @@ export function PhoneUploadButton({ personId, displayName }: { personId: string;
   const [open, setOpen] = useState(false);
   const [link, setLink] = useState<PhoneLink | null>(null);
   const [received, setReceived] = useState(false);
+  // The photo as taken, when the phone sent it here to be covered on this screen.
+  const [photo, setPhoto] = useState<Blob | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const save = useChange((jpeg: Blob) => api(`/people/${personId}/id-document`, { method: "PUT", body: jpeg }));
   const make = useChange((h: string | undefined) =>
     api<PhoneLink>(`/people/${personId}/id-document/phone-link`, { method: "POST", body: h ? { host: h } : {} }),
   );
-  const status = useApi<{ state: "waiting" | "received" | "expired" }>(
-    link && !received ? `/phone-upload/${link.id}` : null,
+  const status = useApi<{ state: "waiting" | "received" | "photo" | "expired" }>(
+    link && !received && !photo ? `/phone-upload/${link.id}` : null,
     { refetchInterval: 2000 },
   );
   const state = received ? "received" : status.data?.state;
@@ -40,6 +45,22 @@ export function PhoneUploadButton({ personId, displayName }: { personId: string;
       client.invalidateQueries({ queryKey: ["api"] });
     }
   }, [state, received, client]);
+
+  // The phone sent the photo as taken: bring it here to cover.
+  const fetching = useRef(false);
+  useEffect(() => {
+    if (state !== "photo" || !link || photo || fetching.current) return;
+    fetching.current = true;
+    fetch(`/api/phone-upload/${link.id}/photo`, { credentials: "same-origin" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error();
+        if (live.current.linkId === link.id) setPhoto(await res.blob());
+      })
+      .catch(() => setPhotoError("The photo from your phone couldn't be opened. Make a new link and try again."))
+      .finally(() => {
+        fetching.current = false;
+      });
+  }, [state, link, photo]);
 
   // Leaving the page with the dialog open closes the link too.
   useEffect(
@@ -61,8 +82,20 @@ export function PhoneUploadButton({ personId, displayName }: { personId: string;
     setOpen(false);
     setLink(null);
     setReceived(false);
+    setPhoto(null);
+    setPhotoError(null);
     make.reset();
+    save.reset();
   };
+  const saveCovered = (jpeg: Blob) =>
+    save.mutate(jpeg, {
+      onSuccess: () => {
+        // Saved: the photo as taken is dropped from the computer's memory now.
+        if (link) closeLink(link.id);
+        setPhoto(null);
+        setReceived(true);
+      },
+    });
 
   const ready = info.data?.available ? info.data : null;
   const notOn = info.data && (!info.data.available || (info.data.container && !info.data.host));
@@ -82,11 +115,14 @@ export function PhoneUploadButton({ personId, displayName }: { personId: string;
       <Dialog
         open={open}
         onClose={close}
-        title="Take the photo with your phone"
+        title={photo ? "Cover the private parts" : "Take the photo with your phone"}
         description={`For ${displayName}'s redacted ID`}
+        className={photo ? "max-w-3xl" : undefined}
       >
         {notOn ? (
           <TurnOn />
+        ) : photo ? (
+          <RedactEditor file={photo} busy={save.isPending} onCancel={close} onDone={saveCovered} />
         ) : received ? (
           <div role="status" className="flex flex-col items-center gap-3 py-6 text-center">
             <CheckCircle2 aria-hidden className="size-10 text-primary" />
@@ -99,7 +135,10 @@ export function PhoneUploadButton({ personId, displayName }: { personId: string;
             <ol className="list-decimal self-stretch pl-5 text-sm">
               <li>Make sure your phone is on the same Wi-Fi as this computer.</li>
               <li>Point your phone's camera at the code and open the link.</li>
-              <li>Take a photo of the ID, cover the number, address and barcode, and save.</li>
+              <li>
+                Take a photo of the ID. Cover the number, address and barcode on the phone, or send it here to do it on
+                this screen.
+              </li>
             </ol>
             <p className="text-xs text-muted-foreground">
               The link works once, until {new Date(link.expiresAt).toLocaleTimeString([], { timeStyle: "short" })}. Or
@@ -132,7 +171,12 @@ export function PhoneUploadButton({ personId, displayName }: { personId: string;
         ) : (
           <p className="text-sm text-muted-foreground">{info.error ? info.error.message : "Making a link…"}</p>
         )}
-        <FormError error={make.error as ApiError | null} />
+        <FormError error={(make.error ?? save.error) as ApiError | null} />
+        {photoError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {photoError}
+          </p>
+        ) : null}
       </Dialog>
     </>
   );

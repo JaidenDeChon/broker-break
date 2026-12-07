@@ -2,8 +2,15 @@ import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import { type Context, getPerson, MAX_ID_IMAGE_BYTES, PdError, setIdDocumentBytes } from "@broker-break/core";
-import { Hono } from "hono";
+import {
+  type Context,
+  getPerson,
+  idFileType,
+  MAX_ID_IMAGE_BYTES,
+  PdError,
+  setIdDocumentBytes,
+} from "@broker-break/core";
+import { Hono, type Context as HonoContext } from "hono";
 import { serveStatic } from "hono/bun";
 import { CSP, errorReply, securityHeaders } from "./http";
 
@@ -33,7 +40,12 @@ export interface PhoneUploadOptions {
   ttlMs?: number;
 }
 
-export type PhoneLinkState = "waiting" | "received" | "expired";
+/**
+ * waiting: for the phone. received: the redacted ID is saved. photo: the
+ * phone sent the photo as taken, to be covered on the computer; it's held in
+ * memory (never on disk) until the dashboard saves, closes or the link's time ends.
+ */
+export type PhoneLinkState = "waiting" | "received" | "photo" | "expired";
 
 interface Link {
   id: string;
@@ -42,6 +54,8 @@ interface Link {
   expires: number;
   state: PhoneLinkState;
   badTries: number;
+  /** The photo as taken, while it waits to be covered on the computer. */
+  photo?: { bytes: Uint8Array; type: string };
 }
 
 const TOKEN_HEADER = "x-upload-token";
@@ -120,13 +134,30 @@ export class PhoneUploads {
   status(id: string, now = Date.now()): { state: PhoneLinkState } {
     const l = this.#link;
     if (!l || l.id !== id) return { state: "expired" };
-    if (l.state === "waiting" && now >= l.expires) this.#end(l, "expired");
+    if (now >= l.expires && (l.state === "waiting" || l.state === "photo")) this.close();
     return { state: l.state };
   }
 
-  /** Closes the open link (if any) and the phone server. */
+  /** The photo the phone sent to be covered here. Only the dashboard (signed in) reads it. */
+  photo(id: string, now = Date.now()) {
+    const l = this.#link;
+    if (l?.id === id && l.photo && this.status(id, now).state === "photo") return l.photo;
+    throw new PdError("phone_photo_not_found", "That photo is gone. Take it again with a new link.");
+  }
+
+  /** Closes a link by its id (if it's still the open one) and forgets its photo. */
+  discard(id: string) {
+    if (this.#link?.id === id) this.close();
+  }
+
+  /** Closes the open link (if any) and the phone server, and forgets any photo it held. */
   close() {
-    if (this.#link) this.#end(this.#link, "expired");
+    const l = this.#link;
+    if (!l) return;
+    this.#end(l, "expired");
+    if (l.state === "photo") l.state = "expired";
+    l.photo?.bytes.fill(0);
+    l.photo = undefined;
   }
 
   /** Whether the phone server is listening. For tests. */
@@ -143,6 +174,8 @@ export class PhoneUploads {
     // The finished link stays readable (status) until the next one; only the server goes.
     this.#server?.stop();
     this.#server = null;
+    // A photo waiting to be covered is forgotten when the link's time is up.
+    if (state === "photo") this.#timer = setTimeout(() => this.close(), Math.max(0, link.expires - Date.now()));
   }
 
   #listen() {
@@ -207,7 +240,8 @@ export class PhoneUploads {
       return c.json({ displayName: p.displayName, expiresAt: new Date(l.expires).toISOString() });
     });
     // A custom header can't be sent cross-site without a preflight this server never answers.
-    app.post("/api/upload", async (c) => {
+    // The phone sends either the covered ID (upload) or the photo as taken, to cover on the computer (photo).
+    const receive = (kind: "upload" | "photo") => async (c: HonoContext) => {
       const l = this.#check(c.req.header(TOKEN_HEADER));
       const bytes = new Uint8Array(await c.req.arrayBuffer());
       // The upload can take a while; if the link was cancelled, replaced or timed out meanwhile, drop it.
@@ -215,10 +249,21 @@ export class PhoneUploads {
         throw new PdError("phone_link_not_found", "This link was closed on the computer. Make a new one there.");
       }
       // From the check above to here nothing awaits, so a second upload can't slip in between.
-      setIdDocumentBytes(this.ctx, l.personId, bytes);
-      this.#end(l, "received");
+      if (kind === "upload") {
+        setIdDocumentBytes(this.ctx, l.personId, bytes);
+        this.#end(l, "received");
+      } else {
+        const t = idFileType(bytes);
+        if (!t || t.type === "application/pdf") throw new PdError("id_type", "Send a JPEG, PNG or WebP photo.");
+        if (bytes.byteLength > MAX_ID_IMAGE_BYTES)
+          throw new PdError("id_too_large", "The photo should be under 10 MB.");
+        l.photo = { bytes, type: t.type };
+        this.#end(l, "photo");
+      }
       return c.json({ received: true });
-    });
+    };
+    app.post("/api/upload", receive("upload"));
+    app.post("/api/photo", receive("photo"));
     app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "No such route." } }, 404));
 
     const web = this.opts.webDir;
