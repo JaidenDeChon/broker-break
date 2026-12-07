@@ -1,3 +1,4 @@
+import { captchaPolicy } from "./captcha";
 import { syncCatalogIfChanged } from "./catalog/sync";
 import type { Context } from "./context";
 import type { DraftReport } from "./drafts";
@@ -76,6 +77,8 @@ export interface NextResult {
   /** Work that can't start yet, and what would unblock it. */
   skipped?: Skip[];
   catalogSynced?: boolean;
+  /** With a job: how many tries the agent gets at a simple CAPTCHA, and who answers (AGENTS.md rule 3). */
+  captcha?: ReturnType<typeof captchaPolicy>;
 }
 
 export interface NextOptions extends RunnerOptions {
@@ -103,25 +106,30 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     reason: "no legal name recorded; add one with --legal-name",
   }));
   const wants = (k: JobKind) => !opts.kind || opts.kind === k;
-  const extras = () => ({ ...(skipped.length ? { skipped } : {}), ...(synced ? { catalogSynced: true } : {}) });
+  // With a job goes the household's CAPTCHA policy (AGENTS.md rule 3).
+  const issued = (job: Job) => ({ job, captcha: captchaPolicy(ctx), ...extras() });
+  const extras = () => ({
+    ...(skipped.length ? { skipped } : {}),
+    ...(synced ? { catalogSynced: true } : {}),
+  });
 
   if (wants("optout")) {
     const o = dueOptOuts(ctx, opts, now, true);
     skipped.push(...o.skipped);
     const c = o.due[0];
-    if (c) return { job: issueOptOut(ctx, c, now, opts), ...extras() };
+    if (c) return issued(issueOptOut(ctx, c, now, opts));
   }
   if (wants("confirm")) {
     const c = dueConfirmations(ctx, opts, now)[0];
-    if (c) return { job: issueConfirm(ctx, c, now), ...extras() };
+    if (c) return issued(issueConfirm(ctx, c, now));
   }
   if (wants("recheck") || wants("scan")) {
     const c = dueScans(ctx, opts, now).find((s) => (s.purpose === "recheck" ? wants("recheck") : wants("scan")));
-    if (c) return { job: issueScan(ctx, c, now), ...extras() };
+    if (c) return issued(issueScan(ctx, c, now));
   }
   if (wants("discover") || wants("watch") || wants("draft")) {
     const c = dueWebJobs(ctx, opts, now).find((w) => wants(w.kind));
-    if (c) return { job: issueWebJob(ctx, c, now), ...extras() };
+    if (c) return issued(issueWebJob(ctx, c, now));
   }
   return { job: null, reason: "Nothing is due.", ...extras() };
 }

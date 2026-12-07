@@ -1,0 +1,1 @@
+ALTER TABLE `task` ADD `attempts` text DEFAULT '[]' NOT NULL;

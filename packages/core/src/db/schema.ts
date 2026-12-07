@@ -224,7 +224,32 @@ export const task = sqliteTable("task", {
   /** The person's answer, such as match, yes, done or skip. */
   decision: text("decision"),
   notes: text("notes"),
+  /**
+   * A CAPTCHA the agent couldn't pass, for a task made by a block: what it asked,
+   * the answers tried, and the sealed picture of the first puzzle. No personal values.
+   */
+  captcha: text("captcha", { mode: "json" }).$type<TaskCaptcha>(),
+  /** For a task made by a block: the UNBLOCK_PIPELINE it was blocked under. Older ones are retried. */
+  pipeline: integer("pipeline"),
+  /** For a task made by a block: each time the agent was turned away, newest last. */
+  attempts: text("attempts", { mode: "json" }).$type<BlockAttempt[]>().notNull().default([]),
 });
+
+export interface BlockAttempt {
+  at: string;
+  pipeline: number;
+  result: "blocked" | "error";
+  /** The CAPTCHA's kind and the answers tried, when it was one. */
+  captcha?: { kind: TaskCaptcha["kind"]; tries: string[] };
+}
+
+export interface TaskCaptcha {
+  kind: "text" | "pick_images" | "other";
+  prompt: string;
+  tries: string[];
+  /** Evidence path of the first puzzle's picture, sealed under the person's id. */
+  picture?: string;
+}
 
 /** Append-only audit log. Never store decrypted personal values here. */
 export const event = sqliteTable(

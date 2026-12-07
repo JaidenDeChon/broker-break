@@ -413,6 +413,25 @@ describe("dashboard API", () => {
     expect((await c.json("PUT", "/api/settings/optout.send_id_without_asking", { value: true })).value).toBe(true);
   });
 
+  test("CAPTCHAs: the switch, the local model, and a field error for a bad name", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const before = await c.json("GET", "/api/captcha");
+    expect(before).toMatchObject({ model: null, agentTries: true, pull: null });
+    expect(before.suggested.model).toBeString();
+    const bad = await c.json("PUT", "/api/captcha/model", { model: "no good!", baseUrl: "" });
+    expect(bad.error.field).toBe("model");
+    const saved = await c.json("PUT", "/api/captcha/model", {
+      model: "qwen2.5vl:3b",
+      baseUrl: "http://ollama:11434/x",
+    });
+    expect(saved.model).toEqual({ model: "qwen2.5vl:3b", baseUrl: "http://ollama:11434" });
+    expect((await c.json("PUT", "/api/settings/captcha.agent_tries", { value: false })).value).toBe(false);
+    expect((await c.json("GET", "/api/captcha")).agentTries).toBe(false);
+    expect((await c.json("DELETE", "/api/captcha/model")).model).toBeNull();
+    expect((await c.call("GET", "/api/tasks/tsk_none/captcha-picture")).status).toBe(404);
+  });
+
   test("the agent's AI: pick any provider, the key goes in and never comes back", async () => {
     const c = client();
     await c.call("POST", "/api/setup", { password: "correct horse battery" });

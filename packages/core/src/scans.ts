@@ -1,10 +1,20 @@
 import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
+import {
+  blockedCaptcha,
+  blockedTask,
+  type CaptchaReport,
+  type CheckedCaptcha,
+  captchaEvidence,
+  isStale,
+  refreshBlockedTask,
+} from "./captcha";
 import { type BrokerEntry, coversJurisdiction } from "./catalog/schema";
 import type { Context } from "./context";
 import type { Tx } from "./db";
 import { broker, type ListingStatus, listing, removalRequest, scan, task } from "./db/schema";
 import { PdError } from "./errors";
+import { removeEvidence } from "./evidence";
 import { newId } from "./ids";
 import {
   addTask,
@@ -202,6 +212,16 @@ export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): 
     }
   }
   const retryCutoff = now.getTime() - RETRY_AFTER_HOURS * HOUR;
+  // Blocked under an older pipeline: tried again now, without waiting out the retry delay.
+  const staleBlocks = new Set(
+    ctx.db
+      .select({ p: task.personId, b: task.brokerSlug, pipeline: task.pipeline })
+      .from(task)
+      .where(and(eq(task.kind, "search"), isNull(task.doneAt)))
+      .all()
+      .filter(isStale)
+      .map((t) => `${t.p}|${t.b}`),
+  );
 
   const out: ScanCandidate[] = [];
   for (const p of people) {
@@ -214,13 +234,18 @@ export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): 
       if (leased.has(key)) continue;
       const answered = lastAnswered.get(key);
       const attempted = lastAttempt.get(key);
-      if (attempted && attempted !== answered && new Date(attempted).getTime() > retryCutoff) continue;
+      const waiting = attempted && attempted !== answered && new Date(attempted).getTime() > retryCutoff;
+      if (waiting && !staleBlocks.has(key)) continue;
       const base = { kind: "scan" as const, personId: p.id, broker: b, isParent: parents.has(b.slug) };
       if (rechecks.has(key) && !entry.search?.requires_account) {
         out.push({ ...base, purpose: "recheck", neverScanned: false });
         continue;
       }
       if (!sweepable(entry)) continue;
+      if (staleBlocks.has(key)) {
+        out.push({ ...base, purpose: "sweep", neverScanned: !answered });
+        continue;
+      }
       const removedParentAt = parentRemovedAt.get(key);
       if (removedParentAt && (!answered || answered < removedParentAt)) {
         out.push({ ...base, purpose: "spot_check", neverScanned: !attempted });
@@ -371,6 +396,8 @@ export interface ReportedListing {
 export interface ScanReport {
   result: (typeof SCAN_REPORT_RESULTS)[number];
   listings?: ReportedListing[];
+  /** With blocked: a CAPTCHA the agent couldn't pass. */
+  captcha?: CaptchaReport;
 }
 
 /**
@@ -544,6 +571,7 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
     throw new PdError("lease_expired", `Job ${jobId} expired and was handed out again as ${reissued.id}.`);
   }
   const listings = checkFoundReport(report.result, report.listings, "listing");
+  const captcha = blockedCaptcha(report.result, report.captcha);
   const brokerRow = ctx.db.select().from(broker).where(eq(broker.slug, job.brokerSlug)).get();
   const prepared = prepareListings(ctx, job.personId, listings);
   for (const l of prepared) {
@@ -559,12 +587,16 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
     tasks: string[];
   } = { listings: [], rechecked: [], tasks: [] };
   const stamp = now.toISOString();
-  const evidence = prepared.flatMap((l) => (l.evidence ? [{ ownerId: l.id, source: l.evidence }] : []));
+  const evidence = [
+    ...prepared.flatMap((l) => (l.evidence ? [{ ownerId: l.id, source: l.evidence }] : [])),
+    ...captchaEvidence(job.personId, captcha),
+  ];
 
   return withEvidence(
     ctx,
     evidence,
     (stored) => {
+      let unused: string | undefined;
       ctx.db.transaction((tx) => {
         tx.update(scan).set({ finishedAt: stamp, result: report.result }).where(eq(scan.id, jobId)).run();
 
@@ -587,9 +619,14 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
         if (report.result === "found" || report.result === "not_found") {
           closeSearchTasks(tx, job.personId, job.brokerSlug, stamp);
         }
-        if (report.result === "blocked") {
-          const t = askToSearchByHand(tx, job.personId, brokerRow, stamp);
-          if (t) outcome.tasks.push(t);
+        if (report.result === "blocked" || report.result === "error") {
+          const t = askToSearchByHand(tx, job.personId, brokerRow, stamp, {
+            create: report.result === "blocked",
+            captcha,
+            picture: stored.get(job.personId),
+          });
+          if (t.created) outcome.tasks.push(t.created);
+          unused = t.unusedPicture;
         }
 
         audit(tx, ctx.actor, "job.report", "scan", jobId, {
@@ -601,6 +638,7 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
           tasks: outcome.tasks.length,
         });
       });
+      if (unused) removeEvidence(ctx, unused);
       return { job: jobId, result: report.result, ...outcome };
     },
     opts,
@@ -611,20 +649,31 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
  * A site turned the agent away (a bot check, a login wall), so a person searches it
  * instead: one open task per person and site, however many times the agent is blocked.
  */
-function askToSearchByHand(tx: Tx, personId: string, b: BrokerRow | undefined, stamp: string): string | undefined {
-  if (!b) return undefined;
+function askToSearchByHand(
+  tx: Tx,
+  personId: string,
+  b: BrokerRow | undefined,
+  stamp: string,
+  opts: { create: boolean; captcha?: CheckedCaptcha; picture?: string },
+): { created?: string; unusedPicture?: string } {
+  if (!b) return { unusedPicture: opts.picture };
+  const fields = blockedTask(
+    b.name,
+    `${b.name} turned the agent away (a bot check or a login wall), so it couldn't look for this person there. Search the site yourself, then save the address of each listing that's them, or answer not listed. If you skip, the agent tries again in ${RETRY_AFTER_HOURS} hours.`,
+    opts.captcha,
+    opts.picture,
+    stamp,
+    opts.create ? "blocked" : "error",
+  );
   const open = tx
     .select({ id: task.id })
     .from(task)
     .where(and(eq(task.kind, "search"), eq(task.personId, personId), eq(task.brokerSlug, b.slug), isNull(task.doneAt)))
     .get();
-  if (open) return undefined;
-  return addTask(tx, stamp, {
-    kind: "search",
-    personId,
-    brokerSlug: b.slug,
-    notes: `${b.name} turned the agent away (a bot check or a login wall), so it couldn't look for this person there. Search the site yourself, then save the address of each listing that's them, or answer not listed. If you skip, the agent tries again in ${RETRY_AFTER_HOURS} hours.`,
-  });
+  // Tried again under this pipeline: the open task is up to date, so it isn't retried right away again.
+  if (open) return { unusedPicture: refreshBlockedTask(tx, open.id, fields, stamp) };
+  if (!opts.create) return { unusedPicture: opts.picture };
+  return { created: addTask(tx, stamp, { kind: "search", personId, brokerSlug: b.slug, ...fields }) };
 }
 
 /** A person's own search of a site, checked before it's recorded. */

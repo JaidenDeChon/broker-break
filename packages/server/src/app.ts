@@ -7,12 +7,15 @@ import {
   addPerson,
   breachStatus,
   type Context,
+  captchaModelStatus,
   checkOptOutEmail,
+  clearCaptchaModel,
   clearPersonSetting,
   completeTask,
   createBackup,
   dashboardStats,
   describeAgent,
+  describeCaptchaModel,
   editPerson,
   evidenceFor,
   exposureTrend,
@@ -20,6 +23,7 @@ import {
   forgetCredential,
   forgetSavedAgent,
   freezeStatus,
+  getCaptchaModel,
   getDiscordSetup,
   getInbox,
   getPerson,
@@ -39,6 +43,7 @@ import {
   parseCredentialName,
   parseIdentifierKind,
   personReport,
+  pullCaptchaModel,
   readEvidence,
   readIdDocument,
   recentActivity,
@@ -49,6 +54,7 @@ import {
   resendTaskMessage,
   saveCredential,
   setAgentConfig,
+  setCaptchaModel,
   setDiscordSetup,
   setFrozen,
   setIdDocumentBytes,
@@ -59,6 +65,7 @@ import {
   setupProgress,
   smsNumbers,
   status,
+  taskCaptchaPicture,
   testAgent,
   testDiscord,
   tokenReport,
@@ -159,6 +166,7 @@ const MailboxBody = z.object({
   secure: z.boolean(),
 });
 const PhoneLinkBody = z.object({ host: z.string().max(253).optional() });
+const CaptchaModelBody = z.object({ model: z.string().max(160), baseUrl: z.string().max(300) });
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
 /** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
@@ -424,6 +432,8 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.get("/messages", (c) =>
     c.json({ discord: Boolean(getDiscordSetup(ctx)), sms: Boolean(getSmsSetup(ctx)), messages: listMessages(ctx) }),
   );
+  // The CAPTCHA the agent couldn't pass. No personal data, but sandboxed like evidence.
+  api.get("/tasks/:id/captcha-picture", (c) => sandboxed(c, taskCaptchaPicture(ctx, c.req.param("id"))));
   api.post("/tasks/:id/resend", (c) => c.json(resendTaskMessage(ctx, c.req.param("id"))));
 
   /* Credit freezes and the printable report ------------------------------ */
@@ -461,6 +471,36 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.get("/sms/numbers", (c) => c.json(smsNumbers(ctx)));
 
   /* The agent's AI ---------------------------------------------------- */
+
+  /* CAPTCHAs: the optional local vision model ------------------------------ */
+
+  // One download at a time; it can take many minutes, so the screen asks how it's going.
+  let pull: { state: "pulling" | "done" | "failed"; message: string } | null = null;
+  api.get("/captcha", (c) => c.json({ ...describeCaptchaModel(ctx), pull }));
+  api.put("/captcha/model", async (c) => {
+    pull = null;
+    return c.json(setCaptchaModel(ctx, await body(c, CaptchaModelBody)));
+  });
+  api.delete("/captcha/model", (c) => {
+    pull = null;
+    return c.json(clearCaptchaModel(ctx));
+  });
+  api.get("/captcha/model/status", async (c) => c.json(await captchaModelStatus(ctx)));
+  api.post("/captcha/model/pull", (c) => {
+    if (pull?.state === "pulling") return c.json({ pull });
+    const model = getCaptchaModel(ctx);
+    if (!model) throw new PdError("no_captcha_model", "Choose a model first.");
+    pull = { state: "pulling", message: `Downloading ${model.model}. This can take a while.` };
+    const mine = pull;
+    pullCaptchaModel(ctx)
+      .then(() => {
+        if (pull === mine) pull = { state: "done", message: `${model.model} is downloaded.` };
+      })
+      .catch((e: Error) => {
+        if (pull === mine) pull = { state: "failed", message: e.message };
+      });
+    return c.json({ pull }, 202);
+  });
 
   api.get("/agent", (c) => c.json(describeAgent(ctx)));
   // The key comes in once and is sealed; no route ever sends it back.

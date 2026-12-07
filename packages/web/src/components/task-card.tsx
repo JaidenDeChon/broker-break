@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { api, type Task, useChange } from "../lib/api";
 import { useNames } from "../lib/people";
 import { humanize, shortDate } from "../lib/utils";
+import { BlockLadder } from "./block-ladder";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { FormError, Label, Textarea, useFieldError } from "./ui/form";
@@ -64,9 +65,25 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
         <span className="ml-auto text-xs text-muted-foreground">{shortDate(task.createdAt)}</span>
       </div>
       {task.notes ? <p className="text-sm">{task.notes}</p> : null}
+      {task.captcha?.hasPicture && !task.doneAt ? (
+        <figure className="flex flex-col gap-1">
+          <img
+            src={`/api/tasks/${task.id}/captcha-picture`}
+            alt={`The first CAPTCHA the agent tried: ${task.captcha.prompt}`}
+            className="max-h-72 self-start rounded-md border"
+            loading="lazy"
+          />
+          <figcaption className="text-xs text-muted-foreground">
+            The first puzzle. It has expired; the site will show you a new one.
+          </figcaption>
+        </figure>
+      ) : null}
+      {task.ladder ? <BlockLadder steps={task.ladder} /> : null}
       {task.doneAt ? (
         <p className="text-sm text-muted-foreground">
-          Answered {task.decision ? humanize(task.decision).toLowerCase() : "done"} on {shortDate(task.doneAt)}.
+          {task.decision === "retried"
+            ? `The agent tried again with a newer way past the block on ${shortDate(task.doneAt)}. If you had already done it by hand, nothing more is needed.`
+            : `Answered ${task.decision ? humanize(task.decision).toLowerCase() : "done"} on ${shortDate(task.doneAt)}.`}
         </p>
       ) : (
         <>

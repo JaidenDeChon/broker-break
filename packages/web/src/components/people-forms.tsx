@@ -68,6 +68,10 @@ const SETTING_TEXT: Record<string, { title: string; help: string }> = {
     title: "Run the agent on my computer",
     help: "For Claude: on, the app stops starting agent runs, and scripts/host-agent.sh runs Claude Code on your computer with your own login instead. Other AIs are picked under Settings > AI agent. See the guide.",
   },
+  "captcha.agent_tries": {
+    title: "Let the agent try simple CAPTCHAs",
+    help: 'On: for a picture puzzle like "type these letters" or "pick the crosswalks", the agent answers twice before sending it to you, with a picture of the first puzzle and what it tried. The local model under Settings > CAPTCHAs answers if you set one up; otherwise the agent\'s own AI does. Sites\' terms forbid this. Off: every CAPTCHA comes to you.',
+  },
 };
 
 const every = (days: number) =>

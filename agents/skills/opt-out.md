@@ -55,16 +55,16 @@ If you run `pd next --files-dir <dir>`, handed-out files go in that folder: pass
 
 ## 3. Stop for a person when you hit
 
-| What you see                                     | Report                           |
-| ------------------------------------------------ | -------------------------------- |
-| A CAPTCHA, "verify you're human", or a bot block | `blocked`                        |
-| An automated call or a code sent by text         | `needs_human`, `step: phone`     |
-| A request for ID the job didn't include          | `needs_human`, `step: id_upload` |
-| A fee or a paid account                          | `needs_human`, `step: payment`   |
-| Account creation, or anything else you can't do  | `needs_human`, `step: manual`    |
-| A refusal, such as "only for residents of CA"    | `refused`                        |
+| What you see                                                                             | Report                           |
+| ---------------------------------------------------------------------------------------- | -------------------------------- |
+| A CAPTCHA you couldn't pass in two tries (rule 3), "verify you're human", or a bot block | `blocked`                        |
+| An automated call or a code sent by text                                                 | `needs_human`, `step: phone`     |
+| A request for ID the job didn't include                                                  | `needs_human`, `step: id_upload` |
+| A fee or a paid account                                                                  | `needs_human`, `step: payment`   |
+| Account creation, or anything else you can't do                                          | `needs_human`, `step: manual`    |
+| A refusal, such as "only for residents of CA"                                            | `refused`                        |
 
-Never solve or bypass a CAPTCHA, create an account, or pay. If `broker.optOut.honors` is `privacy_law_states`, the site has been seen refusing people in states without a privacy law. Try anyway; if it refuses, report `refused`.
+Give a simple picture CAPTCHA two tries at most (rule 3 in `AGENTS.md`). Never create an account or pay. If `broker.optOut.honors` is `privacy_law_states`, the site has been seen refusing people in states without a privacy law. Try anyway; if it refuses, report `refused`.
 
 ## 4. Report
 

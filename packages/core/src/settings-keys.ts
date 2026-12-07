@@ -25,7 +25,12 @@ export const USER_SETTINGS = {
   "optout.send_id_without_asking": { type: "boolean", default: false },
   /** Claude Code runs on the person's computer (scripts/host-agent.sh) instead of in the container. */
   "agent.on_host": { type: "boolean", default: false, household: true },
+  /** The agent tries a simple picture CAPTCHA twice before handing it to a person (AGENTS.md rule 3). */
+  "captcha.agent_tries": { type: "boolean", default: true, household: true },
 } as const;
+
+/** Settings only a person may change: they decide what is sent, and where. */
+const PERSON_ONLY = ["optout.", "agent.", "captcha."];
 
 export type UserSettingKey = keyof typeof USER_SETTINGS;
 type ValueOf<K extends UserSettingKey> = (typeof USER_SETTINGS)[K]["type"] extends "days" ? number : boolean;
@@ -125,7 +130,7 @@ function parse(key: UserSettingKey, raw: string): number | boolean {
 
 export function setUserSetting(ctx: Context, key: string, raw: string, personId = "") {
   assertKey(key);
-  if (key.startsWith("optout.") || key.startsWith("agent.")) requirePerson(ctx.actor, `change ${key}`);
+  if (PERSON_ONLY.some((p) => key.startsWith(p))) requirePerson(ctx.actor, `change ${key}`);
   if (personId && householdOnly(key)) {
     throw new PdError("household_setting", `${key} is set for the whole household, not per person.`);
   }
@@ -138,7 +143,7 @@ export function setUserSetting(ctx: Context, key: string, raw: string, personId 
 /** Drops a person's own value, so they follow the household's again. */
 export function clearPersonSetting(ctx: Context, key: string, personId: string) {
   assertKey(key);
-  if (key.startsWith("optout.") || key.startsWith("agent.")) requirePerson(ctx.actor, `change ${key}`);
+  if (PERSON_ONLY.some((p) => key.startsWith(p))) requirePerson(ctx.actor, `change ${key}`);
   if (!personId) throw new PdError("bad_request", "Name the person whose setting to reset.");
   deleteSetting(ctx.db, key, personId);
   audit(ctx.db, ctx.actor, "settings.reset", "settings", key, { personId });

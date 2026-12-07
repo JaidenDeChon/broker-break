@@ -2,6 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Download, LogOut, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { AgentSetup } from "../components/agent-setup";
+import { CaptchaSettings } from "../components/captcha-settings";
 import { FirstRunNotice } from "../components/first-run-notice";
 import { BreachWatchSetup, DiscordSetup, SmsSetup } from "../components/integrations";
 import { Loading, Page } from "../components/page";
@@ -108,6 +109,15 @@ export function SettingsPage() {
       <AgentSetup />
 
       <Services />
+
+      <Card id="captcha" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>CAPTCHAs</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <CaptchaSettings />
+        </CardContent>
+      </Card>
 
       <PasskeysCard />
 

@@ -9,13 +9,18 @@ import {
   addListing,
   addPerson,
   agentProvider,
+  askCaptchaModel,
   breachStatus,
   bridgeLeaseMs,
+  captchaModelStatus,
   checkBreaches,
   checkMail,
+  clearCaptchaModel,
   completeTask,
+  DEFAULT_MODEL_URL,
   defaultBrokersDir,
   describeAgent,
+  describeCaptchaModel,
   draftYaml,
   editPerson,
   forgetUnlocked,
@@ -46,6 +51,7 @@ import {
   PdError,
   parseIdentifierKind,
   personReport,
+  pullCaptchaModel,
   queueHumanSteps,
   REPORT_RESULTS,
   type Report,
@@ -61,7 +67,9 @@ import {
   resolvePaths,
   restApi,
   restoreBackup,
+  SUGGESTED_MODEL,
   setAgentConfig,
+  setCaptchaModel,
   setDiscordSetup,
   setFrozen,
   setIdDocument,
@@ -736,6 +744,40 @@ program
       },
     ),
   );
+
+/* CAPTCHAs ------------------------------------------------------------ */
+
+const captchaCmd = program
+  .command("captcha")
+  .description("Simple picture CAPTCHAs: the local vision model that answers them (AGENTS.md rule 3)");
+captchaCmd
+  .command("ask")
+  .description("Ask the local model to answer a CAPTCHA from a screenshot of only the puzzle")
+  .requiredOption("--picture <file>", "a .png, .jpg or .webp screenshot of the puzzle")
+  .requiredOption(
+    "--prompt <text>",
+    'what the puzzle asks, as the site words it, like "Select all squares with crosswalks"',
+  )
+  .action(
+    run(async (opts: { picture: string; prompt: string }) =>
+      askCaptchaModel(await context(), { picture: opts.picture, prompt: opts.prompt }),
+    ),
+  );
+const captchaModelCmd = captchaCmd.command("model").description("Show, choose, download or remove the local model");
+captchaModelCmd.command("show").action(run(async () => describeCaptchaModel(await context())));
+captchaModelCmd
+  .command("use <model>")
+  .description(`An Ollama model with vision, like ${SUGGESTED_MODEL}`)
+  .option("--url <url>", "where Ollama listens", DEFAULT_MODEL_URL)
+  .action(
+    run(async (model: string, opts: { url: string }) => setCaptchaModel(await context(), { model, baseUrl: opts.url })),
+  );
+captchaModelCmd.command("status").action(run(async () => captchaModelStatus(await context())));
+captchaModelCmd
+  .command("pull")
+  .description("Download the model into Ollama (takes a while)")
+  .action(run(async () => pullCaptchaModel(await context())));
+captchaModelCmd.command("remove").action(run(async () => clearCaptchaModel(await context())));
 
 /* tasks and listings ------------------------------------------------- */
 

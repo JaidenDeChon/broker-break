@@ -14,7 +14,7 @@ Broker Break finds a household's personal information on data broker and people-
 
 1. **Use only what `pd` gives you.** Never invent, guess or "fill in" a name, address, phone, email or date of birth. If a form wants something the job didn't include, stop and report `needs_human`.
 2. **Send a site no more than it already shows.** Prefer the listing URL and the opt-out email over personal details.
-3. **Never solve or bypass a CAPTCHA**, and never use a solving service. Report it as a human step.
+3. **CAPTCHAs: two tries at a simple one, then a person.** If the challenge is a simple picture puzzle (type the characters shown, pick the squares with crosswalks), and the job's `captcha.tries` is 2, answer it as [CAPTCHAs](#captchas) below says. If the first answer fails, try once more on the new puzzle. After that, stop and report `blocked` with a `captcha` block. Don't try anything else: no solving services or other third parties, no faking your browser or fingerprint, and no press-and-hold, audio, slider or "checking your browser" challenges. Those go straight to a person.
 4. **Stop on any request for ID, payment, a phone call or account creation** that the job doesn't explicitly allow. Report it as a human step.
 5. **Log everything through `pd`.** Every search and submission is reported with `pd report`, with evidence. Don't keep your own notes containing personal data.
 6. **Don't claim legal rights the person doesn't have.** Cite a law only when the job has `legal` (residents of a state with a privacy law, like California or Texas), and then use `legal.reason` as given. Otherwise, as for Arizona residents, ask for removal under the site's own published opt-out policy.
@@ -37,6 +37,32 @@ Every command prints JSON. Failures print `{"error": {"code": "...", "message": 
 
 Each job names its playbook: [`scan.md`](agents/skills/scan.md) for scans, [`recheck.md`](agents/skills/recheck.md) for rechecks and [`opt-out.md`](agents/skills/opt-out.md) for opt-outs, [`confirm-email.md`](agents/skills/confirm-email.md) for confirmation links, [`discover.md`](agents/skills/discover.md) for web searches and [`watch.md`](agents/skills/watch.md) for finding brokers the catalog is missing, [`draft.md`](agents/skills/draft.md) for drafting a site's opt-out, all in `agents/skills/`. Site quirks live in `agents/broker-notes/<slug>.md`; add what you learn there, without any personal data.
 
+### CAPTCHAs
+
+`pd next` returns `captcha` with each job: `tries` (2, or 0 when the household turned tries off) and `answeredBy`:
+
+Before your first try, take a screenshot of **only the puzzle** (`browser_take_screenshot` with the puzzle's element, never the whole page): it goes to the person on Discord, so it must not show their name or anything else from the page.
+
+- `local_model`: the household runs a local vision model. With that screenshot, run `pd captcha ask --picture <file> --prompt "<the puzzle's instructions>"` (the `ask_captcha_model` tool). It answers with the characters, or square numbers counted left to right, top to bottom, from 1. Enter that.
+- `yourself`: no local model. Read the puzzle from that screenshot and answer.
+- `nobody`: don't try; report `blocked` with the `captcha` block and no tries.
+
+Keep that first screenshot. If both tries fail, or the puzzle isn't a kind you may try, report:
+
+```json
+{
+  "result": "blocked",
+  "captcha": {
+    "kind": "pick_images",
+    "prompt": "Select all squares with crosswalks",
+    "tries": ["squares 2, 5 and 7", "squares 1 and 4"],
+    "picture": "/path/first-puzzle.png"
+  }
+}
+```
+
+`kind` is `text`, `pick_images` or `other` (a kind you don't try, with no `tries`). Write `prompt` as the site worded it and `tries` in plain words; the person reads them. Never put a name or other personal value in either. The person gets the picture, what you tried, and the site's links.
+
 Other commands: `pd task list` (steps waiting on a person), `pd listings` (what's been found), `pd status`. Only people finish tasks (`pd task done`); agents don't.
 
 If your agent prefers tools to a shell, `pd mcp` serves the same commands over MCP (stdio). `pd agent mcp-config` prints it and the browser as MCP servers, with the browser tools you may use, and `pd agent instructions` prints the instructions the built-in agent gets.
@@ -45,6 +71,7 @@ If your agent prefers tools to a shell, `pd mcp` serves the same commands over M
 
 - **Stack:** TypeScript on Bun, Bun workspaces (`packages/core`, `packages/cli`, `packages/browser`, `packages/server` for the Hono API and scheduler, `packages/web` for the dashboard), SQLite encrypted with SQLite3 Multiple Ciphers (`better-sqlite3-multiple-ciphers`, aliased as `better-sqlite3`, not `bun:sqlite`) through Drizzle, libsodium for field encryption, Playwright for the agent browser, Zod for validation, Biome for lint and format. Spike findings are in `docs/spikes.md`.
 - **Checks before every PR:** `bun run typecheck && bun run lint && bun test && bun run catalog:check`.
+- **Getting past bot checks:** when a change should help agents past blocks (browser setup, CAPTCHA steps, pacing), bump `UNBLOCK_PIPELINE` in `packages/core/src/captcha.ts` and say what changed in its comment. Searches and opt-outs blocked under an older pipeline are then tried again on the next run, and their "Search by hand" and puzzle tasks are updated or closed. The plan is `docs/bot-blocking-plan.md`.
 - **Schema changes:** edit `packages/core/src/db/schema.ts`, then `bun run db:generate` and commit the new migration.
 - **Personal data:** any column holding a personal value ends in `_sealed` and is written through `Vault.seal` with a context string. Never put personal values in the `event` table, logs, test snapshots or fixtures; tests use obvious fakes like `jane@example.com` and `602-555-01xx`.
 - **Broker catalog:** one file per broker in `brokers/`, written in your own words with `sources` cited. See `brokers/README.md`. Do not copy text from BADBOOL or other lists.

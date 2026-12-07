@@ -8,7 +8,7 @@ An all-in-one, Docker-based dashboard and agentic toolkit that finds your person
 
 - Protect a household from one install, each person with their own profile and consent.
 - Let the AI of your choice search data brokers for each person, file opt-outs, click confirmation emails, and re-check on a schedule: Claude, ChatGPT, Gemini, OpenRouter, a model on your own computer (Ollama, LM Studio, vLLM), any OpenAI-compatible API, or your own MCP agent such as Codex. You pick it in the dashboard, and the dashboard says who sees what.
-- Hand anything a bot shouldn't do (CAPTCHAs, phone codes, ID uploads) to a person by message, then carry on when they reply.
+- Hand anything a bot shouldn't do (CAPTCHAs it can't pass in two tries, phone codes, ID uploads) to a person by message, then carry on when they reply.
 - Show every listing on a dashboard, with evidence and history, and flag listings that come back.
 - Keep all personal data on your own machine, encrypted, never in this repo.
 

@@ -52,7 +52,7 @@ sources: [{ title: test, url: "https://example.org" }]
     try {
       const { tools } = await client.listTools();
       expect(tools.map((t) => t.name).sort()).toEqual(
-        ["list_listings", "list_people", "list_tasks", "next_job", "report_job", "status"].sort(),
+        ["ask_captcha_model", "list_listings", "list_people", "list_tasks", "next_job", "report_job", "status"].sort(),
       );
       const text = (r: unknown) => JSON.parse((r as { content: { text: string }[] }).content[0]!.text);
       const next = text(await client.callTool({ name: "next_job", arguments: {} }));

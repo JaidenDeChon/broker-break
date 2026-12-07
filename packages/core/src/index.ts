@@ -3,6 +3,7 @@ export * from "./agent-models";
 export * from "./audit";
 export * from "./backup";
 export * from "./breaches";
+export * from "./captcha";
 export * from "./catalog/load";
 export * from "./catalog/schema";
 export * from "./catalog/sync";

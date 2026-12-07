@@ -28,12 +28,12 @@ The link comes from an email signed by the broker's own domain and points at tha
 
 ## 3. Report
 
-| What you see                                       | Report      |
-| -------------------------------------------------- | ----------- |
-| "Your request is confirmed", "Removal in progress" | `confirmed` |
-| A CAPTCHA or bot check                             | `blocked`   |
-| "Link expired", "Invalid token", a 404             | `expired`   |
-| The site is down or something else went wrong      | `error`     |
+| What you see                                                      | Report      |
+| ----------------------------------------------------------------- | ----------- |
+| "Your request is confirmed", "Removal in progress"                | `confirmed` |
+| A CAPTCHA you couldn't pass in two tries (rule 3), or a bot check | `blocked`   |
+| "Link expired", "Invalid token", a 404                            | `expired`   |
+| The site is down or something else went wrong                     | `error`     |
 
 ```sh
 pd --actor <your-agent-name> report cnf_2x8k... --result confirmed
