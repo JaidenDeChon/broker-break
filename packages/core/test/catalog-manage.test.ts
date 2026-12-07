@@ -151,7 +151,13 @@ describe("editing a shipped entry", () => {
   });
 
   test("an edited entry that leaves the shipped catalog stays, as this install's own, and an edit if it returns", () => {
-    saveCatalogEntry(person(), "otherco", { yaml: yaml("otherco").replace("name: otherco", "name: Mine") }, day(0), dir);
+    saveCatalogEntry(
+      person(),
+      "otherco",
+      { yaml: yaml("otherco").replace("name: otherco", "name: Mine") },
+      day(0),
+      dir,
+    );
     unlinkSync(join(dir, "otherco.yaml"));
     expect(syncCatalog(ctx, dir).kept).toEqual(["otherco"]);
     expect(catalogEntry(ctx, "otherco")).toMatchObject({ source: "local", name: "Mine" });
@@ -246,7 +252,11 @@ describe("a new broker the watch found", () => {
       first.id,
       {
         result: "found",
-        entry: { name: "Again", category: "people_search", opt_out: { method: "form", url: "https://againlookup.com/x" } },
+        entry: {
+          name: "Again",
+          category: "people_search",
+          opt_out: { method: "form", url: "https://againlookup.com/x" },
+        },
       } as never,
       day(1),
     ) as { task: string };
