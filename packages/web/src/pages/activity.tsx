@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Loading, Page } from "../components/page";
+import { TokenUsage } from "../components/token-usage";
 import { Badge } from "../components/ui/badge";
 import { Label, Select } from "../components/ui/form";
 import { Table, Td, Th } from "../components/ui/table";
@@ -31,6 +32,7 @@ export function ActivityPage() {
       title="Activity"
       intro="What the agents, the scheduler and people did, from the audit log. It records what was read and changed, never the personal details themselves."
     >
+      <TokenUsage />
       {runs.length ? (
         <section aria-labelledby="runs" className="flex flex-col gap-2">
           <h2 id="runs" className="text-lg font-semibold">

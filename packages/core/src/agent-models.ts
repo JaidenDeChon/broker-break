@@ -1,6 +1,7 @@
 import { agentKey, agentProblem, agentProvider, checkAgentConfig, getAgentConfig } from "./agent-config";
 import type { Context } from "./context";
 import { PdError } from "./errors";
+import type { TurnUsage } from "./usage";
 
 /**
  * pd's own agent loop talks to a model through one of two wire formats:
@@ -28,7 +29,8 @@ export interface ToolCall {
 export interface ModelTurn {
   text: string;
   calls: ToolCall[];
-  usage: { input: number; output: number };
+  /** Null when the server didn't say (some local servers don't). */
+  usage: TurnUsage | null;
 }
 export interface ModelSession {
   send(signal?: AbortSignal): Promise<ModelTurn>;
@@ -62,7 +64,7 @@ interface ChatMessage {
 }
 interface ChatResponse {
   choices?: { message?: ChatMessage }[];
-  usage?: { prompt_tokens?: number; completion_tokens?: number };
+  usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } };
 }
 /** An item of a Responses API input or output; other fields go back as they came. */
 interface ResponseItem {
@@ -76,7 +78,7 @@ interface ResponseItem {
 }
 interface ResponsesResponse {
   output?: ResponseItem[];
-  usage?: { input_tokens?: number; output_tokens?: number };
+  usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } };
 }
 
 const KEEP_RESULTS = 6;
@@ -221,7 +223,13 @@ function chatSession(opts: SessionOptions): ModelSession {
           name: c.function?.name ?? "",
           arguments: c.function?.arguments ?? "{}",
         })),
-        usage: { input: data.usage?.prompt_tokens ?? 0, output: data.usage?.completion_tokens ?? 0 },
+        usage: data.usage
+          ? {
+              input: data.usage.prompt_tokens ?? 0,
+              output: data.usage.completion_tokens ?? 0,
+              cached: data.usage.prompt_tokens_details?.cached_tokens ?? 0,
+            }
+          : null,
       };
     },
     addResults(results) {
@@ -288,7 +296,13 @@ function responsesSession(opts: SessionOptions): ModelSession {
         calls: output
           .filter((i) => i.type === "function_call")
           .map((i) => ({ id: i.call_id ?? "", name: i.name ?? "", arguments: i.arguments ?? "{}" })),
-        usage: { input: data.usage?.input_tokens ?? 0, output: data.usage?.output_tokens ?? 0 },
+        usage: data.usage
+          ? {
+              input: data.usage.input_tokens ?? 0,
+              output: data.usage.output_tokens ?? 0,
+              cached: data.usage.input_tokens_details?.cached_tokens ?? 0,
+            }
+          : null,
       };
     },
     addResults(results) {

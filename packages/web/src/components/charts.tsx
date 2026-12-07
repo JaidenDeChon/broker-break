@@ -13,7 +13,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { type Stats, type Trend, useApi } from "../lib/api";
+import { type Stats, type TokenReport, type Trend, useApi } from "../lib/api";
+import { SERIES } from "../lib/lanes";
+import { bucketLabel, compact, RANGE_WORDS } from "../lib/tokens";
 import { shortDate } from "../lib/utils";
 import { Loading } from "./page";
 
@@ -23,8 +25,7 @@ import { Loading } from "./page";
  * 2px lines, rounded bar ends, and a tooltip that is a raised card.
  */
 
-/** Person series take the lane colors in a fixed order; dashes tell them apart without color. */
-const SERIES = ["found", "removed", "reappeared", "submitted", "needs", "failed"].map((l) => `var(--lane-${l})`);
+/** Person series take SERIES in order; dashes tell them apart without color. */
 const DASHES = [undefined, "6 3", "2 3", "8 3 2 3", "12 4", "2 2 6 2"];
 
 const AXIS = {
@@ -137,6 +138,82 @@ export function WeeklyChart({ weeks }: { weeks: Stats["weeks"] }) {
           isAnimationActive={false}
         />
       </BarChart>
+    </Frame>
+  );
+}
+
+/** One bucket's tokens: the total, then how it splits. */
+function UsageTooltip({
+  active,
+  label,
+  payload,
+  range,
+}: TooltipContentProps<TooltipValueType, string | number> & { range: TokenReport["range"] }) {
+  const point = payload?.[0]?.payload as TokenReport["points"][number] | undefined;
+  if (!active || !point) return null;
+  const rows = [
+    ["Tokens", point.input + point.output],
+    ["Input", point.input],
+    ["Output", point.output],
+  ] as const;
+  return (
+    <div className="min-w-40 rounded-lg border bg-card px-3 py-2 text-sm shadow-md">
+      <p className="mb-1 text-xs font-medium text-muted-foreground">{bucketLabel(range, String(label), "full")}</p>
+      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5">
+        {rows.map(([name, value], i) => (
+          <div key={name} className="contents">
+            <dt className={i ? "text-muted-foreground" : "flex items-center gap-2"}>
+              {i ? null : <span className="size-2 rounded-full bg-primary" aria-hidden />}
+              {name}
+            </dt>
+            <dd className={i ? "text-right tabular-nums" : "text-right font-semibold tabular-nums"}>
+              {value.toLocaleString()}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/** Tokens per hour, day or month of the chosen range, as one stepped line; the tooltip splits input and output. */
+export function UsageChart({ report }: { report: TokenReport }) {
+  const { range, points, totals } = report;
+  const data = points.map((p) => ({ ...p, total: p.input + p.output }));
+  const words = RANGE_WORDS[range];
+  return (
+    <Frame
+      caption={
+        totals.runs === 0
+          ? `No agent runs ${words.this}.`
+          : `${compact(totals.tokens)} tokens ${words.this} (${compact(totals.input)} in, ${compact(totals.output)} out), by when each run started. Each point is one ${words.bucket}.`
+      }
+    >
+      <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
+        <defs>
+          <linearGradient id="usage-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="var(--primary)" stopOpacity={0.28} />
+            <stop offset="1" stopColor="var(--primary)" stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid stroke="var(--border)" strokeDasharray="3 4" vertical={false} />
+        <XAxis dataKey="key" tickFormatter={(k: string) => bucketLabel(range, k, "tick")} minTickGap={24} {...AXIS} />
+        <YAxis allowDecimals={false} axisLine={false} tickFormatter={(v: number) => compact(v)} width={56} {...AXIS} />
+        <Tooltip
+          content={(p) => <UsageTooltip {...p} range={range} />}
+          cursor={{ stroke: "var(--muted-foreground)", strokeDasharray: "3 3" }}
+        />
+        <Area
+          dataKey="total"
+          name="Tokens"
+          type="step"
+          stroke="var(--primary)"
+          strokeWidth={2}
+          fill="url(#usage-fill)"
+          activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }}
+          isAnimationActive={false}
+        />
+      </AreaChart>
     </Frame>
   );
 }

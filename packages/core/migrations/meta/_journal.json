@@ -85,6 +85,13 @@
       "when": 1796605373996,
       "tag": "0011_search_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796608719452,
+      "tag": "0012_agent_runs",
+      "breakpoints": true
     }
   ]
 }

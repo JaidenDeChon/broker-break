@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /**
- * Eleven tables in one local SQLite file. Personal values are encrypted per
+ * Fourteen tables in one local SQLite file. Personal values are encrypted per
  * field by the vault before they reach these tables, so the shapes are safe
  * to publish. Columns that hold sealed values end in "_sealed".
  */
@@ -263,6 +263,40 @@ export const webJob = sqliteTable(
     result: text("result", { enum: SCAN_RESULTS }),
   },
   (t) => [index("web_job_kind_person_idx").on(t.kind, t.personId)],
+);
+
+/**
+ * One agent run the app started, and the tokens its AI reported. The row
+ * is made when the run starts; its MCP server adds each job it hands out, as
+ * a kind and a person id, never personal values. Some AIs (a local server,
+ * a run that was stopped) report no usage: usage_reported is then false and
+ * the counts are 0.
+ */
+export const agentRun = sqliteTable(
+  "agent_run",
+  {
+    id: id(),
+    startedAt: text("started_at").notNull(),
+    finishedAt: text("finished_at").notNull(),
+    /** The audit actor the run's tools used, like "claude-code" or "openai-agent". */
+    actor: text("actor").notNull(),
+    /** The provider id from Settings > AI agent, like "claude" or "ollama". */
+    provider: text("provider").notNull(),
+    model: text("model"),
+    usageReported: integer("usage_reported", { mode: "boolean" }).notNull(),
+    /** Every input token, cached ones included. */
+    inputTokens: integer("input_tokens").notNull().default(0),
+    /** The part of inputTokens read from the provider's cache, which costs less. */
+    cachedTokens: integer("cached_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    /** Only Claude Code reports a cost. */
+    costUsd: real("cost_usd"),
+    /** The jobs it took: the kind and, for a person's job, their id. */
+    jobs: text("jobs", { mode: "json" }).$type<{ kind: string; personId: string | null }[]>().notNull().default([]),
+    /** running until it ends; then ok, timeout or error. */
+    outcome: text("outcome", { enum: ["running", "ok", "timeout", "error"] }).notNull(),
+  },
+  (t) => [index("agent_run_started_idx").on(t.startedAt)],
 );
 
 /**

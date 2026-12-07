@@ -207,16 +207,19 @@ describe("model sessions", () => {
             },
           },
         ],
-        usage: { prompt_tokens: 10, completion_tokens: 2 },
+        usage: { prompt_tokens: 10, completion_tokens: 2, prompt_tokens_details: { cached_tokens: 4 } },
       },
       { choices: [{ message: { role: "assistant", content: "Done." } }] },
     );
     const s = modelSession({ ...base, engine: "chat", tools: [tool], fetch: f.fn });
     const t1 = await s.send();
     expect(t1.calls).toEqual([{ id: "c1", name: "status", arguments: "{}" }]);
-    expect(t1.usage).toEqual({ input: 10, output: 2 });
+    expect(t1.usage).toEqual({ input: 10, output: 2, cached: 4 });
     s.addResults([{ id: "c1", output: "{}" }]);
-    expect((await s.send()).text).toBe("Done.");
+    const t2 = await s.send();
+    expect(t2.text).toBe("Done.");
+    // A server that doesn't report usage: null, not zero.
+    expect(t2.usage).toBeNull();
     expect(f.calls[0]!.url).toBe("https://api.example.com/v1/chat/completions");
     expect(f.calls[0]!.auth).toBe("Bearer k");
     expect(f.calls[0]!.body.tools[0].function.name).toBe("status");
@@ -237,7 +240,9 @@ describe("model sessions", () => {
       { output: [{ type: "message", content: [{ type: "output_text", text: "Done." }] }] },
     );
     const s = modelSession({ ...base, engine: "responses", tools: [tool], fetch: f.fn });
-    expect((await s.send()).calls).toEqual([{ id: "c1", name: "status", arguments: "{}" }]);
+    const t1 = await s.send();
+    expect(t1.calls).toEqual([{ id: "c1", name: "status", arguments: "{}" }]);
+    expect(t1.usage).toEqual({ input: 5, output: 1, cached: 0 });
     s.addResults([{ id: "c1", output: "ok" }]);
     expect((await s.send()).text).toBe("Done.");
     expect(f.calls[0]!.url).toBe("https://api.example.com/v1/responses");

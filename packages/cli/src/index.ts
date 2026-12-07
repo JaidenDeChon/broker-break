@@ -1037,11 +1037,13 @@ program
   .description("Serve these commands as MCP tools over stdio, for agents that prefer tools to a shell")
   .option("--max-jobs <n>", "hand out at most this many jobs in this session")
   .option("--files-dir <dir>", "where jobs put handed-out files; evidence inside it is deleted once sealed")
-  .action(async (opts: { maxJobs?: string; filesDir?: string }) => {
+  .option("--run <id>", "the agent run that started this server, so its jobs are counted to it")
+  .action(async (opts: { maxJobs?: string; filesDir?: string; run?: string }) => {
     try {
       await serveMcp(actor(), {
         maxJobs: opts.maxJobs ? Math.max(1, Number(opts.maxJobs) || 1) : undefined,
         filesDir: opts.filesDir,
+        run: opts.run,
       });
     } catch (e) {
       print({ error: { code: e instanceof PdError ? e.code : "internal", message: (e as Error).message } });

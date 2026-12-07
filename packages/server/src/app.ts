@@ -58,6 +58,9 @@ import {
   status,
   testAgent,
   testDiscord,
+  tokenReport,
+  USAGE_RANGES,
+  type UsageRange,
   useSavedAgent,
 } from "@broker-break/core";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
@@ -282,6 +285,14 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.get("/activity", (c) =>
     c.json(recentActivity(ctx, { limit: Number(c.req.query("limit") ?? 200), actor: c.req.query("actor") })),
   );
+  api.get("/usage", (c) => {
+    const range = c.req.query("range") ?? "week";
+    if (!(USAGE_RANGES as readonly string[]).includes(range)) {
+      throw new PdError("invalid_args", `Ranges: ${USAGE_RANGES.join(", ")}.`);
+    }
+    // The viewer's time zone, like "America/Phoenix", so "today" and each day are theirs.
+    return c.json(tokenReport(ctx, range as UsageRange, c.req.query("tz") || "UTC"));
+  });
   api.post("/scheduler/run", async (c) => {
     if (!opts.runNow) throw new PdError("no_scheduler", "The scheduler isn't running in this process.");
     return c.json(await opts.runNow());

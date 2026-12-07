@@ -1,4 +1,12 @@
-import { type ModelSession, modelSession, portableSchema, type ToolSpec } from "@broker-break/core";
+import {
+  addUsage,
+  emptyUsage,
+  type ModelSession,
+  modelSession,
+  portableSchema,
+  type RunUsage,
+  type ToolSpec,
+} from "@broker-break/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
@@ -25,6 +33,8 @@ export interface LoopOptions {
   signal?: AbortSignal;
   /** Environment for the MCP servers. */
   env: Record<string, string>;
+  /** Tokens are added here as each turn reports them, so the caller keeps them if the run fails. */
+  usage?: RunUsage;
   /** For tests: a ready model session instead of one over HTTP. */
   session?: (tools: ToolSpec[]) => ModelSession;
 }
@@ -58,7 +68,7 @@ export async function runLoop(opts: LoopOptions) {
 
     const session =
       opts.session?.(tools) ?? modelSession({ ...opts.model, system: opts.system, prompt: opts.prompt, tools });
-    const usage = { input: 0, output: 0 };
+    const usage = opts.usage ?? emptyUsage();
     let turns = 0;
     let text = "";
     let toolCalls = 0;
@@ -66,8 +76,7 @@ export async function runLoop(opts: LoopOptions) {
       if (opts.signal?.aborted) return { result: text, turns, toolCalls, usage, stopped: "timeout" as const };
       const turn = await session.send(opts.signal);
       turns++;
-      usage.input += turn.usage.input;
-      usage.output += turn.usage.output;
+      addUsage(usage, turn.usage);
       text = turn.text || text;
       if (!turn.calls.length) return { result: text, turns, toolCalls, usage };
       const results: { id: string; output: string }[] = [];

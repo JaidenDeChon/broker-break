@@ -323,6 +323,16 @@ describe("dashboard API", () => {
     );
   });
 
+  test("token use by range, in the viewer's time zone", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const week = await c.json("GET", "/api/usage?range=week&tz=America%2FPhoenix");
+    expect(week.points).toHaveLength(7);
+    expect(week.totals).toMatchObject({ tokens: 0, runs: 0 });
+    expect((await c.json("GET", "/api/usage?range=decade")).error.code).toBe("invalid_args");
+    expect((await c.json("GET", "/api/usage?range=week&tz=Mars%2FOlympus")).error.code).toBe("invalid_args");
+  });
+
   test("settings show token usage and only accept valid values", async () => {
     const c = client();
     await c.call("POST", "/api/setup", { password: "correct horse battery" });
