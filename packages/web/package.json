@@ -10,6 +10,7 @@
   },
   "devDependencies": {
     "@broker-break/core": "workspace:*",
+    "@simplewebauthn/browser": "^14.0.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.5",
     "@tanstack/react-router": "^1.171.0",

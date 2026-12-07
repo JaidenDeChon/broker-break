@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@broker-break/core": "workspace:*",
+    "@simplewebauthn/server": "^14.1.0",
     "hono": "^4",
     "zod": "^4.6.7"
   }

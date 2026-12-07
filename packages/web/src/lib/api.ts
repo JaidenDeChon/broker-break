@@ -8,7 +8,9 @@ import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/
 
 type Out<F extends (...args: never[]) => unknown> = ReturnType<F>;
 
-export type Session = { signedIn: boolean; needsPassword: boolean };
+export type Session = { signedIn: boolean; needsPassword: boolean; hasPasskeys: boolean };
+/** A passkey as GET /api/passkeys lists it (the server's PasskeyInfo). */
+export type Passkey = { id: string; name: string; rpId: string; createdAt: string; lastUsedAt: string | null };
 export type AgentProvider = core.AgentProvider;
 export type AgentInfo = Out<typeof core.describeAgent>;
 export type AgentTest = Awaited<Out<typeof core.testAgent>>;

@@ -47,6 +47,7 @@ import {
   status,
   testAgent,
 } from "@broker-break/core";
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { Hono, type Context as HonoContext } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { serveStatic } from "hono/bun";
@@ -54,6 +55,15 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
 import { errorReply, securityHeaders } from "./http";
+import {
+  hasPasskeyAt,
+  listPasskeys,
+  MAX_NAME,
+  Passkeys,
+  type RelyingParty,
+  relyingParty,
+  removePasskey,
+} from "./passkeys";
 import type { PhoneUploads } from "./phone";
 import { lastTick } from "./scheduler";
 
@@ -78,9 +88,23 @@ export interface AppOptions {
 }
 
 /** API paths open without a session. */
-const OPEN_PATHS = new Set(["/api/session", "/api/login", "/api/setup"]);
+const OPEN_PATHS = new Set(["/api/session", "/api/login", "/api/setup", "/api/passkey/options", "/api/passkey/login"]);
 
 const PasswordBody = z.object({ password: z.string() });
+/** A WebAuthn response as the browser sends it; @simplewebauthn checks the rest. */
+const Credential = z.looseObject({
+  id: z.string().max(1024),
+  rawId: z.string().max(1024),
+  type: z.literal("public-key"),
+  response: z.looseObject({
+    clientDataJSON: z.string().max(16_384),
+    attestationObject: z.string().max(65_536).optional(),
+    authenticatorData: z.string().max(16_384).optional(),
+    signature: z.string().max(1024).optional(),
+  }),
+});
+const PasskeyLoginBody = z.object({ response: Credential });
+const NewPasskeyBody = z.object({ name: z.string().max(MAX_NAME), response: Credential });
 const IdentifierBody = z.object({ kind: z.string(), value: z.string(), current: z.boolean().optional() });
 const NewPersonBody = z.object({
   displayName: z.string(),
@@ -118,6 +142,7 @@ async function body<T>(c: HonoContext, schema: z.ZodType<T>, optional = false): 
 
 export function createApp(ctx: Context, opts: AppOptions = {}) {
   const sessions = new Sessions(ctx);
+  const passkeys = new Passkeys(ctx);
   const hosts = new Set(["localhost", "127.0.0.1", "[::1]", ...(opts.allowedHosts ?? []).map((h) => h.toLowerCase())]);
   const app = new Hono();
 
@@ -160,11 +185,16 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
       path: "/",
       maxAge: SESSION_HOURS * 3600,
     });
+  const rp = (c: HonoContext): RelyingParty => relyingParty(c.req.header("origin"));
 
   /* Session ---------------------------------------------------------------- */
 
   api.get("/session", (c) =>
-    c.json({ signedIn: sessions.valid(getCookie(c, SESSION_COOKIE)), needsPassword: !hasPassword(ctx) }),
+    c.json({
+      signedIn: sessions.valid(getCookie(c, SESSION_COOKIE)),
+      needsPassword: !hasPassword(ctx),
+      hasPasskeys: hasPasskeyAt(ctx, (c.req.header("host") ?? "").replace(/:\d+$/, "").toLowerCase()),
+    }),
   );
   // First run only: set the password from the dashboard. Afterward it's changed with pd.
   api.post("/setup", async (c) => {
@@ -178,10 +208,36 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     startSession(c, await sessions.login(password));
     return c.json({ signedIn: true });
   });
+  api.post("/passkey/options", async (c) => c.json(await passkeys.signInOptions(rp(c))));
+  api.post("/passkey/login", async (c) => {
+    const { response } = await body(c, PasskeyLoginBody);
+    const id = await passkeys.verifySignIn(rp(c), response as unknown as AuthenticationResponseJSON);
+    startSession(c, sessions.loginWithPasskey(id));
+    return c.json({ signedIn: true });
+  });
   api.post("/logout", (c) => {
     sessions.logout(getCookie(c, SESSION_COOKIE));
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
     return c.json({ signedIn: false });
+  });
+
+  /* Passkeys -------------------------------------------------------------- */
+
+  api.get("/passkeys", (c) => c.json(listPasskeys(ctx)));
+  // Adding a passkey asks for the password again, so a borrowed session can't add one.
+  api.post("/passkeys/options", async (c) => {
+    const { password } = await body(c, PasswordBody);
+    await sessions.checkPassword(password);
+    return c.json(await passkeys.registrationOptions(getCookie(c, SESSION_COOKIE)!, rp(c)));
+  });
+  api.post("/passkeys", async (c) => {
+    const { name, response } = await body(c, NewPasskeyBody);
+    const reg = response as unknown as RegistrationResponseJSON;
+    return c.json(await passkeys.register(getCookie(c, SESSION_COOKIE)!, rp(c), name, reg));
+  });
+  api.delete("/passkeys/:id", (c) => {
+    removePasskey(ctx, c.req.param("id"));
+    return c.json({ removed: true });
   });
 
   /* Overview -------------------------------------------------------------- */
