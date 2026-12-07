@@ -106,7 +106,7 @@
   --primary-foreground: #ffffff;
   --primary-soft: #e5f0ff;
   --destructive: #b91c1c;
-  --lane-found: #1d4ed8;
+  --lane-found: #0e7490;
   --lane-submitted: #6d28d9;
   --lane-needs: #a64b00;
   --lane-removed: #137a3a;
@@ -146,9 +146,9 @@
   --lane-removed: #166534;
   --lane-reappeared: #9d174d;
   --lane-failed: #991b1b;
-  --brand-from: #c9a100;
-  --brand-to: #e6bf1a;
-  --brand-ink: #2a1f05;
+  --brand-from: #7a5c00;
+  --brand-to: #9a7600;
+  --brand-ink: #fff8ea;
   --highlight: #e6bf1a;
   --glow: rgb(230 191 26 / 0.14);
   --glow-2: rgb(107 79 0 / 0.06);
@@ -173,7 +173,7 @@
   --primary-foreground: #ffffff;
   --primary-soft: #e6e6e6;
   --destructive: #8b0000;
-  --lane-found: #003d99;
+  --lane-found: #004d57;
   --lane-submitted: #4b0082;
   --lane-needs: #6b3200;
   --lane-removed: #005200;
@@ -204,14 +204,14 @@
   --primary-foreground: #00152e;
   --primary-soft: #0f2440;
   --destructive: #ff9b93;
-  --lane-found: #8ab4ff;
+  --lane-found: #5fd3e6;
   --lane-submitted: #c9b0ff;
   --lane-needs: #f5c04a;
   --lane-removed: #5fd68c;
   --lane-reappeared: #f7a8d2;
   --lane-failed: #ff9b93;
-  --brand-from: #0070e8;
-  --brand-to: #0052ad;
+  --brand-from: #0a72e6;
+  --brand-to: #006cdc;
   --brand-ink: #ffd900;
   --glow: rgb(0 123 255 / 0.16);
   --glow-2: rgb(255 217 0 / 0.05);
@@ -235,14 +235,14 @@
   --primary-foreground: #000000;
   --primary-soft: #0a1a30;
   --destructive: #ff9b93;
-  --lane-found: #8ab4ff;
+  --lane-found: #5fd3e6;
   --lane-submitted: #c9b0ff;
   --lane-needs: #f5c04a;
   --lane-removed: #5fd68c;
   --lane-reappeared: #f7a8d2;
   --lane-failed: #ff9b93;
-  --brand-from: #0070e8;
-  --brand-to: #0052ad;
+  --brand-from: #0a72e6;
+  --brand-to: #006cdc;
   --brand-ink: #ffd900;
   --glow: rgb(0 123 255 / 0.12);
   --glow-2: rgb(255 217 0 / 0.04);
@@ -270,7 +270,7 @@
   --destructive: #ffb3b3;
   --lane-found: #a8ccff;
   --lane-submitted: #dccaff;
-  --lane-needs: #ffd900;
+  --lane-needs: #ffb347;
   --lane-removed: #8cff9f;
   --lane-reappeared: #ffbfe0;
   --lane-failed: #ffb3b3;
@@ -291,6 +291,12 @@
     color-scheme: dark;
     --background: #0f1013;
     --foreground: #fafafa;
+    --card: #17181c;
+    --muted: #212227;
+    --muted-foreground: #a1a1aa;
+    --border: #2a2b31;
+    --primary: #4da3ff;
+    --primary-foreground: #00152e;
   }
 }
 
@@ -312,6 +318,11 @@
   ::selection {
     background-color: var(--highlight);
     color: var(--highlight-foreground);
+  }
+  /* High contrast keeps the system's own selection colors, which its users may have tuned. */
+  [data-theme^="hc"] ::selection {
+    background-color: Highlight;
+    color: HighlightText;
   }
   h1,
   h2,
@@ -361,7 +372,7 @@
     --primary-foreground: #ffffff;
     --primary-soft: #eeeeee;
     --destructive: #991b1b;
-    --lane-found: #1d4ed8;
+    --lane-found: #0e7490;
     --lane-submitted: #6d28d9;
     --lane-needs: #8a3d00;
     --lane-removed: #137a3a;

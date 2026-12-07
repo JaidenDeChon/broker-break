@@ -3,7 +3,7 @@ export const THEMES = [
   { id: "light", name: "Light", note: "White background, standard contrast" },
   { id: "sepia", name: "Sepia light", note: "Warm paper tone, less blue light" },
   { id: "hc-light", name: "High-contrast light", note: "White and black, strong borders" },
-  { id: "dark", name: "Dark", note: "Charcoal" },
+  { id: "dark", name: "Dark", note: "Near-black zinc" },
   { id: "oled-dark", name: "OLED dark", note: "True black, for OLED screens" },
   { id: "hc-dark", name: "High-contrast dark", note: "Black and white, strong borders" },
 ] as const;
