@@ -3,7 +3,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useState } from "reac
 import { api, type CredentialName, type Person, type SetupProgress, useChange, useReveal } from "../lib/api";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Checkbox, FormError, Input, Label, SavedSecret, useFieldError } from "./ui/form";
+import { Checkbox, FormError, Input, Label, SavedSecret, SecretInput, useFieldError } from "./ui/form";
 
 /**
  * Setup for the optional services (Discord, text messages, breach watch) and
@@ -270,6 +270,9 @@ export function SmsSetup({ progress }: { progress: SetupProgress["sms"] }) {
   }, [saved.data]);
   const save = useChange(() => api("/sms", { method: "PUT", body: { from: from.trim(), to: numbers(to) } }));
   const { errorId, invalid } = useFieldError(save.error);
+  // Until the saved numbers load, saving would replace them with what's typed.
+  const loading = progress.numbers > 0 && !saved.data;
+  const changed = from.trim() !== (progress.from ?? "") || numbers(to).join() !== (saved.data ?? []).join();
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm">
@@ -303,7 +306,8 @@ export function SmsSetup({ progress }: { progress: SetupProgress["sms"] }) {
         className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate(undefined);
+          // A reveal isn't refetched on its own; after a first save it loads once there is something saved.
+          save.mutate(undefined, { onSuccess: () => void (progress.numbers && saved.refetch()) });
         }}
       >
         <div className="grid gap-3 sm:grid-cols-2">
@@ -335,10 +339,10 @@ export function SmsSetup({ progress }: { progress: SetupProgress["sms"] }) {
             </span>
           </div>
         </div>
-        <Button type="submit" size="sm" className="self-start" disabled={save.isPending}>
+        <Button type="submit" size="sm" className="self-start" disabled={save.isPending || loading || !changed}>
           Save numbers
         </Button>
-        <FormError id={errorId} error={save.error} />
+        <FormError id={errorId} error={save.error ?? saved.error} />
       </form>
     </div>
   );
@@ -389,14 +393,14 @@ export function PersonInbox({ person }: { person: Person }) {
   const saved = useReveal<Inbox>(path);
   const [email, setEmail] = useState("");
   const [box, setBox] = useState(EMPTY_BOX);
-  const [newPassword, setNewPassword] = useState(false);
+  const [passwordVersion, setPasswordVersion] = useState(0);
+  // Each part follows only its own saved value, so saving one form keeps unsaved edits in the other.
+  const savedEmail = saved.data?.optOutEmail ?? "";
+  const savedBox = saved.data?.mailbox;
+  useEffect(() => setEmail(savedEmail), [savedEmail]);
   useEffect(() => {
-    if (!saved.data) return;
-    setEmail(saved.data.optOutEmail ?? "");
-    const m = saved.data.mailbox;
-    setBox(m ? { ...m, port: String(m.port), password: "" } : EMPTY_BOX);
-    setNewPassword(false);
-  }, [saved.data]);
+    if (savedBox) setBox({ ...savedBox, port: String(savedBox.port), password: "" });
+  }, [savedBox]);
   // A reveal isn't refetched on its own. Before anything was saved there's none yet: it loads once there is.
   const refresh = () => {
     if (path) void saved.refetch();
@@ -422,8 +426,12 @@ export function PersonInbox({ person }: { person: Person }) {
   const boxError = useFieldError(saveBox.error);
   const set = (k: keyof typeof box, v: string | boolean) => setBox({ ...box, [k]: v });
   const idp = `${uid}inbox`;
-  const savedEmail = saved.data?.optOutEmail ?? "";
-  const passwordLocked = person.hasMailbox && !newPassword;
+  // The saved password is kept only for the same server and user (the server checks too).
+  const moved =
+    Boolean(savedBox) &&
+    (box.host.trim().toLowerCase() !== savedBox!.host.toLowerCase() || box.user.trim() !== savedBox!.user);
+  // Until what's saved has loaded, the forms would save over it with blanks.
+  const loading = Boolean(path) && !saved.data;
   return (
     <div className="flex flex-col gap-5">
       <form
@@ -452,7 +460,7 @@ export function PersonInbox({ person }: { person: Person }) {
             size="sm"
             variant="outline"
             className="h-9"
-            disabled={saveEmail.isPending || email.trim() === savedEmail}
+            disabled={saveEmail.isPending || loading || email.trim() === savedEmail}
           >
             Save
           </Button>
@@ -460,7 +468,7 @@ export function PersonInbox({ person }: { person: Person }) {
         <p id={`${idp}-email-help`} className="text-xs text-muted-foreground">
           A separate address (an alias works) keeps their real one off broker sites.
         </p>
-        <FormError id={emailError.errorId} error={saveEmail.error} />
+        <FormError id={emailError.errorId} error={saveEmail.error ?? saved.error} />
       </form>
 
       <div className="flex flex-col gap-2">
@@ -479,7 +487,7 @@ export function PersonInbox({ person }: { person: Person }) {
               onSuccess: () => {
                 // The password goes back to dots: it's saved now.
                 setBox((b) => ({ ...b, password: "" }));
-                setNewPassword(false);
+                setPasswordVersion((v) => v + 1);
                 refresh();
               },
             });
@@ -525,38 +533,22 @@ export function PersonInbox({ person }: { person: Person }) {
             </div>
             <div className="flex flex-col gap-1 sm:col-span-2">
               <Label htmlFor={`${idp}-password`}>Password or app password</Label>
-              <div className="flex gap-2">
-                {passwordLocked ? (
-                  <SavedSecret id={`${idp}-password`} aria-describedby={`${idp}-password-help`} />
-                ) : (
-                  <Input
-                    id={`${idp}-password`}
-                    {...boxError.invalid("password", person.hasMailbox ? `${idp}-password-help` : undefined)}
-                    type="password"
-                    required={!person.hasMailbox}
-                    autoComplete="off"
-                    value={box.password}
-                    onChange={(e) => set("password", e.target.value)}
-                  />
-                )}
-                {person.hasMailbox ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-9"
-                    onClick={() => {
-                      setNewPassword(!newPassword);
-                      set("password", "");
-                    }}
-                  >
-                    {passwordLocked ? "Replace" : "Keep saved"}
-                  </Button>
-                ) : null}
-              </div>
+              <SecretInput
+                key={passwordVersion}
+                id={`${idp}-password`}
+                saved={person.hasMailbox}
+                open={moved}
+                required={!person.hasMailbox || moved}
+                value={box.password}
+                onValueChange={(v) => set("password", v)}
+                describedBy={person.hasMailbox ? `${idp}-password-help` : undefined}
+                {...boxError.invalid("password", person.hasMailbox ? `${idp}-password-help` : undefined)}
+              />
               {person.hasMailbox ? (
                 <span id={`${idp}-password-help`} className="text-xs text-muted-foreground">
-                  Saved encrypted and never shown again. A new server or user needs it entered again.
+                  {moved
+                    ? "A new server or user needs the password entered again."
+                    : "Saved encrypted and never shown again. A new server or user needs it entered again."}
                 </span>
               ) : null}
             </div>
@@ -568,7 +560,7 @@ export function PersonInbox({ person }: { person: Person }) {
             </Label>
           </div>
           <div className="flex gap-2">
-            <Button type="submit" size="sm" disabled={saveBox.isPending}>
+            <Button type="submit" size="sm" disabled={saveBox.isPending || loading}>
               {person.hasMailbox ? "Save inbox" : "Connect inbox"}
             </Button>
             {person.hasMailbox ? (
@@ -581,7 +573,8 @@ export function PersonInbox({ person }: { person: Person }) {
                   removeBox.mutate(undefined, {
                     onSuccess: () => {
                       setBox(EMPTY_BOX);
-                      setNewPassword(false);
+                      setPasswordVersion((v) => v + 1);
+                      refresh();
                     },
                   })
                 }
