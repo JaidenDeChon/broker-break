@@ -31,6 +31,8 @@ export type Setting = Out<typeof core.listUserSettings>[number];
 export type ActivityEvent = Out<typeof core.recentActivity>[number];
 export type FreezeRow = Out<typeof core.freezeStatus>[number];
 export type PersonReport = Out<typeof core.personReport>;
+export type PhoneUploadInfo = { available: false } | { available: true; host: string | null; container: boolean };
+export type PhoneLink = { id: string; url: string; expiresAt: string };
 export type ListingStatus = core.schema.ListingStatus;
 export type IdentifierKind = core.schema.IdentifierKind;
 
@@ -46,11 +48,16 @@ export class ApiError extends Error {
 
 export async function api<T>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   const method = opts.method ?? "GET";
+  // A Blob (an uploaded photo) goes as it is; anything else as JSON.
+  const raw = opts.body instanceof Blob ? opts.body : null;
   const res = await fetch(`/api${path}`, {
     method,
     credentials: "same-origin",
-    headers: method === "GET" ? {} : { "X-Broker-Break": "1", "Content-Type": "application/json" },
-    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    headers:
+      method === "GET"
+        ? {}
+        : { "X-Broker-Break": "1", "Content-Type": raw ? raw.type || "application/octet-stream" : "application/json" },
+    body: raw ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)),
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {

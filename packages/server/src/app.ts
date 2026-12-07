@@ -28,16 +28,20 @@ import {
   listPeople,
   listTasks,
   listUserSettings,
+  MAX_ID_IMAGE_BYTES,
   PdError,
   parseIdentifierKind,
   personReport,
   readEvidence,
+  readIdDocument,
   recentActivity,
+  removeIdDocument,
   removeIdentifier,
   removePerson,
   resendTaskMessage,
   setAgentConfig,
   setFrozen,
+  setIdDocumentBytes,
   setOptOutEmail,
   setUserSetting,
   status,
@@ -45,10 +49,12 @@ import {
 } from "@broker-break/core";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { Hono, type Context as HonoContext } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { serveStatic } from "hono/bun";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
+import { errorReply, securityHeaders } from "./http";
 import {
   hasPasskeyAt,
   listPasskeys,
@@ -58,6 +64,7 @@ import {
   relyingParty,
   removePasskey,
 } from "./passkeys";
+import type { PhoneUploads } from "./phone";
 import { lastTick } from "./scheduler";
 
 /**
@@ -76,13 +83,12 @@ export interface AppOptions {
   runNow?: () => Promise<{ started: boolean; reason?: string }>;
   /** Mark cookies Secure (when served over https by a proxy). */
   secureCookies?: boolean;
+  /** One-time links for adding a redacted ID from a phone. Off when not given. */
+  phone?: PhoneUploads;
 }
 
-const NOT_FOUND = /not_found$/;
 /** API paths open without a session. */
 const OPEN_PATHS = new Set(["/api/session", "/api/login", "/api/setup", "/api/passkey/options", "/api/passkey/login"]);
-const CSP =
-  "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 const PasswordBody = z.object({ password: z.string() });
 /** A WebAuthn response as the browser sends it; @simplewebauthn checks the rest. */
@@ -123,6 +129,7 @@ const AgentBody = z.object({
   apiKey: z.string().max(4096).optional(),
   clearKey: z.boolean().optional(),
 });
+const PhoneLinkBody = z.object({ host: z.string().max(253).optional() });
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
 /** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
@@ -139,24 +146,14 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   const hosts = new Set(["localhost", "127.0.0.1", "[::1]", ...(opts.allowedHosts ?? []).map((h) => h.toLowerCase())]);
   const app = new Hono();
 
-  app.onError((e, c) => {
-    if (e instanceof PdError) {
-      return c.json({ error: { code: e.code, message: e.message } }, NOT_FOUND.test(e.code) ? 404 : 400);
-    }
-    console.error(e);
-    return c.json({ error: { code: "internal", message: "Something went wrong." } }, 500);
-  });
+  app.onError(errorReply);
 
   app.use("*", async (c, next) => {
     const host = (c.req.header("host") ?? "").replace(/:\d+$/, "").toLowerCase();
     if (!hosts.has(host)) return c.text("Unknown host", 421);
     await next();
-    c.header("X-Content-Type-Options", "nosniff");
-    c.header("Referrer-Policy", "no-referrer");
-    c.header("X-Frame-Options", "DENY");
-    // A route that set its own policy (evidence files are sandboxed) keeps it.
-    if (!c.res.headers.has("Content-Security-Policy")) c.header("Content-Security-Policy", CSP);
   });
+  app.use("*", securityHeaders);
 
   const api = new Hono();
   api.use("*", async (c, next) => {
@@ -305,6 +302,48 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.delete("/people/:id/identifiers/:identifierId", (c) =>
     c.json(removeIdentifier(ctx, c.req.param("id"), c.req.param("identifierId"))),
   );
+
+  /* Redacted ID ---------------------------------------------------------- */
+
+  const phone = () => {
+    if (!opts.phone) throw new PdError("phone_off", "Adding an ID from a phone isn't available in this setup.");
+    return opts.phone;
+  };
+  const sandboxed = (c: HonoContext, f: { bytes: Uint8Array; type: string }) =>
+    c.body(new Uint8Array(f.bytes), 200, { "Content-Type": f.type, "Content-Security-Policy": "sandbox" });
+  // Looking decrypts it, and each look is logged. Sandboxed like evidence.
+  api.get("/people/:id/id-document", (c) => sandboxed(c, readIdDocument(ctx, c.req.param("id"))));
+  api.put(
+    "/people/:id/id-document",
+    bodyLimit({
+      maxSize: MAX_ID_IMAGE_BYTES,
+      onError: () => {
+        throw new PdError("id_too_large", "The ID should be under 10 MB.");
+      },
+    }),
+    async (c) => {
+      const id = c.req.param("id");
+      const out = setIdDocumentBytes(ctx, id, new Uint8Array(await c.req.arrayBuffer()));
+      // A photo from the phone that was waiting to be covered here isn't needed anymore.
+      opts.phone?.savedFor(id);
+      return c.json(out);
+    },
+  );
+  api.delete("/people/:id/id-document", (c) => c.json(removeIdDocument(ctx, c.req.param("id"))));
+  api.get("/phone-upload", (c) =>
+    c.json(opts.phone ? { available: true, ...opts.phone.info() } : { available: false }),
+  );
+  api.post("/people/:id/id-document/phone-link", async (c) => {
+    const { host } = await body(c, PhoneLinkBody, true);
+    return c.json(phone().open(c.req.param("id"), host), 201);
+  });
+  api.get("/phone-upload/:linkId", (c) => c.json(phone().status(c.req.param("linkId"))));
+  // The photo a phone sent to be covered here, as taken. Sandboxed, and dropped when the link closes.
+  api.get("/phone-upload/:linkId/photo", (c) => sandboxed(c, phone().photo(c.req.param("linkId"))));
+  api.delete("/phone-upload/:linkId", (c) => {
+    phone().discard(c.req.param("linkId"));
+    return c.json({ closed: true });
+  });
 
   /* Listings, evidence, tasks, messages ----------------------------------- */
 

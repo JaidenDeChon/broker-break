@@ -253,15 +253,26 @@ Each step arrives as a text with a short number, like "#12". Reply with the numb
 
 ## Redacted ID
 
-A few sites only remove a listing if they get a photo ID. If you want to allow that, make a copy of the ID with the number, address and barcode blacked out, then:
+A few sites only remove a listing if they get a copy of a photo ID. A **redacted ID** is a photo of a physical photo ID, like a driver's license or state ID card, with the ID number, street address and any barcode covered, so only the name and face show. It's optional; without one, those few sites are skipped.
+
+On the **Campaign** page, press **Add redacted ID** next to a person. Then either:
+
+- **Use my phone.** A QR code appears. Scan it with your phone's camera (the phone must be on the same Wi-Fi) and take a photo of the ID. Then choose where to cover the number, address and barcode: **On my computer** sends the photo to the dashboard, which opens it on the bigger screen for you to drag the black boxes and save; **Here on my phone** does it on the phone. The dashboard shows when it's saved.
+- **Choose a photo** (or drop one) that's already on this computer, and cover the same parts there.
+
+The boxes are burned into the picture in your browser, and redrawing it drops the photo's hidden details (like where it was taken). Covered on the phone, the uncovered photo never leaves it. Sent to the computer, it crosses your Wi-Fi once and is kept only in the app's memory, never on disk, until you save, close the window or ten minutes pass. The app keeps an encrypted copy; **Show the ID on file** lets you check it, and each look is logged.
+
+How the phone link stays safe: the dashboard itself only listens on this computer. When you press **Use my phone**, a second, tiny server starts on your network that accepts one photo for that one person and nothing else. The link carries a long random code, works once, and closes after ten minutes, when you close the dialog, or after ten wrong codes. It's plain HTTP on your own network, so use it at home, not on public Wi-Fi.
+
+With Docker, the installer asks once whether to allow this and saves your computer's network address in `.env` (`PD_PHONE_BIND` and `PD_PHONE_HOST`); run it again if the address changes. If port 4322 is taken, set `PD_PHONE_PORT` in `.env` to another one. If the phone can't open the link, check the address shown under the QR code (your network settings show the right one) and, on Windows or macOS, allow Docker through the firewall. Without Docker, `pd serve` finds the address itself; `--phone-host` sets it, `--phone-port` changes the port (4322) and `--no-phone-upload` turns it off.
+
+From the command line:
 
 ```sh
 docker compose cp redacted-id.png app:/tmp/id.png
 docker compose exec app pd person id set <person-id> --file /tmp/id.png
 docker compose exec app rm /tmp/id.png
 ```
-
-The app keeps its own encrypted copy.
 
 By default you're asked each time a site wants it. To send it without asking, turn on **Send the redacted ID without asking** under Campaign.
 

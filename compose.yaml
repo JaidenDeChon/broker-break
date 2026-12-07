@@ -27,6 +27,12 @@ services:
     # The dashboard, on this computer only: http://localhost:4321
     ports:
       - "127.0.0.1:4321:4321"
+      # Adding a redacted ID from a phone on your Wi-Fi. The app listens here
+      # only while a one-time link from the dashboard is open (ten minutes at
+      # most). Off unless PD_PHONE_BIND=0.0.0.0 and PD_PHONE_HOST (this
+      # computer's address on the network) are in .env; install.sh asks.
+      # PD_PHONE_PORT moves it if 4322 is taken.
+      - "${PD_PHONE_BIND:-127.0.0.1}:${PD_PHONE_PORT:-4322}:${PD_PHONE_PORT:-4322}"
     # The agent's AI (Claude, ChatGPT, Gemini, OpenRouter, Ollama, any
     # OpenAI-compatible API) is chosen under Settings > AI agent in the
     # dashboard. These two are the older way to pick a local Ollama model,
@@ -34,6 +40,8 @@ services:
     environment:
       PD_OLLAMA_URL: ${PD_OLLAMA_URL:-}
       PD_AGENT_MODEL: ${PD_AGENT_MODEL:-}
+      PD_PHONE_HOST: ${PD_PHONE_HOST:-}
+      PD_PHONE_PORT: ${PD_PHONE_PORT:-4322}
     # Lets the container reach Ollama on this computer on Linux too.
     extra_hosts:
       - "host.docker.internal:host-gateway"

@@ -13,7 +13,7 @@ import {
   task,
 } from "./db/schema";
 import { PdError } from "./errors";
-import { removeEvidence, removeEvidenceFor, storeEvidence } from "./evidence";
+import { readEvidence, removeEvidence, removeEvidenceFor, storeEvidence, storeEvidenceBytes } from "./evidence";
 import { newId } from "./ids";
 import { requireEnabledJurisdiction } from "./jurisdictions";
 import { getSetting, setSetting } from "./settings";
@@ -301,19 +301,88 @@ export function setOptOutEmail(ctx: Context, personId: string, email: string) {
   audit(ctx.db, ctx.actor, "person.optout_email", "person", personId);
 }
 
-/**
- * Stores a redacted photo ID (name and photo visible; ID number, address and
- * barcode blacked out), sealed like evidence. It's handed to an opt-out only
- * with the person's approval or the auto-send setting.
+/*
+ * A redacted ID is a photo or scan of a physical photo ID, like a driver's
+ * license or state ID card, with the ID number, address and barcode covered
+ * so only the name and photo show. A few broker sites want one before they
+ * remove a listing.
  */
+
+/** Largest redacted ID upload: a phone photo re-encoded by the dashboard is well under this. */
+export const MAX_ID_IMAGE_BYTES = 10 * 1024 * 1024;
+
+const ID_IMAGE_TYPES = [
+  { ext: ".jpg", type: "image/jpeg", magic: (b: Uint8Array) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  {
+    ext: ".png",
+    type: "image/png",
+    magic: (b: Uint8Array) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
+  },
+  {
+    ext: ".webp",
+    type: "image/webp",
+    magic: (b: Uint8Array) =>
+      String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP",
+  },
+  {
+    ext: ".pdf",
+    type: "application/pdf",
+    magic: (b: Uint8Array) => String.fromCharCode(...b.subarray(0, 5)) === "%PDF-",
+  },
+];
+
+/** What kind of file a redacted ID is, from its first bytes, not its name. */
+export function idFileType(bytes: Uint8Array): { ext: string; type: string } | undefined {
+  const t = ID_IMAGE_TYPES.find((x) => x.magic(bytes));
+  return t && { ext: t.ext, type: t.type };
+}
+
+/** Checks an uploaded ID's size and kind (by content). A photo still to be covered can't be a PDF. */
+export function checkIdFile(bytes: Uint8Array, opts: { allowPdf?: boolean } = { allowPdf: true }) {
+  if (bytes.byteLength === 0) throw new PdError("id_empty", "The upload was empty.");
+  if (bytes.byteLength > MAX_ID_IMAGE_BYTES) throw new PdError("id_too_large", "The ID should be under 10 MB.");
+  const t = idFileType(bytes);
+  if (!t || (!opts.allowPdf && t.type === "application/pdf")) {
+    throw new PdError(
+      "id_type",
+      opts.allowPdf ? "Upload the ID as a JPEG, PNG, WebP or PDF." : "Send a JPEG, PNG or WebP photo.",
+    );
+  }
+  return t;
+}
+
+/** Stores a redacted ID from a file (pd person id set). It's sealed like evidence. */
 export function setIdDocument(ctx: Context, personId: string, file: string) {
+  return replaceIdDocument(ctx, personId, () => storeEvidence(ctx, file, personId));
+}
+
+/**
+ * Stores a redacted ID uploaded through the dashboard or a phone. Only a
+ * JPEG, PNG, WebP or PDF is taken, judged by its content.
+ */
+export function setIdDocumentBytes(ctx: Context, personId: string, bytes: Uint8Array) {
+  const t = checkIdFile(bytes);
+  return replaceIdDocument(ctx, personId, () => storeEvidenceBytes(ctx, bytes, t.ext, personId));
+}
+
+function replaceIdDocument(ctx: Context, personId: string, store: () => string) {
   const p = ctx.db.select().from(person).where(eq(person.id, personId)).get();
   if (!p) throw new PdError("person_not_found", `No person with id ${personId}.`);
-  const stored = storeEvidence(ctx, file, personId);
+  const stored = store();
   ctx.db.update(person).set({ idDocumentPath: stored }).where(eq(person.id, personId)).run();
   if (p.idDocumentPath) removeEvidence(ctx, p.idDocumentPath);
   audit(ctx.db, ctx.actor, "person.id_document.set", "person", personId);
   return { personId, hasIdDocument: true };
+}
+
+/** Decrypts the redacted ID on file so a person can look at it. Each look is logged. */
+export function readIdDocument(ctx: Context, personId: string): { bytes: Uint8Array; type: string } {
+  const p = ctx.db.select().from(person).where(eq(person.id, personId)).get();
+  if (!p) throw new PdError("person_not_found", `No person with id ${personId}.`);
+  if (!p.idDocumentPath) throw new PdError("id_document_not_found", "There's no redacted ID on file.");
+  const bytes = readEvidence(ctx, p.idDocumentPath, personId);
+  audit(ctx.db, ctx.actor, "person.id_document.view", "person", personId);
+  return { bytes, type: idFileType(bytes)?.type ?? "application/octet-stream" };
 }
 
 export function removeIdDocument(ctx: Context, personId: string) {

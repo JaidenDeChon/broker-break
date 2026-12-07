@@ -32,6 +32,7 @@ ENV NODE_ENV=production \
     PD_CLAUDE_TOKEN_FILE=/run/secrets/claude_token \
     PD_BROKERS_DIR=/app/brokers \
     PD_LISTEN_HOST=0.0.0.0 \
+    PD_CONTAINER=1 \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json AGENTS.md ./
@@ -47,7 +48,8 @@ RUN printf '#!/bin/sh\nexec bun /app/packages/cli/src/index.ts "$@"\n' > /usr/lo
  && mkdir -p /data \
  && chown bun:bun /data
 VOLUME /data
-EXPOSE 4321
+# 4321: the dashboard. 4322: one-time phone links for a redacted ID, open only while a link is.
+EXPOSE 4321 4322
 # Healthy once the dashboard answers (it waits for "pd init" on a first run).
 HEALTHCHECK --interval=1m --timeout=10s --start-period=30s \
   CMD ["bun", "-e", "fetch('http://127.0.0.1:4321/api/session').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]

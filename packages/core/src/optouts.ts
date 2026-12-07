@@ -130,7 +130,7 @@ export function idPermissionMessage(brokerName: string, hasId: boolean): string 
     `${brokerName} wants a copy of a photo ID before it removes this listing.`,
     hasId
       ? "Answer yes to send the redacted ID on file, or no to skip this site."
-      : "There's no redacted ID on file yet. Add one with `pd person id set <person> --file <path>`, then answer yes, or answer no to skip this site.",
+      : "There's no redacted ID on file yet: a photo of a driver's license or state ID with the ID number, address and barcode covered. Add one from the person's details on the dashboard (you can take the photo with your phone), then answer yes, or answer no to skip this site.",
     'You can let Broker Break send the redacted ID without asking: turn on the "optout.send_id_without_asking" setting.',
   ].join(" ");
 }
@@ -241,7 +241,8 @@ export function dueOptOuts(
           skipped.push({
             personId: p.id,
             broker: b.slug,
-            reason: "needs a redacted ID on file; add one with pd person id set",
+            reason:
+              "needs a redacted ID on file; add one from the person's details on the dashboard or with pd person id set",
           });
           continue;
         }

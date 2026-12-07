@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Loading, Page } from "../components/page";
+import { RedactedIdPanel } from "../components/redacted-id/redacted-id-panel";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
@@ -57,7 +58,7 @@ const SETTING_TEXT: Record<string, { title: string; help: string }> = {
   },
   "optout.send_id_without_asking": {
     title: "Send the redacted ID without asking",
-    help: "Some sites want an ID. Off: you're asked each time. On: the redacted ID on file is sent when a site asks.",
+    help: "A few sites want a photo of a driver's license or state ID, with the ID number, address and barcode covered, before they remove a listing. Off: you're asked each time. On: the redacted ID on file is sent when a site asks. Add one with a person's redacted ID button below.",
   },
   "agent.on_host": {
     title: "Run the agent on my computer",
@@ -277,6 +278,7 @@ function AddPerson({ jurisdictions }: { jurisdictions: Jurisdiction[] }) {
 function PersonRow({ p }: { p: Person }) {
   const [showDetails, setShowDetails] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [showId, setShowId] = useState(false);
   const [rows, setRows] = useState<{ kind: IdentifierKind; value: string }[]>([]);
   // Showing values decrypts them, which is logged, so it happens only on request.
   const detail = useReveal<PersonDetail>(showDetails ? `/people/${p.id}?reveal=1` : null);
@@ -306,6 +308,9 @@ function PersonRow({ p }: { p: Person }) {
           <Button size="sm" variant="outline" onClick={() => setShowDetails(!showDetails)}>
             {showDetails ? "Hide details" : "Show details"}
           </Button>
+          <Button size="sm" variant="outline" aria-expanded={showId} onClick={() => setShowId(!showId)}>
+            {p.hasIdDocument ? "Redacted ID" : "Add redacted ID"}
+          </Button>
           <Button
             size="sm"
             variant="outline"
@@ -332,6 +337,11 @@ function PersonRow({ p }: { p: Person }) {
           <Button size="sm" variant="ghost" onClick={() => setConfirmRemove(false)}>
             Keep
           </Button>
+        </div>
+      ) : null}
+      {showId ? (
+        <div className="rounded-lg border p-3">
+          <RedactedIdPanel person={p} />
         </div>
       ) : null}
       {showDetails && detail.data ? (
