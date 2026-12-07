@@ -58,6 +58,8 @@ The dashboard only answers on this computer. It's not reachable from your networ
 
 The first visit to http://localhost:4321 shows a short notice about what the app does and what it holds. Then it asks you to choose a dashboard password of at least 10 characters. The password protects the dashboard. It isn't the vault key, so changing it doesn't touch your data.
 
+Once the password is set, you can also sign in with a passkey (your fingerprint, face or device PIN). Add one under **Settings > Signing in**; it asks for the password again first. The password keeps working beside any passkeys, and removing a passkey there signs out the browsers that used it. Changing the password with `pd dashboard password` removes every passkey, so if someone else ever learned the password, changing it takes the dashboard back. Passkeys work at `localhost`, not at `127.0.0.1`, and a passkey made at one address only works at that address.
+
 ## Add people
 
 Open **Campaign** and use **Add someone**:
@@ -347,7 +349,7 @@ The installer rebuilds the app and restarts it. Database changes apply on their 
 
 - **"Docker is installed but not running":** start Docker Desktop and wait until it says it's running. On Linux, run `sudo systemctl start docker`, and add yourself to the `docker` group so `docker` works without `sudo`.
 - **The dashboard doesn't load:** run `docker compose ps` to see whether the app is up, and `docker compose logs app` to see why not. Before setup is finished, the log says it's waiting for `pd init`. The installer runs it.
-- **Forgot the dashboard password:** set a new one. This signs out every browser:
+- **Forgot the dashboard password:** set a new one. This signs out every browser and removes every passkey:
 
   ```sh
   read -rs pw && printf '%s' "$pw" | docker compose exec -T app pd dashboard password

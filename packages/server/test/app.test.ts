@@ -17,6 +17,7 @@ import { quietMonitoring } from "../../core/test/helpers";
 import { createApp } from "../src/app";
 import { Sessions, setPassword } from "../src/auth";
 import { startScheduler, tick } from "../src/scheduler";
+import { SoftPasskey } from "./authenticator";
 
 let root: string;
 let ctx: Context;
@@ -69,14 +70,15 @@ function client(app = createApp(ctx)) {
   return {
     call,
     // biome-ignore lint/suspicious/noExplicitAny: test responses are checked field by field
-    json: async (method: string, path: string, body?: unknown): Promise<any> => (await call(method, path, body)).json(),
+    json: async (method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<any> =>
+      (await call(method, path, body, headers)).json(),
   };
 }
 
 describe("dashboard API", () => {
   test("first run: set a password, then everything needs the session", async () => {
     const c = client();
-    expect(await c.json("GET", "/api/session")).toEqual({ signedIn: false, needsPassword: true });
+    expect(await c.json("GET", "/api/session")).toEqual({ signedIn: false, needsPassword: true, hasPasskeys: false });
     expect((await c.call("GET", "/api/people")).status).toBe(401);
     expect((await c.call("POST", "/api/setup", { password: "short" })).status).toBe(400);
     expect((await c.call("POST", "/api/setup", { password: "correct horse battery" })).status).toBe(200);
@@ -159,6 +161,93 @@ describe("dashboard API", () => {
     expect(codes.filter((c) => c === "bad_password")).toHaveLength(5);
     expect(codes.filter((c) => c === "locked")).toHaveLength(2);
     await expect(s.login("correct horse battery")).rejects.toThrow("Too many tries");
+  });
+
+  test("passkeys: added with the password again, then sign in without it", async () => {
+    const origin = { Origin: "http://localhost:4321" };
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const key = new SoftPasskey();
+
+    // Adding one asks for the password again.
+    const wrong = await c.call("POST", "/api/passkeys/options", { password: "wrong password!" }, origin);
+    expect(wrong.status).toBe(400);
+    const opts = await c.json("POST", "/api/passkeys/options", { password: "correct horse battery" }, origin);
+    expect(opts.rp.id).toBe("localhost");
+    expect(opts.authenticatorSelection.userVerification).toBe("required");
+    const reg = { name: "Laptop", response: await key.register(opts) };
+    expect((await c.call("POST", "/api/passkeys", reg, origin)).status).toBe(200);
+    // A challenge is used once.
+    const again = await c.call("POST", "/api/passkeys", reg, origin);
+    expect(again.status).toBe(400);
+    const list = await c.json("GET", "/api/passkeys");
+    expect(list).toEqual([
+      { id: key.credentialId, name: "Laptop", rpId: "localhost", createdAt: expect.any(String), lastUsedAt: null },
+    ]);
+    expect(JSON.stringify(list)).not.toContain("publicKey");
+
+    // Sign in from another browser with just the passkey.
+    const other = client();
+    expect((await other.json("GET", "/api/session")).hasPasskeys).toBe(true);
+    // Only passkeys made at this host name can sign in here.
+    expect((await other.json("GET", "/api/session", undefined, { Host: "127.0.0.1:4321" })).hasPasskeys).toBe(false);
+    const signIn = await other.json("POST", "/api/passkey/options", {}, origin);
+    const res = await other.call("POST", "/api/passkey/login", { response: await key.signIn(signIn) }, origin);
+    expect(res.status).toBe(200);
+    expect((await other.call("GET", "/api/people")).status).toBe(200);
+    expect((await c.json("GET", "/api/passkeys"))[0].lastUsedAt).toEqual(expect.any(String));
+
+    // The same answer can't be replayed.
+    const replay = client();
+    const reused = await replay.call("POST", "/api/passkey/login", { response: await key.signIn(signIn) }, origin);
+    expect(reused.status).toBe(400);
+    expect((await replay.call("GET", "/api/people")).status).toBe(401);
+
+    // Removing the passkey ends the sessions it started; the password one stays.
+    expect((await c.call("DELETE", `/api/passkeys/${key.credentialId}`)).status).toBe(200);
+    expect((await other.call("GET", "/api/people")).status).toBe(401);
+    expect((await c.call("GET", "/api/people")).status).toBe(200);
+
+    // A new password removes every passkey, so whoever knew the old one is out.
+    const second = new SoftPasskey();
+    const opts2 = await c.json("POST", "/api/passkeys/options", { password: "correct horse battery" }, origin);
+    await c.call("POST", "/api/passkeys", { name: "Phone", response: await second.register(opts2) }, origin);
+    expect(await c.json("GET", "/api/passkeys")).toHaveLength(1);
+    await setPassword({ ...ctx, actor: "cli" }, "a brand new password");
+    await c.call("POST", "/api/login", { password: "a brand new password" });
+    expect(await c.json("GET", "/api/passkeys")).toEqual([]);
+  });
+
+  test("passkeys refuse other origins, IP addresses, unverified users and unknown keys", async () => {
+    const origin = { Origin: "http://localhost:4321" };
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const pw = { password: "correct horse battery" };
+    const ip = await c.json("POST", "/api/passkeys/options", pw, { Origin: "http://127.0.0.1:4321" });
+    expect(ip.error.code).toBe("passkey_ip");
+
+    // Signed at another origin than the one it was sent from.
+    const stray = new SoftPasskey("http://localhost:9999");
+    let opts = await c.json("POST", "/api/passkeys/options", pw, origin);
+    expect(
+      (await c.call("POST", "/api/passkeys", { name: "x", response: await stray.register(opts) }, origin)).status,
+    ).toBe(400);
+
+    // No user verification (no fingerprint or PIN): refused.
+    const lax = new SoftPasskey(undefined, false);
+    opts = await c.json("POST", "/api/passkeys/options", pw, origin);
+    expect(
+      (await c.call("POST", "/api/passkeys", { name: "x", response: await lax.register(opts) }, origin)).status,
+    ).toBe(400);
+
+    // A key this dashboard never saw.
+    const stranger = new SoftPasskey();
+    await stranger.register({ challenge: "x", rp: { id: "localhost" } });
+    const anon = client();
+    const signIn = await anon.json("POST", "/api/passkey/options", {}, origin);
+    const res = await anon.json("POST", "/api/passkey/login", { response: await stranger.signIn(signIn) }, origin);
+    expect(res.error.code).toBe("passkey_failed");
+    expect(await c.json("GET", "/api/passkeys")).toEqual([]);
   });
 
   test("people, listings, the drawer, evidence and tasks", async () => {
