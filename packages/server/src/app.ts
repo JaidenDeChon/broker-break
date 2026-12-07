@@ -7,6 +7,7 @@ import {
   addPerson,
   breachStatus,
   type Context,
+  clearPersonSetting,
   completeTask,
   createBackup,
   dashboardStats,
@@ -14,6 +15,9 @@ import {
   editPerson,
   evidenceFor,
   exposureTrend,
+  finishSetup,
+  forgetCredential,
+  forgetSavedAgent,
   freezeStatus,
   getDiscordSetup,
   getPerson,
@@ -29,19 +33,28 @@ import {
   listTasks,
   listUserSettings,
   PdError,
+  parseCredentialName,
   parseIdentifierKind,
   personReport,
   readEvidence,
   recentActivity,
   removeIdentifier,
+  removeMailbox,
   removePerson,
   resendTaskMessage,
+  saveCredential,
   setAgentConfig,
+  setDiscordSetup,
   setFrozen,
+  setMailbox,
   setOptOutEmail,
+  setSmsSetup,
   setUserSetting,
+  setupProgress,
   status,
   testAgent,
+  testDiscord,
+  useSavedAgent,
 } from "@broker-break/core";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { Hono, type Context as HonoContext } from "hono";
@@ -122,6 +135,16 @@ const AgentBody = z.object({
   baseUrl: z.string().max(500).optional(),
   apiKey: z.string().max(4096).optional(),
   clearKey: z.boolean().optional(),
+});
+const CredentialBody = z.object({ value: z.string().max(4096) });
+const DiscordBody = z.object({ channelId: z.string().max(30), allowedUserIds: z.array(z.string().max(30)).max(20) });
+const SmsBody = z.object({ from: z.string().max(20), to: z.array(z.string().max(20)).max(10) });
+const MailboxBody = z.object({
+  host: z.string().max(253),
+  port: z.number().int(),
+  user: z.string().max(320),
+  password: z.string().max(1024),
+  secure: z.boolean(),
 });
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
@@ -302,6 +325,9 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     const b = await body(c, IdentifierBody);
     return c.json(addIdentifier(ctx, c.req.param("id"), { ...b, kind: parseIdentifierKind(b.kind) }), 201);
   });
+  // The opt-out inbox: read for confirmation emails only. The password is sealed and never sent back.
+  api.put("/people/:id/mailbox", async (c) => c.json(setMailbox(ctx, c.req.param("id"), await body(c, MailboxBody))));
+  api.delete("/people/:id/mailbox", (c) => c.json(removeMailbox(ctx, c.req.param("id"))));
   api.delete("/people/:id/identifiers/:identifierId", (c) =>
     c.json(removeIdentifier(ctx, c.req.param("id"), c.req.param("identifierId"))),
   );
@@ -351,6 +377,21 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     const { value, person } = await body(c, SettingBody);
     return c.json(setUserSetting(ctx, c.req.param("key"), String(value), person ?? ""));
   });
+  // A person's own value goes, so they follow the household's again.
+  api.delete("/settings/:key", (c) => c.json(clearPersonSetting(ctx, c.req.param("key"), c.req.query("person") ?? "")));
+
+  /* First-time setup and the optional services -------------------------- */
+
+  api.get("/setup/progress", (c) => c.json(setupProgress(ctx)));
+  api.post("/setup/finish", (c) => c.json(finishSetup(ctx)));
+  // Pasted once and sealed; no route sends a credential back, only where it came from.
+  api.put("/credentials/:name", async (c) =>
+    c.json(saveCredential(ctx, parseCredentialName(c.req.param("name")), (await body(c, CredentialBody)).value)),
+  );
+  api.delete("/credentials/:name", (c) => c.json(forgetCredential(ctx, parseCredentialName(c.req.param("name")))));
+  api.put("/discord", async (c) => c.json(setDiscordSetup(ctx, await body(c, DiscordBody))));
+  api.post("/discord/test", async (c) => c.json(await testDiscord(ctx)));
+  api.put("/sms", async (c) => c.json(setSmsSetup(ctx, await body(c, SmsBody))));
 
   /* The agent's AI ---------------------------------------------------- */
 
@@ -358,6 +399,8 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // The key comes in once and is sealed; no route ever sends it back.
   api.put("/agent", async (c) => c.json(setAgentConfig(ctx, await body(c, AgentBody))));
   api.post("/agent/test", async (c) => c.json(await testAgent(ctx)));
+  api.post("/agent/saved/:id/use", (c) => c.json(useSavedAgent(ctx, c.req.param("id"))));
+  api.delete("/agent/saved/:id", (c) => c.json(forgetSavedAgent(ctx, c.req.param("id"))));
 
   app.route("/api", api);
 

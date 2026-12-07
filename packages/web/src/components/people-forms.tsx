@@ -1,24 +1,14 @@
 import { Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
-import { Loading, Page } from "../components/page";
-import { Badge } from "../components/ui/badge";
-import { Button } from "../components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
-import { Checkbox, FormError, Input, Label, Select } from "../components/ui/form";
-import {
-  api,
-  type IdentifierKind,
-  type Jurisdiction,
-  type Person,
-  type PersonDetail,
-  type Setting,
-  useApi,
-  useChange,
-  useReveal,
-} from "../lib/api";
+import { api, type IdentifierKind, type Jurisdiction, type PersonDetail, type Setting, useChange } from "../lib/api";
 import { humanize } from "../lib/utils";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Checkbox, FormError, Input, Label, Select } from "./ui/form";
 
-const KINDS: { kind: IdentifierKind; label: string; placeholder: string }[] = [
+/** Forms for people and their campaign settings, shared by the People pages and the setup wizard. */
+
+export const KINDS: { kind: IdentifierKind; label: string; placeholder: string }[] = [
   { kind: "name", label: "Full name", placeholder: "Jane Q. Doe" },
   { kind: "alias", label: "Other name", placeholder: "Jane Smith" },
   { kind: "city", label: "City", placeholder: "Tempe, AZ" },
@@ -28,7 +18,7 @@ const KINDS: { kind: IdentifierKind; label: string; placeholder: string }[] = [
   { kind: "dob", label: "Date of birth", placeholder: "1980-04-12" },
   { kind: "relative", label: "Relative", placeholder: "John Doe" },
 ];
-const kindLabel = (k: string) => KINDS.find((x) => x.kind === k)?.label ?? humanize(k);
+export const kindLabel = (k: string) => KINDS.find((x) => x.kind === k)?.label ?? humanize(k);
 
 function Usage({ level }: { level: string }) {
   return <Badge className="border-muted-foreground text-muted-foreground">Token usage: {level}</Badge>;
@@ -53,7 +43,7 @@ const SETTING_TEXT: Record<string, { title: string; help: string }> = {
   },
   "frequency.breach_check_days": {
     title: "Check for data breaches",
-    help: "How often to check everyone's email addresses with Have I Been Pwned. Needs an HIBP key in secrets/hibp_key; no agent runs.",
+    help: "How often to check everyone's email addresses with Have I Been Pwned. Needs an HIBP key (Settings > Breach watch); no agent runs.",
   },
   "optout.send_id_without_asking": {
     title: "Send the redacted ID without asking",
@@ -76,10 +66,16 @@ const every = (days: number) =>
           ? "Every month"
           : `Every ${days} days`;
 
-function SettingRow({ s }: { s: Setting }) {
-  const save = useChange((value: number | boolean) => api(`/settings/${s.key}`, { method: "PUT", body: { value } }));
+export function SettingRow({ s, person }: { s: Setting; person?: string }) {
+  const save = useChange((value: number | boolean) =>
+    api(`/settings/${s.key}`, { method: "PUT", body: { value, ...(person ? { person } : {}) } }),
+  );
+  const reset = useChange(() =>
+    api(`/settings/${s.key}?person=${encodeURIComponent(person ?? "")}`, { method: "DELETE" }),
+  );
   const text = SETTING_TEXT[s.key] ?? { title: s.key, help: "" };
-  const id = `setting-${s.key}`;
+  const id = `setting-${s.key}${person ? `-${person}` : ""}`;
+  const own = person && "overridden" in s && s.overridden;
   return (
     <div className="flex flex-col gap-2 border-b py-4 last:border-b-0">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -89,6 +85,22 @@ function SettingRow({ s }: { s: Setting }) {
             {text.help}
           </p>
           {"off" in s && s.off ? <p className="text-sm font-medium">{s.off}</p> : null}
+          {person ? (
+            <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+              {own ? "Their own setting." : "Same as everyone (the household setting)."}
+              {own ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 px-2"
+                  disabled={reset.isPending}
+                  onClick={() => reset.mutate(undefined)}
+                >
+                  Use the household setting
+                </Button>
+              ) : null}
+            </p>
+          ) : null}
         </div>
         {"choices" in s && s.choices ? (
           <div className="flex items-center gap-3">
@@ -121,21 +133,23 @@ function SettingRow({ s }: { s: Setting }) {
           </div>
         )}
       </div>
-      <FormError error={save.error} />
+      <FormError error={save.error ?? reset.error} />
     </div>
   );
 }
 
-function IdentifierInputs({
+export function IdentifierInputs({
   rows,
   onChange,
+  legend = "What to search for",
 }: {
   rows: { kind: IdentifierKind; value: string }[];
   onChange: (rows: { kind: IdentifierKind; value: string }[]) => void;
+  legend?: string;
 }) {
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 text-sm font-medium">What to search for</legend>
+      <legend className="mb-1 text-sm font-medium">{legend}</legend>
       {rows.map((r, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: rows are edited in place and have no id yet
         <div key={i} className="flex gap-2">
@@ -183,7 +197,13 @@ function IdentifierInputs({
   );
 }
 
-function AddPerson({ jurisdictions }: { jurisdictions: Jurisdiction[] }) {
+export function AddPerson({
+  jurisdictions,
+  onAdded,
+}: {
+  jurisdictions: Jurisdiction[];
+  onAdded?: (p: PersonDetail) => void;
+}) {
   const [name, setName] = useState("");
   const [state, setState] = useState("AZ");
   const [consent, setConsent] = useState(false);
@@ -192,7 +212,7 @@ function AddPerson({ jurisdictions }: { jurisdictions: Jurisdiction[] }) {
     { kind: "name", value: "" },
     { kind: "city", value: "" },
   ]);
-  const add = useChange((body: unknown) => api("/people", { method: "POST", body }));
+  const add = useChange((body: unknown) => api<PersonDetail>("/people", { method: "POST", body }));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     add.mutate(
@@ -204,7 +224,8 @@ function AddPerson({ jurisdictions }: { jurisdictions: Jurisdiction[] }) {
         ...(optOutEmail.trim() ? { optOutEmail: optOutEmail.trim() } : {}),
       },
       {
-        onSuccess: () => {
+        onSuccess: (p) => {
+          onAdded?.(p);
           setName("");
           setConsent(false);
           setOptOutEmail("");
@@ -264,167 +285,5 @@ function AddPerson({ jurisdictions }: { jurisdictions: Jurisdiction[] }) {
         Add person
       </Button>
     </form>
-  );
-}
-
-function PersonRow({ p }: { p: Person }) {
-  const [showDetails, setShowDetails] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  const [rows, setRows] = useState<{ kind: IdentifierKind; value: string }[]>([]);
-  // Showing values decrypts them, which is logged, so it happens only on request.
-  const detail = useReveal<PersonDetail>(showDetails ? `/people/${p.id}?reveal=1` : null);
-  const edit = useChange((body: unknown) => api(`/people/${p.id}`, { method: "PATCH", body }));
-  const remove = useChange(() => api(`/people/${p.id}`, { method: "DELETE" }));
-  // The shown details are refetched after a change to them (a reveal isn't refetched on its own).
-  const dropIdentifier = useChange(async (id: string) => {
-    await api(`/people/${p.id}/identifiers/${id}`, { method: "DELETE" });
-    await detail.refetch();
-  });
-  const addIdentifiers = useChange(async (list: { kind: IdentifierKind; value: string }[]) => {
-    for (const i of list) await api(`/people/${p.id}/identifiers`, { method: "POST", body: i });
-    await detail.refetch();
-  });
-  return (
-    <li className="flex flex-col gap-3 border-b py-4 last:border-b-0">
-      <div className="flex flex-wrap items-center gap-3">
-        <h3 className="font-semibold">{p.displayName}</h3>
-        <span className="text-sm text-muted-foreground">{p.jurisdiction}</span>
-        {!p.active ? <Badge>Paused</Badge> : null}
-        <span className="text-sm text-muted-foreground">
-          {Object.entries(p.identifierCounts)
-            .map(([k, n]) => `${n} ${kindLabel(k).toLowerCase()}`)
-            .join(", ") || "Nothing to search for yet"}
-        </span>
-        <div className="ml-auto flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => setShowDetails(!showDetails)}>
-            {showDetails ? "Hide details" : "Show details"}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => edit.mutate({ active: !p.active })}
-            disabled={edit.isPending}
-          >
-            {p.active ? "Pause" : "Resume"}
-          </Button>
-          <Button size="sm" variant="destructive" onClick={() => setConfirmRemove(true)}>
-            Remove
-          </Button>
-        </div>
-      </div>
-      <FormError error={edit.error ?? remove.error ?? dropIdentifier.error ?? addIdentifiers.error} />
-      {confirmRemove ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-md border border-destructive p-3 text-sm"
-        >
-          Remove {p.displayName}? This deletes everything stored about them, including screenshots. It can't be undone.
-          <Button size="sm" variant="destructive" onClick={() => remove.mutate(undefined)} disabled={remove.isPending}>
-            Yes, remove
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setConfirmRemove(false)}>
-            Keep
-          </Button>
-        </div>
-      ) : null}
-      {showDetails && detail.data ? (
-        <div className="flex flex-col gap-3">
-          <ul className="flex flex-col gap-1 text-sm">
-            {detail.data.identifiers.map((i) => (
-              <li key={i.id} className="flex items-center gap-3">
-                <span className="w-32 text-muted-foreground">{kindLabel(i.kind)}</span>
-                <span>{"value" in i ? i.value : null}</span>
-                {!i.current ? <Badge>Past</Badge> : null}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`Remove ${kindLabel(i.kind).toLowerCase()} ${"value" in i ? i.value : ""}`.trim()}
-                  onClick={() => dropIdentifier.mutate(i.id)}
-                >
-                  <Trash2 aria-hidden />
-                </Button>
-              </li>
-            ))}
-          </ul>
-          <IdentifierInputs rows={rows} onChange={setRows} />
-          {rows.length ? (
-            <Button
-              size="sm"
-              className="self-start"
-              disabled={addIdentifiers.isPending}
-              onClick={() =>
-                addIdentifiers.mutate(
-                  rows.filter((r) => r.value.trim()),
-                  { onSuccess: () => setRows([]) },
-                )
-              }
-            >
-              Save new details
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
-export function CampaignPage() {
-  const people = useApi<Person[]>("/people");
-  const settings = useApi<Setting[]>("/settings");
-  const jurisdictions = useApi<Jurisdiction[]>("/jurisdictions");
-  return (
-    <Page
-      title="Campaign"
-      intro="Who to protect, where they live, and how often to check. More frequent checks find things sooner and use more tokens."
-    >
-      <Card>
-        <CardHeader>
-          <CardTitle>How often to check</CardTitle>
-          <CardDescription>These apply to everyone in the household.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {settings.data ? (
-            settings.data.map((s) => <SettingRow key={s.key} s={s} />)
-          ) : (
-            <Loading error={settings.error} />
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>People</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {!people.data ? (
-            <Loading error={people.error} />
-          ) : people.data.length === 0 ? (
-            <p className="text-muted-foreground">Nobody yet.</p>
-          ) : (
-            <ul>
-              {people.data.map((p) => (
-                <PersonRow key={p.id} p={p} />
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Add someone</CardTitle>
-          <CardDescription>
-            Searching starts on the next check. Their details are encrypted on this computer.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {jurisdictions.data ? (
-            <AddPerson jurisdictions={jurisdictions.data} />
-          ) : (
-            <Loading error={jurisdictions.error} />
-          )}
-        </CardContent>
-      </Card>
-    </Page>
   );
 }

@@ -31,6 +31,9 @@ export type Setting = Out<typeof core.listUserSettings>[number];
 export type ActivityEvent = Out<typeof core.recentActivity>[number];
 export type FreezeRow = Out<typeof core.freezeStatus>[number];
 export type PersonReport = Out<typeof core.personReport>;
+export type SetupProgress = Out<typeof core.setupProgress>;
+export type SavedAgent = AgentInfo["saved"][number];
+export type CredentialName = core.CredentialName;
 export type ListingStatus = core.schema.ListingStatus;
 export type IdentifierKind = core.schema.IdentifierKind;
 

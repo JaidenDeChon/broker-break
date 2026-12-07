@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { BellRing, Clock3, Play, ShieldCheck, TriangleAlert } from "lucide-react";
+import { BellRing, Clock3, Play, ShieldCheck, TriangleAlert, UserPlus, Wand2 } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { Loading, Page } from "../components/page";
@@ -11,6 +11,7 @@ import { FormError } from "../components/ui/form";
 import { AgentHealth, KpiTile, Pipeline, Rechecks, TopBrokers, Widget } from "../components/widgets";
 import { api, type PersonCard, type Stats, type Status, type Task, type Trend, useApi, useChange } from "../lib/api";
 import { useNames } from "../lib/people";
+import { useSetupWizard } from "../lib/setup";
 
 // Recharts is most of the bundle's weight; it loads after the rest of the page.
 const TrendChart = lazy(() => import("../components/charts").then((m) => ({ default: m.TrendChart })));
@@ -91,8 +92,49 @@ function AgentChip() {
   );
 }
 
+/** Before anyone is added: nothing to show yet, so only the way in. */
+function EmptyOverview() {
+  const wizard = useSetupWizard();
+  return (
+    <Page title="Overview">
+      <div
+        role="status"
+        className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/40 bg-primary-soft p-4 text-sm"
+      >
+        <UserPlus aria-hidden className="size-5 shrink-0 text-primary" />
+        <span className="flex-1">
+          <span className="font-semibold">No one is being protected yet.</span> Add the first person to start searching.
+        </span>
+        <Button asChild size="sm" variant="outline">
+          <Link to="/people" hash="add">
+            Add someone
+          </Link>
+        </Button>
+      </div>
+      <section className="flex flex-1 flex-col items-center justify-center gap-4 rounded-2xl border border-dashed px-6 py-20 text-center">
+        <span className="flex size-14 items-center justify-center rounded-2xl bg-brand text-primary-foreground shadow-md">
+          <Wand2 aria-hidden className="size-7" />
+        </span>
+        <h2 className="text-2xl font-semibold tracking-tight">Let's get you set up</h2>
+        <p className="max-w-md text-muted-foreground">
+          A few short steps: pick the AI that does the work, add the people you're protecting, and choose how you'd like
+          to hear about steps that need you. Charts and progress show up here once searching starts.
+        </p>
+        <Button size="default" onClick={() => wizard.open()}>
+          <Wand2 aria-hidden /> Start setup
+        </Button>
+      </section>
+    </Page>
+  );
+}
+
 export function OverviewPage() {
   const cards = useApi<PersonCard[]>("/overview");
+  if (cards.data?.length === 0) return <EmptyOverview />;
+  return <HouseholdOverview cards={cards} />;
+}
+
+function HouseholdOverview({ cards }: { cards: ReturnType<typeof useApi<PersonCard[]>> }) {
   const tasks = useApi<Task[]>("/tasks");
   const stats = useApi<Stats>("/stats");
   const { personName } = useNames();
@@ -162,16 +204,6 @@ export function OverviewPage() {
       <h2 className="text-lg font-semibold">People</h2>
       {!cards.data ? (
         <Loading error={cards.error} />
-      ) : cards.data.length === 0 ? (
-        <Card>
-          <CardContent className="pt-4">
-            Nobody is being protected yet.{" "}
-            <Link to="/campaign" className="text-primary underline">
-              Add someone on the Campaign page
-            </Link>
-            .
-          </CardContent>
-        </Card>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {cards.data.map((p) => (
@@ -179,7 +211,7 @@ export function OverviewPage() {
               <Card>
                 <CardHeader>
                   <CardTitle>
-                    <Link to="/board" search={{ person: p.id }} className="hover:underline">
+                    <Link to="/people/$personId" params={{ personId: p.id }} className="hover:underline">
                       {p.displayName}
                     </Link>
                   </CardTitle>

@@ -1,15 +1,17 @@
 import { useMutation } from "@tanstack/react-query";
-import { Download, LogOut } from "lucide-react";
+import { Download, LogOut, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { AgentSetup } from "../components/agent-setup";
 import { FirstRunNotice } from "../components/first-run-notice";
-import { Page } from "../components/page";
+import { BreachWatchSetup, DiscordSetup, SmsSetup } from "../components/integrations";
+import { Loading, Page } from "../components/page";
 import { PasskeysCard } from "../components/passkeys-card";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
-import { api, type Status, useApi } from "../lib/api";
+import { api, type SetupProgress, type Status, useApi } from "../lib/api";
 import { endSession } from "../lib/query";
+import { useSetupWizard } from "../lib/setup";
 import { applyTheme, currentTheme, THEMES, type ThemeId } from "../lib/themes";
 import { cn } from "../lib/utils";
 
@@ -55,12 +57,57 @@ function ThemePicker() {
   );
 }
 
+/** Discord, text messages and breach watch: the same forms as the setup guide. */
+function Services() {
+  const progress = useApi<SetupProgress>("/setup/progress");
+  if (!progress.data) return <Loading error={progress.error} />;
+  const p = progress.data;
+  return (
+    <>
+      <Card id="discord" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>Discord</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <DiscordSetup key={p.discord.channelId ?? ""} progress={p.discord} />
+        </CardContent>
+      </Card>
+      <Card id="sms" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>Text messages</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <SmsSetup key={p.sms.from ?? ""} progress={p.sms} />
+        </CardContent>
+      </Card>
+      <Card id="breaches" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>Breach watch</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <BreachWatchSetup progress={p.breachWatch} />
+        </CardContent>
+      </Card>
+    </>
+  );
+}
+
 export function SettingsPage() {
   const status = useApi<Status>("/status");
+  const wizard = useSetupWizard();
   const signOut = useMutation({ mutationFn: () => api("/logout", { method: "POST" }), onSuccess: endSession });
   return (
-    <Page title="Settings">
+    <Page
+      title="Settings"
+      actions={
+        <Button variant="outline" onClick={() => wizard.open()}>
+          <Wand2 aria-hidden /> Setup guide
+        </Button>
+      }
+    >
       <AgentSetup />
+
+      <Services />
 
       <PasskeysCard />
 

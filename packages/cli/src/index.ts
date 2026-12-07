@@ -24,6 +24,7 @@ import {
   getAgentConfig,
   getPerson,
   HUMAN_STEPS,
+  holdLease,
   type IdentifierInput,
   initialize,
   JOB_KINDS,
@@ -468,7 +469,7 @@ discordCmd
     run(async () => {
       const ctx = await context();
       queueHumanSteps(ctx);
-      return syncDiscord(ctx, restApi(readDiscordToken()));
+      return syncDiscord(ctx, restApi(readDiscordToken(ctx)));
     }),
   );
 
@@ -485,9 +486,15 @@ discordCmd
     let lastMail = 0;
     try {
       const ctx = await waitForContext(actor());
-      const api = restApi(readDiscordToken());
+      const api = restApi(readDiscordToken(ctx));
+      const owner = `cli:${process.pid}:${crypto.randomUUID()}`;
       for (;;) {
         try {
+          // The dashboard runs this bridge too once it's set up there; only one may at a time.
+          if (!holdLease(ctx, "discord", owner, every * 3)) {
+            await Bun.sleep(every);
+            continue;
+          }
           if (Date.now() - lastMail >= mailEvery) {
             lastMail = Date.now();
             await checkMail(ctx);
@@ -523,7 +530,7 @@ smsCmd
     run(async () => {
       const ctx = await context();
       queueHumanSteps(ctx);
-      return syncSms(ctx, twilioApi(readTwilioCredentials()));
+      return syncSms(ctx, twilioApi(readTwilioCredentials(ctx)));
     }),
   );
 
@@ -535,9 +542,14 @@ smsCmd
     const every = Math.max(15, Number(opts.interval) || 60) * 1000;
     try {
       const ctx = await waitForContext(actor());
-      const api = twilioApi(readTwilioCredentials());
+      const api = twilioApi(readTwilioCredentials(ctx));
+      const owner = `cli:${process.pid}:${crypto.randomUUID()}`;
       for (;;) {
         try {
+          if (!holdLease(ctx, "sms", owner, every * 3)) {
+            await Bun.sleep(every);
+            continue;
+          }
           queueHumanSteps(ctx);
           const r = await syncSms(ctx, api);
           if (r.sent || r.answered || r.failed) print({ at: new Date().toISOString(), ...r });
