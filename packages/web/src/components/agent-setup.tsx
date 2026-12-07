@@ -14,7 +14,7 @@ import { Loading } from "./page";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
-import { FormError, Input, Label, useFieldError } from "./ui/form";
+import { FormError, Input, Label, SavedSecret, useFieldError } from "./ui/form";
 
 type Provider = AgentProvider;
 
@@ -154,6 +154,8 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
   const [model, setModel] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
+  // A saved key shows as locked dots until Replace.
+  const [replacingKey, setReplacingKey] = useState(false);
   const current = info.data?.current;
   const providers: readonly Provider[] = info.data?.providers ?? [];
   const p = providers.find((x) => x.id === provider) ?? providers[0];
@@ -166,6 +168,7 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
     setModel(saved ? (current?.model ?? "") : "");
     setBaseUrl(saved ? (current?.baseUrl ?? "") : "");
     setApiKey("");
+    setReplacingKey(false);
   };
   // Start from what's saved, and again when that changes (a save, or a switch), but not when
   // only its status does, so an unsaved form survives toggling a setting elsewhere.
@@ -200,7 +203,12 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
     e.preventDefault();
     test.reset();
     // The key field empties once it's saved (the rest of the form follows what's saved).
-    save.mutate(undefined, { onSuccess: () => setApiKey("") });
+    save.mutate(undefined, {
+      onSuccess: () => {
+        setApiKey("");
+        setReplacingKey(false);
+      },
+    });
   };
 
   const description =
@@ -265,16 +273,34 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
                   {p.id === "claude" ? "Token or API key" : "API key"}
                   {p.key === "optional" ? " (optional)" : ""}
                 </Label>
-                <Input
-                  id={`${uid}agent-key`}
-                  {...invalid("apiKey")}
-                  type="password"
-                  value={apiKey}
-                  placeholder={keyOnFile ? "Saved. Leave empty to keep it." : (p.keyHint ?? "API key")}
-                  onChange={(e) => setApiKey(e.target.value.trim())}
-                  autoComplete="off"
-                />
-                <span className="text-xs text-muted-foreground">
+                <div className="flex gap-2">
+                  {keyOnFile && !replacingKey ? (
+                    <SavedSecret id={`${uid}agent-key`} aria-describedby={`${uid}agent-key-help`} />
+                  ) : (
+                    <Input
+                      id={`${uid}agent-key`}
+                      {...invalid("apiKey", `${uid}agent-key-help`)}
+                      type="password"
+                      value={apiKey}
+                      placeholder={p.keyHint ?? "API key"}
+                      onChange={(e) => setApiKey(e.target.value.trim())}
+                      autoComplete="off"
+                    />
+                  )}
+                  {keyOnFile ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        setReplacingKey(!replacingKey);
+                        setApiKey("");
+                      }}
+                    >
+                      {replacingKey ? "Keep saved" : "Replace"}
+                    </Button>
+                  ) : null}
+                </div>
+                <span id={`${uid}agent-key-help`} className="text-xs text-muted-foreground">
                   Stored encrypted with your other data, and never shown again.
                   {!sameAsSaved && current.keySaved
                     ? " The old provider's key stays with its saved setup, below, until you forget it."

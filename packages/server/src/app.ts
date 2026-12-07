@@ -21,6 +21,7 @@ import {
   forgetSavedAgent,
   freezeStatus,
   getDiscordSetup,
+  getInbox,
   getPerson,
   getSmsSetup,
   householdOverview,
@@ -56,6 +57,7 @@ import {
   setSmsSetup,
   setUserSetting,
   setupProgress,
+  smsNumbers,
   status,
   testAgent,
   testDiscord,
@@ -153,7 +155,7 @@ const MailboxBody = z.object({
   host: z.string().max(253),
   port: z.number().int(),
   user: z.string().max(320),
-  password: z.string().max(1024),
+  password: z.string().max(1024).optional(),
   secure: z.boolean(),
 });
 const PhoneLinkBody = z.object({ host: z.string().max(253).optional() });
@@ -340,6 +342,8 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // The opt-out inbox: read for confirmation emails only. The password is sealed and never sent back.
   api.put("/people/:id/mailbox", async (c) => c.json(setMailbox(ctx, c.req.param("id"), await body(c, MailboxBody))));
   api.delete("/people/:id/mailbox", (c) => c.json(removeMailbox(ctx, c.req.param("id"))));
+  // For the inbox form: the opt-out address and the inbox's server and user, logged. Never its password.
+  api.get("/people/:id/inbox", (c) => c.json(getInbox(ctx, c.req.param("id"))));
   api.delete("/people/:id/identifiers/:identifierId", (c) =>
     c.json(removeIdentifier(ctx, c.req.param("id"), c.req.param("identifierId"))),
   );
@@ -453,6 +457,8 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.put("/discord", async (c) => c.json(setDiscordSetup(ctx, await body(c, DiscordBody))));
   api.post("/discord/test", async (c) => c.json(await testDiscord(ctx)));
   api.put("/sms", async (c) => c.json(setSmsSetup(ctx, await body(c, SmsBody))));
+  // The household's numbers, for the form to show. Logged, since they're personal.
+  api.get("/sms/numbers", (c) => c.json(smsNumbers(ctx)));
 
   /* The agent's AI ---------------------------------------------------- */
 

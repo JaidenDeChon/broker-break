@@ -9,6 +9,23 @@ export const Input = ({ className, ...props }: ComponentProps<"input">) => (
   <input className={cn(field, className)} {...props} />
 );
 
+/**
+ * A saved secret (a key, token or password), as a locked field of dots. The
+ * browser never has the secret: the dots are a stand-in. Pair it with a
+ * Replace button that swaps in an empty Input.
+ */
+export const SavedSecret = ({ className, ...props }: Omit<ComponentProps<"input">, "value" | "type" | "onChange">) => (
+  <input
+    className={cn(field, "cursor-not-allowed", className)}
+    {...props}
+    type="password"
+    value="••••••••••••"
+    readOnly
+    disabled
+    autoComplete="off"
+  />
+);
+
 export const Textarea = ({ className, ...props }: ComponentProps<"textarea">) => (
   <textarea className={cn(field, "h-auto min-h-20 py-2", className)} {...props} />
 );

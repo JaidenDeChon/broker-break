@@ -6,6 +6,7 @@ import {
   addPerson,
   type Context,
   createBackup,
+  getMailbox,
   initialize,
   listPeople,
   nextJob,
@@ -288,6 +289,37 @@ describe("dashboard API", () => {
     );
     // An error that isn't about one field names none.
     expect((await c.json("GET", "/api/people/per_missing")).error.field).toBeUndefined();
+  });
+
+  test("forms get saved values back, but never a saved password", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const p = await c.json("POST", "/api/people", {
+      displayName: "Jane",
+      jurisdiction: "AZ",
+      consent: true,
+      optOutEmail: "jane.optout@example.com",
+    });
+    const box = { host: "imap.example.com", port: 993, user: "jane", password: "app-pass", secure: true };
+    await c.json("PUT", `/api/people/${p.id}/mailbox`, box);
+    const inbox = await c.json("GET", `/api/people/${p.id}/inbox`);
+    expect(inbox).toEqual({
+      optOutEmail: "jane.optout@example.com",
+      mailbox: { host: "imap.example.com", port: 993, user: "jane", secure: true },
+    });
+    const { password: _, ...noPassword } = box;
+    // Same server and user without a password keeps the saved one; a new server needs it again.
+    expect((await c.json("PUT", `/api/people/${p.id}/mailbox`, { ...noPassword, port: 143 })).hasMailbox).toBe(true);
+    expect(getMailbox(ctx, p.id)).toMatchObject({ port: 143, password: "app-pass" });
+    const moved = await c.json("PUT", `/api/people/${p.id}/mailbox`, { ...noPassword, host: "imap.evil.example" });
+    expect(moved.error.field).toBe("password");
+    expect(getMailbox(ctx, p.id)?.host).toBe("imap.example.com");
+
+    await c.json("PUT", "/api/sms", { from: "+16025550100", to: ["+16025550101"] });
+    expect(await c.json("GET", "/api/sms/numbers")).toEqual(["+16025550101"]);
+    const actions = recentActivity(ctx, { limit: 50 }).map((e) => e.action);
+    expect(actions).toContain("person.inbox.reveal");
+    expect(actions).toContain("sms.numbers.reveal");
   });
 
   test("people, listings, the drawer, evidence and tasks", async () => {
