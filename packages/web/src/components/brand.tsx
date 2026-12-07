@@ -15,8 +15,8 @@ export function BrandMark({ className }: { className?: string }) {
           <stop offset="1" stopColor="var(--brand-to)" />
         </linearGradient>
       </defs>
-      <rect width="32" height="32" rx="9" fill={`url(#${id}-fill)`} />
-      <rect x="0.5" y="0.5" width="31" height="31" rx="8.5" fill="none" stroke="white" strokeOpacity="0.18" />
+      <rect width="32" height="32" rx="7" fill={`url(#${id}-fill)`} />
+      <rect x="0.5" y="0.5" width="31" height="31" rx="6.5" fill="none" stroke="white" strokeOpacity="0.18" />
       {/* One chain link, snapped through the middle, tilted on the diagonal. */}
       <g
         transform="rotate(-45 16 16)"
