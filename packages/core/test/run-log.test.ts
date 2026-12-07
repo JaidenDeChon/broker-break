@@ -67,6 +67,7 @@ describe("run log", () => {
       ),
     ).toBe("Searching for [name] [name] ([email]), [phone], born [birth date] in [city]. Also Q. Janet stays.");
     expect(redact("https://site.test/jane-example")).toBe("https://site.test/[name]-[name]");
+    expect(redact("?name=Jane%20Example&age=36")).toBe("?name=[name]%20[name]&age=36");
   });
 
   test("Claude Code's stream becomes a log, each job's steps under it, with live tokens", () => {

@@ -502,8 +502,11 @@ const LABELS: Record<IdentifierKind, string> = {
 };
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** Not a letter or digit on either side, so "Al" doesn't blank part of "Also". */
-const whole = (p: string) => `(?<![\\p{L}\\p{N}])${p}(?![\\p{L}\\p{N}])`;
+/**
+ * Not a letter or digit on either side, so "Al" doesn't blank part of "Also".
+ * A digit that ends a URL escape (the 0 of "%20") doesn't count.
+ */
+const whole = (p: string) => `(?<!(?<!%[0-9A-Fa-f])[\\p{L}\\p{N}])${p}(?![\\p{L}\\p{N}])`;
 const MONTHS = [
   "January",
   "February",
