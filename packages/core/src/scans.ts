@@ -108,7 +108,7 @@ export function pendingRechecks(ctx: Context, where?: { personId: string; broker
 }
 
 /** Pending rechecks whose date has passed. */
-function dueRechecks(ctx: Context, now: Date, where?: { personId: string; brokerSlug: string }) {
+export function dueRechecks(ctx: Context, now: Date, where?: { personId: string; brokerSlug: string }) {
   const at = now.toISOString();
   return pendingRechecks(ctx, where).filter((r) => r.request.dueBy! <= at);
 }
@@ -243,20 +243,22 @@ export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): 
   );
 }
 
-export function buildScanJob(ctx: Context, c: ScanCandidate, id: string, now: Date): ScanJob {
-  const entry = entryOf(c.broker);
-  const ids = identifiersFor(ctx, c.personId);
-  const { names, cities } = searchTerms(ids);
-  const by = new Set(entry.search?.by ?? []);
-  const phones = by.has("phone") ? ids.filter((i) => i.kind === "phone").map((i) => i.value) : undefined;
-  const emails = by.has("email") ? ids.filter((i) => i.kind === "email").map((i) => i.value) : undefined;
-
+/**
+ * A broker's search pages for one person: every name with every city (or the name alone),
+ * filled into the catalog's search URL. Empty when the broker has no search URL.
+ */
+export function searchUrlsFor(
+  entry: BrokerEntry,
+  terms: { names: string[]; cities: string[]; phones?: string[]; emails?: string[] },
+): string[] {
   const urls: string[] = [];
+  if (!entry.search) return urls;
+  const { names, cities } = terms;
   const nameCombos = names.flatMap((n) => (cities.length ? cities.map((c) => [n, c] as const) : [[n, ""] as const]));
-  for (const [n, c] of entry.search ? nameCombos : []) {
+  for (const [n, c] of nameCombos) {
     const { first, middle, last } = splitName(n);
     const { city, state } = splitCity(c);
-    const url = fillTemplate(entry.search!.url, {
+    const url = fillTemplate(entry.search.url, {
       first,
       middle,
       last,
@@ -265,12 +267,29 @@ export function buildScanJob(ctx: Context, c: ScanCandidate, id: string, now: Da
       city,
       city_slug: c ? slug(`${city} ${state}`) : "",
       state,
-      phone: phones?.[0]?.replace(/^\+1/, "") ?? "",
-      email: emails?.[0] ?? "",
+      phone: terms.phones?.[0]?.replace(/^\+1/, "") ?? "",
+      email: terms.emails?.[0] ?? "",
     });
     if (url && !urls.includes(url)) urls.push(url);
     if (urls.length >= MAX_SEARCH_URLS) break;
   }
+  return urls;
+}
+
+/** What a broker's search may use for a person: names and cities, plus phones and emails where it searches by them. */
+export function searchInputs(ctx: Context, personId: string, entry: BrokerEntry) {
+  const ids = identifiersFor(ctx, personId);
+  const { names, cities } = searchTerms(ids);
+  const by = new Set(entry.search?.by ?? []);
+  const phones = by.has("phone") ? ids.filter((i) => i.kind === "phone").map((i) => i.value) : undefined;
+  const emails = by.has("email") ? ids.filter((i) => i.kind === "email").map((i) => i.value) : undefined;
+  return { ids, names, cities, phones, emails };
+}
+
+export function buildScanJob(ctx: Context, c: ScanCandidate, id: string, now: Date): ScanJob {
+  const entry = entryOf(c.broker);
+  const { ids, names, cities, phones, emails } = searchInputs(ctx, c.personId, entry);
+  const urls = searchUrlsFor(entry, { names, cities, phones, emails });
   const recheck =
     c.purpose === "recheck"
       ? {
@@ -565,15 +584,12 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
           }
         }
 
+        if (report.result === "found" || report.result === "not_found") {
+          closeSearchTasks(tx, job.personId, job.brokerSlug, stamp);
+        }
         if (report.result === "blocked") {
-          outcome.tasks.push(
-            addTask(tx, stamp, {
-              kind: "captcha",
-              personId: job.personId,
-              brokerSlug: job.brokerSlug,
-              notes: `${job.brokerSlug} blocked the search (bot check). A person can search it by hand; otherwise it's retried in ${RETRY_AFTER_HOURS} hours.`,
-            }),
-          );
+          const t = askToSearchByHand(tx, job.personId, brokerRow, stamp);
+          if (t) outcome.tasks.push(t);
         }
 
         audit(tx, ctx.actor, "job.report", "scan", jobId, {
@@ -589,6 +605,121 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
     },
     opts,
   );
+}
+
+/**
+ * A site turned the agent away (a bot check, a login wall), so a person searches it
+ * instead: one open task per person and site, however many times the agent is blocked.
+ */
+function askToSearchByHand(tx: Tx, personId: string, b: BrokerRow | undefined, stamp: string): string | undefined {
+  if (!b) return undefined;
+  const open = tx
+    .select({ id: task.id })
+    .from(task)
+    .where(and(eq(task.kind, "search"), eq(task.personId, personId), eq(task.brokerSlug, b.slug), isNull(task.doneAt)))
+    .get();
+  if (open) return undefined;
+  return addTask(tx, stamp, {
+    kind: "search",
+    personId,
+    brokerSlug: b.slug,
+    notes: `${b.name} turned the agent away (a bot check or a login wall), so it couldn't look for this person there. Search the site yourself, then save the address of each listing that's them, or answer not listed. If you skip, the agent tries again in ${RETRY_AFTER_HOURS} hours.`,
+  });
+}
+
+/** A person's own search of a site, checked before it's recorded. */
+export function prepareHandSearch(ctx: Context, t: typeof task.$inferSelect, urls: string[]) {
+  const b = t.brokerSlug ? ctx.db.select().from(broker).where(eq(broker.slug, t.brokerSlug)).get() : undefined;
+  if (!b || !t.personId) throw new PdError("invalid_task", `Task ${t.id} isn't a search of one site for one person.`);
+  const prepared = prepareListings(
+    ctx,
+    t.personId,
+    // A person looked and said it's them. Addresses pasted without https:// are taken as https.
+    urls.map((url) => ({
+      url: /^[a-z]+:\/\//i.test(url.trim()) ? url : `https://${url.trim()}`,
+      matched: [],
+      confidence: 100,
+    })),
+  ).map((l) => ({ ...l, matched: l.existing?.matchedIdentifiers ?? [] }));
+  for (const l of prepared) {
+    // Not the pasted host: a subdomain can carry a name.
+    if (!onDomain(new URL(l.url).hostname, b.domain)) {
+      throw new PdError("invalid_listing_url", `One of those addresses isn't on ${b.domain}.`);
+    }
+    if (l.existing?.status === "dismissed") {
+      throw new PdError(
+        "listing_dismissed",
+        "One of those listings was answered as not this person before, so it's left alone. Save the others without it.",
+      );
+    }
+  }
+  return { broker: b, personId: t.personId, prepared };
+}
+
+/**
+ * Records a person's own search like an agent's scan: the listings they saved
+ * (none means not listed). With `rechecks` (the person was shown the listings
+ * opted out on the site), the due rechecks are settled too: one whose address
+ * they gave is still listed, the rest are gone.
+ */
+export function recordHandSearch(
+  ctx: Context,
+  tx: Tx,
+  search: ReturnType<typeof prepareHandSearch>,
+  stamp: string,
+  now: Date,
+  opts: { rechecks: boolean },
+) {
+  const { broker: b, personId, prepared } = search;
+  const result = prepared.length ? "found" : "not_found";
+  const rechecks = opts.rechecks ? dueRechecks(ctx, now, { personId, brokerSlug: b.slug }) : [];
+  tx.insert(scan)
+    .values({
+      id: newId("scn"),
+      personId,
+      brokerSlug: b.slug,
+      startedAt: stamp,
+      finishedAt: stamp,
+      agent: ctx.actor,
+      result,
+      purpose: rechecks.length ? "recheck" : "sweep",
+    })
+    .run();
+  // A site that left the catalog can't be opted out by an agent, so its pages go to the person.
+  const where = { personId, brokerSlug: b.slug, ...(b.inCatalog ? {} : { offCatalog: { domain: b.domain } }) };
+  const listings = prepared.map((l) => {
+    const r = recordListing(ctx, tx, where, l, new Map(), stamp).listing;
+    // A match the agent wasn't sure of: the person just said it's them.
+    if (b.inCatalog && !r.isNew && r.status === "needs_human" && closeReview(tx, l.id, stamp)) {
+      setListingStatus(tx, l.id, "found", stamp);
+      return { ...r, status: "found" as const };
+    }
+    return r;
+  });
+  const seen = new Set(prepared.map((l) => l.id));
+  const rechecked = rechecks.map((r) => settleRecheck(tx, r.request.id, r.listing, seen.has(r.listing.id), stamp));
+  return { result, listings, rechecked };
+}
+
+/** Answers a listing's open "is this them?" task as a match. True if there was one. */
+function closeReview(tx: Tx, listingId: string, stamp: string): boolean {
+  const open = tx
+    .select({ id: task.id })
+    .from(task)
+    .where(and(eq(task.kind, "review_match"), eq(task.listingId, listingId), isNull(task.doneAt)))
+    .get();
+  if (open) tx.update(task).set({ doneAt: stamp, decision: "match" }).where(eq(task.id, open.id)).run();
+  return Boolean(open);
+}
+
+/** An agent got an answer from a site, so a person no longer needs to search it by hand. */
+function closeSearchTasks(tx: Tx, personId: string, brokerSlug: string, stamp: string) {
+  tx.update(task)
+    .set({ doneAt: stamp, decision: "agent_searched" })
+    .where(
+      and(eq(task.kind, "search"), eq(task.personId, personId), eq(task.brokerSlug, brokerSlug), isNull(task.doneAt)),
+    )
+    .run();
 }
 
 /** Gone: the listing is removed. Still there: file again, until MAX_OPT_OUT_ATTEMPTS. */

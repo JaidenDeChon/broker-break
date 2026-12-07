@@ -29,5 +29,6 @@ export * from "./setup";
 export * from "./sms";
 export * from "./stats";
 export * from "./status";
+export * from "./task-guide";
 export * from "./tasks";
 export * from "./vault";

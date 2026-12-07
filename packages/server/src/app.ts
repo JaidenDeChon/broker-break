@@ -134,7 +134,7 @@ const EditPersonBody = z.object({
   optOutEmail: z.string().optional(),
 });
 const FreezeBody = z.object({ frozen: z.boolean() });
-const DoneBody = z.object({ decision: z.string().optional() });
+const DoneBody = z.object({ decision: z.string().optional(), urls: z.array(z.string().max(2048)).max(50).optional() });
 const AgentBody = z.object({
   provider: z.enum(AGENT_PROVIDERS.map((p) => p.id) as [AgentProviderId, ...AgentProviderId[]]),
   model: z.string().max(200).optional(),
@@ -389,11 +389,18 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     return c.body(new Uint8Array(bytes), 200, { "Content-Type": type, "Content-Security-Policy": "sandbox" });
   });
   api.get("/tasks", (c) =>
-    c.json(listTasks(ctx, { all: c.req.query("all") === "1", personId: c.req.query("person") })),
+    c.json(
+      listTasks(ctx, {
+        all: c.req.query("all") === "1",
+        personId: c.req.query("person"),
+        // Only screens that show the cards ask for the links: they hold names, so each fetch is logged.
+        guide: c.req.query("links") === "1",
+      }),
+    ),
   );
   api.post("/tasks/:id/done", async (c) => {
-    const { decision } = await body(c, DoneBody, true);
-    return c.json(completeTask(ctx, c.req.param("id"), { decision }));
+    const { decision, urls } = await body(c, DoneBody, true);
+    return c.json(completeTask(ctx, c.req.param("id"), { decision, urls }));
   });
   api.get("/messages", (c) =>
     c.json({ discord: Boolean(getDiscordSetup(ctx)), sms: Boolean(getSmsSetup(ctx)), messages: listMessages(ctx) }),

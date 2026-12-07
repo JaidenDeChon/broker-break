@@ -126,7 +126,7 @@ export function OverviewPage() {
 }
 
 function HouseholdOverview({ cards }: { cards: ReturnType<typeof useApi<PersonCard[]>> }) {
-  const tasks = useApi<Task[]>("/tasks");
+  const tasks = useApi<Task[]>("/tasks?links=1");
   const stats = useApi<Stats>("/stats");
   const { personName } = useNames();
   const openListing = useOpenListing();

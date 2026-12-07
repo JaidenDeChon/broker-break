@@ -78,6 +78,13 @@
       "when": 1796580635685,
       "tag": "0010_drafts_cover_enabled_states",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796605373996,
+      "tag": "0011_search_tasks",
+      "breakpoints": true
     }
   ]
 }

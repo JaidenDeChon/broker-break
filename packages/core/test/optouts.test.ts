@@ -181,8 +181,14 @@ describe("opt-out jobs", () => {
     const { listingId } = findListing();
     const a = optOutOf(day(0))!;
     const r = reportOptOutJob(a.id, { result: "blocked" }, day(0));
-    const t = listTasks(ctx).find((x) => x.id === r.tasks[0])!;
+    const t = listTasks(asPerson(), { guide: true }).find((x) => x.id === r.tasks[0])!;
     expect(t.kind).toBe("captcha");
+    // The person gets the form to finish and the listing it's for.
+    expect(t.guide!.links.map((l) => l.url)).toEqual([
+      "https://formco.com/optout",
+      "https://formco.com/p/jane-q-doe-1",
+    ]);
+    expect(t.guide!.steps.at(-1)).toMatch(/Done.*Skip/);
     completeTask(asPerson(), t.id, { decision: "skip" }, day(0));
     expect(statusOf(listingId)).toBe("failed");
   });
@@ -216,6 +222,17 @@ describe("rechecks", () => {
     const out = reportScanJob(r.id, { result: "not_found" }, day(3));
     expect(out.rechecked).toEqual([{ listingId, outcome: "removed", status: "removed" }]);
     expect(statusOf(listingId)).toBe("removed");
+  });
+
+  test("a recheck the site blocks is answered by the person's own search", () => {
+    const { listingId, url } = submitted();
+    const r = nextJob(ctx, { kind: "recheck" }, day(3)).job as ScanJob;
+    reportScanJob(r.id, { result: "blocked" }, day(3));
+    const t = listTasks(asPerson(), { guide: true, now: day(3) }).find((x) => x.kind === "search")!;
+    expect(t.guide!.links.map((l) => l.url)).toContain(url);
+    completeTask(asPerson(), t.id, { decision: "found", urls: [url] }, day(3));
+    // Still up: filed again.
+    expect(statusOf(listingId)).toBe("found");
   });
 
   test("still listed means file again, until the attempts run out", () => {

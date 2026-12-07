@@ -409,7 +409,7 @@ function PersonView({ personId }: { personId: string }) {
   const people = useApi<Person[]>("/people");
   const jurisdictions = useApi<Jurisdiction[]>("/jurisdictions");
   const listings = useListings(personId);
-  const tasks = useApi<Task[]>(`/tasks?person=${encodeURIComponent(personId)}`);
+  const tasks = useApi<Task[]>(`/tasks?person=${encodeURIComponent(personId)}&links=1`);
   const [tab, setTab] = useState<TabId>("status");
   const pause = useChange((active: boolean) => api(`/people/${personId}`, { method: "PATCH", body: { active } }));
   const openListing = useOpenListing();
