@@ -1,5 +1,6 @@
-import { type ComponentProps, useId } from "react";
+import { type ComponentProps, useEffect, useId, useRef, useState } from "react";
 import { cn } from "../../lib/utils";
+import { Button } from "./button";
 
 // A control an API error names (aria-invalid, see useFieldError) gets a red border.
 const field =
@@ -8,6 +9,96 @@ const field =
 export const Input = ({ className, ...props }: ComponentProps<"input">) => (
   <input className={cn(field, className)} {...props} />
 );
+
+/**
+ * A saved secret (a key, token or password), as a read-only field of dots.
+ * The browser never has the secret: the dots are a stand-in, and screen
+ * readers hear "Saved, hidden" with it. It stays in the tab order so its help
+ * is heard too.
+ */
+export function SavedSecret({
+  className,
+  "aria-describedby": describedBy,
+  ...props
+}: Omit<ComponentProps<"input">, "value" | "type" | "onChange">) {
+  const hint = useId();
+  return (
+    <>
+      <span id={hint} className="sr-only">
+        Saved, hidden.
+      </span>
+      <input
+        className={cn(field, "cursor-default bg-muted text-muted-foreground", className)}
+        {...props}
+        aria-describedby={[hint, describedBy].filter(Boolean).join(" ")}
+        type="text"
+        value="••••••••••••"
+        readOnly
+        autoComplete="off"
+      />
+    </>
+  );
+}
+
+/**
+ * A secret field that may have one saved: the dots, with Replace to type a new
+ * one and Keep saved to go back (which empties it). `open` shows the empty field
+ * even with one saved, like when a change needs it entered again. Remount it
+ * (a new `key`) after a save to show the dots again.
+ */
+export function SecretInput({
+  saved,
+  open = false,
+  value,
+  onValueChange,
+  describedBy,
+  ...props
+}: Omit<ComponentProps<"input">, "value" | "onChange" | "type"> & {
+  saved: boolean;
+  open?: boolean;
+  value: string;
+  onValueChange: (value: string) => void;
+  describedBy?: string;
+}) {
+  const [replacing, setReplacing] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  // Focus follows Replace, so the empty field is where typing goes.
+  useEffect(() => {
+    if (replacing) input.current?.focus();
+  }, [replacing]);
+  const locked = saved && !replacing && !open;
+  return (
+    <div className="flex gap-2">
+      {locked ? (
+        <SavedSecret id={props.id} aria-describedby={describedBy} />
+      ) : (
+        <input
+          className={cn(field)}
+          aria-describedby={describedBy}
+          {...props}
+          type="password"
+          autoComplete="off"
+          ref={input}
+          value={value}
+          onChange={(e) => onValueChange(e.target.value)}
+        />
+      )}
+      {saved && !open ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-9"
+          onClick={() => {
+            setReplacing(!replacing);
+            onValueChange("");
+          }}
+        >
+          {replacing ? "Keep saved" : "Replace"}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
 
 export const Textarea = ({ className, ...props }: ComponentProps<"textarea">) => (
   <textarea className={cn(field, "h-auto min-h-20 py-2", className)} {...props} />

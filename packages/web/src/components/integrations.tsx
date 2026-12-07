@@ -1,9 +1,9 @@
 import { ExternalLink } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
-import { api, type CredentialName, type Person, type SetupProgress, useChange } from "../lib/api";
+import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
+import { api, type CredentialName, type Person, type SetupProgress, useChange, useReveal } from "../lib/api";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Checkbox, FormError, Input, Label, useFieldError } from "./ui/form";
+import { Checkbox, FormError, Input, Label, SavedSecret, SecretInput, useFieldError } from "./ui/form";
 
 /**
  * Setup for the optional services (Discord, text messages, breach watch) and
@@ -61,6 +61,8 @@ function CredentialField({
   const save = useChange((value: string) => api(`/credentials/${name}`, { method: "PUT", body: { value } }));
   const forget = useChange(() => api(`/credentials/${name}`, { method: "DELETE" }));
   const { errorId, invalid } = useFieldError(save.error);
+  // A saved one shows as locked dots: the dashboard never gets it back.
+  const locked = source !== null && !replacing;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.mutate(fields.map((f) => (values[f.id] ?? "").trim()).join(":"), {
@@ -70,61 +72,75 @@ function CredentialField({
       },
     });
   };
-  if (source === "environment") {
-    return (
-      <p className="flex flex-wrap items-center gap-2 text-sm">
-        <Done>Set</Done> The {what} was set up outside the dashboard (a secrets file or the environment). Change it
-        there.
-      </p>
-    );
-  }
-  if (source === "dashboard" && !replacing) {
-    return (
-      <div className="flex flex-col gap-2">
-        <p className="flex flex-wrap items-center gap-2 text-sm">
-          <Done>Saved</Done> The {what} is saved, encrypted, on this computer.
-          <Button size="sm" variant="outline" onClick={() => setReplacing(true)}>
-            Replace
-          </Button>
-          <Button size="sm" variant="destructive" onClick={() => forget.mutate(undefined)} disabled={forget.isPending}>
-            Remove
-          </Button>
-        </p>
-        <FormError error={forget.error} />
-      </div>
-    );
-  }
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       <div className="grid gap-3 sm:grid-cols-2">
         {fields.map((f) => (
           <div key={f.id} className="flex flex-col gap-1">
             <Label htmlFor={`${uid}cred-${f.id}`}>{f.label}</Label>
-            <Input
-              id={`${uid}cred-${f.id}`}
-              {...invalid(f.id)}
-              type="password"
-              required
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={f.placeholder}
-              value={values[f.id] ?? ""}
-              onChange={(e) => setValues({ ...values, [f.id]: e.target.value })}
-            />
+            {locked ? (
+              <SavedSecret id={`${uid}cred-${f.id}`} aria-describedby={`${uid}cred-status`} />
+            ) : (
+              <Input
+                id={`${uid}cred-${f.id}`}
+                {...invalid(f.id)}
+                type="password"
+                required
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={f.placeholder}
+                value={values[f.id] ?? ""}
+                onChange={(e) => setValues({ ...values, [f.id]: e.target.value })}
+              />
+            )}
           </div>
         ))}
       </div>
-      <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={save.isPending}>
-          Save {what}
-        </Button>
-        {replacing ? (
-          <Button type="button" size="sm" variant="ghost" onClick={() => setReplacing(false)}>
-            Cancel
+      {source === "environment" && locked ? (
+        <p id={`${uid}cred-status`} className="flex flex-wrap items-center gap-2 text-sm">
+          <Done>Set</Done> The {what} was set up outside the dashboard (a secrets file or the environment). Change it
+          there.
+        </p>
+      ) : locked ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span id={`${uid}cred-status`} className="flex items-center gap-2 text-sm">
+            <Done>Saved</Done> Encrypted on this computer, and never shown again.
+          </span>
+          <Button type="button" size="sm" variant="outline" onClick={() => setReplacing(true)}>
+            Replace
           </Button>
-        ) : null}
-      </div>
-      <FormError id={errorId} error={save.error} />
+          <Button
+            type="button"
+            size="sm"
+            variant="destructive"
+            onClick={() => forget.mutate(undefined)}
+            disabled={forget.isPending}
+          >
+            Remove
+          </Button>
+        </div>
+      ) : (
+        <div className="flex gap-2">
+          <Button type="submit" size="sm" disabled={save.isPending}>
+            Save {what}
+          </Button>
+          {replacing ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setValues({});
+                setReplacing(false);
+                save.reset();
+              }}
+            >
+              Cancel
+            </Button>
+          ) : null}
+        </div>
+      )}
+      <FormError id={errorId} error={save.error ?? forget.error} />
     </form>
   );
 }
@@ -247,8 +263,16 @@ export function SmsSetup({ progress }: { progress: SetupProgress["sms"] }) {
   const uid = useId();
   const [from, setFrom] = useState(progress.from ?? "");
   const [to, setTo] = useState("");
+  // The saved numbers fill the field (reading them is logged), so it shows what's set.
+  const saved = useReveal<string[]>(progress.numbers ? "/sms/numbers" : null);
+  useEffect(() => {
+    if (saved.data) setTo(saved.data.join(", "));
+  }, [saved.data]);
   const save = useChange(() => api("/sms", { method: "PUT", body: { from: from.trim(), to: numbers(to) } }));
   const { errorId, invalid } = useFieldError(save.error);
+  // Until the saved numbers load, saving would replace them with what's typed.
+  const loading = progress.numbers > 0 && !saved.data;
+  const changed = from.trim() !== (progress.from ?? "") || numbers(to).join() !== (saved.data ?? []).join();
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm">
@@ -282,7 +306,8 @@ export function SmsSetup({ progress }: { progress: SetupProgress["sms"] }) {
         className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate(undefined, { onSuccess: () => setTo("") });
+          // A reveal isn't refetched on its own; after a first save it loads once there is something saved.
+          save.mutate(undefined, { onSuccess: () => void (progress.numbers && saved.refetch()) });
         }}
       >
         <div className="grid gap-3 sm:grid-cols-2">
@@ -310,16 +335,14 @@ export function SmsSetup({ progress }: { progress: SetupProgress["sms"] }) {
               {...invalid("to", `${uid}sms-to-help`)}
             />
             <span id={`${uid}sms-to-help`} className="text-xs text-muted-foreground">
-              {progress.numbers
-                ? `${progress.numbers} saved. Entering numbers here replaces them.`
-                : "Only replies from these numbers count."}
+              Only replies from these numbers count.
             </span>
           </div>
         </div>
-        <Button type="submit" size="sm" className="self-start" disabled={save.isPending}>
+        <Button type="submit" size="sm" className="self-start" disabled={save.isPending || loading || !changed}>
           Save numbers
         </Button>
-        <FormError id={errorId} error={save.error} />
+        <FormError id={errorId} error={save.error ?? saved.error} />
       </form>
     </div>
   );
@@ -356,19 +379,46 @@ const MAIL_HOSTS = [
   ["Fastmail", "imap.fastmail.com"],
 ] as const;
 
-/** A person's opt-out email address and the inbox it lands in. */
+type Inbox = {
+  optOutEmail: string | null;
+  mailbox: { host: string; port: number; user: string; secure: boolean } | null;
+};
+const EMPTY_BOX = { host: "", port: "993", user: "", password: "", secure: true };
+
+/** A person's opt-out email address and the inbox it lands in, filled in with what's saved. */
 export function PersonInbox({ person }: { person: Person }) {
   const uid = useId();
+  // What's saved fills the form (reading it is logged). The inbox password never comes back.
+  const path = person.hasOptOutEmail || person.hasMailbox ? `/people/${person.id}/inbox` : null;
+  const saved = useReveal<Inbox>(path);
   const [email, setEmail] = useState("");
-  const [editingMailbox, setEditingMailbox] = useState(false);
-  const [box, setBox] = useState({ host: "", port: "993", user: "", password: "", secure: true });
+  const [box, setBox] = useState(EMPTY_BOX);
+  const [passwordVersion, setPasswordVersion] = useState(0);
+  // Each part follows only its own saved value, so saving one form keeps unsaved edits in the other.
+  const savedEmail = saved.data?.optOutEmail ?? "";
+  const savedBox = saved.data?.mailbox;
+  useEffect(() => setEmail(savedEmail), [savedEmail]);
+  useEffect(() => {
+    if (savedBox) setBox({ ...savedBox, port: String(savedBox.port), password: "" });
+  }, [savedBox]);
+  // A reveal isn't refetched on its own. Before anything was saved there's none yet: it loads once there is.
+  const refresh = () => {
+    if (path) void saved.refetch();
+  };
   const saveEmail = useChange(() =>
     api(`/people/${person.id}`, { method: "PATCH", body: { optOutEmail: email.trim() } }),
   );
   const saveBox = useChange(() =>
     api(`/people/${person.id}/mailbox`, {
       method: "PUT",
-      body: { ...box, host: box.host.trim(), user: box.user.trim(), port: Number(box.port) },
+      body: {
+        ...box,
+        host: box.host.trim(),
+        user: box.user.trim(),
+        port: Number(box.port),
+        // Empty keeps the saved password, for the same server and user.
+        password: box.password || undefined,
+      },
     }),
   );
   const removeBox = useChange(() => api(`/people/${person.id}/mailbox`, { method: "DELETE" }));
@@ -376,13 +426,19 @@ export function PersonInbox({ person }: { person: Person }) {
   const boxError = useFieldError(saveBox.error);
   const set = (k: keyof typeof box, v: string | boolean) => setBox({ ...box, [k]: v });
   const idp = `${uid}inbox`;
+  // The saved password is kept only for the same server and user (the server checks too).
+  const moved =
+    Boolean(savedBox) &&
+    (box.host.trim().toLowerCase() !== savedBox!.host.toLowerCase() || box.user.trim() !== savedBox!.user);
+  // Until what's saved has loaded, the forms would save over it with blanks.
+  const loading = Boolean(path) && !saved.data;
   return (
     <div className="flex flex-col gap-5">
       <form
         className="flex flex-col gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          saveEmail.mutate(undefined, { onSuccess: () => setEmail("") });
+          saveEmail.mutate(undefined, { onSuccess: refresh });
         }}
       >
         <Label htmlFor={`${idp}-email`} className="flex items-center gap-2">
@@ -395,18 +451,24 @@ export function PersonInbox({ person }: { person: Person }) {
             type="email"
             required
             className="max-w-sm"
-            placeholder={person.hasOptOutEmail ? "Saved. Enter a new one to replace it." : "jane.optout@example.com"}
+            placeholder="jane.optout@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
-          <Button type="submit" size="sm" variant="outline" className="h-9" disabled={saveEmail.isPending}>
+          <Button
+            type="submit"
+            size="sm"
+            variant="outline"
+            className="h-9"
+            disabled={saveEmail.isPending || loading || email.trim() === savedEmail}
+          >
             Save
           </Button>
         </div>
         <p id={`${idp}-email-help`} className="text-xs text-muted-foreground">
           A separate address (an alias works) keeps their real one off broker sites.
         </p>
-        <FormError id={emailError.errorId} error={saveEmail.error} />
+        <FormError id={emailError.errorId} error={saveEmail.error ?? saved.error} />
       </form>
 
       <div className="flex flex-col gap-2">
@@ -417,102 +479,111 @@ export function PersonInbox({ person }: { person: Person }) {
           Some sites only remove a listing after a link they email is clicked. With the inbox connected, the app finds
           those links itself; without it, you're asked to click them. Only emails from sites it asked are used.
         </p>
-        {person.hasMailbox && !editingMailbox ? (
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => setEditingMailbox(true)}>
-              Change inbox
-            </Button>
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={removeBox.isPending}
-              onClick={() => removeBox.mutate(undefined)}
-            >
-              Disconnect
-            </Button>
-          </div>
-        ) : (
-          <form
-            className="flex flex-col gap-3 rounded-lg border p-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              saveBox.mutate(undefined, {
-                onSuccess: () => {
-                  setEditingMailbox(false);
-                  setBox({ host: "", port: "993", user: "", password: "", secure: true });
-                },
-              });
-            }}
-          >
-            <p className="text-xs text-muted-foreground">
-              Common servers: {MAIL_HOSTS.map(([n, h]) => `${n} ${h}`).join(" · ")}. Most providers want an app password
-              here, not your usual one.
-            </p>
-            <div className="grid gap-3 sm:grid-cols-[1fr_6rem]">
-              <div className="flex flex-col gap-1">
-                <Label htmlFor={`${idp}-host`}>IMAP server</Label>
-                <Input
-                  id={`${idp}-host`}
-                  {...boxError.invalid("host")}
-                  required
-                  placeholder="imap.example.com"
-                  value={box.host}
-                  onChange={(e) => set("host", e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor={`${idp}-port`}>Port</Label>
-                <Input
-                  id={`${idp}-port`}
-                  {...boxError.invalid("port")}
-                  required
-                  inputMode="numeric"
-                  value={box.port}
-                  onChange={(e) => set("port", e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1 sm:col-span-2">
-                <Label htmlFor={`${idp}-user`}>User name</Label>
-                <Input
-                  id={`${idp}-user`}
-                  {...boxError.invalid("user")}
-                  required
-                  autoComplete="off"
-                  value={box.user}
-                  onChange={(e) => set("user", e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1 sm:col-span-2">
-                <Label htmlFor={`${idp}-password`}>Password or app password</Label>
-                <Input
-                  id={`${idp}-password`}
-                  {...boxError.invalid("password")}
-                  type="password"
-                  required
-                  autoComplete="off"
-                  value={box.password}
-                  onChange={(e) => set("password", e.target.value)}
-                />
-              </div>
+        <form
+          className="flex flex-col gap-3 rounded-lg border p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveBox.mutate(undefined, {
+              onSuccess: () => {
+                // The password goes back to dots: it's saved now.
+                setBox((b) => ({ ...b, password: "" }));
+                setPasswordVersion((v) => v + 1);
+                refresh();
+              },
+            });
+          }}
+        >
+          <p className="text-xs text-muted-foreground">
+            Common servers: {MAIL_HOSTS.map(([n, h]) => `${n} ${h}`).join(" · ")}. Most providers want an app password
+            here, not your usual one.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-[1fr_6rem]">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`${idp}-host`}>IMAP server</Label>
+              <Input
+                id={`${idp}-host`}
+                {...boxError.invalid("host")}
+                required
+                placeholder="imap.example.com"
+                value={box.host}
+                onChange={(e) => set("host", e.target.value)}
+              />
             </div>
-            <div className="flex items-center gap-2">
-              <Checkbox id={`${idp}-secure`} checked={box.secure} onChange={(e) => set("secure", e.target.checked)} />
-              <Label htmlFor={`${idp}-secure`} className="font-normal">
-                Encrypted from the start (port 993). Off uses STARTTLS (port 143).
-              </Label>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`${idp}-port`}>Port</Label>
+              <Input
+                id={`${idp}-port`}
+                {...boxError.invalid("port")}
+                required
+                inputMode="numeric"
+                value={box.port}
+                onChange={(e) => set("port", e.target.value)}
+              />
             </div>
-            <div className="flex gap-2">
-              <Button type="submit" size="sm" disabled={saveBox.isPending}>
-                Connect inbox
-              </Button>
-              {editingMailbox ? (
-                <Button type="button" size="sm" variant="ghost" onClick={() => setEditingMailbox(false)}>
-                  Cancel
-                </Button>
+            <div className="flex flex-col gap-1 sm:col-span-2">
+              <Label htmlFor={`${idp}-user`}>User name</Label>
+              <Input
+                id={`${idp}-user`}
+                {...boxError.invalid("user")}
+                required
+                autoComplete="off"
+                value={box.user}
+                onChange={(e) => set("user", e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-1 sm:col-span-2">
+              <Label htmlFor={`${idp}-password`}>Password or app password</Label>
+              <SecretInput
+                key={passwordVersion}
+                id={`${idp}-password`}
+                saved={person.hasMailbox}
+                open={moved}
+                required={!person.hasMailbox || moved}
+                value={box.password}
+                onValueChange={(v) => set("password", v)}
+                describedBy={person.hasMailbox ? `${idp}-password-help` : undefined}
+                {...boxError.invalid("password", person.hasMailbox ? `${idp}-password-help` : undefined)}
+              />
+              {person.hasMailbox ? (
+                <span id={`${idp}-password-help`} className="text-xs text-muted-foreground">
+                  {moved
+                    ? "A new server or user needs the password entered again."
+                    : "Saved encrypted and never shown again. A new server or user needs it entered again."}
+                </span>
               ) : null}
             </div>
-          </form>
-        )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Checkbox id={`${idp}-secure`} checked={box.secure} onChange={(e) => set("secure", e.target.checked)} />
+            <Label htmlFor={`${idp}-secure`} className="font-normal">
+              Encrypted from the start (port 993). Off uses STARTTLS (port 143).
+            </Label>
+          </div>
+          <div className="flex gap-2">
+            <Button type="submit" size="sm" disabled={saveBox.isPending || loading}>
+              {person.hasMailbox ? "Save inbox" : "Connect inbox"}
+            </Button>
+            {person.hasMailbox ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                disabled={removeBox.isPending}
+                onClick={() =>
+                  removeBox.mutate(undefined, {
+                    onSuccess: () => {
+                      setBox(EMPTY_BOX);
+                      setPasswordVersion((v) => v + 1);
+                      refresh();
+                    },
+                  })
+                }
+              >
+                Disconnect
+              </Button>
+            ) : null}
+          </div>
+        </form>
         <FormError id={boxError.errorId} error={saveBox.error ?? removeBox.error} />
       </div>
     </div>

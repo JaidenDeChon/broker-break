@@ -82,6 +82,12 @@ export function setSmsSetup(ctx: Context, setup: SmsSetup) {
 
 export const getSmsSetup = (ctx: Context) => getSetting<SmsSetup>(ctx.db, SETUP_KEY);
 
+/** The numbers texts go to, for the dashboard's form. Reading them is logged. */
+export function smsNumbers(ctx: Context): string[] {
+  audit(ctx.db, ctx.actor, "sms.numbers.reveal", "settings", SETUP_KEY);
+  return getSmsSetup(ctx)?.to ?? [];
+}
+
 /**
  * "ACCOUNT_SID:AUTH_TOKEN" from TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN or
  * secrets/twilio, else what was pasted into the dashboard.

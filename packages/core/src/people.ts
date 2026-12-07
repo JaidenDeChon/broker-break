@@ -421,15 +421,41 @@ export function getMailbox(ctx: Context, personId: string): Mailbox | undefined 
 
 export const hasMailbox = (ctx: Context, personId: string) => Boolean(getSetting(ctx.db, MAILBOX_KEY, personId));
 
-export function setMailbox(ctx: Context, personId: string, mailbox: Mailbox) {
+/**
+ * What the dashboard's inbox form shows: the opt-out address and where the
+ * inbox is, never its password. Decrypting them is logged, like a reveal.
+ */
+export function getInbox(ctx: Context, personId: string) {
   getPerson(ctx, personId, { reveal: false });
+  const box = getMailbox(ctx, personId);
+  audit(ctx.db, ctx.actor, "person.inbox.reveal", "person", personId);
+  return {
+    optOutEmail: getOptOutEmail(ctx, personId) ?? null,
+    mailbox: box ? { host: box.host, port: box.port, user: box.user, secure: box.secure } : null,
+  };
+}
+
+/**
+ * Saves the inbox. Without a password, the saved one is kept (the form never
+ * has it), but only for the same server and user: it's never sent somewhere new.
+ */
+export function setMailbox(ctx: Context, personId: string, input: Omit<Mailbox, "password"> & { password?: string }) {
+  getPerson(ctx, personId, { reveal: false });
+  const before = getMailbox(ctx, personId);
+  const same = before?.host.toLowerCase() === input.host.toLowerCase() && before.user === input.user;
+  const mailbox: Mailbox = { ...input, password: input.password || (same ? before.password : "") };
   const bad = (field: keyof Mailbox, message: string) => new PdError("invalid_mailbox", message, { field });
   if (!/^[a-z0-9.-]+$/i.test(mailbox.host)) throw bad("host", "The IMAP host should be a hostname.");
   if (!Number.isInteger(mailbox.port) || mailbox.port < 1 || mailbox.port > 65535) {
     throw bad("port", "The IMAP port should be a number like 993.");
   }
   if (!mailbox.user) throw bad("user", "The mailbox needs a user name.");
-  if (!mailbox.password) throw bad("password", "The mailbox needs a password.");
+  if (!mailbox.password) {
+    throw bad(
+      "password",
+      before ? "Enter the password again for a new server or user." : "The mailbox needs a password.",
+    );
+  }
   setSetting(ctx.db, MAILBOX_KEY, ctx.vault.seal(JSON.stringify(mailbox), CTX.mailbox), personId);
   audit(ctx.db, ctx.actor, "person.mailbox.set", "person", personId, { host: mailbox.host });
   return { personId, hasMailbox: true };
