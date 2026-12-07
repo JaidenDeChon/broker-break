@@ -46,6 +46,9 @@ import {
   setUserSetting,
   status,
   testAgent,
+  tokenReport,
+  USAGE_RANGES,
+  type UsageRange,
 } from "@broker-break/core";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { Hono, type Context as HonoContext } from "hono";
@@ -259,6 +262,15 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.get("/activity", (c) =>
     c.json(recentActivity(ctx, { limit: Number(c.req.query("limit") ?? 200), actor: c.req.query("actor") })),
   );
+  api.get("/usage", (c) => {
+    const range = c.req.query("range") ?? "week";
+    if (!(USAGE_RANGES as readonly string[]).includes(range)) {
+      throw new PdError("invalid_args", `Ranges: ${USAGE_RANGES.join(", ")}.`);
+    }
+    // The browser's getTimezoneOffset(), so "today" is the viewer's; at most 14 hours either way.
+    const tz = Math.max(-840, Math.min(840, Number(c.req.query("tz")) || 0));
+    return c.json(tokenReport(ctx, range as UsageRange, tz));
+  });
   api.post("/scheduler/run", async (c) => {
     if (!opts.runNow) throw new PdError("no_scheduler", "The scheduler isn't running in this process.");
     return c.json(await opts.runNow());

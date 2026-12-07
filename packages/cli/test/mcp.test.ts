@@ -113,7 +113,7 @@ sources: [{ title: test, url: "https://example.org" }]
                     { id: "3", name: "status", arguments: "[1]" },
                   ]
                 : [];
-            return { text: turn === 1 ? "" : "Did 0 jobs.", calls, usage: { input: 1, output: 1 } };
+            return { text: turn === 1 ? "" : "Did 0 jobs.", calls, usage: { input: 1, output: 1, cached: 0 } };
           },
           addResults: (r) => results.push(r),
         };
@@ -123,7 +123,12 @@ sources: [{ title: test, url: "https://example.org" }]
     expect(JSON.parse(results[0]![0]!.output)).toHaveProperty("people");
     expect(results[0]![1]!.output).toContain("no tool called list_people");
     expect(results[0]![2]!.output).toContain("JSON object");
-    expect(out).toEqual({ result: "Did 0 jobs.", turns: 2, toolCalls: 3, usage: { input: 2, output: 2 } });
+    expect(out).toEqual({
+      result: "Did 0 jobs.",
+      turns: 2,
+      toolCalls: 3,
+      usage: { input: 2, output: 2, cached: 0, reported: true },
+    });
   });
 
   test("pd agent use, show and a dry run with an API-key provider", () => {

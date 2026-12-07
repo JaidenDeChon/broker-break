@@ -102,9 +102,12 @@ export function Sparkline({ values, className }: { values: number[]; className?:
 export function SegmentedBar({
   parts,
   label,
+  columns = 2,
 }: {
-  parts: { id: string; label: string; value: number; color: string }[];
+  parts: { id: string; label: string; value: number; color: string; display?: ReactNode }[];
   label: string;
+  /** Legend columns; long labels need one. */
+  columns?: 1 | 2;
 }) {
   const total = parts.reduce((n, p) => n + p.value, 0);
   return (
@@ -122,12 +125,12 @@ export function SegmentedBar({
               ))
           : null}
       </div>
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+      <ul className={cn("grid gap-x-4 gap-y-1.5 text-sm", columns === 2 && "grid-cols-2")}>
         {parts.map((p) => (
           <li key={p.id} className="flex items-center gap-2">
             <span className="size-2.5 shrink-0 rounded-full" style={{ background: p.color }} aria-hidden />
             <span className="flex-1 truncate text-muted-foreground">{p.label}</span>
-            <span className="font-semibold tabular-nums">{p.value}</span>
+            <span className="font-semibold tabular-nums">{p.display ?? p.value}</span>
           </li>
         ))}
       </ul>
@@ -158,25 +161,30 @@ export function Pipeline({ stats }: { stats: Pick<Stats, "byStatus" | "open" | "
   );
 }
 
-/** The sites with the most open listings, as bars against the biggest. */
-export function TopBrokers({ brokers }: { brokers: Stats["topBrokers"] }) {
-  if (brokers.length === 0) return <p className="text-sm text-muted-foreground">No open listings anywhere.</p>;
-  const max = brokers[0]!.open;
+/** Labeled bars against the biggest, largest first. `display` shows a value differently from its number. */
+export function BarList({ items }: { items: { id: string; label: string; value: number; display?: ReactNode }[] }) {
+  const max = Math.max(...items.map((i) => i.value), 1);
   return (
     <ol className="flex flex-col gap-3">
-      {brokers.map((b) => (
-        <li key={b.slug} className="flex flex-col gap-1">
+      {items.map((i) => (
+        <li key={i.id} className="flex flex-col gap-1">
           <span className="flex justify-between gap-2 text-sm">
-            <span className="truncate">{b.name}</span>
-            <span className="font-semibold tabular-nums">{b.open}</span>
+            <span className="truncate">{i.label}</span>
+            <span className="font-semibold tabular-nums">{i.display ?? i.value}</span>
           </span>
           <span className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
-            <span className="block h-full rounded-full bg-brand" style={{ width: `${(b.open / max) * 100}%` }} />
+            <span className="block h-full rounded-full bg-brand" style={{ width: `${(i.value / max) * 100}%` }} />
           </span>
         </li>
       ))}
     </ol>
   );
+}
+
+/** The sites with the most open listings, as bars against the biggest. */
+export function TopBrokers({ brokers }: { brokers: Stats["topBrokers"] }) {
+  if (brokers.length === 0) return <p className="text-sm text-muted-foreground">No open listings anywhere.</p>;
+  return <BarList items={brokers.map((b) => ({ id: b.slug, label: b.name, value: b.open }))} />;
 }
 
 /** Opt-outs waiting for their recheck: how many are late, due soon or later, and the next few. */

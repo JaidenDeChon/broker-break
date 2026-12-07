@@ -13,16 +13,20 @@ import { basename, dirname, join, resolve } from "node:path";
 import { playwrightMcpServer, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
 import {
   type AgentConfig,
+  addUsage,
   agentKey,
   agentProvider,
   type Context,
   checkAgentConfig,
   checkMail,
+  claudeCodeUsage,
   countDue,
+  emptyUsage,
   getAgentConfig,
   loopSettings,
   PdError,
   queueHumanSteps,
+  recordAgentRun,
   resolveSetting,
   syncCatalogIfChanged,
 } from "@broker-break/core";
@@ -161,6 +165,7 @@ export function agentInstructions(): string {
 const DISALLOWED_TOOLS =
   "Bash,PowerShell,Edit,Write,Read,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Task,Agent,Skill,LSP";
 const WORK_PREFIX = "pd-agent-";
+const CLAUDE_CODE_ACTOR = "claude-code";
 const HOST_PREFIX = "pd-host-";
 /** Stand-ins in the host's argument list for files the host script writes. */
 const SYSTEM_FILE = "{system_file}";
@@ -216,7 +221,7 @@ function workFolder(prefix: string) {
  */
 function agentPlan(maxJobs: number, prefix: string, wrap: (s: McpServer) => McpServer = (s) => s) {
   const { work, outputDir } = workFolder(prefix);
-  const servers = agentServers({ actor: "claude-code", outputDir, maxJobs });
+  const servers = agentServers({ actor: CLAUDE_CODE_ACTOR, outputDir, maxJobs });
   const mcp = { mcpServers: Object.fromEntries(Object.entries(servers).map(([k, s]) => [k, wrap(s)])) };
   const args = [
     "-p",
@@ -371,9 +376,13 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
   const s = loopSettings(ctx);
   const { work, outputDir } = workFolder(WORK_PREFIX);
   const signal = AbortSignal.timeout(timeLimit(opts));
+  const actor = `${s.provider.id}-agent`;
+  const usage = emptyUsage();
+  const startedAt = new Date();
+  let outcome: "ok" | "timeout" | "error" = "error";
   try {
     const summary = await runLoop({
-      servers: agentServers({ actor: `${s.provider.id}-agent`, outputDir, maxJobs: opts.maxJobs }),
+      servers: agentServers({ actor, outputDir, maxJobs: opts.maxJobs }),
       allowed: AGENT_TOOLS,
       system: agentInstructions(),
       prompt: runPrompt(opts.maxJobs, outputDir),
@@ -382,7 +391,9 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
       signal,
       // No model credentials reach the tools' processes.
       env: serverEnv(),
+      usage,
     });
+    outcome = summary.stopped === "timeout" ? "timeout" : "ok";
     return {
       ran: true,
       ...(summary.stopped === "timeout" ? { timedOut: true } : {}),
@@ -394,9 +405,20 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
     };
   } catch (e) {
     if (!signal.aborted) throw e;
+    outcome = "timeout";
     return { ran: true, timedOut: true, provider: s.provider.id, dueBefore: due, dueAfter: countDue(ctx) };
   } finally {
     rmSync(work, { recursive: true, force: true });
+    saveRun(ctx, { startedAt, actor, provider: s.provider.id, model: s.model, usage, outcome });
+  }
+}
+
+/** Records a run's tokens; a failure to record never fails the run. */
+function saveRun(ctx: Context, r: Omit<Parameters<typeof recordAgentRun>[1], "finishedAt">) {
+  try {
+    recordAgentRun(ctx, { ...r, finishedAt: new Date() });
+  } catch (e) {
+    console.error("agent: couldn't record the run's token use:", (e as Error).message);
   }
 }
 
@@ -419,6 +441,10 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
     return { ran: false, dryRun: true, due, command: args.map((a) => (a.length > 120 ? `${a.slice(0, 117)}...` : a)) };
   }
 
+  const startedAt = new Date();
+  const usage = emptyUsage();
+  let costUsd: number | null = null;
+  let outcome: "ok" | "timeout" | "error" = "error";
   try {
     const proc = Bun.spawn(args, {
       cwd: work,
@@ -446,9 +472,13 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
         costUsd: parsed.total_cost_usd,
         isError: parsed.is_error,
       };
+      addUsage(usage, claudeCodeUsage(parsed.usage));
+      // Claude Code prices every model as Claude, so its figure means nothing for Ollama.
+      if (cfg.provider === "claude" && typeof parsed.total_cost_usd === "number") costUsd = parsed.total_cost_usd;
     } catch {
       /* keep raw text */
     }
+    outcome = timedOut ? "timeout" : exitCode === 0 ? "ok" : "error";
     return {
       ran: true,
       exitCode,
@@ -461,5 +491,14 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
   } finally {
     // Screenshots were sealed into the vault by report_job; anything left here is removed.
     rmSync(work, { recursive: true, force: true });
+    saveRun(ctx, {
+      startedAt,
+      actor: CLAUDE_CODE_ACTOR,
+      provider: cfg.provider,
+      model: cfg.model,
+      usage,
+      costUsd,
+      outcome,
+    });
   }
 }
