@@ -46,6 +46,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** The request body key the error is about, like "host" or "identifiers.2", when there is one. */
+    readonly field?: string,
   ) {
     super(message);
   }
@@ -66,7 +68,12 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error?.code ?? "http_error", data?.error?.message ?? res.statusText);
+    throw new ApiError(
+      res.status,
+      data?.error?.code ?? "http_error",
+      data?.error?.message ?? res.statusText,
+      typeof data?.error?.field === "string" ? data.error.field : undefined,
+    );
   }
   return data as T;
 }

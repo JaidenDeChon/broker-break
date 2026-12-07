@@ -11,7 +11,9 @@ const NOT_FOUND = /not_found$/;
 /** A PdError is the caller's fault (404 for a *_not_found code); anything else is logged and hidden. */
 export function errorReply(e: Error, c: HonoContext) {
   if (e instanceof PdError) {
-    return c.json({ error: { code: e.code, message: e.message } }, NOT_FOUND.test(e.code) ? 404 : 400);
+    // The field, when there is one, lets the dashboard mark the control the error is about.
+    const field = typeof e.details?.field === "string" ? { field: e.details.field } : {};
+    return c.json({ error: { code: e.code, message: e.message, ...field } }, NOT_FOUND.test(e.code) ? 404 : 400);
   }
   console.error(e);
   return c.json({ error: { code: "internal", message: "Something went wrong." } }, 500);

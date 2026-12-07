@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import {
+  ApiError,
   api,
   type IdentifierKind,
   type Jurisdiction,
@@ -12,7 +13,7 @@ import {
 import { humanize } from "../lib/utils";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Checkbox, FormError, Input, Label, Select } from "./ui/form";
+import { Checkbox, FormError, Input, Label, Select, useFieldError } from "./ui/form";
 
 /** Forms for people and their campaign settings, shared by the People pages and the setup wizard. */
 
@@ -152,14 +153,37 @@ export function SettingRow({ s, person }: { s: Setting; person?: string }) {
   );
 }
 
+type IdentifierRow = { kind: IdentifierKind; value: string };
+
+/** The rows with a value, as they're sent, and the row on screen each one came from. */
+export function filledRows(rows: IdentifierRow[]) {
+  const at = rows.flatMap((r, i) => (r.value.trim() ? [i] : []));
+  return { rows: at.map((i) => rows[i]!), at };
+}
+
+/**
+ * The API names a bad identifier by its place in what was sent ("identifiers.1").
+ * This re-aims it at the row on screen, which IdentifierInputs marks.
+ */
+export function atRow(e: unknown, toRow: (sent: number) => number | undefined): unknown {
+  const sent = e instanceof ApiError ? /^identifiers\.(\d+)$/.exec(e.field ?? "") : null;
+  const row = sent ? toRow(Number(sent[1])) : undefined;
+  return e instanceof ApiError && row !== undefined
+    ? new ApiError(e.status, e.code, e.message, `identifiers.${row}`)
+    : e;
+}
+
 export function IdentifierInputs({
   rows,
   onChange,
   legend = "What to search for",
+  invalid,
 }: {
-  rows: { kind: IdentifierKind; value: string }[];
-  onChange: (rows: { kind: IdentifierKind; value: string }[]) => void;
+  rows: IdentifierRow[];
+  onChange: (rows: IdentifierRow[]) => void;
   legend?: string;
+  /** From useFieldError: marks the row an error names ("identifiers.<row>"). */
+  invalid?: (field: string) => object;
 }) {
   return (
     <fieldset className="flex flex-col gap-2">
@@ -182,6 +206,7 @@ export function IdentifierInputs({
             ))}
           </Select>
           <Input
+            {...invalid?.(`identifiers.${i}`)}
             aria-label={kindLabel(r.kind)}
             placeholder={KINDS.find((k) => k.kind === r.kind)?.placeholder}
             value={r.value}
@@ -212,7 +237,7 @@ export function IdentifierInputs({
 }
 
 const DEFAULT_STATE = "AZ";
-const emptyRows = (): { kind: IdentifierKind; value: string }[] => [
+const emptyRows = (): IdentifierRow[] => [
   { kind: "name", value: "" },
   { kind: "city", value: "" },
 ];
@@ -237,7 +262,14 @@ export function AddPerson({
     setOptOutEmail("");
     setRows(emptyRows());
   };
-  const add = useChange((body: unknown) => api<PersonDetail>("/people", { method: "POST", body }));
+  const add = useChange(async ({ body, at }: { body: unknown; at: number[] }) => {
+    try {
+      return await api<PersonDetail>("/people", { method: "POST", body });
+    } catch (e) {
+      throw atRow(e, (n) => at[n]);
+    }
+  });
+  const { errorId, invalid } = useFieldError(add.error);
   // Once anything is filled in, the button reads as saving that work rather than starting a new person.
   const edited =
     name.trim() !== "" ||
@@ -247,13 +279,17 @@ export function AddPerson({
     rows.some((r) => r.value.trim() !== "");
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    const filled = filledRows(rows);
     add.mutate(
       {
-        displayName: name,
-        jurisdiction: state,
-        consent,
-        identifiers: rows.filter((r) => r.value.trim()),
-        ...(optOutEmail.trim() ? { optOutEmail: optOutEmail.trim() } : {}),
+        body: {
+          displayName: name,
+          jurisdiction: state,
+          consent,
+          identifiers: filled.rows,
+          ...(optOutEmail.trim() ? { optOutEmail: optOutEmail.trim() } : {}),
+        },
+        at: filled.at,
       },
       {
         onSuccess: (p) => {
@@ -270,6 +306,7 @@ export function AddPerson({
           <Label htmlFor={`${uid}new-name`}>Name to show here</Label>
           <Input
             id={`${uid}new-name`}
+            {...invalid("displayName")}
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -303,21 +340,21 @@ export function AddPerson({
             value={optOutEmail}
             onChange={(e) => setOptOutEmail(e.target.value)}
             placeholder="jane.optout@example.com"
-            aria-describedby={`${uid}optout-help`}
+            {...invalid("optOutEmail", `${uid}optout-help`)}
           />
           <p id={`${uid}optout-help`} className="text-xs text-muted-foreground">
             A separate address keeps their real one off broker sites.
           </p>
         </div>
       </div>
-      <IdentifierInputs rows={rows} onChange={setRows} />
+      <IdentifierInputs rows={rows} onChange={setRows} invalid={invalid} />
       <div className="flex items-start gap-2">
         <Checkbox id={`${uid}new-consent`} checked={consent} onChange={(e) => setConsent(e.target.checked)} required />
         <Label htmlFor={`${uid}new-consent`} className="font-normal">
           They've said yes to having their details stored here and used to ask sites to remove them.
         </Label>
       </div>
-      <FormError error={add.error} />
+      <FormError id={errorId} error={add.error} />
       <Button type="submit" className="self-start" disabled={add.isPending}>
         {edited ? "Save" : "Add person"}
       </Button>

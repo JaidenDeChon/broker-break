@@ -3,7 +3,7 @@ import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import { listing, type TaskKind, task } from "./db/schema";
 import { answerDraft } from "./drafts";
-import { PdError } from "./errors";
+import { forField, PdError } from "./errors";
 import { setListingStatus } from "./job-common";
 import { markSent, markSkippedByPerson } from "./optouts";
 import { prepareHandSearch, recordHandSearch, settleRecheck } from "./scans";
@@ -98,10 +98,15 @@ export function completeTask(
     throw new PdError("invalid_decision", "Only a search answered found takes listing addresses.");
   }
   if (decision === "found" && !urls.length) {
-    throw new PdError("urls_required", "Give the address of at least one listing that's this person.");
+    throw new PdError("urls_required", "Give the address of at least one listing that's this person.", {
+      field: "urls",
+    });
   }
-  if (urls.length > MAX_FOUND_URLS) throw new PdError("invalid_decision", `Give at most ${MAX_FOUND_URLS} addresses.`);
-  const search = t.kind === "search" && decision !== "skip" ? prepareHandSearch(ctx, t, urls) : undefined;
+  if (urls.length > MAX_FOUND_URLS) {
+    throw new PdError("invalid_decision", `Give at most ${MAX_FOUND_URLS} addresses.`, { field: "urls" });
+  }
+  const search =
+    t.kind === "search" && decision !== "skip" ? forField("urls", () => prepareHandSearch(ctx, t, urls)) : undefined;
 
   const stamp = now.toISOString();
   let searched: ReturnType<typeof recordHandSearch> | undefined;
