@@ -13,21 +13,21 @@ import { basename, dirname, join, resolve } from "node:path";
 import { playwrightMcpServer, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
 import {
   type AgentConfig,
-  addUsage,
   agentKey,
   agentProvider,
   type Context,
   checkAgentConfig,
   checkMail,
-  claudeCodeUsage,
   countDue,
   emptyUsage,
+  finishAgentRun,
   getAgentConfig,
   loopSettings,
   PdError,
   queueHumanSteps,
-  recordAgentRun,
+  readClaudeStream,
   resolveSetting,
+  startAgentRun,
   syncCatalogIfChanged,
 } from "@broker-break/core";
 import { type McpServer, runLoop } from "./agent-loop";
@@ -180,7 +180,13 @@ async function prepare(ctx: Context, dryRun = false) {
 }
 
 /** The two MCP servers for one run, with handed-out files and screenshots in `outputDir`. */
-function agentServers(opts: { actor: string; outputDir: string; maxJobs?: number }): Record<string, McpServer> {
+function agentServers(opts: {
+  actor: string;
+  outputDir: string;
+  maxJobs?: number;
+  /** The agent run the jobs are counted to. */
+  run?: string;
+}): Record<string, McpServer> {
   return {
     "broker-break": {
       command: "pd",
@@ -189,6 +195,7 @@ function agentServers(opts: { actor: string; outputDir: string; maxJobs?: number
         opts.actor,
         "mcp",
         ...(opts.maxJobs ? ["--max-jobs", String(opts.maxJobs)] : []),
+        ...(opts.run ? ["--run", opts.run] : []),
         "--files-dir",
         opts.outputDir,
       ],
@@ -217,11 +224,13 @@ function workFolder(prefix: string) {
  * settings, hooks and plugins, dontAsk refuses anything not allowed instead
  * of asking, and no transcript is saved (on a host it would hold personal
  * details in plain text). `wrap` changes how each server starts (from the
- * host, through docker compose exec).
+ * host, through docker compose exec). A run in the container streams its
+ * output, so the tokens of a run stopped at its time limit still count.
  */
-function agentPlan(maxJobs: number, prefix: string, wrap: (s: McpServer) => McpServer = (s) => s) {
+function agentPlan(maxJobs: number, prefix: string, opts: { wrap?: (s: McpServer) => McpServer; run?: string } = {}) {
+  const wrap = opts.wrap ?? ((s: McpServer) => s);
   const { work, outputDir } = workFolder(prefix);
-  const servers = agentServers({ actor: CLAUDE_CODE_ACTOR, outputDir, maxJobs });
+  const servers = agentServers({ actor: CLAUDE_CODE_ACTOR, outputDir, maxJobs, run: opts.run });
   const mcp = { mcpServers: Object.fromEntries(Object.entries(servers).map(([k, s]) => [k, wrap(s)])) };
   const args = [
     "-p",
@@ -241,8 +250,8 @@ function agentPlan(maxJobs: number, prefix: string, wrap: (s: McpServer) => McpS
     ALLOWED_TOOLS.join(","),
     "--disallowedTools",
     DISALLOWED_TOOLS,
-    "--output-format",
-    "json",
+    // On the host the person reads the one JSON answer; here each message streams, with its tokens.
+    ...(opts.run ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"]),
   ];
   return { work, parts: { system: agentInstructions(), mcp: JSON.stringify(mcp), args: args.join("\n") } };
 }
@@ -293,7 +302,7 @@ export async function planHostRun(ctx: Context, maxJobs: number) {
   const due = countDue(ctx);
   if (due === 0) return { due };
   // The host script sets COMPOSE_FILE, since Claude Code runs in an empty folder.
-  const plan = agentPlan(maxJobs, HOST_PREFIX, (s) => viaCompose(s));
+  const plan = agentPlan(maxJobs, HOST_PREFIX, { wrap: (s) => viaCompose(s) });
   writeFileSync(join(plan.work, PLAN_FILE), JSON.stringify(plan.parts), { mode: 0o600 });
   return { due, work: plan.work, parts: HOST_PARTS };
 }
@@ -378,11 +387,11 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
   const signal = AbortSignal.timeout(timeLimit(opts));
   const actor = `${s.provider.id}-agent`;
   const usage = emptyUsage();
-  const startedAt = new Date();
+  const run = beginRun(ctx, { actor, provider: s.provider.id, model: s.model });
   let outcome: "ok" | "timeout" | "error" = "error";
   try {
     const summary = await runLoop({
-      servers: agentServers({ actor, outputDir, maxJobs: opts.maxJobs }),
+      servers: agentServers({ actor, outputDir, maxJobs: opts.maxJobs, run }),
       allowed: AGENT_TOOLS,
       system: agentInstructions(),
       prompt: runPrompt(opts.maxJobs, outputDir),
@@ -409,14 +418,25 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
     return { ran: true, timedOut: true, provider: s.provider.id, dueBefore: due, dueAfter: countDue(ctx) };
   } finally {
     rmSync(work, { recursive: true, force: true });
-    saveRun(ctx, { startedAt, actor, provider: s.provider.id, model: s.model, usage, outcome });
+    endRun(ctx, run, { usage, outcome });
   }
 }
 
-/** Records a run's tokens; a failure to record never fails the run. */
-function saveRun(ctx: Context, r: Omit<Parameters<typeof recordAgentRun>[1], "finishedAt">) {
+/** Records a run as it starts. A failure to record never stops the run; its tokens just aren't counted. */
+function beginRun(ctx: Context, r: Parameters<typeof startAgentRun>[1]) {
   try {
-    recordAgentRun(ctx, { ...r, finishedAt: new Date() });
+    return startAgentRun(ctx, r);
+  } catch (e) {
+    console.error("agent: couldn't record the run:", (e as Error).message);
+    return undefined;
+  }
+}
+
+/** Records how a run ended and its tokens. */
+function endRun(ctx: Context, run: string | undefined, r: Parameters<typeof finishAgentRun>[2]) {
+  if (!run) return;
+  try {
+    finishAgentRun(ctx, run, r);
   } catch (e) {
     console.error("agent: couldn't record the run's token use:", (e as Error).message);
   }
@@ -431,7 +451,10 @@ const serverEnv = (): Record<string, string> =>
 /** Claude or Ollama, through Claude Code. */
 async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptions, due: number) {
   const model = opts.dryRun ? { env: {}, args: [] } : claudeCodeModel(cfg, agentKey(ctx));
-  const { work, parts } = agentPlan(opts.maxJobs, WORK_PREFIX);
+  const run = opts.dryRun
+    ? undefined
+    : beginRun(ctx, { actor: CLAUDE_CODE_ACTOR, provider: cfg.provider, model: cfg.model });
+  const { work, parts } = agentPlan(opts.maxJobs, WORK_PREFIX, { run });
   const files: Record<string, string> = { [SYSTEM_FILE]: join(work, "system.md"), [MCP_FILE]: join(work, "mcp.json") };
   writeFileSync(files[SYSTEM_FILE]!, parts.system);
   writeFileSync(files[MCP_FILE]!, parts.mcp);
@@ -441,8 +464,7 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
     return { ran: false, dryRun: true, due, command: args.map((a) => (a.length > 120 ? `${a.slice(0, 117)}...` : a)) };
   }
 
-  const startedAt = new Date();
-  const usage = emptyUsage();
+  let usage = emptyUsage();
   let costUsd: number | null = null;
   let outcome: "ok" | "timeout" | "error" = "error";
   try {
@@ -463,21 +485,15 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
       new Response(proc.stderr).text(),
       proc.exited,
     ]).finally(() => clearTimeout(timer));
-    let summary: unknown = out.trim();
-    try {
-      const parsed = JSON.parse(out);
-      summary = {
-        result: parsed.result,
-        turns: parsed.num_turns,
-        costUsd: parsed.total_cost_usd,
-        isError: parsed.is_error,
-      };
-      addUsage(usage, claudeCodeUsage(parsed.usage));
-      // Claude Code prices every model as Claude, so its figure means nothing for Ollama.
-      if (cfg.provider === "claude" && typeof parsed.total_cost_usd === "number") costUsd = parsed.total_cost_usd;
-    } catch {
-      /* keep raw text */
-    }
+    // A run stopped at its time limit has no final answer, but its messages so far carry their tokens.
+    const read = readClaudeStream(out);
+    usage = read.usage;
+    const final = read.result;
+    // Claude Code prices every model as Claude, so its figure means nothing for Ollama.
+    if (cfg.provider === "claude" && typeof final?.total_cost_usd === "number") costUsd = final.total_cost_usd;
+    const summary = final
+      ? { result: final.result, turns: final.num_turns, costUsd: final.total_cost_usd, isError: final.is_error }
+      : out.trim().slice(-2000);
     outcome = timedOut ? "timeout" : exitCode === 0 ? "ok" : "error";
     return {
       ran: true,
@@ -491,14 +507,6 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
   } finally {
     // Screenshots were sealed into the vault by report_job; anything left here is removed.
     rmSync(work, { recursive: true, force: true });
-    saveRun(ctx, {
-      startedAt,
-      actor: CLAUDE_CODE_ACTOR,
-      provider: cfg.provider,
-      model: cfg.model,
-      usage,
-      costUsd,
-      outcome,
-    });
+    endRun(ctx, run, { usage, costUsd, outcome });
   }
 }

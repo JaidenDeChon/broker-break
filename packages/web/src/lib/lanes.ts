@@ -72,3 +72,6 @@ export const STATUS_LABEL: Record<ListingStatus, string> = {
   failed: "Failed",
   dismissed: "Not them",
 };
+
+/** Chart series colors, from the lane tokens in docs/brand.md's fixed order; an entity keeps its place. */
+export const SERIES = ["found", "removed", "reappeared", "submitted", "needs", "failed"].map((l) => `var(--lane-${l})`);

@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import {
   type Actor,
+  addRunJob,
   HUMAN_STEPS,
   JOB_KINDS,
   listListings,
@@ -25,7 +26,7 @@ import { z } from "zod";
  * finish tasks: match reviews and other human steps are for people. Same rules and same audit log as
  * the CLI; nothing here reveals identifier values beyond what a job hands out.
  */
-export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?: string } = {}) {
+export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?: string; run?: string } = {}) {
   let issued = 0;
   // A folder under /tmp, like an external agent's, is gone after a container restart.
   if (opts.filesDir) mkdirSync(opts.filesDir, { recursive: true, mode: 0o700 });
@@ -61,7 +62,17 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
           return { job: null, reason: `This run's limit of ${opts.maxJobs} jobs is reached.` };
         }
         const result = nextJob(ctx, { personId: person, kind, filesDir: opts.filesDir });
-        if (result.job) issued++;
+        if (result.job) {
+          issued++;
+          // The agent run that started this server counts the job; a failure to count it doesn't lose the job.
+          if (opts.run) {
+            try {
+              addRunJob(ctx, opts.run, result.job.id);
+            } catch (e) {
+              console.error("mcp: couldn't add the job to its run:", (e as Error).message);
+            }
+          }
+        }
         return result;
       }),
   );

@@ -14,6 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import { type Stats, type TokenReport, type Trend, useApi } from "../lib/api";
+import { SERIES } from "../lib/lanes";
 import { bucketLabel, compact, RANGE_WORDS } from "../lib/tokens";
 import { shortDate } from "../lib/utils";
 import { Loading } from "./page";
@@ -24,8 +25,7 @@ import { Loading } from "./page";
  * 2px lines, rounded bar ends, and a tooltip that is a raised card.
  */
 
-/** Person series take the lane colors in a fixed order; dashes tell them apart without color. */
-const SERIES = ["found", "removed", "reappeared", "submitted", "needs", "failed"].map((l) => `var(--lane-${l})`);
+/** Person series take SERIES in order; dashes tell them apart without color. */
 const DASHES = [undefined, "6 3", "2 3", "8 3 2 3", "12 4", "2 2 6 2"];
 
 const AXIS = {
@@ -176,7 +176,7 @@ function UsageTooltip({
   );
 }
 
-/** Tokens per hour, day or month of the chosen range, as one line; the tooltip splits input and output. */
+/** Tokens per hour, day or month of the chosen range, as one stepped line; the tooltip splits input and output. */
 export function UsageChart({ report }: { report: TokenReport }) {
   const { range, points, totals } = report;
   const data = points.map((p) => ({ ...p, total: p.input + p.output }));
@@ -206,7 +206,7 @@ export function UsageChart({ report }: { report: TokenReport }) {
         <Area
           dataKey="total"
           name="Tokens"
-          type="monotone"
+          type="step"
           stroke="var(--primary)"
           strokeWidth={2}
           fill="url(#usage-fill)"

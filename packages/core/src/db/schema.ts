@@ -266,9 +266,9 @@ export const webJob = sqliteTable(
 );
 
 /**
- * One agent run the app started, and the tokens its AI reported. A run's
- * jobs are found from the job.issue events its actor wrote while it ran, as
- * job kinds and person ids, never personal values. Some AIs (a local server,
+ * One agent run the app started, and the tokens its AI reported. The row
+ * is made when the run starts; its MCP server adds each job it hands out, as
+ * a kind and a person id, never personal values. Some AIs (a local server,
  * a run that was stopped) report no usage: usage_reported is then false and
  * the counts are 0.
  */
@@ -293,8 +293,8 @@ export const agentRun = sqliteTable(
     costUsd: real("cost_usd"),
     /** The jobs it took: the kind and, for a person's job, their id. */
     jobs: text("jobs", { mode: "json" }).$type<{ kind: string; personId: string | null }[]>().notNull().default([]),
-    /** ok, timeout or error. */
-    outcome: text("outcome", { enum: ["ok", "timeout", "error"] }).notNull(),
+    /** running until it ends; then ok, timeout or error. */
+    outcome: text("outcome", { enum: ["running", "ok", "timeout", "error"] }).notNull(),
   },
   (t) => [index("agent_run_started_idx").on(t.startedAt)],
 );

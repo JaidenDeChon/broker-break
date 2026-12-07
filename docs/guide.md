@@ -83,7 +83,7 @@ Also under **Campaign**:
 
 Each choice shows **Token usage: low, medium, high or very high**. That's a rough guide to how much of your AI plan or API budget the agent will use. A model on your own computer costs nothing per token, but runs slower. Checking more often finds things sooner and costs more.
 
-To see what the agent actually used, open **Activity**. **Token use** shows the tokens each run's AI reported over the last day, week, month or year, the average per job, the cost Claude Code reports, and where the tokens went by job type, person and AI. A run's tokens are split evenly over its jobs, so those splits are approximate. Some local servers don't report tokens, and a run that's stopped early has no count; those are listed as **Runs not counted**. Runs from `scripts/host-agent.sh` or an agent you run yourself aren't counted.
+To see what the agent actually used, open **Activity**. **Token use** shows the tokens each run's AI reported over the last day, week, month or year, the average per job, the cost Claude Code reports, and where the tokens went by job type, person and AI. A run's tokens are split evenly over its jobs, so those splits are approximate. Some local servers don't report tokens; their runs are listed as **Runs not counted**. Runs from `scripts/host-agent.sh` or an agent you run yourself aren't counted.
 
 ## Let the agent work
 

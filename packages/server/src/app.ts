@@ -267,9 +267,8 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     if (!(USAGE_RANGES as readonly string[]).includes(range)) {
       throw new PdError("invalid_args", `Ranges: ${USAGE_RANGES.join(", ")}.`);
     }
-    // The browser's getTimezoneOffset(), so "today" is the viewer's; at most 14 hours either way.
-    const tz = Math.max(-840, Math.min(840, Number(c.req.query("tz")) || 0));
-    return c.json(tokenReport(ctx, range as UsageRange, tz));
+    // The viewer's time zone, like "America/Phoenix", so "today" and each day are theirs.
+    return c.json(tokenReport(ctx, range as UsageRange, c.req.query("tz") || "UTC"));
   });
   api.post("/scheduler/run", async (c) => {
     if (!opts.runNow) throw new PdError("no_scheduler", "The scheduler isn't running in this process.");

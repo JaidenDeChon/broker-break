@@ -1,6 +1,7 @@
 import { Coins, Gauge, Receipt, TriangleAlert } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import { type AgentInfo, type TokenReport, type UsageRange, useApi } from "../lib/api";
+import { SERIES } from "../lib/lanes";
 import { useNames } from "../lib/people";
 import { compact, JOB_KINDS, RANGE_WORDS, RANGES } from "../lib/tokens";
 import { Loading } from "./page";
@@ -9,15 +10,6 @@ import { BarList, KpiTile, SegmentedBar, Widget } from "./widgets";
 
 // Recharts loads after the rest of the page, as on the overview.
 const UsageChart = lazy(() => import("./charts").then((m) => ({ default: m.UsageChart })));
-
-/**
- * Series colors in the provider list's order, so each AI keeps its color whatever the ranking. Pink and red
- * look alike in some themes, so the sixth is the primary blue instead of the failed lane's red.
- */
-const SERIES = [
-  ...["submitted", "found", "removed", "reappeared", "needs"].map((l) => `var(--lane-${l})`),
-  "var(--primary)",
-];
 
 const percent = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "—");
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -32,7 +24,7 @@ function change(now: number, before: number, previous: string) {
 function Kpis({ report }: { report: TokenReport }) {
   const t = report.totals;
   const words = RANGE_WORDS[report.range];
-  const perJob = t.reportedJobs ? Math.round(t.tokens / t.reportedJobs) : null;
+  const perJob = t.reportedJobs ? Math.round(t.jobTokens / t.reportedJobs) : null;
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <KpiTile
@@ -68,7 +60,7 @@ function Kpis({ report }: { report: TokenReport }) {
         value={t.unreported}
         sub={
           t.unreported
-            ? "The AI didn't report tokens, or the run stopped first"
+            ? "Their AI didn't report how many tokens it used"
             : t.runs
               ? `All ${plural(t.runs, "run")} reported their tokens`
               : `No agent runs ${words.this}`
@@ -115,16 +107,19 @@ function Breakdown({ report }: { report: TokenReport }) {
 /** Tokens per AI, as shares of one bar, with each AI's runs. */
 function ByAi({ report }: { report: TokenReport }) {
   const agent = useApi<AgentInfo>("/agent");
-  const providers = agent.data?.providers ?? [];
-  const nameOf = (id: string) => providers.find((p) => p.id === id)?.name ?? id;
-  // Color follows the AI's place in the provider list, not its rank here.
-  const colorOf = (id: string) => {
-    const i = providers.findIndex((p) => p.id === id);
-    return SERIES[(i < 0 ? providers.length : i) % SERIES.length]!;
-  };
   if (report.byProvider.length === 0) {
     return <p className="text-sm text-muted-foreground">No agent runs {RANGE_WORDS[report.range].this}.</p>;
   }
+  // Colors follow the AI's place in the provider list, so they wait for it.
+  if (!agent.data) return <Loading error={agent.error} />;
+  const providers = agent.data.providers;
+  const nameOf = (id: string) => providers.find((p) => p.id === id)?.name ?? id;
+  // An AI the list doesn't have (one since removed) takes the colors after the list's.
+  const unknown = report.byProvider.filter((p) => !providers.some((x) => x.id === p.id)).map((p) => p.id);
+  const colorOf = (id: string) => {
+    const i = providers.findIndex((p) => p.id === id);
+    return SERIES[(i < 0 ? providers.length + unknown.indexOf(id) : i) % SERIES.length]!;
+  };
   return (
     <div className="flex flex-col gap-4">
       <SegmentedBar
@@ -148,12 +143,14 @@ function ByAi({ report }: { report: TokenReport }) {
 /** The Activity page's token section: a range, four numbers, the line over time and two breakdowns. */
 export function TokenUsage() {
   const [range, setRange] = useState<UsageRange>("week");
-  const report = useApi<TokenReport>(`/usage?range=${range}&tz=${new Date().getTimezoneOffset()}`);
+  const heading = useId();
+  const tz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const report = useApi<TokenReport>(`/usage?range=${range}&tz=${tz}`, { keepPrevious: true });
   return (
-    <section aria-labelledby="tokens" className="flex flex-col gap-4">
+    <section aria-labelledby={heading} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="tokens" className="text-lg font-semibold">
+          <h2 id={heading} className="text-lg font-semibold">
             Token use
           </h2>
           <p className="text-sm text-muted-foreground">

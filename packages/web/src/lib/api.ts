@@ -1,5 +1,5 @@
 import type * as core from "@broker-break/core";
-import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 /**
  * The dashboard's API client. Response types come straight from the core
@@ -69,12 +69,14 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
 }
 
 /** GET a path. The path is the query key, so a change anywhere can refresh everything under it. */
-export function useApi<T>(path: string | null, opts: { refetchInterval?: number } = {}) {
+/** `keepPrevious` shows the last answer while another path loads, like a chart switching ranges. */
+export function useApi<T>(path: string | null, opts: { refetchInterval?: number; keepPrevious?: boolean } = {}) {
   return useQuery<T, ApiError>({
     queryKey: ["api", path] as QueryKey,
     queryFn: () => api<T>(path!),
     enabled: path !== null,
-    ...opts,
+    refetchInterval: opts.refetchInterval,
+    ...(opts.keepPrevious ? { placeholderData: keepPreviousData } : {}),
   });
 }
 
