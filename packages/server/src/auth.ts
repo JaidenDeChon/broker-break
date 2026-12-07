@@ -1,4 +1,5 @@
 import { audit, type Context, getSetting, PdError, setSetting } from "@broker-break/core";
+import { hasPasskey } from "./passkeys";
 
 /**
  * Dashboard login: one household password, hashed with Argon2id. Sessions
@@ -44,6 +45,8 @@ interface Session {
   expires: number;
   /** The password hash at sign-in: changing the password ends the session. */
   hash: string;
+  /** The passkey it signed in with, if any: removing that passkey ends the session. */
+  passkeyId?: string;
 }
 
 /**
@@ -59,10 +62,35 @@ export class Sessions {
 
   constructor(private readonly ctx: Context) {}
 
-  login(password: string, now = Date.now()): Promise<string> {
+  /** Signs in with the password. */
+  async login(password: string, now = Date.now()): Promise<string> {
+    const hash = await this.checkPassword(password, now);
+    audit(this.ctx.db, "dashboard", "dashboard.login", "session", null);
+    return this.#issue(hash, now);
+  }
+
+  /**
+   * Checks the password, one try at a time and behind the lockout, without
+   * signing in. Adding a passkey asks for it again. Answers the current hash.
+   */
+  checkPassword(password: string, now = Date.now()): Promise<string> {
     const attempt = this.#queue.then(() => this.#check(password, now));
     this.#queue = attempt.catch(() => undefined);
     return attempt;
+  }
+
+  /** Signs in after a passkey was verified. */
+  loginWithPasskey(passkeyId: string, now = Date.now()): string {
+    const hash = getSetting<string>(this.ctx.db, HASH_KEY);
+    if (!hash) throw new PdError("no_password", "Set a dashboard password first.");
+    audit(this.ctx.db, "dashboard", "dashboard.login", "session", null, { passkey: passkeyId });
+    return this.#issue(hash, now, passkeyId);
+  }
+
+  #issue(hash: string, now: number, passkeyId?: string): string {
+    const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+    this.#sessions.set(token, { expires: now + SESSION_HOURS * 3_600_000, hash, passkeyId });
+    return token;
   }
 
   async #check(password: string, now: number): Promise<string> {
@@ -80,17 +108,18 @@ export class Sessions {
       throw new PdError("bad_password", "That password isn't right.");
     }
     this.#failures = 0;
-    const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
-    this.#sessions.set(token, { expires: now + SESSION_HOURS * 3_600_000, hash });
-    audit(this.ctx.db, "dashboard", "dashboard.login", "session", null);
-    return token;
+    return hash;
   }
 
   valid(token: string | undefined, now = Date.now()): boolean {
     if (!token) return false;
     const s = this.#sessions.get(token);
     if (!s) return false;
-    if (s.expires < now || s.hash !== getSetting<string>(this.ctx.db, HASH_KEY)) {
+    if (
+      s.expires < now ||
+      s.hash !== getSetting<string>(this.ctx.db, HASH_KEY) ||
+      (s.passkeyId !== undefined && !hasPasskey(this.ctx, s.passkeyId))
+    ) {
       this.#sessions.delete(token);
       return false;
     }

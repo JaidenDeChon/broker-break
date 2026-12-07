@@ -1,3 +1,4 @@
+import { KeyRound } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Wordmark } from "../components/brand";
 import { FirstRunNotice } from "../components/first-run-notice";
@@ -5,6 +6,7 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { FormError, Input, Label } from "../components/ui/form";
 import { api, useChange } from "../lib/api";
+import { passkeysWork, signInWithPasskey } from "../lib/passkeys";
 
 function Centered({ children }: { children: React.ReactNode }) {
   return (
@@ -43,15 +45,36 @@ function PasswordForm({ path, label, minLength }: { path: "/login" | "/setup"; l
   );
 }
 
-export function SignIn() {
+function PasskeyButton() {
+  const send = useChange(signInWithPasskey);
+  return (
+    <div className="flex flex-col gap-2">
+      <Button type="button" variant="outline" disabled={send.isPending} onClick={() => send.mutate()}>
+        <KeyRound aria-hidden /> Sign in with a passkey
+      </Button>
+      <FormError error={send.error} />
+    </div>
+  );
+}
+
+export function SignIn({ hasPasskeys }: { hasPasskeys: boolean }) {
+  const passkey = hasPasskeys && passkeysWork();
   return (
     <Centered>
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle>Welcome back</CardTitle>
-          <CardDescription>Sign in with the dashboard password.</CardDescription>
+          <CardDescription>
+            {passkey ? "Sign in with a passkey or the dashboard password." : "Sign in with the dashboard password."}
+          </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
+          {passkey ? (
+            <>
+              <PasskeyButton />
+              <p className="text-center text-xs text-muted-foreground">or use the password</p>
+            </>
+          ) : null}
           <PasswordForm path="/login" label="Password" />
         </CardContent>
       </Card>

@@ -58,6 +58,8 @@ The dashboard only answers on this computer. It's not reachable from your networ
 
 The first visit to http://localhost:4321 shows a short notice about what the app does and what it holds. Then it asks you to choose a dashboard password of at least 10 characters. The password protects the dashboard. It isn't the vault key, so changing it doesn't touch your data.
 
+Once the password is set, you can also sign in with a passkey (your fingerprint, face or device PIN). Add one under **Settings > Signing in**; it asks for the password again first. The password keeps working beside any passkeys, and removing a passkey there signs out the browsers that used it. Passkeys work at `localhost`, not at `127.0.0.1`, and a passkey made at one address only works at that address.
+
 ## Add people
 
 Open **Campaign** and use **Add someone**:

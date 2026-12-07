@@ -19,7 +19,7 @@ function Gate() {
     );
   }
   if (session.data.needsPassword) return <FirstRun />;
-  if (!session.data.signedIn) return <SignIn />;
+  if (!session.data.signedIn) return <SignIn hasPasskeys={session.data.hasPasskeys} />;
   return <RouterProvider router={router} />;
 }
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AgentSetup } from "../components/agent-setup";
 import { FirstRunNotice } from "../components/first-run-notice";
 import { Page } from "../components/page";
+import { PasskeysCard } from "../components/passkeys-card";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
@@ -61,6 +62,8 @@ export function SettingsPage() {
     <Page title="Settings">
       <AgentSetup />
 
+      <PasskeysCard />
+
       <Card>
         <CardHeader>
           <CardTitle>Theme</CardTitle>
@@ -113,7 +116,6 @@ export function SettingsPage() {
               <dd className="font-mono text-xs">{status.data.dataDir}</dd>
             </dl>
           ) : null}
-          <p>The dashboard password is changed with pd dashboard password, which signs out every browser.</p>
           <Button variant="outline" className="self-start" onClick={() => signOut.mutate(undefined)}>
             <LogOut aria-hidden /> Sign out
           </Button>
