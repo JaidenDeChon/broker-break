@@ -8,6 +8,10 @@ export const Input = ({ className, ...props }: ComponentProps<"input">) => (
   <input className={cn(field, className)} {...props} />
 );
 
+export const Textarea = ({ className, ...props }: ComponentProps<"textarea">) => (
+  <textarea className={cn(field, "h-auto min-h-20 py-2", className)} {...props} />
+);
+
 export const Select = ({ className, ...props }: ComponentProps<"select">) => (
   <select className={cn(field, "pr-8", className)} {...props} />
 );

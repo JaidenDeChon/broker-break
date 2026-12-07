@@ -1,9 +1,11 @@
+import { ExternalLink } from "lucide-react";
+import { useId, useState } from "react";
 import { api, type Task, useChange } from "../lib/api";
 import { useNames } from "../lib/people";
 import { humanize, shortDate } from "../lib/utils";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { FormError } from "./ui/form";
+import { FormError, Label, Textarea } from "./ui/form";
 
 const KIND_LABEL: Record<Task["kind"], string> = {
   review_match: "Is this them?",
@@ -18,13 +20,32 @@ const KIND_LABEL: Record<Task["kind"], string> = {
   off_catalog: "Not in the catalog",
   setup: "One-time setup",
   draft_review: "Use this draft?",
+  search: "Search by hand",
 };
 
-/** A step waiting on a person, with its answers as buttons. */
+/** Words on the answer buttons, where humanize alone reads oddly. */
+const DECISION_LABEL: Record<string, string> = {
+  not_match: "Not them",
+  not_me: "Not them",
+  not_listed: "Not listed",
+  still_listed: "Still listed",
+  dont_use: "Don't use",
+};
+
+/** Addresses pasted one per line, or separated by spaces or commas. */
+const splitUrls = (text: string) => text.split(/[\s,]+/).filter(Boolean);
+
+/** A step waiting on a person: the pages to open, what to do, and the answers as buttons. */
 export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: (id: string) => void }) {
   const { personName, broker } = useNames();
-  const done = useChange((decision: string) => api(`/tasks/${task.id}/done`, { method: "POST", body: { decision } }));
+  const [urls, setUrls] = useState("");
+  const urlsId = useId();
+  const done = useChange((vars: { decision: string; urls?: string[] }) =>
+    api(`/tasks/${task.id}/done`, { method: "POST", body: vars }),
+  );
   const b = broker(task.brokerSlug);
+  const guide = task.guide;
+  const takesUrls = Boolean(guide?.takesListingUrls);
   return (
     <article
       aria-labelledby={`task-${task.id}`}
@@ -45,24 +66,71 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
           Answered {task.decision ? humanize(task.decision).toLowerCase() : "done"} on {shortDate(task.doneAt)}.
         </p>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          {task.decisions.map((d, i) => (
-            <Button
-              key={d}
-              size="sm"
-              variant={i === 0 ? "default" : "outline"}
-              disabled={done.isPending}
-              onClick={() => done.mutate(d)}
-            >
-              {humanize(d)}
-            </Button>
-          ))}
-          {task.listingId && onOpenListing ? (
-            <Button size="sm" variant="ghost" onClick={() => onOpenListing(task.listingId!)}>
-              See the listing
-            </Button>
+        <>
+          {guide?.links.length ? (
+            <div className="flex flex-wrap gap-2">
+              {guide.links.map((l) => (
+                <Button key={l.url} asChild size="sm" variant="outline">
+                  <a href={l.url} target="_blank" rel="noopener noreferrer">
+                    {l.label}
+                    <ExternalLink aria-hidden />
+                  </a>
+                </Button>
+              ))}
+            </div>
           ) : null}
-        </div>
+          {guide?.steps.length ? (
+            <ol className="ml-5 list-decimal text-sm text-muted-foreground">
+              {guide.steps.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ol>
+          ) : null}
+          {takesUrls ? (
+            <form
+              className="flex flex-col gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                done.mutate({ decision: "found", urls: splitUrls(urls) });
+              }}
+            >
+              <Label htmlFor={urlsId}>Listings that are this person, one address per line</Label>
+              <Textarea
+                id={urlsId}
+                value={urls}
+                onChange={(e) => setUrls(e.target.value)}
+                placeholder={b ? `https://${b.domain}/...` : "https://..."}
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <div>
+                <Button type="submit" size="sm" disabled={done.isPending || !splitUrls(urls).length}>
+                  Save listings
+                </Button>
+              </div>
+            </form>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            {task.decisions
+              .filter((d) => !(takesUrls && d === "found"))
+              .map((d, i) => (
+                <Button
+                  key={d}
+                  size="sm"
+                  variant={i === 0 && !takesUrls ? "default" : "outline"}
+                  disabled={done.isPending}
+                  onClick={() => done.mutate({ decision: d })}
+                >
+                  {DECISION_LABEL[d] ?? humanize(d)}
+                </Button>
+              ))}
+            {task.listingId && onOpenListing ? (
+              <Button size="sm" variant="ghost" onClick={() => onOpenListing(task.listingId!)}>
+                Listing details
+              </Button>
+            ) : null}
+          </div>
+        </>
       )}
       <FormError error={done.error} />
     </article>

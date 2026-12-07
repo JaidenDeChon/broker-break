@@ -737,21 +737,25 @@ taskCmd
   .command("list")
   .option("--all", "include finished tasks", false)
   .option("--person <id>", "only this person's tasks")
+  .option("--links", "include the pages to open and the steps (they hold names, so it's logged)", false)
   .action(
-    run(async (opts: { all: boolean; person?: string }) => {
+    run(async (opts: { all: boolean; person?: string; links: boolean }) => {
       const ctx = await context();
       queueHumanSteps(ctx);
-      return listTasks(ctx, { all: opts.all, personId: opts.person });
+      return listTasks(ctx, { all: opts.all, personId: opts.person, guide: opts.links });
     }),
   );
 
 taskCmd
   .command("done <taskId>")
-  .description("Finish a task. Reviews take match/not_match, ID approvals yes/no, other steps done (default)/skip.")
+  .description(
+    "Finish a task. Reviews take match/not_match, ID approvals yes/no, searches found (with --url)/not_listed/skip, other steps done (default)/skip.",
+  )
   .addOption(new Option("--decision <decision>", "the answer").choices(ALL_DECISIONS))
+  .option("--url <url...>", "with --decision found: the address of each listing that's this person")
   .action(
-    run(async (taskId: string, opts: { decision?: string }) =>
-      completeTask(await context(), taskId, { decision: opts.decision }),
+    run(async (taskId: string, opts: { decision?: string; url?: string[] }) =>
+      completeTask(await context(), taskId, { decision: opts.decision, urls: opts.url }),
     ),
   );
 

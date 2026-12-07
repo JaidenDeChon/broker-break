@@ -212,6 +212,12 @@ describe("dashboard API", () => {
     expect(JSON.stringify(report)).not.toContain("https://");
 
     const [t] = await c.json("GET", "/api/tasks");
+    // The card links straight to the listing to review.
+    expect(t.guide.links).toEqual([{ label: "Open the listing", url: "https://testco.com/p/1" }]);
+    expect(
+      (await c.json("POST", `/api/tasks/${t.id}/done`, { decision: "match", urls: ["https://testco.com/p/2"] })).error
+        .code,
+    ).toBe("invalid_decision");
     expect((await c.json("POST", `/api/tasks/${t.id}/done`, {})).error.code).toBe("decision_required");
     expect((await c.json("POST", `/api/tasks/${t.id}/done`, { decision: "match" })).decision).toBe("match");
     const [card] = await c.json("GET", "/api/overview");

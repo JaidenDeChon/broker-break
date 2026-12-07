@@ -45,6 +45,11 @@ const SYNONYMS: Record<string, string | string[]> = {
   "still listed": "still_listed",
   "still there": "still_listed",
   still_listed: "still_listed",
+  "not listed": "not_listed",
+  not_listed: "not_listed",
+  "not there": ["not_listed", "removed"],
+  none: "not_listed",
+  nothing: "not_listed",
 };
 
 const ACKS = new Set(["ok", "okay", "k", "got it", "thanks", "thank you", "seen", "noted"]);
@@ -71,6 +76,8 @@ const HUMAN_ANSWERS: Record<string, string> = {
   not_me: "not me",
   dont_use: "don't use",
   still_listed: "still listed",
+  found: "the listing links",
+  not_listed: "not listed",
 };
 
 const humanAnswer = (d: string) => HUMAN_ANSWERS[d] ?? d;
@@ -92,7 +99,7 @@ export function compose(
     t.notes ?? "",
     opts.code === undefined
       ? `Reply to this message with ${answerList(t, markdown)}.`
-      : `Reply with ${opts.code} and ${answerList(t)}, like "${opts.code} ${humanAnswer(TASK_DECISIONS[t.kind][0]!)}".`,
+      : `Reply with ${opts.code} and ${answerList(t)}, like "${opts.code} ${humanAnswer(TASK_DECISIONS[t.kind].find((d) => d !== "found")!)}".`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -157,10 +164,13 @@ export function answerTask(
     .set({ replyTextSealed: ctx.vault.seal(whole, "message.reply"), repliedAt: now.toISOString() })
     .where(eq(message.id, messageId))
     .run();
-  const answer = parseReply(text, TASK_DECISIONS[t.kind]);
+  // A search is answered with the listings' addresses.
+  const urls =
+    t.kind === "search" ? [...whole.matchAll(/https?:\/\/[^\s<>]+/g)].map((m) => m[0].replace(/[).,;:\]]+$/, "")) : [];
+  const answer = urls.length ? "found" : parseReply(text, TASK_DECISIONS[t.kind]);
   if (!answer) return `I didn't catch that. Reply with ${answerList(t)}.`;
   try {
-    completeTask(ctx, t.id, { decision: answer }, now);
+    completeTask(ctx, t.id, { decision: answer, urls }, now);
   } catch (e) {
     return `That didn't work: ${(e as Error).message}`;
   }

@@ -157,7 +157,9 @@ With Ollama chosen in the app, the script needs Ollama's address on your compute
 
 ## What needs you
 
-Some steps need a person: a listing the agent isn't sure is them, a CAPTCHA, a phone call, a site that wants an ID, or a confirmation link the app couldn't click. These appear under **Waiting on you** on the Overview page, with the possible answers as buttons. They can also come to Discord, where you answer by replying.
+Some steps need a person: a listing the agent isn't sure is them, a CAPTCHA, a phone call, a site that wants an ID, or a confirmation link the app couldn't click. These appear under **Waiting on you** on the Overview page. Each card has buttons for the exact pages to open (the search, the opt-out form, the listing, a confirmation link), the steps, and the possible answers. They can also come to Discord, where you answer by replying; the links stay in the dashboard, since they hold names.
+
+Many people-search sites turn automated browsers away with a bot check. When that happens you get a **Search by hand** card with the site's search for that person. Open it, pass the check yourself, and paste the address of each result that's them (one per line), then **Save listings**: they land on the Board as found and are queued for opt-out like anything the agent finds. Answer **Not listed** if none are them, which counts as that site's search until the next sweep; **Skip** leaves it to the agent's next try a day later. From the command line: `pd task list --links` and `pd task done <id> --decision found --url <address>`.
 
 The **Board** shows every listing by where its removal stands: found, submitted, needs you, removed, reappeared or failed. Open a card to see the link, the screenshot the agent took, the opt-out requests with any confirmation numbers, and the history. **Listings** shows the same listings as a sortable table.
 

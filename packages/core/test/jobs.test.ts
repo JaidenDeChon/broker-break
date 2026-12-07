@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { recentEvents } from "../src/audit";
 import { syncCatalog } from "../src/catalog/sync";
 import { type Context, initialize, openContext } from "../src/context";
+import { task } from "../src/db/schema";
 import { readEvidence } from "../src/evidence";
 import {
   fillTemplate,
@@ -17,6 +18,7 @@ import {
   type ScanReport,
 } from "../src/jobs";
 import { listListings } from "../src/listings";
+import { answerTask } from "../src/messaging";
 import { addPerson } from "../src/people";
 import { listUserSettings, setUserSetting, tokenUsage } from "../src/settings-keys";
 import { completeTask, listTasks } from "../src/tasks";
@@ -251,11 +253,84 @@ describe("pd report", () => {
     );
   });
 
-  test("a blocked search becomes a captcha task", () => {
+  test("a blocked search becomes one search-by-hand task with the search links", () => {
+    jane();
+    const day = (n: number, h = 12) => new Date(Date.UTC(2026, 11, 6 + n, h));
+    const job = nextJob(ctx, {}, day(0)).job!;
+    reportJob(ctx, job.id, { result: "blocked" }, day(0));
+    const [t] = listTasks(ctx);
+    expect(t!.kind).toBe("search");
+    expect(t!.decisions).toEqual(["found", "not_listed", "skip"]);
+    // Agents (and pd task list without --links) never get the links: they hold names.
+    expect(t).not.toHaveProperty("guide");
+    const [g] = listTasks(ctx, { guide: true });
+    expect(g!.guide!.takesListingUrls).toBe(true);
+    expect(g!.guide!.links.map((l) => l.url)).toEqual(job.search.urls);
+    expect(recentEvents(ctx.db, 5).some((e) => e.action === "task.reveal")).toBe(true);
+    reportJob(ctx, nextJob(ctx, {}, day(0)).job!.id, { result: "not_found" }, day(0));
+    // Blocked again the next day: still one task.
+    const again = nextJob(ctx, {}, day(1, 13)).job!;
+    expect(again.broker.slug).toBe(job.broker.slug);
+    reportJob(ctx, again.id, { result: "blocked" }, day(1, 13));
+    expect(listTasks(ctx)).toHaveLength(1);
+  });
+
+  test("a person's own search brings listings onto the board and counts as the site's scan", () => {
+    jane();
+    const day = (n: number, h = 12) => new Date(Date.UTC(2026, 11, 6 + n, h));
+    const job = nextJob(ctx, {}, day(0)).job!;
+    reportJob(ctx, job.id, { result: "blocked" }, day(0));
+    const [t] = listTasks(ctx);
+    const slug = job.broker.slug;
+    expect(() => completeTask(ctx, t!.id, { decision: "not_listed" })).toThrow(/person/);
+    expect(() => completeTask(asPerson(), t!.id, { decision: "found" })).toThrow(/at least one listing/);
+    expect(() => completeTask(asPerson(), t!.id, { decision: "found", urls: ["https://other.com/x"] })).toThrow(
+      /isn't/,
+    );
+    expect(() => completeTask(asPerson(), t!.id, { decision: "skip", urls: [`https://${slug}.com/x`] })).toThrow(
+      /Only a search answered found/,
+    );
+    const done = completeTask(
+      asPerson(),
+      t!.id,
+      { decision: "found", urls: [`${slug}.com/p/jane`, `https://www.${slug}.com/p/jane/`] },
+      day(0, 13),
+    );
+    expect(done).toHaveProperty("listings");
+    const listed = listListings(ctx, { reveal: true });
+    expect(listed.map((l) => [l.url, l.status, l.broker])).toEqual([[`https://${slug}.com/p/jane`, "found", slug]]);
+    // The person answered for the site, so the agent doesn't search it again until the next sweep.
+    const next = nextJob(ctx, {}, day(2)).job;
+    expect(next?.broker.slug).not.toBe(slug);
+  });
+
+  test("a messaging reply with a listing's address answers a search", () => {
     jane();
     const job = nextJob(ctx).job!;
     reportJob(ctx, job.id, { result: "blocked" });
-    expect(listTasks(ctx).map((t) => t.kind)).toEqual(["captcha"]);
+    const t = ctx.db.select().from(task).get()!;
+    const discord = { ...ctx, actor: "discord" };
+    expect(answerTask(discord, "msg_none", t, "found", new Date())).toMatch(/at least one listing/);
+    expect(answerTask(discord, "msg_none", t, `it's <https://${job.broker.slug}.com/p/jane>.`, new Date())).toBeNull();
+    expect(listListings(ctx).map((l) => l.status)).toEqual(["found"]);
+  });
+
+  test("not listed records a search that found nothing; skip leaves it to the agent", () => {
+    jane();
+    const day = (n: number, h = 12) => new Date(Date.UTC(2026, 11, 6 + n, h));
+    const a = nextJob(ctx, {}, day(0)).job!;
+    reportJob(ctx, a.id, { result: "blocked" }, day(0));
+    const b = nextJob(ctx, {}, day(0)).job!;
+    reportJob(ctx, b.id, { result: "blocked" }, day(0));
+    const task = (slug: string) => listTasks(ctx).find((t) => t.brokerSlug === slug)!;
+    const ta = task(a.broker.slug);
+    const tb = task(b.broker.slug);
+    completeTask(asPerson(), ta!.id, { decision: "not_listed" }, day(0, 13));
+    completeTask(asPerson(), tb!.id, { decision: "skip" }, day(0, 13));
+    expect(listListings(ctx)).toEqual([]);
+    // Only the skipped site is due again after a day.
+    expect(nextJob(ctx, {}, day(1, 13)).job?.broker.slug).toBe(b.broker.slug);
+    expect(nextJob(ctx, {}, day(1, 13)).job).toBeNull();
   });
 
   test("rejects bad reports", () => {
