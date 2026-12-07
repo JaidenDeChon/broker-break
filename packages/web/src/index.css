@@ -34,10 +34,10 @@
   --color-lane-removed: var(--lane-removed);
   --color-lane-reappeared: var(--lane-reappeared);
   --color-lane-failed: var(--lane-failed);
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
   --shadow-xs: var(--elev-1);
   --shadow-sm: var(--elev-2);
   --shadow-md: var(--elev-3);
@@ -88,34 +88,37 @@
  * Depth: --elev-1..4 are the four elevation steps (control, card, raised,
  * overlay). Each starts with an inset top highlight so surfaces read as lit
  * from above. --glow tints the page backdrop; --brand-from/to is the logo
- * gradient and --brand-ink the glyph drawn on it.
+ * gradient and --brand-ink the glyph drawn on it. --highlight is the
+ * highlighter yellow behind selected text; themes that don't set it use light's.
  */
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --background: #f6f7fb;
-  --foreground: #0d1020;
+  --background: #f5f6f8;
+  --foreground: #09090b;
   --card: #ffffff;
-  --muted: #eef0f6;
-  --muted-foreground: #4a5068;
-  --border: #dfe2eb;
-  --input: #7a8197;
-  --ring: #4f46e5;
-  --primary: #4f46e5;
+  --muted: #eef0f3;
+  --muted-foreground: #52525b;
+  --border: #e4e4e7;
+  --input: #71717a;
+  --ring: #0062cc;
+  --primary: #0062cc;
   --primary-foreground: #ffffff;
-  --primary-soft: #ebeafd;
+  --primary-soft: #e5f0ff;
   --destructive: #b91c1c;
-  --lane-found: #1d4ed8;
+  --lane-found: #0e7490;
   --lane-submitted: #6d28d9;
   --lane-needs: #a64b00;
   --lane-removed: #137a3a;
   --lane-reappeared: #be185d;
   --lane-failed: #b91c1c;
-  --brand-from: #4f46e5;
-  --brand-to: #0891b2;
-  --brand-ink: #ffffff;
-  --glow: rgb(79 70 229 / 0.1);
-  --glow-2: rgb(8 145 178 / 0.08);
+  --brand-from: #0070e8;
+  --brand-to: #0052ad;
+  --brand-ink: #ffd900;
+  --highlight: #ffd900;
+  --highlight-foreground: #09090b;
+  --glow: rgb(0 123 255 / 0.1);
+  --glow-2: rgb(255 217 0 / 0.1);
   --elev-1: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 1px 2px rgb(16 24 40 / 0.06);
   --elev-2: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 1px 2px rgb(16 24 40 / 0.05), 0 4px 12px -4px rgb(16 24 40 / 0.1);
   --elev-3:
@@ -132,10 +135,10 @@
   --muted-foreground: #5a4630;
   --border: #d9c9a6;
   --input: #8c7a5a;
-  --ring: #7a4a12;
-  --primary: #7a4a12;
+  --ring: #6b4f00;
+  --primary: #6b4f00;
   --primary-foreground: #fff8ea;
-  --primary-soft: #efdfbd;
+  --primary-soft: #f0e2b0;
   --destructive: #991b1b;
   --lane-found: #1e40af;
   --lane-submitted: #5b21b6;
@@ -143,11 +146,12 @@
   --lane-removed: #166534;
   --lane-reappeared: #9d174d;
   --lane-failed: #991b1b;
-  --brand-from: #7a4a12;
-  --brand-to: #b4691f;
+  --brand-from: #7a5c00;
+  --brand-to: #9a7600;
   --brand-ink: #fff8ea;
-  --glow: rgb(180 105 31 / 0.12);
-  --glow-2: rgb(122 74 18 / 0.06);
+  --highlight: #e6bf1a;
+  --glow: rgb(230 191 26 / 0.14);
+  --glow-2: rgb(107 79 0 / 0.06);
   --elev-1: inset 0 1px 0 rgb(255 251 240 / 0.6), 0 1px 2px rgb(74 52 20 / 0.08);
   --elev-2: inset 0 1px 0 rgb(255 251 240 / 0.8), 0 1px 2px rgb(74 52 20 / 0.06), 0 4px 12px -4px rgb(74 52 20 / 0.14);
   --elev-3:
@@ -164,20 +168,20 @@
   --muted-foreground: #1a1a1a;
   --border: #000000;
   --input: #000000;
-  --ring: #0000b0;
-  --primary: #0000b0;
+  --ring: #003d99;
+  --primary: #003d99;
   --primary-foreground: #ffffff;
   --primary-soft: #e6e6e6;
   --destructive: #8b0000;
-  --lane-found: #0000b0;
+  --lane-found: #004d57;
   --lane-submitted: #4b0082;
   --lane-needs: #6b3200;
   --lane-removed: #005200;
   --lane-reappeared: #800040;
   --lane-failed: #8b0000;
-  --brand-from: #0000b0;
-  --brand-to: #0000b0;
-  --brand-ink: #ffffff;
+  --brand-from: #003d99;
+  --brand-to: #003d99;
+  --brand-ink: #ffd900;
   --glow: transparent;
   --glow-2: transparent;
   --elev-1: 0 0 #0000;
@@ -188,29 +192,29 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --background: #15161a;
-  --foreground: #ececf1;
-  --card: #1d1f25;
-  --muted: #272a32;
-  --muted-foreground: #a9aebb;
-  --border: #30333c;
-  --input: #6f7483;
-  --ring: #a5b4fc;
-  --primary: #a5b4fc;
-  --primary-foreground: #14143a;
-  --primary-soft: #2a2d4a;
+  --background: #0f1013;
+  --foreground: #fafafa;
+  --card: #17181c;
+  --muted: #212227;
+  --muted-foreground: #a1a1aa;
+  --border: #2a2b31;
+  --input: #71717a;
+  --ring: #ffd900;
+  --primary: #4da3ff;
+  --primary-foreground: #00152e;
+  --primary-soft: #0f2440;
   --destructive: #ff9b93;
-  --lane-found: #8ab4ff;
+  --lane-found: #5fd3e6;
   --lane-submitted: #c9b0ff;
   --lane-needs: #f5c04a;
   --lane-removed: #5fd68c;
   --lane-reappeared: #f7a8d2;
   --lane-failed: #ff9b93;
-  --brand-from: #818cf8;
-  --brand-to: #22d3ee;
-  --brand-ink: #0b0f1f;
-  --glow: rgb(129 140 248 / 0.14);
-  --glow-2: rgb(34 211 238 / 0.07);
+  --brand-from: #0a72e6;
+  --brand-to: #006cdc;
+  --brand-ink: #ffd900;
+  --glow: rgb(0 123 255 / 0.16);
+  --glow-2: rgb(255 217 0 / 0.05);
   --elev-1: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.4);
   --elev-2: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 20px -8px rgb(0 0 0 / 0.5);
   --elev-3: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 2px 4px rgb(0 0 0 / 0.3), 0 20px 40px -12px rgb(0 0 0 / 0.65);
@@ -220,33 +224,33 @@
 [data-theme="oled-dark"] {
   color-scheme: dark;
   --background: #000000;
-  --foreground: #ededf0;
-  --card: #0b0b0f;
-  --muted: #17171d;
-  --muted-foreground: #a3a3ad;
-  --border: #25252d;
-  --input: #66666f;
-  --ring: #a5b4fc;
-  --primary: #a5b4fc;
+  --foreground: #fafafa;
+  --card: #0a0a0b;
+  --muted: #161618;
+  --muted-foreground: #a1a1aa;
+  --border: #232326;
+  --input: #6b6b73;
+  --ring: #ffd900;
+  --primary: #4da3ff;
   --primary-foreground: #000000;
-  --primary-soft: #1a1b33;
+  --primary-soft: #0a1a30;
   --destructive: #ff9b93;
-  --lane-found: #8ab4ff;
+  --lane-found: #5fd3e6;
   --lane-submitted: #c9b0ff;
   --lane-needs: #f5c04a;
   --lane-removed: #5fd68c;
   --lane-reappeared: #f7a8d2;
   --lane-failed: #ff9b93;
-  --brand-from: #818cf8;
-  --brand-to: #22d3ee;
-  --brand-ink: #000000;
-  --glow: rgb(129 140 248 / 0.1);
-  --glow-2: rgb(34 211 238 / 0.05);
+  --brand-from: #0a72e6;
+  --brand-to: #006cdc;
+  --brand-ink: #ffd900;
+  --glow: rgb(0 123 255 / 0.12);
+  --glow-2: rgb(255 217 0 / 0.04);
   /* Shadows vanish on true black, so OLED depth comes from the lit top edge and a faint outer ring. */
   --elev-1: inset 0 1px 0 rgb(255 255 255 / 0.05);
   --elev-2: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 0 0 1px rgb(255 255 255 / 0.02);
   --elev-3:
-    inset 0 1px 0 rgb(255 255 255 / 0.09), 0 0 0 1px rgb(255 255 255 / 0.04), 0 16px 40px -12px rgb(129 140 248 / 0.12);
+    inset 0 1px 0 rgb(255 255 255 / 0.09), 0 0 0 1px rgb(255 255 255 / 0.04), 0 16px 40px -12px rgb(0 123 255 / 0.14);
   --elev-4: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 0 0 1px rgb(255 255 255 / 0.06);
 }
 
@@ -259,19 +263,19 @@
   --muted-foreground: #f0f0f0;
   --border: #ffffff;
   --input: #ffffff;
-  --ring: #ffd400;
-  --primary: #ffd400;
+  --ring: #ffd900;
+  --primary: #ffd900;
   --primary-foreground: #000000;
   --primary-soft: #2b2b2b;
   --destructive: #ffb3b3;
   --lane-found: #a8ccff;
   --lane-submitted: #dccaff;
-  --lane-needs: #ffd400;
+  --lane-needs: #ffb347;
   --lane-removed: #8cff9f;
   --lane-reappeared: #ffbfe0;
   --lane-failed: #ffb3b3;
-  --brand-from: #ffd400;
-  --brand-to: #ffd400;
+  --brand-from: #ffd900;
+  --brand-to: #ffd900;
   --brand-ink: #000000;
   --glow: transparent;
   --glow-2: transparent;
@@ -285,8 +289,14 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
-    --background: #15161a;
-    --foreground: #ececf1;
+    --background: #0f1013;
+    --foreground: #fafafa;
+    --card: #17181c;
+    --muted: #212227;
+    --muted-foreground: #a1a1aa;
+    --border: #2a2b31;
+    --primary: #4da3ff;
+    --primary-foreground: #00152e;
   }
 }
 
@@ -303,6 +313,16 @@
       radial-gradient(60rem 32rem at 0% -12%, var(--glow), transparent 70%),
       radial-gradient(48rem 28rem at 100% -16%, var(--glow-2), transparent 70%);
     background-attachment: fixed;
+  }
+  /* Selected text gets the brand's highlighter yellow. */
+  ::selection {
+    background-color: var(--highlight);
+    color: var(--highlight-foreground);
+  }
+  /* High contrast keeps the system's own selection colors, which its users may have tuned. */
+  [data-theme^="hc"] ::selection {
+    background-color: Highlight;
+    color: HighlightText;
   }
   h1,
   h2,
@@ -348,11 +368,11 @@
     --border: #c8c8c8;
     --input: #5c5c5c;
     --ring: #000000;
-    --primary: #3730a3;
+    --primary: #0052ad;
     --primary-foreground: #ffffff;
     --primary-soft: #eeeeee;
     --destructive: #991b1b;
-    --lane-found: #1d4ed8;
+    --lane-found: #0e7490;
     --lane-submitted: #6d28d9;
     --lane-needs: #8a3d00;
     --lane-removed: #137a3a;

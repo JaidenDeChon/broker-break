@@ -56,6 +56,11 @@ describe("theme contrast", () => {
         const ratio = contrast(v["brand-ink"]!, v[end]!);
         if (ratio < 3) failures.push(`brand-ink on ${end}: ${ratio.toFixed(2)}`);
       }
+      // The brand gradient also fills data bars on a muted track: 3:1 so a short bar still shows (WCAG 1.4.11).
+      for (const end of ["brand-from", "brand-to"]) {
+        const ratio = contrast(v[end]!, v.muted!);
+        if (ratio < 3) failures.push(`${end} on muted: ${ratio.toFixed(2)}`);
+      }
       const button = contrast(v["primary-foreground"]!, v.primary!);
       if (button < min) failures.push(`primary-foreground on primary: ${button.toFixed(2)}`);
       // Control borders (inputs, checkboxes) need 3:1 to be seen (WCAG 1.4.11).

@@ -16,14 +16,20 @@ export function storeEvidence(ctx: Context, sourcePath: string, ownerId: string)
   if (!existsSync(sourcePath)) throw new PdError("evidence_missing", "An evidence file doesn't exist.");
   const size = statSync(sourcePath).size;
   if (size > MAX_BYTES) throw new PdError("evidence_too_large", "Evidence files are limited to 25 MB.");
+  return storeEvidenceBytes(ctx, readFileSync(sourcePath), extname(sourcePath), ownerId);
+}
+
+/** Like storeEvidence, for bytes already in memory (an upload). `ext` is like ".jpg". */
+export function storeEvidenceBytes(ctx: Context, bytes: Uint8Array, ext: string, ownerId: string): string {
+  if (bytes.byteLength > MAX_BYTES) throw new PdError("evidence_too_large", "Evidence files are limited to 25 MB.");
   const dir = join(ctx.paths.dataDir, "evidence", ownerId);
   mkdirSync(dir, { recursive: true });
-  const ext =
-    extname(sourcePath)
-      .toLowerCase()
-      .replace(/[^.a-z0-9]/g, "") || ".bin";
-  const target = join(dir, `${new Date().toISOString().replace(/[:.]/g, "-")}-${newId("msg").slice(4)}${ext}.sealed`);
-  writeFileSync(target, ctx.vault.sealBytes(readFileSync(sourcePath), `evidence:${ownerId}`), { mode: 0o600 });
+  const safeExt = ext.toLowerCase().replace(/[^.a-z0-9]/g, "") || ".bin";
+  const target = join(
+    dir,
+    `${new Date().toISOString().replace(/[:.]/g, "-")}-${newId("msg").slice(4)}${safeExt}.sealed`,
+  );
+  writeFileSync(target, ctx.vault.sealBytes(bytes, `evidence:${ownerId}`), { mode: 0o600 });
   return relative(ctx.paths.dataDir, target);
 }
 

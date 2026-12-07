@@ -1,15 +1,21 @@
 import { X } from "lucide-react";
-import { Dialog as D } from "radix-ui";
+import { Dialog as Radix } from "radix-ui";
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
 
-/** A dialog in the middle of the screen. The setup wizard opens in one. */
+/**
+ * A centered dialog. Closing it (Escape, the X, the backdrop) calls onClose.
+ * `bare` drops the header and padding for a dialog that lays itself out (the
+ * setup wizard): the title is then for screen readers only, and focus goes to
+ * the dialog itself rather than its close button.
+ */
 export function Dialog({
   open,
   onClose,
   title,
   description,
   className,
+  bare = false,
   children,
 }: {
   open: boolean;
@@ -17,39 +23,63 @@ export function Dialog({
   title: ReactNode;
   description?: ReactNode;
   className?: string;
+  bare?: boolean;
   children: ReactNode;
 }) {
+  const close = (
+    <Radix.Close
+      className={cn("rounded-lg p-1 transition-colors hover:bg-muted", bare && "absolute top-3 right-3 z-10")}
+      aria-label="Close"
+    >
+      <X className="size-5" />
+    </Radix.Close>
+  );
+  const describe = (cls: string) =>
+    description ? (
+      <Radix.Description className={cls}>{description}</Radix.Description>
+    ) : (
+      <Radix.Description className="sr-only">Dialog</Radix.Description>
+    );
   return (
-    <D.Root open={open} onOpenChange={(o) => !o && onClose()}>
-      <D.Portal>
-        <D.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px] data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in" />
-        <D.Content
-          // Focus the dialog itself, not its close button, so a ring doesn't greet you.
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-            (e.currentTarget as HTMLElement).focus();
-          }}
+    <Radix.Root open={open} onOpenChange={(o) => !o && onClose()}>
+      <Radix.Portal>
+        <Radix.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px] data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in" />
+        <Radix.Content
+          onOpenAutoFocus={
+            bare
+              ? (e) => {
+                  e.preventDefault();
+                  (e.currentTarget as HTMLElement).focus();
+                }
+              : undefined
+          }
           className={cn(
-            "outline-none",
-            "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border bg-card shadow-lg data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in",
+            "fixed top-1/2 left-1/2 z-50 flex max-h-[90vh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border bg-card shadow-lg outline-none data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in",
+            bare && "overflow-hidden",
             className,
           )}
         >
-          <D.Title className="sr-only">{title}</D.Title>
-          {description ? (
-            <D.Description className="sr-only">{description}</D.Description>
+          {bare ? (
+            <>
+              <Radix.Title className="sr-only">{title}</Radix.Title>
+              {describe("sr-only")}
+              {close}
+              {children}
+            </>
           ) : (
-            <D.Description className="sr-only">{title}</D.Description>
+            <>
+              <div className="flex items-start justify-between gap-4 border-b p-4">
+                <div>
+                  <Radix.Title className="text-lg font-semibold tracking-tight">{title}</Radix.Title>
+                  {describe("text-sm text-muted-foreground")}
+                </div>
+                {close}
+              </div>
+              <div className="flex-1 overflow-y-auto p-4">{children}</div>
+            </>
           )}
-          <D.Close
-            className="absolute top-3 right-3 z-10 rounded-lg p-1 transition-colors hover:bg-muted"
-            aria-label="Close"
-          >
-            <X className="size-5" />
-          </D.Close>
-          {children}
-        </D.Content>
-      </D.Portal>
-    </D.Root>
+        </Radix.Content>
+      </Radix.Portal>
+    </Radix.Root>
   );
 }

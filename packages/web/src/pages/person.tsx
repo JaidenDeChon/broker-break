@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 import { PersonInbox } from "../components/integrations";
 import { Loading, Page } from "../components/page";
 import { IdentifierInputs, identifierSummary, kindLabel, SettingRow } from "../components/people-forms";
+import { RedactedIdPanel } from "../components/redacted-id/redacted-id-panel";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
@@ -253,6 +254,16 @@ function PersonView({ personId }: { personId: string }) {
         </CardHeader>
         <CardContent>
           <PersonInbox person={p} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Redacted ID</CardTitle>
+          <CardDescription>For the few sites that won't remove a listing without a photo ID.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <RedactedIdPanel person={p} />
         </CardContent>
       </Card>
 

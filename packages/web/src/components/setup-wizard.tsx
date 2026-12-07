@@ -330,6 +330,7 @@ export function SetupWizard() {
       onClose={wizard.close}
       title="Set up Broker Break"
       description="A guide through first-time setup."
+      bare
       className="h-[min(48rem,calc(100dvh-2rem))] max-w-5xl md:flex-row"
     >
       {!progress.data || !done || !step || !info ? (

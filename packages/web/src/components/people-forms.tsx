@@ -60,7 +60,7 @@ const SETTING_TEXT: Record<string, { title: string; help: string }> = {
   },
   "optout.send_id_without_asking": {
     title: "Send the redacted ID without asking",
-    help: "Some sites want an ID. Off: you're asked each time. On: the redacted ID on file is sent when a site asks.",
+    help: "A few sites want a photo of a driver's license or state ID, with the ID number, address and barcode covered, before they remove a listing. Off: you're asked each time. On: the redacted ID on file is sent when a site asks. Add one on each person's page, under Redacted ID.",
   },
   "agent.on_host": {
     title: "Run the agent on my computer",

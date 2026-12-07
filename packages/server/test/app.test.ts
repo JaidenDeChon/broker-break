@@ -7,8 +7,10 @@ import {
   type Context,
   createBackup,
   initialize,
+  listPeople,
   nextJob,
   openContext,
+  recentActivity,
   reportJob,
   restoreBackup,
   type ScanJob,
@@ -16,6 +18,7 @@ import {
 import { quietMonitoring } from "../../core/test/helpers";
 import { createApp } from "../src/app";
 import { Sessions, setPassword } from "../src/auth";
+import { PhoneUploads } from "../src/phone";
 import { startScheduler, tick } from "../src/scheduler";
 import { SoftPasskey } from "./authenticator";
 
@@ -61,7 +64,7 @@ function client(app = createApp(ctx)) {
         ...(cookie ? { Cookie: cookie } : {}),
         ...headers,
       },
-      ...(body ? { body: JSON.stringify(body) } : {}),
+      ...(body ? { body: body instanceof Uint8Array ? body : JSON.stringify(body) } : {}),
     });
     const set = res.headers.get("set-cookie");
     if (set) cookie = set.split(";")[0]!;
@@ -533,5 +536,181 @@ describe("message bridges", () => {
     } finally {
       delete process.env.PD_DISCORD_TOKEN_FILE;
     }
+  });
+});
+
+/* Redacted ID ------------------------------------------------------------- */
+
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]);
+
+describe("redacted ID", () => {
+  const signedIn = async (phone?: PhoneUploads) => {
+    const c = client(createApp(ctx, { phone }));
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const p = addPerson(ctx, { displayName: "Jane", jurisdiction: "AZ", consent: true });
+    return { c, p };
+  };
+  const hasId = (id: string) => listPeople(ctx).find((x) => x.id === id)?.hasIdDocument;
+
+  test("upload from the dashboard: images only, viewing is logged, and it can be deleted", async () => {
+    const { c, p } = await signedIn();
+    const raw = { "Content-Type": "image/jpeg" };
+    expect(
+      (await c.call("PUT", `/api/people/${p.id}/id-document`, new TextEncoder().encode("<svg/>"), raw)).status,
+    ).toBe(400);
+    expect((await c.call("PUT", `/api/people/${p.id}/id-document`, new Uint8Array(11 * 1024 * 1024), raw)).status).toBe(
+      400,
+    );
+    expect((await c.call("PUT", `/api/people/${p.id}/id-document`, JPEG, raw)).status).toBe(200);
+    expect(hasId(p.id)).toBe(true);
+    // Replacing keeps only the newest.
+    expect((await c.call("PUT", `/api/people/${p.id}/id-document`, PNG, raw)).status).toBe(200);
+    const view = await c.call("GET", `/api/people/${p.id}/id-document`);
+    expect(view.headers.get("content-type")).toBe("image/png");
+    expect(view.headers.get("content-security-policy")).toBe("sandbox");
+    expect(new Uint8Array(await view.arrayBuffer())).toEqual(PNG);
+    expect(recentActivity(ctx, { limit: 50 }).some((e) => e.action === "person.id_document.view")).toBe(true);
+    expect((await c.call("DELETE", `/api/people/${p.id}/id-document`)).status).toBe(200);
+    expect(hasId(p.id)).toBe(false);
+    expect((await c.call("GET", `/api/people/${p.id}/id-document`)).status).toBe(404);
+  });
+
+  test("phone links are off unless the server offers them", async () => {
+    const { c, p } = await signedIn();
+    expect(await c.json("GET", "/api/phone-upload")).toEqual({ available: false });
+    expect((await c.json("POST", `/api/people/${p.id}/id-document/phone-link`, {})).error.code).toBe("phone_off");
+  });
+
+  test("a phone link takes one photo, with its code, and then closes", async () => {
+    const phone = new PhoneUploads(ctx, { port: 0, hostname: "127.0.0.1", advertiseHost: "192.168.1.20" });
+    const { c, p } = await signedIn(phone);
+    try {
+      expect(await c.json("GET", "/api/phone-upload")).toMatchObject({ available: true, host: "192.168.1.20" });
+      expect(phone.listening).toBe(false);
+      const link = await c.json("POST", `/api/people/${p.id}/id-document/phone-link`, {});
+      expect(link.url).toStartWith("http://192.168.1.20:0/#");
+      expect(phone.listening).toBe(true);
+      const token = link.url.split("#")[1];
+
+      const lan = phone.app();
+      const send = (path: string, t: string, init: RequestInit = {}) =>
+        lan.request(path, { ...init, headers: { "X-Upload-Token": t, ...init.headers } });
+      expect((await send("/api/link", "wrong")).status).toBe(404);
+      const page = await send("/api/link", token);
+      expect(page.headers.get("content-security-policy")).toContain("form-action 'none'");
+      expect(page.headers.get("cache-control")).toBe("no-store");
+      // Another site can't call it, even with the code.
+      expect((await send("/api/link", token, { headers: { "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
+      expect((await send("/api/link", token)).status).toBe(200);
+      expect(await (await send("/api/link", token)).json()).toMatchObject({ displayName: "Jane" });
+      // Nothing else of the app is there.
+      expect((await send("/api/people", token)).status).toBe(404);
+      expect((await send("/api/upload", token, { method: "POST", body: "not an image" })).status).toBe(400);
+      expect(hasId(p.id)).toBe(false);
+
+      expect(await c.json("GET", `/api/phone-upload/${link.id}`)).toEqual({ state: "waiting" });
+      expect((await send("/api/upload", token, { method: "POST", body: JPEG })).status).toBe(200);
+      expect(hasId(p.id)).toBe(true);
+      expect(await c.json("GET", `/api/phone-upload/${link.id}`)).toEqual({ state: "received" });
+      expect(phone.listening).toBe(false);
+      // Single use.
+      expect((await send("/api/upload", token, { method: "POST", body: PNG })).status).toBe(404);
+    } finally {
+      phone.close();
+    }
+  });
+
+  test("a phone can send the photo as taken, to be covered on the computer", async () => {
+    const phone = new PhoneUploads(ctx, { port: 0, hostname: "127.0.0.1", advertiseHost: "192.168.1.20" });
+    const { c, p } = await signedIn(phone);
+    try {
+      const lan = phone.app();
+      const send = (t: string, body: Uint8Array) =>
+        lan.request("/api/photo", { method: "POST", body, headers: { "X-Upload-Token": t } });
+      const link = await c.json("POST", `/api/people/${p.id}/id-document/phone-link`, {});
+      let token = link.url.split("#")[1];
+      expect((await c.call("GET", `/api/phone-upload/${link.id}/photo`)).status).toBe(404);
+      expect((await send(token, new TextEncoder().encode("%PDF-1.7"))).status).toBe(400);
+      expect((await send(token, JPEG)).status).toBe(200);
+      expect(phone.listening).toBe(false);
+      // Nothing is saved: the photo waits, in memory, for the dashboard.
+      expect(hasId(p.id)).toBe(false);
+      expect(await c.json("GET", `/api/phone-upload/${link.id}`)).toEqual({ state: "photo" });
+      const got = await c.call("GET", `/api/phone-upload/${link.id}/photo`);
+      expect(got.headers.get("content-type")).toBe("image/jpeg");
+      expect(got.headers.get("content-security-policy")).toBe("sandbox");
+      expect(new Uint8Array(await got.arrayBuffer())).toEqual(JPEG);
+      // Without a session it isn't there.
+      expect((await client(createApp(ctx, { phone })).call("GET", `/api/phone-upload/${link.id}/photo`)).status).toBe(
+        401,
+      );
+      // Single use, and closing forgets it.
+      expect((await send(token, PNG)).status).toBe(404);
+      expect((await c.call("DELETE", `/api/phone-upload/${link.id}`)).status).toBe(200);
+      expect((await c.call("GET", `/api/phone-upload/${link.id}/photo`)).status).toBe(404);
+      expect(await c.json("GET", `/api/phone-upload/${link.id}`)).toEqual({ state: "expired" });
+
+      // Saving the covered ID forgets the photo that was waiting for it.
+      const again = await c.json("POST", `/api/people/${p.id}/id-document/phone-link`, {});
+      expect((await send(again.url.split("#")[1], JPEG)).status).toBe(200);
+      const raw = { "Content-Type": "image/png" };
+      expect((await c.call("PUT", `/api/people/${p.id}/id-document`, PNG, raw)).status).toBe(200);
+      expect((await c.call("GET", `/api/phone-upload/${again.id}/photo`)).status).toBe(404);
+
+      // A waiting photo is forgotten when its time is up.
+      const t0 = Date.now();
+      const timed = phone.open(p.id, undefined, t0);
+      token = timed.url.split("#")[1];
+      expect((await send(token, JPEG)).status).toBe(200);
+      expect(phone.status(timed.id, Date.now() + 5 * 60_000).state).toBe("expired");
+      expect(() => phone.photo(timed.id)).toThrow("That photo is gone");
+    } finally {
+      phone.close();
+    }
+  });
+
+  test("a phone link closes after too many wrong codes, a cancel, or its time", async () => {
+    const phone = new PhoneUploads(ctx, { port: 0, hostname: "127.0.0.1", advertiseHost: "192.168.1.20" });
+    const { c, p } = await signedIn(phone);
+    try {
+      const lan = phone.app();
+      let link = await c.json("POST", `/api/people/${p.id}/id-document/phone-link`, {});
+      // Requests without a code (another page poking the port) don't use up the tries.
+      for (let i = 0; i < 20; i++) await lan.request("/api/link");
+      expect(await c.json("GET", `/api/phone-upload/${link.id}`)).toEqual({ state: "waiting" });
+      const wrong = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+      for (let i = 0; i < 10; i++) await lan.request("/api/link", { headers: { "X-Upload-Token": wrong() } });
+      expect(await c.json("GET", `/api/phone-upload/${link.id}`)).toEqual({ state: "expired" });
+      expect(phone.listening).toBe(false);
+
+      link = await c.json("POST", `/api/people/${p.id}/id-document/phone-link`, {});
+      expect((await c.call("DELETE", `/api/phone-upload/${link.id}`)).status).toBe(200);
+      expect(await c.json("GET", `/api/phone-upload/${link.id}`)).toEqual({ state: "expired" });
+      const token = link.url.split("#")[1];
+      expect((await lan.request("/api/link", { headers: { "X-Upload-Token": token } })).status).toBe(404);
+
+      // A new link replaces the old one.
+      const first = await c.json("POST", `/api/people/${p.id}/id-document/phone-link`, {});
+      const second = await c.json("POST", `/api/people/${p.id}/id-document/phone-link`, { host: "pc.local" });
+      expect(second.url).toStartWith("http://pc.local:0/#");
+      expect(await c.json("GET", `/api/phone-upload/${first.id}`)).toEqual({ state: "expired" });
+      expect((await c.json("POST", `/api/people/${p.id}/id-document/phone-link`, { host: "a b/c" })).error.code).toBe(
+        "phone_bad_address",
+      );
+
+      const t0 = Date.now();
+      const timed = phone.open(p.id, undefined, t0);
+      expect(phone.status(timed.id, t0 + 10 * 60_000).state).toBe("expired");
+    } finally {
+      phone.close();
+    }
+  });
+
+  test("inside a container the address isn't guessed", () => {
+    const phone = new PhoneUploads(ctx, { inContainer: true });
+    expect(phone.info()).toMatchObject({ host: null, container: true });
+    const p = addPerson(ctx, { displayName: "Jane", jurisdiction: "AZ", consent: true });
+    expect(() => phone.open(p.id)).toThrow("Enter this computer's address");
   });
 });

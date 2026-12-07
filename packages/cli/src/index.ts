@@ -939,6 +939,17 @@ program
     "mark the session cookie Secure, for https through a proxy",
     process.env.PD_SECURE_COOKIES === "1",
   )
+  .option(
+    "--phone-port <port>",
+    "port for one-time links that add a redacted ID from a phone (open only while a link is)",
+    process.env.PD_PHONE_PORT ?? "4322",
+  )
+  .option(
+    "--phone-host <address>",
+    "this computer's address on the network, for phone links",
+    process.env.PD_PHONE_HOST,
+  )
+  .option("--no-phone-upload", "don't offer phone links")
   .option("--every <minutes>", "minutes between scheduler ticks", "60")
   .option("--max-jobs <n>", "jobs per agent run", "10")
   .option("--no-agent", "don't start agent runs (only queue tasks and check mail)")
@@ -949,6 +960,9 @@ program
       host: string;
       allowHost?: string[];
       secureCookies: boolean;
+      phonePort: string;
+      phoneHost?: string;
+      phoneUpload: boolean;
       every: string;
       maxJobs: string;
       agent: boolean;
@@ -967,6 +981,11 @@ program
               .filter(Boolean),
           ],
           secureCookies: opts.secureCookies,
+          phoneUpload: opts.phoneUpload && {
+            port: Number(opts.phonePort) || 4322,
+            advertiseHost: opts.phoneHost || undefined,
+            inContainer: process.env.PD_CONTAINER === "1",
+          },
           scheduler: opts.scheduler && {
             everyMinutes: Number(opts.every) || 60,
             maxJobsPerRun: Math.max(1, Number(opts.maxJobs) || 10),

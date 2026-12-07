@@ -50,6 +50,31 @@ ask_secret() {
   fi
 }
 
+# Sets KEY='value' in .env, replacing an earlier line for that key.
+set_env() {
+  { grep -v "^$1=" .env 2> /dev/null || true; } > .env.tmp
+  printf "%s='%s'\n" "$1" "$2" >> .env.tmp
+  mv .env.tmp .env
+}
+get_env() { [ -f .env ] && sed -n "s/^$1=//p" .env | head -n 1 | sed "s/^'\(.*\)'$/\1/" || true; }
+
+# The address this computer uses to reach the internet, whatever it is.
+any_address() {
+  if [ "$(uname -s)" = Darwin ]; then
+    for i in en0 en1 en2; do ipconfig getifaddr "$i" 2> /dev/null && return 0; done
+  elif command -v ip > /dev/null 2>&1; then
+    ip -4 route get 1.1.1.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1
+  fi
+}
+# This computer's address on the local network: a private (home or office)
+# address only, never a public one. Empty if there isn't one.
+lan_address() {
+  a="$(any_address | head -n 1)"
+  case "$a" in
+    10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) printf '%s' "$a" ;;
+  esac
+}
+
 # "~/x" and relative paths, as the user meant them.
 absolute() {
   case "$1" in
@@ -125,7 +150,7 @@ main() {
 
   # Where the data lives: a Docker volume unless a folder is chosen. Kept in .env.
   saved=""
-  [ -f .env ] && saved="$(sed -n "s/^BROKER_BREAK_DATA=//p" .env | head -n 1 | sed "s/^'\(.*\)'$/\1/")"
+  saved="$(get_env BROKER_BREAK_DATA)"
   if [ -z "$DATA" ] && [ -n "$saved" ]; then
     DATA="$saved"
     say "Keeping the data in $DATA, as before"
@@ -150,10 +175,9 @@ main() {
     fi
     mkdir -p "$DATA"
     DATA="$(cd "$DATA" && pwd)"
-    { grep -v '^BROKER_BREAK_DATA=' .env 2> /dev/null || true; } > .env.tmp
-    printf "BROKER_BREAK_DATA='%s'\n" "$DATA" >> .env.tmp
-    mv .env.tmp .env
+    set_env BROKER_BREAK_DATA "$DATA"
   fi
+  choose_phone
 
   mkdir -p secrets
   chmod 700 secrets
@@ -237,6 +261,30 @@ Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for 
       xdg-open "$URL" > /dev/null 2>&1 || true
     fi
   fi
+}
+
+# Optional: adding a redacted ID from a phone on the same Wi-Fi. The app
+# listens on the network only while a one-time link is open. Asked once; a
+# yes is kept and its address refreshed on every run (addresses change).
+choose_phone() {
+  addr="$(lan_address)"
+  if [ "$(get_env PD_PHONE_BIND)" = 0.0.0.0 ]; then
+    [ -z "$addr" ] || set_env PD_PHONE_HOST "$addr"
+    return 0
+  fi
+  [ -n "$addr" ] && has_tty && [ -z "$(get_env PD_PHONE_ASKED)" ] || return 0
+  echo
+  echo "Some sites want a redacted photo ID (a driver's license or state ID with the"
+  echo "number, address and barcode covered). The dashboard can show a QR code so you"
+  echo "can take that photo with your phone. While the code is on screen (ten minutes"
+  echo "at most), the app accepts that one photo from your Wi-Fi at $addr."
+  ask "Allow adding an ID from your phone? [Y/n]:"
+  set_env PD_PHONE_ASKED 1
+  case "$REPLY" in
+    n | N | no | No) return 0 ;;
+  esac
+  set_env PD_PHONE_BIND 0.0.0.0
+  set_env PD_PHONE_HOST "$addr"
 }
 
 # Optional: the AI the agent uses, asked until one is ready. Any provider

@@ -2,37 +2,42 @@
 
 How the dashboard looks and why. The tokens live in `packages/web/src/index.css`; `packages/web/test/contrast.test.ts` checks the color pairs below in all six themes. Change a value there, not in a component.
 
-**Personality:** calm, exact, on your side. The product deals with something unsettling (strangers selling your address), so the interface should feel like a quiet control room: confident numbers, soft depth, no alarm-red unless something is actually wrong.
+**Personality:** calm, exact, on your side. The product deals with something unsettling (strangers selling your address), so the interface should feel like a quiet control room: confident numbers, soft depth, crisp corners, no alarm-red unless something is actually wrong.
+
+**Lineage:** the palette comes from [jaiden.dev](https://jaiden.dev): its brand blue (`hsl(211 100% 50%)`, `#007bff`) and darker blue (`#0062cc`), its highlighter yellow (`hsl(51 100% 50%)`, `#ffd900`), and its zinc neutrals.
 
 ## Name and mark
 
 - **Name:** always "Broker Break", two words, title case. The CLI stays `pd`.
 - **Wordmark:** "Broker" in the text color, "**Break**" one weight heavier in `--primary`. Set with tight tracking (`tracking-tight`). Never in a gradient: text stays a solid, contrast-checked color.
-- **Mark:** one chain link snapped through the middle, tilted 45°, with small sparks at the break, on a rounded square (radius 9 of 32) filled with the brand gradient (`--brand-from` → `--brand-to`, top left to bottom right; the horizontal version is the `bg-brand` utility) and a faint white inner edge. The glyph is `--brand-ink`. Component: `BrandMark` / `Wordmark` in `components/brand.tsx`.
+- **Mark:** one chain link snapped through the middle, tilted 45°, with small sparks at the break, on a rounded square (radius 7 of 32) filled with the brand gradient (`--brand-from` → `--brand-to`, top left to bottom right; the horizontal version is the `bg-brand` utility) and a faint white inner edge. The glyph is `--brand-ink`: highlighter yellow on blue, like the yellow arcs over jaiden.dev's globe. Component: `BrandMark` / `Wordmark` in `components/brand.tsx`.
 - **Clear space:** at least half the mark's width on every side. Minimum size 20px.
 - In high-contrast themes the gradient collapses to the solid primary.
 
 ## Color
 
-Each theme defines the same set of tokens. The brand hue is **Signal indigo** with a **glacier** (cyan/teal) partner used only in the logo gradient and data bars.
+Each theme defines the same set of tokens. The brand hue is **Signal blue** with **Highlighter yellow** as its partner. Blue does the work (actions, links, active state, data bars); yellow is the spark, used sparingly: the logo glyph, the focus ring in dark themes, selected text, and a faint wash behind the page. Yellow is never a text color on a light surface (it can't reach 4.5:1 there). Neutrals are zinc: plain gray with the faintest cool cast.
 
-| Token                | Job                                        | Light                   | Dark                  | Rule                                  |
-| -------------------- | ------------------------------------------ | ----------------------- | --------------------- | ------------------------------------- |
-| `--primary`          | Main actions, links, active state          | `#4f46e5`               | `#a5b4fc`             | ≥ 4.5:1 on every surface (7:1 in HC)  |
-| `--primary-soft`     | Tinted fills behind active nav, icon chips | `#ebeafd`               | `#2a2d4a`             | text and primary on it ≥ 4.5:1        |
-| `--brand-from/to`    | Logo and data-bar gradient only            | indigo → `#0891b2`      | `#818cf8` → `#22d3ee` | `--brand-ink` on both ends ≥ 3:1      |
-| `--background`       | Page                                       | `#f6f7fb`               | `#15161a`             |                                       |
-| `--card`             | Raised surfaces                            | `#ffffff`               | `#1d1f25`             | one step lighter than the page        |
-| `--muted`            | Wells, table headers, tracks               | `#eef0f6`               | `#272a32`             |                                       |
-| `--lane-*`           | Listing stages and chart series            | see CSS                 | see CSS               | ≥ 4.5:1 on background, card and muted |
-| `--glow`, `--glow-2` | Two soft radial washes behind the page     | 10% indigo / 8% glacier | 14% / 7%              | transparent in HC                     |
+| Token                | Job                                        | Light                  | Dark      | Rule                                  |
+| -------------------- | ------------------------------------------ | ---------------------- | --------- | ------------------------------------- |
+| `--primary`          | Main actions, links, active state          | `#0062cc`              | `#4da3ff` | ≥ 4.5:1 on every surface (7:1 in HC)  |
+| `--primary-soft`     | Tinted fills behind active nav, icon chips | `#e5f0ff`              | `#0f2440` | text and primary on it ≥ 4.5:1        |
+| `--brand-from/to`    | Logo and data-bar gradient only            | `#0070e8` → `#0052ad`  | same      | `--brand-ink` on both ends ≥ 3:1      |
+| `--brand-ink`        | The logo glyph                             | `#ffd900`              | `#ffd900` |                                       |
+| `--ring`             | Focus outline                              | `#0062cc`              | `#ffd900` | ≥ 3:1 on every surface                |
+| `--highlight`        | Selected text (`::selection`)              | `#ffd900` on `#09090b` | same      | sepia uses `#e6bf1a`                  |
+| `--background`       | Page                                       | `#f5f6f8`              | `#0f1013` |                                       |
+| `--card`             | Raised surfaces                            | `#ffffff`              | `#17181c` | one step lighter than the page        |
+| `--muted`            | Wells, table headers, tracks               | `#eef0f3`              | `#212227` |                                       |
+| `--lane-*`           | Listing stages and chart series            | see CSS                | see CSS   | ≥ 4.5:1 on background, card and muted |
+| `--glow`, `--glow-2` | Two soft radial washes behind the page     | 10% blue / 10% yellow  | 16% / 5%  | transparent in HC                     |
 
 **Per theme:**
 
-- **Light / Dark:** the reference palettes above. Dark is charcoal with a hint of blue, not pure gray.
-- **OLED dark:** true black page, near-black cards (`#0b0b0f`). Shadows can't show on black, so depth comes from the lit top edge and a faint outer ring.
-- **Sepia light:** a deliberate exception to indigo. Its users chose it for warm, low-blue light, so primary and the brand gradient are burnt umber (`#7a4a12` → `#b4691f`) and shadows are brown-tinted.
-- **High-contrast light / dark:** no gradients, glows or soft shadows (`--elev-*` is an empty `0 0 #0000` shadow, so Tailwind rings still compose; `bg-brand` and the logo collapse to the solid primary; chart areas lose their fill); borders are solid black or white and do all the separating. Primary is pure blue (`#0000b0`) or yellow (`#ffd400`).
+- **Light / Dark:** the reference palettes above. Light primary is jaiden.dev's darker blue (`#0062cc`), since the pure `#007bff` is 4:1 on white and fails AA for text. Dark primary is jaiden.dev's dark-mode blue (`#4da3ff`); dark is near-black zinc, close to jaiden.dev's `#09090b`.
+- **OLED dark:** true black page, near-black cards (`#0a0a0b`), same blue and yellow as dark. Shadows can't show on black, so depth comes from the lit top edge and a faint outer ring.
+- **Sepia light:** the yellow-led variant. Its users chose it for warm, low-blue light, so blue steps aside: primary is a deep ochre (`#6b4f00`) derived from the brand yellow, the logo is a gold gradient (`#c9a100` → `#e6bf1a`) with a dark brown glyph, and shadows are brown-tinted.
+- **High-contrast light / dark:** no gradients, glows or soft shadows (`--elev-*` is an empty `0 0 #0000` shadow, so Tailwind rings still compose; `bg-brand` and the logo collapse to the solid primary; chart areas lose their fill); borders are solid black or white and do all the separating. Primary is deep brand blue (`#003d99`, with a yellow glyph in the logo) or the brand yellow itself (`#ffd900`).
 
 Status colors (the lanes) are reserved for listing state. Each appears beside a text label or count, never alone.
 
@@ -53,7 +58,7 @@ Four elevation steps, each a token per theme (`--elev-1..4`, used as `shadow-xs/
 | 3 `shadow-md` | Hover lift, tooltips, primary button on hover | highlight + 16/32px soft shadow                 |
 | 4 `shadow-lg` | Drawer and dialogs                            | 24/64px ambient shadow                          |
 
-Every raised surface has a lit top edge (the inset highlight), so things read as lit from above rather than flat boxes. The page sits on two faint brand glows. The sidebar is translucent (`bg-card/70` + blur). Radii: 6 / 8 / 12 / 16px (`sm` … `xl`); cards and tables use `xl`, controls `lg`, chips are fully round.
+Every raised surface has a lit top edge (the inset highlight), so things read as lit from above rather than flat boxes. The page sits on two faint brand glows. The sidebar is translucent (`bg-card/70` + blur). Radii are tight, like jaiden.dev's: 4 / 6 / 8 / 12px (`sm` … `xl`). Buttons, inputs and selects use `md` (6px); nav items and small wells `lg`; cards and tables `xl`; chips are fully round. Big pill-ish corners on buttons read as soft and generic, so keep controls at `md`.
 
 ## Motion
 
@@ -77,8 +82,8 @@ Every raised surface has a lit top edge (the inset highlight), so things read as
 The shadcn layer in `packages/web/src/components/ui/` carries all of this; pages shouldn't restate it.
 
 - `Card`: `rounded-xl border bg-card shadow-sm`, 20px padding.
-- `Button`: `default` is primary with a 12% top sheen and `shadow-sm` (solid in HC); `outline` and `destructive` sit on `bg-card` with `shadow-xs`; `ghost` has no fill.
-- `Input` / `Select`: `rounded-lg`, `bg-card`, `shadow-xs`; focus shows the ring outline.
+- `Button`: `rounded-md`. `default` is primary with a 12% top sheen and `shadow-sm` (solid in HC); `outline` and `destructive` sit on `bg-card` with `shadow-xs`; `ghost` has no fill.
+- `Input` / `Select`: `rounded-md` (matches buttons), `bg-card`, `shadow-xs`; focus shows the ring outline.
 - `Badge`: fully round, faint muted fill, colored border and text from the lane.
 - `Table`: wrapped in a card; uppercase muted header row; rows tint on hover.
 - `Sheet`: card surface, `shadow-lg`, rounded left edge, slide and fade.
