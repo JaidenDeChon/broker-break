@@ -9,6 +9,13 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const [command, ...options] = process.argv.slice(2);
+const windowsNames = {
+  "--yes": "-Yes",
+  "--data": "-Data",
+  "--dir": "-Dir",
+  "--recover": "-Recover",
+  "--no-open": "-NoOpen",
+};
 
 function run(cmd, args) {
   const result = spawnSync(cmd, args, { cwd: root, stdio: "inherit" });
@@ -26,7 +33,9 @@ if (command !== "install" && command !== "update") {
 // --ff-only: stop rather than make a merge commit in a clone with its own changes.
 if (command === "update") run("git", ["pull", "--ff-only"]);
 if (process.platform === "win32") {
-  run("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(root, "install.ps1"), ...options]);
+  // install.sh's option names work here too: --no-open becomes -NoOpen, and so on.
+  const psOptions = options.map((o) => windowsNames[o] ?? o);
+  run("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(root, "install.ps1"), ...psOptions]);
 } else {
   run("sh", [join(root, "install.sh"), ...options]);
 }

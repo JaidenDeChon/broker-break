@@ -44,7 +44,7 @@ The installer:
 5. Starts the app and optionally asks which AI the agent should use, with its key (see [Let the agent work](#let-the-agent-work)).
 6. Opens http://localhost:4321.
 
-Run the installer again at any time. It keeps the existing key and data. Options (Windows names in brackets; with `npm run`, put `--` before them):
+Run the installer again at any time. It keeps the existing key and data. Options (Windows names in brackets; `app:install` and `app:update` take either on Windows; with `npm run`, put `--` before them):
 
 - `--yes` (`-Yes`): don't ask anything; use a Docker volume and choose the AI later in the dashboard.
 - `--data <folder>` (`-Data`): keep the data in a new or empty folder.
