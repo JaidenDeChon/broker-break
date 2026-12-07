@@ -9,15 +9,24 @@ export function FirstRunNotice() {
       </p>
       <p>Only add people who have said yes. You'll be asked to confirm that for each person.</p>
       <p>
-        In most states, including Arizona, data brokers don't have to remove you. Most will when asked, but listings
-        often come back. People in states with a privacy law, like California or Texas, have more rights, but public
-        records are exempt and listings come back there too. That's why the app keeps checking.
+        In most states, <strong>data brokers don't have to remove you.</strong> Most will when asked, but listings often
+        reappear. People in states with a privacy law, like California or Texas, have more rights, but public records
+        are exempt and listings reappear there too. That's why the app keeps checking.
       </p>
       <p>
-        The searching and form-filling is done by an AI you choose: Claude, ChatGPT, Gemini, a model on your own
-        computer, or another. It runs on your own account, so it uses tokens; each setting shows roughly how much. That
-        AI sees the details each search or form needs, and the pages it reads. A model on your computer keeps even that
-        at home.
+        The agentic work (searching and form-filling) is done by an AI of your choosing: Claude, ChatGPT, Gemini,
+        another provider, or a model on your own computer. You should've been asked to set this up during installation.
+        It runs on your own account, so it uses tokens. Each setting shows roughly how much.
+      </p>
+      <p>
+        Keep in mind that{" "}
+        <strong>
+          your chosen AI will see the full details of every person whose information it works to delete from the
+          internet.
+        </strong>{" "}
+        This is where it would be worth stopping and finding another solution if you don't want OpenAI, Anthropic, or
+        others having access to the data this app will work to have removed from data brokerage sites. A good local
+        model is recommended whenever possible.
       </p>
       <p>
         Some steps need a person, like a phone call or a puzzle meant to stop bots. You'll get a message, and you can
