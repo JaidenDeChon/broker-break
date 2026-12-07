@@ -18,14 +18,18 @@ import {
   type Context,
   checkAgentConfig,
   checkMail,
+  claudeStreamTap,
   countDue,
   emptyUsage,
   finishAgentRun,
   getAgentConfig,
   loopSettings,
+  onRunStop,
   PdError,
+  pruneRunLogs,
   queueHumanSteps,
-  readClaudeStream,
+  RunLog,
+  type RunOutcome,
   resolveSetting,
   startAgentRun,
   syncCatalogIfChanged,
@@ -384,11 +388,14 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
   }
   const s = loopSettings(ctx);
   const { work, outputDir } = workFolder(WORK_PREFIX);
-  const signal = AbortSignal.timeout(timeLimit(opts));
   const actor = `${s.provider.id}-agent`;
   const usage = emptyUsage();
-  const run = beginRun(ctx, { actor, provider: s.provider.id, model: s.model });
-  let outcome: "ok" | "timeout" | "error" = "error";
+  const { run, log } = beginRun(ctx, { actor, provider: s.provider.id, model: s.model });
+  const stopper = new AbortController();
+  const release = run ? onRunStop(run, () => stopper.abort()) : () => {};
+  const signal = AbortSignal.any([AbortSignal.timeout(timeLimit(opts)), stopper.signal]);
+  let outcome: RunOutcome = "error";
+  let failure: string | undefined;
   try {
     const summary = await runLoop({
       servers: agentServers({ actor, outputDir, maxJobs: opts.maxJobs, run }),
@@ -401,11 +408,12 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
       // No model credentials reach the tools' processes.
       env: serverEnv(),
       usage,
+      log,
     });
-    outcome = summary.stopped === "timeout" ? "timeout" : "ok";
+    outcome = summary.stopped === "timeout" ? (stopper.signal.aborted ? "stopped" : "timeout") : "ok";
     return {
       ran: true,
-      ...(summary.stopped === "timeout" ? { timedOut: true } : {}),
+      ...(outcome === "timeout" ? { timedOut: true } : outcome === "stopped" ? { stopped: true } : {}),
       provider: s.provider.id,
       model: s.model,
       dueBefore: due,
@@ -413,28 +421,59 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
       summary,
     };
   } catch (e) {
-    if (!signal.aborted) throw e;
-    outcome = "timeout";
-    return { ran: true, timedOut: true, provider: s.provider.id, dueBefore: due, dueAfter: countDue(ctx) };
+    if (!signal.aborted) {
+      failure = (e as Error).message;
+      throw e;
+    }
+    outcome = stopper.signal.aborted ? "stopped" : "timeout";
+    return {
+      ran: true,
+      ...(outcome === "timeout" ? { timedOut: true } : { stopped: true }),
+      provider: s.provider.id,
+      dueBefore: due,
+      dueAfter: countDue(ctx),
+    };
   } finally {
+    release();
     rmSync(work, { recursive: true, force: true });
-    endRun(ctx, run, { usage, outcome });
+    endRun(ctx, run, log, { usage, outcome }, failure);
   }
 }
 
-/** Records a run as it starts. A failure to record never stops the run; its tokens just aren't counted. */
+/**
+ * Records a run as it starts, with its log. A failure to record never stops
+ * the run; its tokens and log just aren't kept.
+ */
 function beginRun(ctx: Context, r: Parameters<typeof startAgentRun>[1]) {
   try {
-    return startAgentRun(ctx, r);
+    pruneRunLogs(ctx);
+    const run = startAgentRun(ctx, r);
+    const log = new RunLog(ctx, run);
+    log.note(`Started with ${r.provider}${r.model ? ` (${r.model})` : ""}`);
+    return { run, log };
   } catch (e) {
     console.error("agent: couldn't record the run:", (e as Error).message);
-    return undefined;
+    return { run: undefined, log: undefined };
   }
 }
 
+const END_NOTES: Record<RunOutcome, string> = {
+  ok: "Finished",
+  timeout: "Reached its time limit and was stopped",
+  stopped: "Stopped by a person",
+  error: "Ended with an error",
+};
+
 /** Records how a run ended and its tokens. */
-function endRun(ctx: Context, run: string | undefined, r: Parameters<typeof finishAgentRun>[2]) {
+function endRun(
+  ctx: Context,
+  run: string | undefined,
+  log: RunLog | undefined,
+  r: Parameters<typeof finishAgentRun>[2],
+  detail?: string,
+) {
   if (!run) return;
+  log?.note(END_NOTES[r.outcome], detail);
   try {
     finishAgentRun(ctx, run, r);
   } catch (e) {
@@ -451,8 +490,8 @@ const serverEnv = (): Record<string, string> =>
 /** Claude or Ollama, through Claude Code. */
 async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptions, due: number) {
   const model = opts.dryRun ? { env: {}, args: [] } : claudeCodeModel(cfg, agentKey(ctx));
-  const run = opts.dryRun
-    ? undefined
+  const { run, log } = opts.dryRun
+    ? { run: undefined, log: undefined }
     : beginRun(ctx, { actor: CLAUDE_CODE_ACTOR, provider: cfg.provider, model: cfg.model });
   const { work, parts } = agentPlan(opts.maxJobs, WORK_PREFIX, { run });
   const files: Record<string, string> = { [SYSTEM_FILE]: join(work, "system.md"), [MCP_FILE]: join(work, "mcp.json") };
@@ -466,7 +505,9 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
 
   let usage = emptyUsage();
   let costUsd: number | null = null;
-  let outcome: "ok" | "timeout" | "error" = "error";
+  let outcome: RunOutcome = "error";
+  let failure: string | undefined;
+  let release = () => {};
   try {
     const proc = Bun.spawn(args, {
       cwd: work,
@@ -475,38 +516,51 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
       stdout: "pipe",
       stderr: "pipe",
     });
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
+    let ended: "timeout" | "stopped" | null = null;
+    const end = (why: "timeout" | "stopped") => {
+      ended ??= why;
       proc.kill();
-    }, timeLimit(opts));
-    const [out, err, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]).finally(() => clearTimeout(timer));
-    // A run stopped at its time limit has no final answer, but its messages so far carry their tokens.
-    const read = readClaudeStream(out);
+    };
+    if (run) release = onRunStop(run, () => end("stopped"));
+    const timer = setTimeout(() => end("timeout"), timeLimit(opts));
+    // Each line is logged as it arrives, so the dashboard can follow the run.
+    const tap = claudeStreamTap(log);
+    const reading = (async () => {
+      const text = new TextDecoder();
+      for await (const chunk of proc.stdout) tap.push(text.decode(chunk, { stream: true }));
+      tap.push(text.decode());
+      tap.end();
+    })();
+    const [, err, exitCode] = await Promise.all([reading, new Response(proc.stderr).text(), proc.exited]).finally(() =>
+      clearTimeout(timer),
+    );
+    // A run stopped early has no final answer, but its messages so far carry their tokens.
+    const read = tap.read();
     usage = read.usage;
     const final = read.result;
     // Claude Code prices every model as Claude, so its figure means nothing for Ollama.
     if (cfg.provider === "claude" && typeof final?.total_cost_usd === "number") costUsd = final.total_cost_usd;
     const summary = final
       ? { result: final.result, turns: final.num_turns, costUsd: final.total_cost_usd, isError: final.is_error }
-      : out.trim().slice(-2000);
-    outcome = timedOut ? "timeout" : exitCode === 0 ? "ok" : "error";
+      : tap.out.trim().slice(-2000);
+    outcome = ended ?? (exitCode === 0 ? "ok" : "error");
+    if (outcome === "error") failure = err.slice(-2000);
     return {
       ran: true,
       exitCode,
-      ...(timedOut ? { timedOut: true } : {}),
+      ...(ended === "timeout" ? { timedOut: true } : ended === "stopped" ? { stopped: true } : {}),
       dueBefore: due,
       dueAfter: countDue(ctx),
       summary,
       ...(exitCode !== 0 ? { stderr: err.slice(-2000) } : {}),
     };
+  } catch (e) {
+    failure = (e as Error).message;
+    throw e;
   } finally {
+    release();
     // Screenshots were sealed into the vault by report_job; anything left here is removed.
     rmSync(work, { recursive: true, force: true });
-    endRun(ctx, run, { usage, costUsd, outcome });
+    endRun(ctx, run, log, { usage, costUsd, outcome }, failure);
   }
 }

@@ -11,10 +11,12 @@ import {
   listPeople,
   nextJob,
   openContext,
+  RunLog,
   recentActivity,
   reportJob,
   restoreBackup,
   type ScanJob,
+  startAgentRun,
 } from "@broker-break/core";
 import { quietMonitoring } from "../../core/test/helpers";
 import { createApp } from "../src/app";
@@ -400,6 +402,28 @@ describe("dashboard API", () => {
     expect(week.totals).toMatchObject({ tokens: 0, runs: 0 });
     expect((await c.json("GET", "/api/usage?range=decade")).error.code).toBe("invalid_args");
     expect((await c.json("GET", "/api/usage?range=week&tz=Mars%2FOlympus")).error.code).toBe("invalid_args");
+  });
+
+  test("agent runs: the list, a run, its log masked unless asked, and stop", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    addPerson(ctx, {
+      displayName: "Jane",
+      jurisdiction: "AZ",
+      consent: true,
+      identifiers: [{ kind: "name", value: "Jane Example" }],
+    });
+    const run = startAgentRun({ ...ctx, actor: "scheduler" }, { actor: "claude-code", provider: "claude" });
+    new RunLog(ctx, run).message("Looking for Jane Example.");
+    expect((await c.json("GET", "/api/status")).currentRun).toMatchObject({ id: run, number: 1 });
+    expect(await c.json("GET", "/api/runs")).toMatchObject([{ id: run, status: "running" }]);
+    expect(await c.json("GET", "/api/runs/current")).toMatchObject({ id: run, number: 1 });
+    expect(await c.json("GET", `/api/runs/${run}`)).toMatchObject({ number: 1, canStop: false });
+    expect((await c.json("GET", `/api/runs/${run}/steps`)).steps[0].body).toBe("Looking for [name].");
+    expect((await c.json("GET", `/api/runs/${run}/steps?reveal=1`)).steps[0].body).toBe("Looking for Jane Example.");
+    expect(recentActivity(ctx).some((e) => e.action === "agent_run.reveal")).toBe(true);
+    expect((await c.json("POST", `/api/runs/${run}/stop`)).error.code).toBe("run_not_running");
+    expect((await c.json("GET", "/api/runs/run_nope")).error.code).toBe("run_not_found");
   });
 
   test("settings show token usage and only accept valid values", async () => {

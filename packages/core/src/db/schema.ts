@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /**
- * Fourteen tables in one local SQLite file. Personal values are encrypted per
+ * The tables live in one local SQLite file. Personal values are encrypted per
  * field by the vault before they reach these tables, so the shapes are safe
  * to publish. Columns that hold sealed values end in "_sealed".
  */
@@ -263,7 +263,8 @@ export const event = sqliteTable(
     entityId: text("entity_id"),
     details: text("details", { mode: "json" }).$type<Record<string, unknown>>(),
   },
-  (t) => [index("event_entity_idx").on(t.entity, t.entityId)],
+  // By id alone too: a run's jobs are looked up by id across kinds of job, every few seconds while it's watched.
+  (t) => [index("event_entity_idx").on(t.entity, t.entityId), index("event_entity_id_idx").on(t.entityId)],
 );
 
 /**
@@ -316,12 +317,46 @@ export const agentRun = sqliteTable(
     outputTokens: integer("output_tokens").notNull().default(0),
     /** Only Claude Code reports a cost. */
     costUsd: real("cost_usd"),
-    /** The jobs it took: the kind and, for a person's job, their id. */
-    jobs: text("jobs", { mode: "json" }).$type<{ kind: string; personId: string | null }[]>().notNull().default([]),
-    /** running until it ends; then ok, timeout or error. */
-    outcome: text("outcome", { enum: ["running", "ok", "timeout", "error"] }).notNull(),
+    /** The jobs it took: the kind, for a person's job their id, and (since run logs) the job's id and site. */
+    jobs: text("jobs", { mode: "json" })
+      .$type<{ kind: string; personId: string | null; id?: string; broker?: string | null }[]>()
+      .notNull()
+      .default([]),
+    /** running until it ends; then ok, timeout, stopped (a person stopped it) or error. */
+    outcome: text("outcome", { enum: ["running", "ok", "timeout", "stopped", "error"] }).notNull(),
   },
   (t) => [index("agent_run_started_idx").on(t.startedAt)],
+);
+
+export const RUN_STEP_KINDS = ["thinking", "message", "tool_call", "tool_result", "note"] as const;
+export type RunStepKind = (typeof RUN_STEP_KINDS)[number];
+
+/**
+ * An agent run's log, as it happens: the AI's thinking and messages, each
+ * tool call and its result. `summary` is written from the tool's name and a
+ * site's domain only, so it is safe to show; everything the AI or a tool said
+ * is sealed in body_sealed, since it can hold a person's details.
+ */
+export const agentRunStep = sqliteTable(
+  "agent_run_step",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    runId: text("run_id")
+      .notNull()
+      .references(() => agentRun.id, { onDelete: "cascade" }),
+    at: now("at"),
+    /** The job the agent was on, or null before its first job and after its last. */
+    jobId: text("job_id"),
+    kind: text("kind", { enum: RUN_STEP_KINDS }).notNull(),
+    /** The tool's name without its server, like "browser_navigate". */
+    tool: text("tool"),
+    /** Pairs a tool call with its result. */
+    callId: text("call_id"),
+    summary: text("summary").notNull(),
+    isError: integer("is_error", { mode: "boolean" }).notNull().default(false),
+    bodySealed: text("body_sealed"),
+  },
+  (t) => [index("agent_run_step_run_idx").on(t.runId, t.id)],
 );
 
 /**

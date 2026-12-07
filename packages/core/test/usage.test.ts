@@ -86,10 +86,10 @@ describe("usage", () => {
 
     const [r] = ctx.db.select().from(agentRun).all();
     expect(r!.jobs).toEqual([
-      { kind: "scan", personId: "per_a" },
-      { kind: "recheck", personId: "per_a" },
-      { kind: "opt_out", personId: "per_b" },
-      { kind: "watch", personId: null },
+      { id: "scn_1", kind: "scan", personId: "per_a", broker: null },
+      { id: "scn_2", kind: "recheck", personId: "per_a", broker: null },
+      { id: "req_1", kind: "opt_out", personId: "per_b", broker: null },
+      { id: "wch_1", kind: "watch", personId: null, broker: null },
     ]);
     const report = tokenReport(ctx, "day");
     expect(report.totals).toMatchObject({ tokens: 1000, runs: 1, jobs: 4, unreported: 0, jobTokens: 1000 });

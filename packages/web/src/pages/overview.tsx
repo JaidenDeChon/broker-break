@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { BellRing, Clock3, Play, ShieldCheck, TriangleAlert, UserPlus, Wand2 } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
+import { LiveRunBanner } from "../components/live-run";
 import { Loading, Page } from "../components/page";
 import { TaskCard } from "../components/task-card";
 import { Badge } from "../components/ui/badge";
@@ -152,6 +153,7 @@ function HouseholdOverview({ cards }: { cards: ReturnType<typeof useApi<PersonCa
         </div>
       }
     >
+      <LiveRunBanner />
       {!stats.data ? (
         <Loading error={stats.error} />
       ) : (

@@ -5,6 +5,7 @@ import {
   type AgentProviderId,
   addIdentifier,
   addPerson,
+  auditRunReveal,
   breachStatus,
   type Context,
   captchaModelStatus,
@@ -13,6 +14,7 @@ import {
   clearPersonSetting,
   completeTask,
   createBackup,
+  currentRun,
   dashboardStats,
   describeAgent,
   describeCaptchaModel,
@@ -27,6 +29,7 @@ import {
   getDiscordSetup,
   getInbox,
   getPerson,
+  getRun,
   getSmsSetup,
   householdOverview,
   listBreaches,
@@ -36,6 +39,7 @@ import {
   listListings,
   listMessages,
   listPeople,
+  listRuns,
   listTasks,
   listUserSettings,
   MAX_ID_IMAGE_BYTES,
@@ -52,6 +56,7 @@ import {
   removeMailbox,
   removePerson,
   resendTaskMessage,
+  runSteps,
   saveCredential,
   setAgentConfig,
   setCaptchaModel,
@@ -65,6 +70,7 @@ import {
   setupProgress,
   smsNumbers,
   status,
+  stopRun,
   taskCaptchaPicture,
   testAgent,
   testDiscord,
@@ -285,6 +291,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
       schedulerLastTick: lastTick(ctx),
       breachWatch: breachStatus(ctx),
       agent: describeAgent(ctx).current,
+      currentRun: currentRun(ctx),
     }),
   );
   api.get("/breaches", (c) => c.json(listBreaches(ctx, c.req.query("person"))));
@@ -304,6 +311,18 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     // The viewer's time zone, like "America/Phoenix", so "today" and each day are theirs.
     return c.json(tokenReport(ctx, range as UsageRange, c.req.query("tz") || "UTC"));
   });
+  /* Agent runs: a list like CI pipelines, each run's jobs, and its live log. */
+  api.get("/runs", (c) => c.json(listRuns(ctx, { limit: Number(c.req.query("limit") ?? 50) || 50 })));
+  api.get("/runs/current", (c) => c.json(currentRun(ctx)));
+  api.get("/runs/:id", (c) => c.json(getRun(ctx, c.req.param("id"))));
+  api.get("/runs/:id/steps", (c) => {
+    const id = c.req.param("id");
+    const reveal = c.req.query("reveal") === "1";
+    const steps = runSteps(ctx, id, { after: Number(c.req.query("after") ?? 0) || 0, reveal });
+    if (reveal) auditRunReveal(ctx, id);
+    return c.json(steps);
+  });
+  api.post("/runs/:id/stop", (c) => c.json(stopRun(ctx, c.req.param("id"))));
   api.post("/scheduler/run", async (c) => {
     if (!opts.runNow) throw new PdError("no_scheduler", "The scheduler isn't running in this process.");
     return c.json(await opts.runNow());

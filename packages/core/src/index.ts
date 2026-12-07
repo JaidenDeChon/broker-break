@@ -23,6 +23,7 @@ export * from "./listings";
 export * from "./messaging";
 export * from "./people";
 export * from "./report";
+export * from "./run-log";
 export * from "./secrets";
 export * from "./settings";
 export * from "./settings-keys";

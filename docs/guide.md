@@ -89,6 +89,8 @@ Each choice shows **Token usage: low, medium, high or very high**. That's a roug
 
 To see what the agent actually used, open **Activity**. **Token use** shows the tokens each run's AI reported over the last day, week, month or year, the average per job, the cost Claude Code reports, and where the tokens went by job type, person and AI. A run's tokens are split evenly over its jobs, so those splits are approximate. Some local servers don't report tokens; their runs are listed as **Runs not counted**. Runs from `scripts/host-agent.sh` or an agent you run yourself aren't counted.
 
+To watch a run as it happens, open **Runs**. Each run is laid out like a CI pipeline: a column per kind of job (searches, opt-outs, confirmations), a card per job with how it went and how long it took, and a live log of the job you pick: what the AI thought and said, and each tool call with what went in and what came back. While a run goes, the Overview shows a bar that links to it, and **Stop run** ends it. The log blanks out every detail you have on file and hides what tools sent back (whole web pages) until you press **Show details**, which is noted in Activity. Logs are kept for 30 days. Runs on your computer (`scripts/host-agent.sh`) and agents you run yourself don't write a log.
+
 ## Let the agent work
 
 The agent does the searching and form-filling. Broker Break works with almost any AI, and you choose which under **Settings > AI agent** (the installer also asks). Whichever you pick, the agent gets the same two tools, the job list and a private headless browser, and the same limits. Your saved data, the key file and the browser stay on your computer every time.

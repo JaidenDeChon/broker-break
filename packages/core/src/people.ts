@@ -470,3 +470,21 @@ export function removeMailbox(ctx: Context, personId: string) {
   audit(ctx.db, ctx.actor, "person.mailbox.remove", "person", personId);
   return { personId, hasMailbox: false };
 }
+
+/**
+ * Every personal value the household has on file, decrypted, for blanking
+ * them out of text that is shown without "Show details" (an agent run's log).
+ * Never returned to a client; not audited, since nothing is shown.
+ */
+export function householdValues(ctx: Context): { kind: IdentifierKind; value: string }[] {
+  const out: { kind: IdentifierKind; value: string }[] = [];
+  for (const p of ctx.db.select({ id: person.id, name: person.displayNameSealed }).from(person).all()) {
+    out.push({ kind: "name", value: ctx.vault.open(p.name, CTX.displayName) });
+    const email = getOptOutEmail(ctx, p.id);
+    if (email) out.push({ kind: "email", value: email });
+  }
+  for (const r of ctx.db.select({ kind: identifier.kind, value: identifier.valueSealed }).from(identifier).all()) {
+    out.push({ kind: r.kind, value: ctx.vault.open(r.value, CTX.identifier(r.kind)) });
+  }
+  return out;
+}

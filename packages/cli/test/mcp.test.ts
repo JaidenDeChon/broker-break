@@ -92,7 +92,14 @@ sources: [{ title: test, url: "https://example.org" }]
     const seen: string[][] = [];
     const results: { id: string; output: string }[][] = [];
     let turn = 0;
+    const logged: string[] = [];
     const out = await runLoop({
+      log: {
+        message: (t) => logged.push(`said ${t}`),
+        call: (id, name) => logged.push(`call ${id} ${name}`),
+        result: (id, _out, isError) => logged.push(`result ${id}${isError ? " failed" : ""}`),
+        tokens: () => {},
+      },
       servers: { "broker-break": { command: "bun", args: [CLI, "--actor", "loop-test", "mcp"] } },
       allowed: { "broker-break": ["status", "next_job"] },
       system: "sys",
@@ -123,6 +130,15 @@ sources: [{ title: test, url: "https://example.org" }]
     expect(JSON.parse(results[0]![0]!.output)).toHaveProperty("people");
     expect(results[0]![1]!.output).toContain("no tool called list_people");
     expect(results[0]![2]!.output).toContain("JSON object");
+    expect(logged).toEqual([
+      "call 1 status",
+      "result 1",
+      "call 2 list_people",
+      "result 2 failed",
+      "call 3 status",
+      "result 3 failed",
+      "said Did 0 jobs.",
+    ]);
     expect(out).toEqual({
       result: "Did 0 jobs.",
       turns: 2,

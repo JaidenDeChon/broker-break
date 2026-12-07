@@ -4,6 +4,7 @@ import {
   type ModelSession,
   modelSession,
   portableSchema,
+  type RunLog,
   type RunUsage,
   type ToolSpec,
 } from "@broker-break/core";
@@ -35,6 +36,8 @@ export interface LoopOptions {
   env: Record<string, string>;
   /** Tokens are added here as each turn reports them, so the caller keeps them if the run fails. */
   usage?: RunUsage;
+  /** The run's log: the model's words and each tool call and result, as they happen. */
+  log?: Pick<RunLog, "message" | "call" | "result" | "tokens">;
   /** For tests: a ready model session instead of one over HTTP. */
   session?: (tools: ToolSpec[]) => ModelSession;
 }
@@ -77,23 +80,27 @@ export async function runLoop(opts: LoopOptions) {
       const turn = await session.send(opts.signal);
       turns++;
       addUsage(usage, turn.usage);
+      opts.log?.tokens(usage);
+      if (turn.text) opts.log?.message(turn.text);
       text = turn.text || text;
       if (!turn.calls.length) return { result: text, turns, toolCalls, usage };
       const results: { id: string; output: string }[] = [];
       for (const call of turn.calls) {
         toolCalls++;
         const client = route.get(call.name);
+        let parsed: unknown = call.arguments;
+        try {
+          parsed = JSON.parse(call.arguments || "{}");
+        } catch {}
+        opts.log?.call(call.id, call.name, parsed);
+        const args =
+          parsed && typeof parsed === "object" && !Array.isArray(parsed)
+            ? (parsed as Record<string, unknown>)
+            : undefined;
         let output: string;
         if (!client) {
           output = `Error: there is no tool called ${call.name}. Use only the tools you were given.`;
         } else {
-          let args: Record<string, unknown> | undefined;
-          try {
-            const parsed = JSON.parse(call.arguments || "{}");
-            args = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : undefined;
-          } catch {
-            args = undefined;
-          }
           output = args
             ? await client
                 .callTool({ name: call.name, arguments: args }, undefined, { signal: opts.signal, timeout: 300_000 })
@@ -101,6 +108,7 @@ export async function runLoop(opts: LoopOptions) {
                 .catch((e: Error) => `Error: ${e.message}`)
             : "Error: the arguments weren't a JSON object.";
         }
+        opts.log?.result(call.id, output, output.startsWith("Error:"));
         results.push({ id: call.id, output });
       }
       session.addResults(results);

@@ -14,7 +14,16 @@ export type Passkey = { id: string; name: string; rpId: string; createdAt: strin
 export type AgentProvider = core.AgentProvider;
 export type AgentInfo = Out<typeof core.describeAgent>;
 export type AgentTest = Awaited<Out<typeof core.testAgent>>;
-export type Status = Out<typeof core.status> & { schedulerLastTick: string | null; agent: AgentInfo["current"] };
+export type Status = Out<typeof core.status> & {
+  schedulerLastTick: string | null;
+  agent: AgentInfo["current"];
+  currentRun: Out<typeof core.currentRun>;
+};
+export type RunSummary = core.RunSummary;
+export type RunDetail = core.RunDetail;
+export type RunStep = core.RunStep;
+export type RunStatus = core.RunStatus;
+export type JobStatus = core.JobStatus;
 export type PersonCard = Out<typeof core.householdOverview>[number];
 export type Trend = Out<typeof core.exposureTrend>;
 export type Stats = Out<typeof core.dashboardStats>;
