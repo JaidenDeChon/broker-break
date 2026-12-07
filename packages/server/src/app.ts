@@ -309,11 +309,10 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     if (!opts.phone) throw new PdError("phone_off", "Adding an ID from a phone isn't available in this setup.");
     return opts.phone;
   };
+  const sandboxed = (c: HonoContext, f: { bytes: Uint8Array; type: string }) =>
+    c.body(new Uint8Array(f.bytes), 200, { "Content-Type": f.type, "Content-Security-Policy": "sandbox" });
   // Looking decrypts it, and each look is logged. Sandboxed like evidence.
-  api.get("/people/:id/id-document", (c) => {
-    const { bytes, type } = readIdDocument(ctx, c.req.param("id"));
-    return c.body(new Uint8Array(bytes), 200, { "Content-Type": type, "Content-Security-Policy": "sandbox" });
-  });
+  api.get("/people/:id/id-document", (c) => sandboxed(c, readIdDocument(ctx, c.req.param("id"))));
   api.put(
     "/people/:id/id-document",
     bodyLimit({
@@ -322,7 +321,13 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
         throw new PdError("id_too_large", "The ID should be under 10 MB.");
       },
     }),
-    async (c) => c.json(setIdDocumentBytes(ctx, c.req.param("id"), new Uint8Array(await c.req.arrayBuffer()))),
+    async (c) => {
+      const id = c.req.param("id");
+      const out = setIdDocumentBytes(ctx, id, new Uint8Array(await c.req.arrayBuffer()));
+      // A photo from the phone that was waiting to be covered here isn't needed anymore.
+      opts.phone?.savedFor(id);
+      return c.json(out);
+    },
   );
   api.delete("/people/:id/id-document", (c) => c.json(removeIdDocument(ctx, c.req.param("id"))));
   api.get("/phone-upload", (c) =>
@@ -334,10 +339,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   });
   api.get("/phone-upload/:linkId", (c) => c.json(phone().status(c.req.param("linkId"))));
   // The photo a phone sent to be covered here, as taken. Sandboxed, and dropped when the link closes.
-  api.get("/phone-upload/:linkId/photo", (c) => {
-    const { bytes, type } = phone().photo(c.req.param("linkId"));
-    return c.body(new Uint8Array(bytes), 200, { "Content-Type": type, "Content-Security-Policy": "sandbox" });
-  });
+  api.get("/phone-upload/:linkId/photo", (c) => sandboxed(c, phone().photo(c.req.param("linkId"))));
   api.delete("/phone-upload/:linkId", (c) => {
     phone().discard(c.req.param("linkId"));
     return c.json({ closed: true });

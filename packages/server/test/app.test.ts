@@ -566,12 +566,19 @@ describe("redacted ID", () => {
       expect((await c.call("GET", `/api/phone-upload/${link.id}/photo`)).status).toBe(404);
       expect(await c.json("GET", `/api/phone-upload/${link.id}`)).toEqual({ state: "expired" });
 
-      // A waiting photo is forgotten when the link's time is up.
+      // Saving the covered ID forgets the photo that was waiting for it.
+      const again = await c.json("POST", `/api/people/${p.id}/id-document/phone-link`, {});
+      expect((await send(again.url.split("#")[1], JPEG)).status).toBe(200);
+      const raw = { "Content-Type": "image/png" };
+      expect((await c.call("PUT", `/api/people/${p.id}/id-document`, PNG, raw)).status).toBe(200);
+      expect((await c.call("GET", `/api/phone-upload/${again.id}/photo`)).status).toBe(404);
+
+      // A waiting photo is forgotten when its time is up.
       const t0 = Date.now();
       const timed = phone.open(p.id, undefined, t0);
       token = timed.url.split("#")[1];
       expect((await send(token, JPEG)).status).toBe(200);
-      expect(phone.status(timed.id, t0 + 10 * 60_000).state).toBe("expired");
+      expect(phone.status(timed.id, Date.now() + 5 * 60_000).state).toBe("expired");
       expect(() => phone.photo(timed.id)).toThrow("That photo is gone");
     } finally {
       phone.close();

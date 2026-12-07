@@ -46,21 +46,27 @@ export function PhoneUploadButton({ personId, displayName }: { personId: string;
     }
   }, [state, received, client]);
 
-  // The phone sent the photo as taken: bring it here to cover.
-  const fetching = useRef(false);
+  // The phone sent the photo as taken: bring it here to cover. A fetch for a link that's
+  // since closed or been replaced is ignored, success or failure.
+  const linkId = link?.id;
+  const photoArrived = state === "photo";
   useEffect(() => {
-    if (state !== "photo" || !link || photo || fetching.current) return;
-    fetching.current = true;
-    fetch(`/api/phone-upload/${link.id}/photo`, { credentials: "same-origin" })
+    if (!photoArrived || !linkId) return;
+    const abort = new AbortController();
+    fetch(`/api/phone-upload/${linkId}/photo`, { credentials: "same-origin", signal: abort.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error();
-        if (live.current.linkId === link.id) setPhoto(await res.blob());
+        const blob = await res.blob();
+        if (live.current.linkId === linkId) setPhoto(blob);
       })
-      .catch(() => setPhotoError("The photo from your phone couldn't be opened. Make a new link and try again."))
-      .finally(() => {
-        fetching.current = false;
+      .catch(() => {
+        if (abort.signal.aborted || live.current.linkId !== linkId) return;
+        // Don't leave the photo waiting on the computer if it can't be shown here.
+        closeLink(linkId);
+        setPhotoError("The photo from your phone couldn't be opened here. Make a new link and try again.");
       });
-  }, [state, link, photo]);
+    return () => abort.abort();
+  }, [photoArrived, linkId]);
 
   // Leaving the page with the dialog open closes the link too.
   useEffect(
@@ -129,6 +135,21 @@ export function PhoneUploadButton({ personId, displayName }: { personId: string;
             <p className="font-medium">Got it. The redacted ID is saved and encrypted.</p>
             <Button onClick={close}>Done</Button>
           </div>
+        ) : photoError && link ? (
+          <div className="flex flex-col items-start gap-3">
+            <p role="alert" className="text-sm text-destructive">
+              {photoError}
+            </p>
+            <Button
+              onClick={() => {
+                setPhotoError(null);
+                start(new URL(link.url).hostname);
+              }}
+              disabled={make.isPending}
+            >
+              Make a new link
+            </Button>
+          </div>
         ) : link && state !== "expired" ? (
           <div className="flex flex-col items-center gap-4">
             <QrCode value={link.url} label="QR code for the one-time upload link" />
@@ -172,11 +193,6 @@ export function PhoneUploadButton({ personId, displayName }: { personId: string;
           <p className="text-sm text-muted-foreground">{info.error ? info.error.message : "Making a link…"}</p>
         )}
         <FormError error={(make.error ?? save.error) as ApiError | null} />
-        {photoError ? (
-          <p role="alert" className="text-sm text-destructive">
-            {photoError}
-          </p>
-        ) : null}
       </Dialog>
     </>
   );

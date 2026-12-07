@@ -4,8 +4,8 @@ import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import {
   type Context,
+  checkIdFile,
   getPerson,
-  idFileType,
   MAX_ID_IMAGE_BYTES,
   PdError,
   setIdDocumentBytes,
@@ -43,7 +43,7 @@ export interface PhoneUploadOptions {
 /**
  * waiting: for the phone. received: the redacted ID is saved. photo: the
  * phone sent the photo as taken, to be covered on the computer; it's held in
- * memory (never on disk) until the dashboard saves, closes or the link's time ends.
+ * memory (never on disk) until the dashboard saves or closes, or five minutes pass.
  */
 export type PhoneLinkState = "waiting" | "received" | "photo" | "expired";
 
@@ -61,6 +61,7 @@ interface Link {
 const TOKEN_HEADER = "x-upload-token";
 const MAX_BAD_TRIES = 10;
 const DEFAULT_TTL_MS = 10 * 60_000;
+const PHOTO_HOLD_MS = 5 * 60_000;
 const HOST_RE =
   /^(?:\d{1,3}(?:\.\d{1,3}){3}|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*)$/i;
 
@@ -143,6 +144,11 @@ export class PhoneUploads {
     const l = this.#link;
     if (l?.id === id && l.photo && this.status(id, now).state === "photo") return l.photo;
     throw new PdError("phone_photo_not_found", "That photo is gone. Take it again with a new link.");
+  }
+
+  /** Forgets a photo waiting for this person once their covered ID is saved. */
+  savedFor(personId: string) {
+    if (this.#link?.personId === personId && this.#link.state === "photo") this.close();
   }
 
   /** Closes a link by its id (if it's still the open one) and forgets its photo. */
@@ -253,11 +259,9 @@ export class PhoneUploads {
         setIdDocumentBytes(this.ctx, l.personId, bytes);
         this.#end(l, "received");
       } else {
-        const t = idFileType(bytes);
-        if (!t || t.type === "application/pdf") throw new PdError("id_type", "Send a JPEG, PNG or WebP photo.");
-        if (bytes.byteLength > MAX_ID_IMAGE_BYTES)
-          throw new PdError("id_too_large", "The photo should be under 10 MB.");
-        l.photo = { bytes, type: t.type };
+        l.photo = { bytes, type: checkIdFile(bytes, { allowPdf: false }).type };
+        // The photo as taken gets a short window of its own, from now, to be covered on the computer.
+        l.expires = Date.now() + PHOTO_HOLD_MS;
         this.#end(l, "photo");
       }
       return c.json({ received: true });

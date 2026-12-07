@@ -58,11 +58,17 @@ function PhoneUpload() {
   const send = (jpeg: Blob) => post("/api/upload", jpeg, "saved");
   // Sent as taken (made smaller, and without the camera's hidden details) to be covered on the computer.
   const sendToComputer = async (f: Blob) => {
+    // Busy from the first tap: shrinking a big photo takes a moment.
+    setBusy(true);
+    let small: Blob;
     try {
-      await post("/api/photo", await shrinkPhoto(f), "on-computer");
+      small = await shrinkPhoto(f);
     } catch (e) {
       setError((e as Error).message);
+      setBusy(false);
+      return;
     }
+    await post("/api/photo", small, "on-computer");
   };
 
   const input = (ref: typeof camera, capture: boolean) => (

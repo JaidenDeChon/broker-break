@@ -337,6 +337,20 @@ export function idFileType(bytes: Uint8Array): { ext: string; type: string } | u
   return t && { ext: t.ext, type: t.type };
 }
 
+/** Checks an uploaded ID's size and kind (by content). A photo still to be covered can't be a PDF. */
+export function checkIdFile(bytes: Uint8Array, opts: { allowPdf?: boolean } = { allowPdf: true }) {
+  if (bytes.byteLength === 0) throw new PdError("id_empty", "The upload was empty.");
+  if (bytes.byteLength > MAX_ID_IMAGE_BYTES) throw new PdError("id_too_large", "The ID should be under 10 MB.");
+  const t = idFileType(bytes);
+  if (!t || (!opts.allowPdf && t.type === "application/pdf")) {
+    throw new PdError(
+      "id_type",
+      opts.allowPdf ? "Upload the ID as a JPEG, PNG, WebP or PDF." : "Send a JPEG, PNG or WebP photo.",
+    );
+  }
+  return t;
+}
+
 /** Stores a redacted ID from a file (pd person id set). It's sealed like evidence. */
 export function setIdDocument(ctx: Context, personId: string, file: string) {
   return replaceIdDocument(ctx, personId, () => storeEvidence(ctx, file, personId));
@@ -347,10 +361,7 @@ export function setIdDocument(ctx: Context, personId: string, file: string) {
  * JPEG, PNG, WebP or PDF is taken, judged by its content.
  */
 export function setIdDocumentBytes(ctx: Context, personId: string, bytes: Uint8Array) {
-  if (bytes.byteLength === 0) throw new PdError("id_empty", "The upload was empty.");
-  if (bytes.byteLength > MAX_ID_IMAGE_BYTES) throw new PdError("id_too_large", "The ID should be under 10 MB.");
-  const t = idFileType(bytes);
-  if (!t) throw new PdError("id_type", "Upload the ID as a JPEG, PNG, WebP or PDF.");
+  const t = checkIdFile(bytes);
   return replaceIdDocument(ctx, personId, () => storeEvidenceBytes(ctx, bytes, t.ext, personId));
 }
 
