@@ -8,13 +8,13 @@ Broker Break only acts on people who consented, and only to remove their own dat
 
 What the code does now (`packages/browser/src/mcp.ts`, `Dockerfile`):
 
-| Today | What a bot check sees |
-| --- | --- |
+| Today                                                                               | What a bot check sees                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--headless` with Chromium's **headless shell** (`playwright install --only-shell`) | The headless shell is a separate, stripped build. Its user agent says `HeadlessChrome`, and it lacks GPU, media codecs and other things a normal Chrome has. This is the easiest browser on the web to flag. |
-| `--isolated` (fresh in-memory profile every run) | No cookies, no history, no clearance cookie from a challenge passed earlier. Every visit is a brand-new visitor, which is what scrapers look like. |
-| `--no-sandbox`, Linux container, minimal fonts | A Linux box with a handful of fonts and no GPU, while most real visitors run Windows or macOS. |
-| CDP automation (Playwright) | Standard signals such as `navigator.webdriver` and Runtime-domain side effects. |
-| Searches back to back across sites | A burst of name searches from one IP within minutes. |
+| `--isolated` (fresh in-memory profile every run)                                    | No cookies, no history, no clearance cookie from a challenge passed earlier. Every visit is a brand-new visitor, which is what scrapers look like.                                                           |
+| `--no-sandbox`, Linux container, minimal fonts                                      | A Linux box with a handful of fonts and no GPU, while most real visitors run Windows or macOS.                                                                                                               |
+| CDP automation (Playwright)                                                         | Standard signals such as `navigator.webdriver` and Runtime-domain side effects.                                                                                                                              |
+| Searches back to back across sites                                                  | A burst of name searches from one IP within minutes.                                                                                                                                                         |
 
 The IP itself is probably fine. On Jaiden's machine, Docker's traffic leaves through the home connection, which is a residential IP. That changes if someone installs on a cloud VPS (datacenter IP), which most bot vendors block on sight.
 
@@ -24,20 +24,20 @@ So a lot of the blocking is likely self-inflicted by the cheapest browser setup,
 
 Effort: S (a day or two), M (about a week), L (more). Success is my estimate of how many of the 19 blocked sites it would unblock on its own; we'll replace guesses with real numbers from step 1.
 
-| # | Option | Effort | Expected success | Cost | Main risks | Recommend |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 | Record which bot check blocked us | S | none by itself | free | none | **Yes, first** |
-| 2 | Run a real Chromium (not the headless shell), headed in a virtual display | S | medium | +~150 MB image, more RAM | low | **Yes** |
-| 3 | Keep a persistent profile per broker, and pace the work | S | medium, multiplies 2 and 5 | disk | cookies are tracking data, store them encrypted | **Yes** |
-| 4 | Opt-out channels that skip the search page | M | high for coverage | free or postage | blind requests are harder to confirm | **Yes** |
-| 5 | Hand the challenge to the person, with a live view of the browser | M | very high | person's time, about 30 s per site every few weeks | exposing a live browser safely | **Yes** |
-| 6 | Run the browser on the person's own computer | M to L | high | computer must be on | agent near the person's real accounts | **Yes, later** |
-| 7 | Search engines to find listing URLs | S | medium | free, or a paid API | names sent to a search provider | Maybe |
-| 8 | Identify honestly as a signed agent (Web Bot Auth) | S to M | low today | free | brokers may just block it | Watch |
-| 9 | Stealth patches and anti-detect browsers | S to M | medium, decays | maintenance | deception, ToS, unvetted browser binaries handle PII | No |
-| 10 | Local vision model that solves CAPTCHAs (Jaiden's idea) | L | low to medium | 2 to 8 GB download, CPU/GPU | ToS, legal, breaks AGENTS.md rule 3, arms race | **Decision needed**, see below |
-| 11 | Paid CAPTCHA-solving services | S | high | per solve | sends pages to third parties, often human farms | No |
-| 12 | Residential proxy pools | S | medium | monthly fee | third party sees all traffic, sourced from others' devices | No |
+| #   | Option                                                                    | Effort | Expected success           | Cost                                               | Main risks                                                 | Recommend                      |
+| --- | ------------------------------------------------------------------------- | ------ | -------------------------- | -------------------------------------------------- | ---------------------------------------------------------- | ------------------------------ |
+| 1   | Record which bot check blocked us                                         | S      | none by itself             | free                                               | none                                                       | **Yes, first**                 |
+| 2   | Run a real Chromium (not the headless shell), headed in a virtual display | S      | medium                     | +~150 MB image, more RAM                           | low                                                        | **Yes**                        |
+| 3   | Keep a persistent profile per broker, and pace the work                   | S      | medium, multiplies 2 and 5 | disk                                               | cookies are tracking data, store them encrypted            | **Yes**                        |
+| 4   | Opt-out channels that skip the search page                                | M      | high for coverage          | free or postage                                    | blind requests are harder to confirm                       | **Yes**                        |
+| 5   | Hand the challenge to the person, with a live view of the browser         | M      | very high                  | person's time, about 30 s per site every few weeks | exposing a live browser safely                             | **Yes**                        |
+| 6   | Run the browser on the person's own computer                              | M to L | high                       | computer must be on                                | agent near the person's real accounts                      | **Yes, later**                 |
+| 7   | Search engines to find listing URLs                                       | S      | medium                     | free, or a paid API                                | names sent to a search provider                            | Maybe                          |
+| 8   | Identify honestly as a signed agent (Web Bot Auth)                        | S to M | low today                  | free                                               | brokers may just block it                                  | Watch                          |
+| 9   | Stealth patches and anti-detect browsers                                  | S to M | medium, decays             | maintenance                                        | deception, ToS, unvetted browser binaries handle PII       | No                             |
+| 10  | Local vision model that solves CAPTCHAs (Jaiden's idea)                   | L      | low to medium              | 2 to 8 GB download, CPU/GPU                        | ToS, legal, breaks AGENTS.md rule 3, arms race             | **Decision needed**, see below |
+| 11  | Paid CAPTCHA-solving services                                             | S      | high                       | per solve                                          | sends pages to third parties, often human farms            | No                             |
+| 12  | Residential proxy pools                                                   | S      | medium                     | monthly fee                                        | third party sees all traffic, sourced from others' devices | No                             |
 
 ### 1. Record which bot check blocked us
 
@@ -119,7 +119,7 @@ What would help, and what wouldn't:
 - **Modern challenges are mostly not puzzles.** Cloudflare Turnstile, reCAPTCHA v3, DataDome and HUMAN score the browser's fingerprint and behavior. If they've already decided we're a bot, a model clicking the checkbox just gets another challenge or a loop. A model can't fix a bad fingerprint; options 2, 3 and 6 can.
 - **Where image puzzles remain** (hCaptcha grids, some reCAPTCHA v2), small open models get some right and many wrong, and vendors rotate puzzle types to defeat exactly this.
 - **Resources.** A useful model is a 2 to 8 GB download. Docker on macOS has no GPU access, so it would run on CPU, slowly. Running it through Ollama on the host (already our second agent option) avoids that.
-- **Rules and risk.** Solving a CAPTCHA by machine breaks AGENTS.md rule 3, every broker's terms, and sits closer to "circumventing an access control" than anything else in this list. In the US, the legal risk of automated access to public pages is lower since *Van Buren* and *hiQ v. LinkedIn*, but it isn't zero, and an open-source project that ships a CAPTCHA solver invites the brokers to fight it.
+- **Rules and risk.** Solving a CAPTCHA by machine breaks AGENTS.md rule 3, every broker's terms, and sits closer to "circumventing an access control" than anything else in this list. In the US, the legal risk of automated access to public pages is lower since _Van Buren_ and _hiQ v. LinkedIn_, but it isn't zero, and an open-source project that ships a CAPTCHA solver invites the brokers to fight it.
 
 A version that fits the project: use the same optional local model for **everything except solving**. It can recognize which challenge is on screen (feeding step 1), read pages and fill ordinary forms more cheaply than a cloud model (saving tokens), and decide when to hand off to the person (step 5). It keeps the data local, which is the good part of the idea.
 
