@@ -7,7 +7,7 @@ import {
   countDue,
   getSetting,
   queueHumanSteps,
-  readHibpKey,
+  readCredential,
   setSetting,
   syncCatalogIfChanged,
 } from "@broker-break/core";
@@ -28,7 +28,7 @@ export interface SchedulerOptions {
   everyMinutes?: number;
   maxJobsPerRun?: number;
   runAgent?: AgentRunner;
-  /** The Have I Been Pwned key; read from the hibp_key secret when not given. "" turns breach watch off. */
+  /** The Have I Been Pwned key; read from the hibp_key secret or the dashboard when not given. "" turns breach watch off. */
   hibpKey?: string;
   /** For tests: the fetch breach watch uses. */
   fetch?: typeof fetch;
@@ -55,7 +55,7 @@ export async function tick(ctx: Context, opts: SchedulerOptions = {}, now = new 
       }
     }
     // After the agent, so opt-outs don't wait on a slow lookup. A failure waits RETRY_AFTER_HOURS.
-    const key = opts.hibpKey ?? readHibpKey();
+    const key = opts.hibpKey ?? readCredential(ctx, "hibp_key");
     if (breachCheckDue(ctx, now, key)) {
       result.breaches = await checkBreaches(ctx, now, { key, fetch: opts.fetch }).catch((e: Error) => {
         console.error("scheduler: breach check failed:", e.message);

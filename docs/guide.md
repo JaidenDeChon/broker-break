@@ -60,9 +60,11 @@ The first visit to http://localhost:4321 shows a short notice about what the app
 
 Once the password is set, you can also sign in with a passkey (your fingerprint, face or device PIN). Add one under **Settings > Signing in**; it asks for the password again first. The password keeps working beside any passkeys, and removing a passkey there signs out the browsers that used it. Changing the password with `pd dashboard password` removes every passkey, so if someone else ever learned the password, changing it takes the dashboard back. Passkeys work at `localhost`, not at `127.0.0.1`, and a passkey made at one address only works at that address.
 
+Until someone is added, the **Overview** is empty except for **Start setup**, which opens the setup guide: the AI agent, the people you're protecting, their opt-out email and inbox, Discord, text messages, breach watch and how often to check, one step at a time. Steps that are already done (the installer sets up the AI, for example) are dimmed and skipped, and you can open any of them again. Each step saves as you go. The guide is under **Settings > Setup guide** too, and everything in it also has its own place in the app.
+
 ## Add people
 
-Open **Campaign** and use **Add someone**:
+Open **People and Campaigns** and use **Add someone**:
 
 - **Name to show here** is what the dashboard and messages call them. It doesn't need to be their full name.
 - **Where they live:** any state or DC. See [States with a privacy law](#states-with-a-privacy-law) for what changes where there's one.
@@ -70,11 +72,11 @@ Open **Campaign** and use **Add someone**:
 - **Email for opt-out forms:** see [Opt-out email](#opt-out-email).
 - **Consent:** only add people who have said yes. Someone added without the box ticked is stored but paused, and isn't searched.
 
-Everything you enter is encrypted on this computer. **Show details** decrypts a person's details on screen, and each time it's used, that's noted in the activity log.
+Each person has their own page (click them on **People and Campaigns**) with their details, opt-out email and inbox, how often they're checked, and links to their board, listings, credit freeze and report. Everything you enter is encrypted on this computer. **Show details** decrypts a person's details on screen, and each time it's used, that's noted in the activity log.
 
 ## Check frequencies and token usage
 
-Also under **Campaign**:
+Under **People and Campaigns > Campaign settings for everyone**, for the whole household. A person's own page can give them different ones, and **Use the household setting** puts them back:
 
 - **Check sites where someone is listed:** how often to look again at sites with an open listing, to see whether an opt-out worked or the listing came back. Weekly is the default.
 - **Search every site:** how often to search the whole catalog for new listings. Monthly is the default.
@@ -195,7 +197,7 @@ DROP doesn't replace the rest of the app. It only reaches registered brokers, an
 
 Opt-out forms ask for an email address. Give each person an alias that isn't their main address, so brokers don't get the real one. Use a provider that accepts plus-addresses (`jane.optout+site@example.com`): some sites allow one opt-out per address, and the app then uses a `+tag` version for each extra listing.
 
-Set the alias when adding someone, or later with:
+Set the alias when adding someone, later on their page in **People and Campaigns**, or with:
 
 ```sh
 docker compose exec app pd person edit <person-id> --optout-email jane.optout@example.com
@@ -205,7 +207,7 @@ Find a person's id with `docker compose exec app pd person list`.
 
 ### Confirmation emails
 
-Many sites email a link that must be clicked before they remove anything. To have those clicked for you, give the app the alias inbox's IMAP login. Use an app password, not the account's main password:
+Many sites email a link that must be clicked before they remove anything. To have those clicked for you, give the app the alias inbox's IMAP login, under **Read confirmation emails** on the person's page (or in the setup guide). Use an app password, not the account's main password. From the command line:
 
 ```sh
 docker compose exec -T app pd person mailbox set <person-id> \
@@ -228,8 +230,10 @@ Steps that need you can arrive as Discord messages, which you answer by replying
 
 1. In the [Discord developer portal](https://discord.com/developers/applications), create an application and a bot. Under **Bot**, turn on **Message Content Intent**, then copy the bot's token.
 2. Invite the bot to a private server or channel with these permissions: View Channel, Send Messages, Read Message History and Add Reactions.
-3. Paste the token into `secrets/discord_token`, and run the installer again so the app can read it.
-4. In Discord, turn on Developer Mode (Settings > Advanced). Then right-click the channel and your own name to copy their ids, and run:
+3. In Discord, turn on Developer Mode (Settings > Advanced). Then right-click the channel and your own name to copy their ids.
+4. Under **Settings > Discord** (or the setup guide), paste the token, the channel id and the user ids, and press **Send a test message**. The dashboard posts and reads replies itself, about every 30 seconds.
+
+   Or, from the command line: paste the token into `secrets/discord_token`, run the installer again so the app can read it, and run:
 
    ```sh
    docker compose exec app pd discord setup --channel <channel-id> --user <your-user-id>
@@ -243,21 +247,21 @@ Each step arrives as one message. Reply to that message with an answer such as "
 Steps can also arrive as text messages through [Twilio](https://www.twilio.com/), which charges per text and for the number. In the US, texting from an ordinary number needs A2P 10DLC registration (or toll-free verification for a toll-free number) before carriers deliver it; Twilio walks you through it, and it can take days.
 
 1. Buy a number in the Twilio console and finish its registration.
-2. Put `ACCOUNT_SID:AUTH_TOKEN` (both from the console's front page) into `secrets/twilio`, and run the installer again so the app can read it.
-3. Run, with your Twilio number and the numbers to text (each can answer):
+2. Under **Settings > Text messages** (or the setup guide), paste the Account SID and Auth Token (both from the console's front page), your Twilio number and the numbers to text. The dashboard sends texts and reads replies itself, every minute.
+3. Or, from the command line: put `ACCOUNT_SID:AUTH_TOKEN` into `secrets/twilio`, run the installer again so the app can read it, and run, with your Twilio number and the numbers to text (each can answer):
 
    ```sh
    docker compose exec app pd sms setup --from +16025550100 --to +16025550111
    docker compose --profile sms up -d
    ```
 
-Each step arrives as a text with a short number, like "#12". Reply with the number and your answer, like "12 done" or "12 skip"; the text lists the answers it takes. Only replies from the numbers you listed count. Since a text's sender can be faked, sending your redacted ID is never approved by text: those steps say to answer on the dashboard or in Discord. Replies are fetched from Twilio every minute, so nothing on the internet has to reach your computer. Texts carry the person's display name, the site and the step's short note, which go through Twilio and your carrier, so keep display names to first names or nicknames. Once a text is delivered or a reply handled, its words are removed from Twilio's message log (a removal that keeps failing for three days is noted in the activity log). Carriers' STOP and HELP words are left to Twilio. Run either the `sms` service or `pd sms sync`, not both at once.
+Each step arrives as a text with a short number, like "#12". Reply with the number and your answer, like "12 done" or "12 skip"; the text lists the answers it takes. Only replies from the numbers you listed count. Since a text's sender can be faked, sending your redacted ID is never approved by text: those steps say to answer on the dashboard or in Discord. Replies are fetched from Twilio every minute, so nothing on the internet has to reach your computer. Texts carry the person's display name, the site and the step's short note, which go through Twilio and your carrier, so keep display names to first names or nicknames. Once a text is delivered or a reply handled, its words are removed from Twilio's message log (a removal that keeps failing for three days is noted in the activity log). Carriers' STOP and HELP words are left to Twilio. Only one of the dashboard and the `sms` service sends at a time; don't also run `pd sms sync` while either is running.
 
 ## Redacted ID
 
 A few sites only remove a listing if they get a copy of a photo ID. A **redacted ID** is a photo of a physical photo ID, like a driver's license or state ID card, with the ID number, street address and any barcode covered, so only the name and face show. It's optional; without one, those few sites are skipped.
 
-On the **Campaign** page, press **Add redacted ID** next to a person. Then either:
+Open the person on **People and Campaigns** and find **Redacted ID**. Then either:
 
 - **Use my phone.** A QR code appears. Scan it with your phone's camera (the phone must be on the same Wi-Fi) and take a photo of the ID. Then choose where to cover the number, address and barcode: **On my computer** sends the photo to the dashboard, which opens it on the bigger screen for you to drag the black boxes and save; **Here on my phone** does it on the phone. The dashboard shows when it's saved.
 - **Choose a photo** (or drop one) that's already on this computer, and cover the same parts there.
@@ -276,7 +280,9 @@ docker compose exec app pd person id set <person-id> --file /tmp/id.png
 docker compose exec app rm /tmp/id.png
 ```
 
-By default you're asked each time a site wants it. To send it without asking, turn on **Send the redacted ID without asking** under Campaign.
+The app keeps its own encrypted copy.
+
+By default you're asked each time a site wants it. To send it without asking, turn on **Send the redacted ID without asking** under the person's page in **People and Campaigns** (or for everyone).
 
 ## Credit freeze
 
@@ -291,9 +297,9 @@ The **Report** page shows one person's record: every opt-out request with its da
 Broker Break can check each person's email addresses against [Have I Been Pwned](https://haveibeenpwned.com) and tell them which data breaches exposed them, with what was taken (passwords, phone numbers and so on). It's a plain lookup, so no agent runs and it uses no Claude tokens, but HIBP charges for an API key.
 
 1. Buy a key at [haveibeenpwned.com/API/Key](https://haveibeenpwned.com/API/Key). The cheapest plan is enough.
-2. Paste it into `secrets/hibp_key`, and run the installer again so the app can read it.
+2. Paste it under **Settings > Breach watch** (or the setup guide). Or put it in `secrets/hibp_key` and run the installer again so the app can read it.
 
-The app then checks every week (change it under **Campaign > Check for data breaches**). Each person gets one heads-up per batch of new breaches, naming the sites. Addresses are sent to HIBP only to look them up, and are never stored with the results. `pd breaches list` shows everything found so far; `pd breaches check` checks right away.
+The app then checks every week (change it under **People and Campaigns > Check for data breaches**). Each person gets one heads-up per batch of new breaches, naming the sites. Addresses are sent to HIBP only to look them up, and are never stored with the results. `pd breaches list` shows everything found so far; `pd breaches check` checks right away.
 
 ## Backups
 
@@ -356,7 +362,7 @@ The installer rebuilds the app and restarts it. Database changes apply on their 
 
 ## Removing someone
 
-**Campaign > Remove** deletes everything stored about a person, including screenshots and messages. It can't be undone. Messages already posted in Discord stay there; delete them in Discord if you want them gone.
+**Remove**, on a person's page in **People and Campaigns**, deletes everything stored about a person, including screenshots and messages. It can't be undone. Messages already posted in Discord stay there; delete them in Discord if you want them gone.
 
 ## Troubleshooting
 

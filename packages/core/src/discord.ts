@@ -1,10 +1,10 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { audit } from "./audit";
+import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
+import { readCredential } from "./credentials";
 import { message, settings, task } from "./db/schema";
 import { PdError } from "./errors";
 import { answerTask, compose, recordMessage, supersede, unpostedTasks } from "./messaging";
-import { readSecret } from "./secrets";
 import { getSetting, setSetting } from "./settings";
 
 /**
@@ -50,6 +50,8 @@ export function snowflakeAt(when: Date): string {
 }
 
 export function setDiscordSetup(ctx: Context, setup: DiscordSetup) {
+  // It decides where steps are sent and whose replies answer them.
+  requirePerson(ctx.actor, "change where messages go");
   if (!SNOWFLAKE.test(setup.channelId)) throw new PdError("invalid_discord", "The channel id is a long number.");
   if (!setup.allowedUserIds.length || !setup.allowedUserIds.every((u) => SNOWFLAKE.test(u))) {
     throw new PdError("invalid_discord", "List at least one Discord user id (a long number) who may answer.");
@@ -87,9 +89,15 @@ export function setDiscordSetup(ctx: Context, setup: DiscordSetup) {
 
 export const getDiscordSetup = (ctx: Context) => getSetting<DiscordSetup>(ctx.db, SETUP_KEY);
 
-export function readDiscordToken(): string {
-  const token = readSecret("discord_token", { env: "DISCORD_BOT_TOKEN", fileVar: "PD_DISCORD_TOKEN_FILE" });
-  if (!token) throw new PdError("discord_not_configured", "No Discord bot token. Save it to secrets/discord_token.");
+/** The bot token: DISCORD_BOT_TOKEN or secrets/discord_token, else the one pasted into the dashboard. */
+export function readDiscordToken(ctx?: Context): string {
+  const token = readCredential(ctx, "discord_token");
+  if (!token) {
+    throw new PdError(
+      "discord_not_configured",
+      "No Discord bot token. Paste it under Settings > Discord, or save it to secrets/discord_token.",
+    );
+  }
   return token;
 }
 
@@ -146,6 +154,17 @@ async function post(
 ) {
   const sent = await api.send(channelId, body, replyTo);
   recordMessage(ctx, "discord", taskId, sent.id, body, now);
+}
+
+/** Posts a hello to the channel, to show the token, channel and permissions work. */
+export async function testDiscord(ctx: Context, api: DiscordApi = restApi(readDiscordToken(ctx))) {
+  const setup = getDiscordSetup(ctx);
+  if (!setup) throw new PdError("discord_not_configured", "Save the channel and who may answer first.");
+  await api.send(
+    setup.channelId,
+    "Broker Break is connected. Steps that need a person will show up here; reply to one to answer it.",
+  );
+  return { ok: true };
 }
 
 /**

@@ -321,8 +321,13 @@ describe("discord", () => {
     expect(listMessages(ctx).map((m) => m.superseded)).toEqual([false, true]);
   });
 
-  test("setup needs real ids", () => {
-    expect(() => setDiscordSetup(ctx, { channelId: "general", allowedUserIds: ["1"] })).toThrow("channel id");
-    expect(() => setDiscordSetup(ctx, { channelId: "123456789", allowedUserIds: [] })).toThrow("user id");
+  test("setup needs real ids, and a person", () => {
+    const cli = { ...ctx, actor: "cli" };
+    expect(() => setDiscordSetup(cli, { channelId: "general", allowedUserIds: ["1"] })).toThrow("channel id");
+    expect(() => setDiscordSetup(cli, { channelId: "123456789", allowedUserIds: [] })).toThrow("user id");
+    // An agent can't point task messages somewhere else.
+    expect(() => setDiscordSetup(ctx, { channelId: "123456789", allowedUserIds: ["555555555"] })).toThrow(
+      "Only a person",
+    );
   });
 });

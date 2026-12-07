@@ -1,25 +1,16 @@
 import { Link, Outlet } from "@tanstack/react-router";
-import {
-  Activity,
-  Columns3,
-  FileText,
-  Gauge,
-  List,
-  MessageSquare,
-  Settings,
-  ShieldCheck,
-  SlidersHorizontal,
-} from "lucide-react";
+import { Activity, Columns3, FileText, Gauge, List, MessageSquare, Settings, ShieldCheck, Users } from "lucide-react";
 import { type Status, type Task, useApi } from "../lib/api";
 import { cn, dateTime } from "../lib/utils";
 import { Wordmark } from "./brand";
+import { SetupWizard } from "./setup-wizard";
 
 const NAV = [
   { to: "/", label: "Overview", icon: Gauge },
   { to: "/board", label: "Board", icon: Columns3 },
   { to: "/listings", label: "Listings", icon: List },
   { to: "/messages", label: "Messages", icon: MessageSquare },
-  { to: "/campaign", label: "Campaign", icon: SlidersHorizontal },
+  { to: "/people", label: "People and Campaigns", icon: Users },
   { to: "/freeze", label: "Credit freeze", icon: ShieldCheck },
   { to: "/report", label: "Report", icon: FileText },
   { to: "/activity", label: "Activity", icon: Activity },
@@ -71,6 +62,7 @@ export function Shell() {
       <main id="main" className="min-w-0 flex-1">
         <Outlet />
       </main>
+      <SetupWizard />
     </div>
   );
 }

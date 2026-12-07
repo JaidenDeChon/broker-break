@@ -352,6 +352,72 @@ describe("dashboard API", () => {
     expect((await c.json("PUT", "/api/agent", { provider: "openai" })).error.code).toBe("agent_not_configured");
   });
 
+  test("setup: services, inboxes and saved AI setups from the dashboard; no secret comes back", async () => {
+    process.env.PD_DISCORD_TOKEN_FILE = "/nonexistent";
+    process.env.PD_TWILIO_FILE = "/nonexistent";
+    process.env.PD_HIBP_KEY_FILE = "/nonexistent";
+    try {
+      const c = client();
+      await c.call("POST", "/api/setup", { password: "correct horse battery" });
+      expect(await c.json("GET", "/api/setup/progress")).toMatchObject({ people: { done: false } });
+      const token = "fake-bot-token-for-tests.only.not-a-real-discord-token";
+      expect((await c.call("PUT", "/api/credentials/discord_token", { value: token })).status).toBe(200);
+      expect((await c.call("PUT", "/api/credentials/nope", { value: "x" })).status).toBe(400);
+      expect(
+        (
+          await c.call("PUT", "/api/discord", {
+            channelId: "112233445566778899",
+            allowedUserIds: ["998877665544332211"],
+          })
+        ).status,
+      ).toBe(200);
+      expect((await c.call("PUT", "/api/sms", { from: "+16025550100", to: ["+16025550111"] })).status).toBe(200);
+
+      const jane = await c.json("POST", "/api/people", { displayName: "Jane", jurisdiction: "AZ", consent: true });
+      const box = {
+        host: "imap.example.com",
+        port: 993,
+        user: "jane.optout@example.com",
+        password: "pw-123",
+        secure: true,
+      };
+      expect((await c.call("PUT", `/api/people/${jane.id}/mailbox`, box)).status).toBe(200);
+      expect((await c.call("PUT", `/api/people/${jane.id}/mailbox`, { ...box, port: "x" })).status).toBe(400);
+
+      const progress = await c.json("GET", "/api/setup/progress");
+      expect(progress).toMatchObject({
+        people: { done: true, count: 1 },
+        discord: { done: true, token: "dashboard" },
+        sms: { done: false, credentials: null, numbers: 1 },
+        inbox: { withMailbox: 1 },
+      });
+      const shown = JSON.stringify(progress) + JSON.stringify(await c.json("GET", `/api/people/${jane.id}`));
+      for (const secret of [token, "pw-123", "+16025550111"]) expect(shown).not.toContain(secret);
+      expect((await c.call("DELETE", `/api/people/${jane.id}/mailbox`)).status).toBe(200);
+      expect((await c.call("DELETE", "/api/credentials/discord_token")).status).toBe(200);
+      expect((await c.json("GET", "/api/setup/progress")).discord.done).toBe(false);
+
+      // A person's own setting, then back to the household's.
+      await c.call("PUT", "/api/settings/frequency.full_sweep_days", { value: 7, person: jane.id });
+      const reset = await c.json("DELETE", `/api/settings/frequency.full_sweep_days?person=${jane.id}`);
+      expect(reset).toMatchObject({ overridden: false, value: 30 });
+
+      // Saved AI setups: switch back to one, then forget it.
+      await c.call("PUT", "/api/agent", { provider: "openai", model: "a", apiKey: "sk-one" });
+      await c.call("PUT", "/api/agent", { provider: "openrouter", model: "x/y", apiKey: "or-two" });
+      const info = await c.json("GET", "/api/agent");
+      expect(JSON.stringify(info)).not.toContain("sk-one");
+      const openai = info.saved.find((a: { provider: string }) => a.provider === "openai");
+      expect((await c.json("POST", `/api/agent/saved/${openai.id}/use`)).provider).toBe("openai");
+      expect((await c.call("DELETE", `/api/agent/saved/${openai.id}`)).status).toBe(200);
+      expect((await c.json("POST", "/api/setup/finish")).finishedAt).not.toBeNull();
+    } finally {
+      delete process.env.PD_DISCORD_TOKEN_FILE;
+      delete process.env.PD_TWILIO_FILE;
+      delete process.env.PD_HIBP_KEY_FILE;
+    }
+  });
+
   test("backup downloads one archive that restores into an empty folder", async () => {
     const c = client();
     await c.call("POST", "/api/setup", { password: "correct horse battery" });
@@ -456,6 +522,25 @@ describe("scheduler", () => {
     } finally {
       release();
       s.stop();
+    }
+  });
+});
+
+describe("message bridges", () => {
+  test("run only once set up, and only in the process holding the lease", async () => {
+    const { bridgePass } = await import("../src/bridges");
+    const { holdLease, saveCredential, setDiscordSetup } = await import("@broker-break/core");
+    process.env.PD_DISCORD_TOKEN_FILE = "/nonexistent";
+    try {
+      expect(await bridgePass(ctx, "discord", "me", 60_000)).toBeNull();
+      saveCredential(ctx, "discord_token", "fake-bot-token-for-tests.only.not-a-real-discord-token");
+      setDiscordSetup(ctx, { channelId: "112233445566778899", allowedUserIds: ["998877665544332211"] });
+      // Another process (the discord service) holds it: this one stays out of the way.
+      expect(holdLease(ctx, "discord", "service", 60_000)).toBe(true);
+      expect(await bridgePass(ctx, "discord", "me", 60_000)).toBeNull();
+      expect(await bridgePass(ctx, "sms", "me", 60_000)).toBeNull();
+    } finally {
+      delete process.env.PD_DISCORD_TOKEN_FILE;
     }
   });
 });

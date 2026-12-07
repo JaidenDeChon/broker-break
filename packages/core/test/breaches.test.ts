@@ -3,8 +3,9 @@ import { writeFileSync } from "node:fs";
 import { recentEvents } from "../src/audit";
 import { BREACHES_LISTED, breachCheckDue, breachStatus, checkBreaches, listBreaches } from "../src/breaches";
 import { type Context, initialize, openContext } from "../src/context";
+import { readCredential } from "../src/credentials";
 import { addIdentifier, addPerson, getPerson, removeIdentifier } from "../src/people";
-import { readHibpKey, readSecret } from "../src/secrets";
+import { readSecret } from "../src/secrets";
 import { listUserSettings, setUserSetting } from "../src/settings-keys";
 import { listTasks } from "../src/tasks";
 import { tempPaths } from "./helpers";
@@ -61,8 +62,8 @@ describe("breach watch", () => {
     expect(breachCheckDue(ctx, day(0), "")).toBe(false);
     expect(breachStatus(ctx, "").configured).toBe(false);
     await expect(checkBreaches(ctx, day(0), { key: "" })).rejects.toThrow("hibp_key");
-    expect(readHibpKey({ HIBP_API_KEY: ` ${KEY}\n` })).toBe(KEY);
-    expect(readHibpKey({ PD_HIBP_KEY_FILE: "/nonexistent" })).toBe("");
+    expect(readCredential(undefined, "hibp_key", { HIBP_API_KEY: ` ${KEY}\n` })).toBe(KEY);
+    expect(readCredential(undefined, "hibp_key", { PD_HIBP_KEY_FILE: "/nonexistent" })).toBe("");
     // An empty variable counts as unset, so the file is read.
     const file = `${paths.dataDir}/key`;
     writeFileSync(file, `${KEY}\n`);

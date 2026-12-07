@@ -2,10 +2,10 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { audit } from "./audit";
 import type { Context } from "./context";
+import { readCredential } from "./credentials";
 import { breach, identifier, person } from "./db/schema";
 import { PdError } from "./errors";
 import { addTask, DAY, HOUR, RETRY_AFTER_HOURS } from "./job-common";
-import { readHibpKey } from "./secrets";
 import { getSetting, setSetting } from "./settings";
 import { resolveSetting } from "./settings-keys";
 
@@ -56,7 +56,7 @@ export interface BreachCheckOptions {
  * Whether a check is due: there's a key, the household's interval has passed,
  * and a failed check isn't still in its RETRY_AFTER_HOURS wait.
  */
-export function breachCheckDue(ctx: Context, now: Date, key = readHibpKey()): boolean {
+export function breachCheckDue(ctx: Context, now: Date, key = readCredential(ctx, "hibp_key")): boolean {
   if (!key) return false;
   const t = (k: string) => new Date(getSetting<string>(ctx.db, k) ?? 0).getTime();
   const lastRun = t(LAST_RUN);
@@ -65,7 +65,7 @@ export function breachCheckDue(ctx: Context, now: Date, key = readHibpKey()): bo
   return lastRun + resolveSetting(ctx, "frequency.breach_check_days") * DAY <= now.getTime();
 }
 
-export function breachStatus(ctx: Context, key = readHibpKey()) {
+export function breachStatus(ctx: Context, key = readCredential(ctx, "hibp_key")) {
   return {
     configured: Boolean(key),
     lastRun: getSetting<string>(ctx.db, LAST_RUN) ?? null,
@@ -95,7 +95,7 @@ function noticeText(named: HibpBreach[]): string {
  * audit log.
  */
 export async function checkBreaches(ctx: Context, now = new Date(), opts: BreachCheckOptions = {}) {
-  const key = opts.key ?? readHibpKey();
+  const key = opts.key ?? readCredential(ctx, "hibp_key");
   if (!key) {
     throw new PdError(
       "hibp_not_configured",

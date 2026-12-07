@@ -10,6 +10,7 @@ import {
   addPerson,
   agentProvider,
   breachStatus,
+  bridgeLeaseMs,
   checkBreaches,
   checkMail,
   completeTask,
@@ -24,6 +25,7 @@ import {
   getAgentConfig,
   getPerson,
   HUMAN_STEPS,
+  holdLease,
   type IdentifierInput,
   initialize,
   JOB_KINDS,
@@ -468,7 +470,7 @@ discordCmd
     run(async () => {
       const ctx = await context();
       queueHumanSteps(ctx);
-      return syncDiscord(ctx, restApi(readDiscordToken()));
+      return syncDiscord(ctx, restApi(readDiscordToken(ctx)));
     }),
   );
 
@@ -485,16 +487,20 @@ discordCmd
     let lastMail = 0;
     try {
       const ctx = await waitForContext(actor());
-      const api = restApi(readDiscordToken());
+      const owner = `cli:${process.pid}:${crypto.randomUUID()}`;
       for (;;) {
         try {
           if (Date.now() - lastMail >= mailEvery) {
             lastMail = Date.now();
             await checkMail(ctx);
           }
-          queueHumanSteps(ctx);
-          const r = await syncDiscord(ctx, api);
-          if (r.posted || r.answered || r.failed) print({ at: new Date().toISOString(), ...r });
+          // The dashboard runs this bridge too once it's set up there; only one may at a time.
+          if (holdLease(ctx, "discord", owner, bridgeLeaseMs(every))) {
+            queueHumanSteps(ctx);
+            // The token is read each pass, so one pasted in the dashboard takes effect.
+            const r = await syncDiscord(ctx, restApi(readDiscordToken(ctx)));
+            if (r.posted || r.answered || r.failed) print({ at: new Date().toISOString(), ...r });
+          }
         } catch (e) {
           printError(e);
         }
@@ -523,7 +529,7 @@ smsCmd
     run(async () => {
       const ctx = await context();
       queueHumanSteps(ctx);
-      return syncSms(ctx, twilioApi(readTwilioCredentials()));
+      return syncSms(ctx, twilioApi(readTwilioCredentials(ctx)));
     }),
   );
 
@@ -535,12 +541,14 @@ smsCmd
     const every = Math.max(15, Number(opts.interval) || 60) * 1000;
     try {
       const ctx = await waitForContext(actor());
-      const api = twilioApi(readTwilioCredentials());
+      const owner = `cli:${process.pid}:${crypto.randomUUID()}`;
       for (;;) {
         try {
-          queueHumanSteps(ctx);
-          const r = await syncSms(ctx, api);
-          if (r.sent || r.answered || r.failed) print({ at: new Date().toISOString(), ...r });
+          if (holdLease(ctx, "sms", owner, bridgeLeaseMs(every))) {
+            queueHumanSteps(ctx);
+            const r = await syncSms(ctx, twilioApi(readTwilioCredentials(ctx)));
+            if (r.sent || r.answered || r.failed) print({ at: new Date().toISOString(), ...r });
+          }
         } catch (e) {
           printError(e);
         }

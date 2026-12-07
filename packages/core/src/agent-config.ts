@@ -1,6 +1,8 @@
 import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
+import type { Db, Tx } from "./db";
 import { PdError } from "./errors";
+import { newId } from "./ids";
 import { readSecret } from "./secrets";
 import { deleteSetting, getSetting, setSetting } from "./settings";
 import { resolveSetting } from "./settings-keys";
@@ -152,6 +154,21 @@ export interface AgentConfig {
 const CONFIG_KEY = "agent.provider";
 const KEY_KEY = "agent.api_key";
 const KEY_CONTEXT = "agent.api_key";
+/** Setups saved before, to switch back to. Each keeps its own sealed key. */
+const SAVED_KEY = "agent.saved";
+const MAX_SAVED = 20;
+
+interface SavedAgent extends AgentConfig {
+  id: string;
+  keySealed?: string;
+  savedAt: string;
+}
+
+const sameSetup = (a: AgentConfig, b: AgentConfig) =>
+  a.provider === b.provider && (a.model ?? "") === (b.model ?? "") && (a.baseUrl ?? "") === (b.baseUrl ?? "");
+const sameEndpoint = (a: AgentConfig, b: AgentConfig) =>
+  a.provider === b.provider && (a.baseUrl ?? "") === (b.baseUrl ?? "");
+const savedAgents = (db: Db | Tx) => getSetting<SavedAgent[]>(db, SAVED_KEY) ?? [];
 
 export function agentProvider(id: string): AgentProvider {
   const p = AGENT_PROVIDERS.find((x) => x.id === id);
@@ -278,6 +295,18 @@ export function describeAgent(ctx: Context, env: Record<string, string | undefin
   const p = agentProvider(cfg.provider);
   return {
     providers: AGENT_PROVIDERS,
+    /** Setups saved before, newest first, without their keys. */
+    saved: savedAgents(ctx.db).map(({ keySealed, ...a }) => ({
+      id: a.id,
+      provider: a.provider,
+      model: a.model,
+      baseUrl: a.baseUrl,
+      savedAt: a.savedAt,
+      name: agentProvider(a.provider).name,
+      hasKey: Boolean(keySealed),
+      sees: whoSees(a),
+      inUse: sameSetup(a, cfg) && cfg.source === "settings",
+    })),
     current: {
       ...cfg,
       name: p.name,
@@ -315,11 +344,20 @@ export function setAgentConfig(ctx: Context, setup: AgentSetup) {
   if (apiKey && agentProvider(cfg.provider).key === "none") {
     throw new PdError("agent_not_configured", `${agentProvider(cfg.provider).name} doesn't use a key.`);
   }
-  const moved = before.provider !== cfg.provider || (before.baseUrl ?? "") !== (cfg.baseUrl ?? "");
+  const moved = !sameEndpoint(before, cfg);
   ctx.db.transaction((tx) => {
+    // The setup being left is kept to switch back to (one saved before the list existed, too).
+    if (before.source === "settings") remember(tx, before, getSetting<string>(tx, KEY_KEY));
+    // Removing the key removes it from every saved setup for this provider and address.
+    if (setup.clearKey) forgetKeys(tx, cfg);
     setSetting(tx, CONFIG_KEY, cfg);
+    // Moving to a provider and address saved before takes that setup's key back, never another's.
+    const earlierKey = savedAgents(tx).find((a) => sameEndpoint(a, cfg) && a.keySealed)?.keySealed;
     if (apiKey) setSetting(tx, KEY_KEY, ctx.vault.seal(apiKey, KEY_CONTEXT));
-    else if (setup.clearKey || moved) deleteSetting(tx, KEY_KEY);
+    else if (setup.clearKey) deleteSetting(tx, KEY_KEY);
+    else if (moved && earlierKey) setSetting(tx, KEY_KEY, earlierKey);
+    else if (moved) deleteSetting(tx, KEY_KEY);
+    remember(tx, cfg, getSetting<string>(tx, KEY_KEY));
     audit(tx, ctx.actor, "agent.setup", "settings", CONFIG_KEY, {
       provider: cfg.provider,
       model: cfg.model ?? null,
@@ -327,4 +365,73 @@ export function setAgentConfig(ctx: Context, setup: AgentSetup) {
     });
   });
   return describeAgent(ctx).current;
+}
+
+/** Adds or refreshes a setup in the saved list, newest first. */
+function remember(tx: Tx, setup: AgentConfig, keySealed: string | undefined) {
+  const cfg: AgentConfig = {
+    provider: setup.provider,
+    ...(setup.model ? { model: setup.model } : {}),
+    ...(setup.baseUrl ? { baseUrl: setup.baseUrl } : {}),
+  };
+  const list = savedAgents(tx);
+  const old = list.find((a) => sameSetup(a, cfg));
+  const entry: SavedAgent = {
+    ...cfg,
+    id: old?.id ?? newId("agt"),
+    ...(keySealed ? { keySealed } : {}),
+    savedAt: new Date().toISOString(),
+  };
+  setSetting(tx, SAVED_KEY, [entry, ...list.filter((a) => a !== old)].slice(0, MAX_SAVED));
+}
+
+function forgetKeys(tx: Tx, cfg: AgentConfig) {
+  setSetting(
+    tx,
+    SAVED_KEY,
+    savedAgents(tx).map(({ keySealed, ...a }) =>
+      sameEndpoint(a, cfg) ? a : { ...a, ...(keySealed ? { keySealed } : {}) },
+    ),
+  );
+}
+
+function findSaved(ctx: Context, id: string): SavedAgent {
+  const a = savedAgents(ctx.db).find((x) => x.id === id);
+  if (!a) throw new PdError("agent_not_found", "No saved setup with that id.");
+  return a;
+}
+
+/** Switches to a saved setup, with its own key. Only a person may (see setAgentConfig). */
+export function useSavedAgent(ctx: Context, id: string) {
+  requirePerson(ctx.actor, "change the agent's provider");
+  const a = findSaved(ctx, id);
+  const cfg = checkAgentConfig(a);
+  const before = getAgentConfig(ctx);
+  ctx.db.transaction((tx) => {
+    if (before.source === "settings") remember(tx, before, getSetting<string>(tx, KEY_KEY));
+    setSetting(tx, CONFIG_KEY, cfg);
+    if (a.keySealed) setSetting(tx, KEY_KEY, a.keySealed);
+    else deleteSetting(tx, KEY_KEY);
+    remember(tx, cfg, a.keySealed);
+    audit(tx, ctx.actor, "agent.setup", "settings", CONFIG_KEY, {
+      provider: cfg.provider,
+      model: cfg.model ?? null,
+      keyChanged: true,
+      saved: true,
+    });
+  });
+  return describeAgent(ctx).current;
+}
+
+/** Forgets a saved setup and its key. The setup in use stays as it is. */
+export function forgetSavedAgent(ctx: Context, id: string) {
+  requirePerson(ctx.actor, "change the agent's provider");
+  findSaved(ctx, id);
+  setSetting(
+    ctx.db,
+    SAVED_KEY,
+    savedAgents(ctx.db).filter((a) => a.id !== id),
+  );
+  audit(ctx.db, ctx.actor, "agent.forget", "settings", SAVED_KEY, {});
+  return { forgotten: id };
 }

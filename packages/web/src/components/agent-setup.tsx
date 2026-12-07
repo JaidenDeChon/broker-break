@@ -1,6 +1,14 @@
 import { Bot, Cloud, ExternalLink, HardDrive, PlugZap } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
-import { type AgentInfo, type AgentProvider, type AgentTest, api, useApi, useChange } from "../lib/api";
+import { type FormEvent, useEffect, useId, useState } from "react";
+import {
+  type AgentInfo,
+  type AgentProvider,
+  type AgentTest,
+  api,
+  type SavedAgent,
+  useApi,
+  useChange,
+} from "../lib/api";
 import { cn } from "../lib/utils";
 import { Loading } from "./page";
 import { Badge } from "./ui/badge";
@@ -34,6 +42,7 @@ function ProviderPicker({
   value: string;
   onChange: (id: string) => void;
 }) {
+  const uid = useId();
   return (
     <fieldset className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
       <legend className="sr-only">AI provider</legend>
@@ -47,7 +56,7 @@ function ProviderPicker({
         >
           <input
             type="radio"
-            name="agent-provider"
+            name={`${uid}agent-provider`}
             value={p.id}
             checked={value === p.id}
             onChange={() => onChange(p.id)}
@@ -91,7 +100,55 @@ function ExternalSteps() {
   );
 }
 
-export function AgentSetup() {
+/** Setups saved before: switch to one (with its own key) or forget it. */
+function SavedAgents({ saved }: { saved: readonly SavedAgent[] }) {
+  const uid = useId();
+  const use = useChange((id: string) => api(`/agent/saved/${id}/use`, { method: "POST" }));
+  const forget = useChange((id: string) => api(`/agent/saved/${id}`, { method: "DELETE" }));
+  if (saved.length < 2 && saved.every((a) => a.inUse)) return null;
+  return (
+    <section aria-labelledby={`${uid}saved-agents`} className="flex flex-col gap-2">
+      <h3 id={`${uid}saved-agents`} className="text-sm font-medium">
+        Saved setups
+      </h3>
+      <ul className="flex flex-col divide-y rounded-lg border">
+        {saved.map((a) => (
+          <li key={a.id} className="flex flex-wrap items-center gap-2 p-2.5 text-sm">
+            <span className="font-medium">{a.name}</span>
+            {a.model ? <span className="text-muted-foreground">{a.model}</span> : null}
+            {a.baseUrl ? <span className="font-mono text-xs text-muted-foreground">{a.baseUrl}</span> : null}
+            {a.hasKey ? <Badge>Key saved</Badge> : null}
+            <span className="ml-auto flex gap-2">
+              {a.inUse ? (
+                <Badge className="border-lane-removed text-lane-removed">In use</Badge>
+              ) : (
+                <>
+                  <Button size="sm" variant="outline" disabled={use.isPending} onClick={() => use.mutate(a.id)}>
+                    Use this
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Forget ${a.name}${a.model ? ` ${a.model}` : ""}`}
+                    disabled={forget.isPending}
+                    onClick={() => forget.mutate(a.id)}
+                  >
+                    Forget
+                  </Button>
+                </>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <FormError error={use.error ?? forget.error} />
+    </section>
+  );
+}
+
+/** Which AI the agent uses. `bare` leaves off the card, for the setup wizard. */
+export function AgentSetup({ bare = false }: { bare?: boolean }) {
+  const uid = useId();
   const info = useApi<AgentInfo>("/agent");
   const [provider, setProvider] = useState("");
   const [model, setModel] = useState("");
@@ -110,11 +167,13 @@ export function AgentSetup() {
     setBaseUrl(saved ? (current?.baseUrl ?? "") : "");
     setApiKey("");
   };
-  // Start from what's saved, and again after a save.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: pick only reads current
+  // Start from what's saved, and again when that changes (a save, or a switch), but not when
+  // only its status does, so an unsaved form survives toggling a setting elsewhere.
+  const savedSetup = current ? [current.provider, current.model ?? "", current.baseUrl ?? ""].join("|") : "";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pick only reads current, which savedSetup stands for
   useEffect(() => {
     if (current) pick(current.provider);
-  }, [current]);
+  }, [savedSetup]);
 
   const save = useChange(() =>
     api("/agent", {
@@ -131,135 +190,142 @@ export function AgentSetup() {
 
   if (!info.data || !current || !p) return <Loading error={info.error} />;
   const sameAsSaved = provider === current.provider && (baseUrl || "") === (current.baseUrl ?? "");
+  // A provider and address saved before gets its key back when picked again.
+  const keyOnFile =
+    (sameAsSaved && current.hasKey) ||
+    info.data.saved.some((a) => a.provider === provider && (a.baseUrl ?? "") === (baseUrl || "") && a.hasKey);
   const changed = !sameAsSaved || model !== (current.model ?? "") || apiKey !== "";
   const submit = (e: FormEvent) => {
     e.preventDefault();
     test.reset();
-    save.mutate(undefined);
+    // The key field empties once it's saved (the rest of the form follows what's saved).
+    save.mutate(undefined, { onSuccess: () => setApiKey("") });
   };
 
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>AI agent</CardTitle>
-        <CardDescription>
-          Broker Break works with any AI: Claude, ChatGPT, Gemini, OpenRouter, a model on your own computer, any
-          OpenAI-compatible API, or an agent you run yourself. Whichever you pick gets the same two tools (the job list
-          and a private browser) and the same limits.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
-          <span className="font-medium">Now:</span>
-          <span>
-            {current.name}
-            {current.model ? ` · ${current.model}` : ""}
-          </span>
-          {current.problem ? (
-            <Badge className="border-destructive text-destructive">Not ready</Badge>
-          ) : (
-            <Badge className="border-lane-removed text-lane-removed">Ready</Badge>
-          )}
-          <span className="basis-full text-muted-foreground">Sees job details: {current.sees}</span>
-          {current.problem ? <span className="basis-full text-destructive">{current.problem}</span> : null}
-        </div>
+  const description =
+    "Broker Break works with any AI: Claude, ChatGPT, Gemini, OpenRouter, a model on your own computer, any OpenAI-compatible API, or an agent you run yourself. Whichever you pick gets the same two tools (the job list and a private browser) and the same limits.";
+  const body = (
+    <>
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+        <span className="font-medium">Now:</span>
+        <span>
+          {current.name}
+          {current.model ? ` · ${current.model}` : ""}
+        </span>
+        {current.problem ? (
+          <Badge className="border-destructive text-destructive">Not ready</Badge>
+        ) : (
+          <Badge className="border-lane-removed text-lane-removed">Ready</Badge>
+        )}
+        <span className="basis-full text-muted-foreground">Sees job details: {current.sees}</span>
+        {current.problem ? <span className="basis-full text-destructive">{current.problem}</span> : null}
+      </div>
 
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          <ProviderPicker providers={providers} value={provider} onChange={pick} />
+      <SavedAgents saved={info.data.saved} />
 
-          {p.engine === "external" ? (
-            <ExternalSteps />
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <ProviderPicker providers={providers} value={provider} onChange={pick} />
+
+        {p.engine === "external" ? (
+          <ExternalSteps />
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`${uid}agent-model`}>Model{p.modelRequired ? "" : " (optional)"}</Label>
+              <Input
+                id={`${uid}agent-model`}
+                value={model}
+                placeholder={p.modelHint}
+                required={p.modelRequired}
+                onChange={(e) => setModel(e.target.value.trim())}
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </div>
+            {!p.takesUrl ? null : (
               <div className="flex flex-col gap-1">
-                <Label htmlFor="agent-model">Model{p.modelRequired ? "" : " (optional)"}</Label>
+                <Label htmlFor={`${uid}agent-url`}>API address</Label>
                 <Input
-                  id="agent-model"
-                  value={model}
-                  placeholder={p.modelHint}
-                  required={p.modelRequired}
-                  onChange={(e) => setModel(e.target.value.trim())}
+                  id={`${uid}agent-url`}
+                  value={baseUrl}
+                  placeholder={p.baseUrlHint}
+                  required
+                  onChange={(e) => setBaseUrl(e.target.value.trim())}
                   autoComplete="off"
                   spellCheck={false}
                 />
               </div>
-              {!p.takesUrl ? null : (
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="agent-url">API address</Label>
-                  <Input
-                    id="agent-url"
-                    value={baseUrl}
-                    placeholder={p.baseUrlHint}
-                    required
-                    onChange={(e) => setBaseUrl(e.target.value.trim())}
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                </div>
-              )}
-              {p.key === "none" ? null : (
-                <div className="flex flex-col gap-1 sm:col-span-2">
-                  <Label htmlFor="agent-key">
-                    {p.id === "claude" ? "Token or API key" : "API key"}
-                    {p.key === "optional" ? " (optional)" : ""}
-                  </Label>
-                  <Input
-                    id="agent-key"
-                    type="password"
-                    value={apiKey}
-                    placeholder={
-                      sameAsSaved && current.hasKey ? "Saved. Leave empty to keep it." : (p.keyHint ?? "API key")
-                    }
-                    onChange={(e) => setApiKey(e.target.value.trim())}
-                    autoComplete="off"
-                  />
-                  <span className="text-xs text-muted-foreground">
-                    Stored encrypted with your other data, and never shown again.
-                    {!sameAsSaved && current.keySaved
-                      ? " Switching provider removes the key saved for the old one."
-                      : ""}
-                    {p.docs ? (
-                      <>
-                        {" "}
-                        <a href={p.docs} target="_blank" rel="noreferrer" className="text-primary underline">
-                          Get one <ExternalLink aria-hidden className="inline size-3" />
-                        </a>
-                      </>
-                    ) : null}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-
-          <p className="text-sm">
-            <span className="font-medium">Who sees what:</span> {provider === current.provider ? current.sees : p.sees}.
-            {p.where === "cloud"
-              ? " It sees the details each job needs (for example a name and city) and the pages the agent reads, under your account's terms."
-              : ""}{" "}
-            Your saved data, the key file and the browser stay on this computer whatever you pick.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" disabled={save.isPending || !changed}>
-              Save
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={test.isPending || changed}
-              onClick={() => test.mutate(undefined)}
-              title={changed ? "Save first" : undefined}
-            >
-              Test connection
-            </Button>
-            <span className="text-sm" aria-live="polite">
-              {test.isPending ? "Checking..." : test.data ? (test.data.ok ? "✓ " : "✗ ") + test.data.message : null}
-            </span>
+            )}
+            {p.key === "none" ? null : (
+              <div className="flex flex-col gap-1 sm:col-span-2">
+                <Label htmlFor={`${uid}agent-key`}>
+                  {p.id === "claude" ? "Token or API key" : "API key"}
+                  {p.key === "optional" ? " (optional)" : ""}
+                </Label>
+                <Input
+                  id={`${uid}agent-key`}
+                  type="password"
+                  value={apiKey}
+                  placeholder={keyOnFile ? "Saved. Leave empty to keep it." : (p.keyHint ?? "API key")}
+                  onChange={(e) => setApiKey(e.target.value.trim())}
+                  autoComplete="off"
+                />
+                <span className="text-xs text-muted-foreground">
+                  Stored encrypted with your other data, and never shown again.
+                  {!sameAsSaved && current.keySaved
+                    ? " The old provider's key stays with its saved setup, below, until you forget it."
+                    : ""}
+                  {p.docs ? (
+                    <>
+                      {" "}
+                      <a href={p.docs} target="_blank" rel="noreferrer" className="text-primary underline">
+                        Get one <ExternalLink aria-hidden className="inline size-3" />
+                      </a>
+                    </>
+                  ) : null}
+                </span>
+              </div>
+            )}
           </div>
-          <FormError error={save.error ?? test.error} />
-        </form>
-      </CardContent>
+        )}
+
+        <p className="text-sm">
+          <span className="font-medium">Who sees what:</span> {provider === current.provider ? current.sees : p.sees}.
+          {p.where === "cloud"
+            ? " It sees the details each job needs (for example a name and city) and the pages the agent reads, under your account's terms."
+            : ""}{" "}
+          Your saved data, the key file and the browser stay on this computer whatever you pick.
+        </p>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" disabled={save.isPending || !changed}>
+            Save
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={test.isPending || changed}
+            onClick={() => test.mutate(undefined)}
+            title={changed ? "Save first" : undefined}
+          >
+            Test connection
+          </Button>
+          <span className="text-sm" aria-live="polite">
+            {test.isPending ? "Checking..." : test.data ? (test.data.ok ? "✓ " : "✗ ") + test.data.message : null}
+          </span>
+        </div>
+        <FormError error={save.error ?? test.error} />
+      </form>
+    </>
+  );
+  if (bare) return <div className="flex flex-col gap-4">{body}</div>;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>AI agent</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">{body}</CardContent>
     </Card>
   );
 }

@@ -1,10 +1,10 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { audit } from "./audit";
+import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
+import { readCredential } from "./credentials";
 import { message, task } from "./db/schema";
 import { PdError } from "./errors";
 import { answerTask, compose, recordMessage, unpostedTasks } from "./messaging";
-import { readSecret } from "./secrets";
 import { getSetting, setSetting } from "./settings";
 
 /**
@@ -67,6 +67,8 @@ export interface SmsApi {
 }
 
 export function setSmsSetup(ctx: Context, setup: SmsSetup) {
+  // It decides where steps are sent and whose replies answer them.
+  requirePerson(ctx.actor, "change where messages go");
   if (!E164.test(setup.from)) throw new PdError("invalid_sms", "The Twilio number looks like +16025550100.");
   if (!setup.to.length || !setup.to.every((n) => E164.test(n))) {
     throw new PdError("invalid_sms", "List at least one number to text, like +16025550100.");
@@ -78,15 +80,19 @@ export function setSmsSetup(ctx: Context, setup: SmsSetup) {
 
 export const getSmsSetup = (ctx: Context) => getSetting<SmsSetup>(ctx.db, SETUP_KEY);
 
-/** "ACCOUNT_SID:AUTH_TOKEN" from secrets/twilio, or TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN. */
-export function readTwilioCredentials(): { sid: string; token: string } {
-  if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) {
-    return { sid: process.env.TWILIO_ACCOUNT_SID, token: process.env.TWILIO_AUTH_TOKEN };
-  }
-  const text = readSecret("twilio", { fileVar: "PD_TWILIO_FILE" });
-  const [sid, token] = (text ?? "").split(":").map((s) => s.trim());
+/**
+ * "ACCOUNT_SID:AUTH_TOKEN" from TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN or
+ * secrets/twilio, else what was pasted into the dashboard.
+ */
+export function readTwilioCredentials(ctx?: Context): { sid: string; token: string } {
+  const [sid, token] = readCredential(ctx, "twilio")
+    .split(":")
+    .map((s) => s.trim());
   if (!sid || !token) {
-    throw new PdError("sms_not_configured", 'No Twilio credentials. Save "ACCOUNT_SID:AUTH_TOKEN" to secrets/twilio.');
+    throw new PdError(
+      "sms_not_configured",
+      'No Twilio credentials. Paste them under Settings > Text messages, or save "ACCOUNT_SID:AUTH_TOKEN" to secrets/twilio.',
+    );
   }
   if (!/^AC[0-9a-f]{32}$/.test(sid)) throw new PdError("sms_not_configured", "The Twilio account SID starts with AC.");
   return { sid, token };
