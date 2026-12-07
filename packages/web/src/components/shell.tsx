@@ -1,5 +1,16 @@
 import { Link, Outlet } from "@tanstack/react-router";
-import { Activity, Columns3, FileText, Gauge, List, MessageSquare, Settings, ShieldCheck, Users } from "lucide-react";
+import {
+  Activity,
+  Columns3,
+  FileText,
+  Gauge,
+  List,
+  MessageSquare,
+  Settings,
+  ShieldCheck,
+  Users,
+  Workflow,
+} from "lucide-react";
 import { type Status, type Task, useApi } from "../lib/api";
 import { cn, dateTime } from "../lib/utils";
 import { Wordmark } from "./brand";
@@ -13,6 +24,7 @@ const NAV = [
   { to: "/people", label: "People and Campaigns", icon: Users },
   { to: "/freeze", label: "Credit freeze", icon: ShieldCheck },
   { to: "/report", label: "Report", icon: FileText },
+  { to: "/runs", label: "Runs", icon: Workflow },
   { to: "/activity", label: "Activity", icon: Activity },
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
@@ -20,6 +32,7 @@ const NAV = [
 export function Shell() {
   const tasks = useApi<Task[]>("/tasks");
   const status = useApi<Status>("/status", { refetchInterval: 60_000 });
+  const running = Boolean(status.data?.currentRun);
   const waiting = tasks.data?.length ?? 0;
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -47,6 +60,16 @@ export function Shell() {
               >
                 <Icon className="size-4" aria-hidden />
                 {label}
+                {to === "/runs" && running ? (
+                  <span className="ml-auto flex items-center gap-1.5 text-xs font-medium text-primary">
+                    <span className="relative flex size-2" aria-hidden>
+                      <span className="absolute inset-0 animate-ping rounded-full bg-primary opacity-60 motion-reduce:hidden" />
+                      <span className="relative size-2 rounded-full bg-primary" />
+                    </span>
+                    Live
+                    <span className="sr-only">: a run is going</span>
+                  </span>
+                ) : null}
                 {to === "/" && waiting > 0 ? (
                   <span className="ml-auto rounded-full bg-primary px-2 text-xs font-semibold text-primary-foreground tabular-nums">
                     {waiting}

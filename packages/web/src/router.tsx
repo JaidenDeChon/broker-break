@@ -10,6 +10,7 @@ import { OverviewPage } from "./pages/overview";
 import { PeoplePage } from "./pages/people";
 import { PersonPage } from "./pages/person";
 import { ReportPage } from "./pages/report";
+import { RunPage, RunsPage } from "./pages/runs";
 import { SettingsPage } from "./pages/settings";
 
 /**
@@ -47,6 +48,8 @@ export const routeTree = root.addChildren([
   }),
   page("/freeze", FreezePage),
   page("/report", ReportPage),
+  page("/runs", RunsPage),
+  page("/runs/$runId", RunPage),
   page("/activity", ActivityPage),
   page("/settings", SettingsPage),
 ]);

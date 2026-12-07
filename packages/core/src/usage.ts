@@ -90,8 +90,11 @@ function jobOf(entity: string, details: Record<string, unknown> | null) {
           : typeof d.kind === "string"
             ? d.kind
             : entity;
-  return { kind, personId };
+  const broker = typeof d.broker === "string" ? d.broker : null;
+  return { kind, personId, broker };
 }
+
+export type RunOutcome = "ok" | "timeout" | "stopped" | "error";
 
 /** Records a run as it starts. Its id goes to pd mcp --run, so the jobs it hands out are added to it. */
 export function startAgentRun(ctx: Context, r: { actor: string; provider: string; model?: string | null }) {
@@ -122,7 +125,7 @@ export function addRunJob(ctx: Context, runId: string, jobId: string) {
     .orderBy(desc(event.id))
     .get();
   if (!issued) return;
-  const job = JSON.stringify(jobOf(issued.entity, issued.details));
+  const job = JSON.stringify({ id: jobId, ...jobOf(issued.entity, issued.details) });
   const changed = ctx.db
     .update(agentRun)
     .set({ jobs: sql`json_insert(${agentRun.jobs}, '$[#]', json(${job}))` })
@@ -139,7 +142,7 @@ export function addRunJob(ctx: Context, runId: string, jobId: string) {
 export function finishAgentRun(
   ctx: Context,
   id: string,
-  r: { usage: RunUsage; costUsd?: number | null; outcome: "ok" | "timeout" | "error" },
+  r: { usage: RunUsage; costUsd?: number | null; outcome: RunOutcome },
 ) {
   const row = ctx.db.select().from(agentRun).where(eq(agentRun.id, id)).get();
   if (!row) return;
