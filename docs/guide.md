@@ -38,7 +38,7 @@ If you have [Bun](https://bun.sh) or Node.js, `bun run app:install` (or `npm run
 The installer:
 
 1. Checks that Docker is installed and running.
-2. Asks where to keep the data. A Docker volume is the default and the best choice on every system. A folder you choose also works, but on macOS and Windows it's slower and its file locking is less reliable.
+2. Asks where to keep the data (only the first time; later runs keep the same place). A Docker volume is the default and the best choice on every system. A folder you choose also works, but on macOS and Windows it's slower and its file locking is less reliable.
 3. Builds the app. The first build takes a few minutes.
 4. Creates the vault key in `secrets/vault.key` and shows its **recovery code** once. Save the code in a password manager. Without the key file or the code, the data can't be decrypted by anyone, you included.
 5. Starts the app and optionally asks which AI the agent should use, with its key (see [Let the agent work](#let-the-agent-work)).

@@ -55,8 +55,10 @@ jobs:
           docker compose exec -T app pd backup --out /data/ci.bbbackup | grep -q '"bytes"'
       - name: Running the installer again (through npm run app:install) keeps the key and the data
         run: |
+          set -o pipefail
           before="$(sha256sum secrets/vault.key)"
-          npm run app:install -- --yes --no-open
+          npm run app:install -- --yes --no-open | tee rerun.log
+          grep -q "Keeping the data in its Docker volume, as before" rerun.log
           [ "$before" = "$(sha256sum secrets/vault.key)" ]
           docker compose exec -T app pd status | grep -q '"active":1'
       - name: Without its key, install.sh won't make a new one over existing data

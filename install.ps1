@@ -120,11 +120,15 @@ function SetEnv($key, $value) {
   WriteText $envFile ((($kept + "$key='$value'") -join "`n") + "`n")
 }
 
-# Where the data lives: a Docker volume unless a folder is chosen.
+# Where the data lives: a Docker volume unless a folder is chosen. A folder is
+# kept in .env; a volume that already exists means the volume was chosen before.
 $saved = (GetEnv "BROKER_BREAK_DATA") -replace "/", "\"
+$hasVolume = (Native docker volume inspect $Volume).Ok
 if (-not $Data -and $saved) {
   $Data = $saved
   Say "Keeping the data in $Data, as before"
+} elseif (-not $Data -and $hasVolume) {
+  Say "Keeping the data in its Docker volume, as before"
 } elseif (-not $Data) {
   Write-Host "`nWhere should Broker Break keep its data?"
   Write-Host "  1) A Docker volume (recommended)"
@@ -185,7 +189,7 @@ $keyFile = Join-Path $Repo "secrets\vault.key"
 $hasKey = (Test-Path $keyFile) -and (Get-Item $keyFile).Length -gt 0
 if (-not $hasKey) {
   if (Test-Path $keyFile) { Remove-Item $keyFile }
-  $hasData = if ($Data) { Test-Path (Join-Path $Data "broker-break.db") } else { (Native docker volume inspect $Volume).Ok }
+  $hasData = if ($Data) { Test-Path (Join-Path $Data "broker-break.db") } else { $hasVolume }
   if ($Recover) {
     Say "Rebuilding the vault key from its recovery code"
     $code = AskSecret "Recovery code"
