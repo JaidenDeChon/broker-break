@@ -79,10 +79,15 @@ export function RedactEditor({
     for (const b of drawing ? [...boxes, drawing.box] : boxes) g.fillRect(b.x, b.y, b.w, b.h);
   }, [photo, boxes, drawing, width, height]);
 
+  // Pointer to photo pixels. The photo is fitted inside the element (it may be letterboxed), so map
+  // against the drawn area, not the element's box.
   const at = (e: PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    const x = Math.max(0, Math.min(width, ((e.clientX - r.left) / r.width) * width));
-    const y = Math.max(0, Math.min(height, ((e.clientY - r.top) / r.height) * height));
+    const shown = Math.min(r.width / width, r.height / height);
+    const left = r.left + (r.width - width * shown) / 2;
+    const top = r.top + (r.height - height * shown) / 2;
+    const x = Math.max(0, Math.min(width, (e.clientX - left) / shown));
+    const y = Math.max(0, Math.min(height, (e.clientY - top) / shown));
     return { x, y };
   };
   const span = (x0: number, y0: number, x: number, y: number): Box => ({
@@ -127,7 +132,7 @@ export function RedactEditor({
         height={height}
         aria-label="The ID photo. Drag to cover a part of it with a black box."
         aria-describedby="redact-help"
-        className="h-auto max-h-[60vh] w-full cursor-crosshair touch-none rounded-lg border object-contain"
+        className="h-auto max-h-[60vh] w-auto max-w-full cursor-crosshair touch-none self-center rounded-lg border object-contain"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           const { x, y } = at(e);

@@ -155,6 +155,8 @@ $lan = Get-NetIPConfiguration -ErrorAction SilentlyContinue |
   Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq "Up" } |
   Select-Object -First 1
 $addr = if ($lan) { @($lan.IPv4Address)[0].IPAddress } else { "" }
+# A private (home or office) address only, never a public one.
+if ($addr -notmatch '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)') { $addr = "" }
 if ((GetEnv "PD_PHONE_BIND") -eq "0.0.0.0") {
   if ($addr) { SetEnv "PD_PHONE_HOST" $addr }
 } elseif ($addr -and -not $Yes -and -not (GetEnv "PD_PHONE_ASKED")) {

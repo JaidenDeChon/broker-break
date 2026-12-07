@@ -29,9 +29,7 @@ export type Setting = Out<typeof core.listUserSettings>[number];
 export type ActivityEvent = Out<typeof core.recentActivity>[number];
 export type FreezeRow = Out<typeof core.freezeStatus>[number];
 export type PersonReport = Out<typeof core.personReport>;
-export type PhoneUploadInfo =
-  | { available: false }
-  | { available: true; host: string | null; port: number; minutes: number; container: boolean };
+export type PhoneUploadInfo = { available: false } | { available: true; host: string | null; container: boolean };
 export type PhoneLink = { id: string; url: string; expiresAt: string };
 export type ListingStatus = core.schema.ListingStatus;
 export type IdentifierKind = core.schema.IdentifierKind;

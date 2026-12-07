@@ -1,26 +1,20 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Smartphone } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type ApiError, api, type PhoneLink, type PhoneUploadInfo, useApi, useChange } from "../../lib/api";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { FormError, Input, Label } from "../ui/form";
 import { QrCode } from "./qr-code";
 
+const closeLink = (id: string) => api(`/phone-upload/${id}`, { method: "DELETE" }).catch(() => undefined);
+
 /**
  * "Use my phone": opens a one-time link for this person's redacted ID and
  * shows it as a QR code. The link works once, for a few minutes, on the
  * same Wi-Fi; closing the dialog closes it.
  */
-export function PhoneUploadButton({
-  personId,
-  displayName,
-  onReceived,
-}: {
-  personId: string;
-  displayName: string;
-  onReceived?: () => void;
-}) {
+export function PhoneUploadButton({ personId, displayName }: { personId: string; displayName: string }) {
   const client = useQueryClient();
   const info = useApi<PhoneUploadInfo>("/phone-upload");
   const [open, setOpen] = useState(false);
@@ -35,38 +29,54 @@ export function PhoneUploadButton({
   );
   const state = received ? "received" : status.data?.state;
 
+  // What's open right now, for callbacks that land after the dialog has closed.
+  const live = useRef<{ open: boolean; linkId: string | null }>({ open: false, linkId: null });
+  live.current = { open, linkId: link?.id ?? null };
+
   useEffect(() => {
     if (state === "received" && !received) {
       setReceived(true);
       // The people list says whether an ID is on file.
       client.invalidateQueries({ queryKey: ["api"] });
-      onReceived?.();
     }
-  }, [state, received, onReceived, client]);
+  }, [state, received, client]);
+
+  // Leaving the page with the dialog open closes the link too.
+  useEffect(
+    () => () => {
+      if (live.current.linkId) closeLink(live.current.linkId);
+    },
+    [],
+  );
 
   const start = (h?: string) => {
     setReceived(false);
-    make.mutate(h, { onSuccess: (l) => setLink(l), onError: () => setLink(null) });
+    make.mutate(h, {
+      // A link that arrives after the dialog closed is closed at once, so nothing stays open on the network.
+      onSuccess: (l) => (live.current.open ? setLink(l) : closeLink(l.id)),
+    });
   };
   const close = () => {
-    if (link && state === "waiting") api(`/phone-upload/${link.id}`, { method: "DELETE" }).catch(() => undefined);
+    if (link) closeLink(link.id);
     setOpen(false);
     setLink(null);
+    setReceived(false);
+    make.reset();
   };
 
   const ready = info.data?.available ? info.data : null;
   const notOn = info.data && (!info.data.available || (info.data.container && !info.data.host));
 
+  // Opening the dialog makes a link as soon as the address is known.
+  const autoStart = open && Boolean(ready?.host) && !link && !received && make.isIdle;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: start is a fresh closure each render; autoStart says when
+  useEffect(() => {
+    if (autoStart) start();
+  }, [autoStart]);
+
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => {
-          setOpen(true);
-          if (ready?.host) start();
-        }}
-      >
+      <Button type="button" variant="outline" onClick={() => setOpen(true)}>
         <Smartphone aria-hidden /> Use my phone
       </Button>
       <Dialog

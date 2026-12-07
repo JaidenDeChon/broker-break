@@ -423,6 +423,11 @@ describe("redacted ID", () => {
       const send = (path: string, t: string, init: RequestInit = {}) =>
         lan.request(path, { ...init, headers: { "X-Upload-Token": t, ...init.headers } });
       expect((await send("/api/link", "wrong")).status).toBe(404);
+      const page = await send("/api/link", token);
+      expect(page.headers.get("content-security-policy")).toContain("form-action 'none'");
+      expect(page.headers.get("cache-control")).toBe("no-store");
+      // Another site can't call it, even with the code.
+      expect((await send("/api/link", token, { headers: { "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
       expect((await send("/api/link", token)).status).toBe(200);
       expect(await (await send("/api/link", token)).json()).toMatchObject({ displayName: "Jane" });
       // Nothing else of the app is there.
@@ -448,7 +453,11 @@ describe("redacted ID", () => {
     try {
       const lan = phone.app();
       let link = await c.json("POST", `/api/people/${p.id}/id-document/phone-link`, {});
-      for (let i = 0; i < 10; i++) await lan.request("/api/link", { headers: { "X-Upload-Token": `bad${i}` } });
+      // Requests without a code (another page poking the port) don't use up the tries.
+      for (let i = 0; i < 20; i++) await lan.request("/api/link");
+      expect(await c.json("GET", `/api/phone-upload/${link.id}`)).toEqual({ state: "waiting" });
+      const wrong = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
+      for (let i = 0; i < 10; i++) await lan.request("/api/link", { headers: { "X-Upload-Token": wrong() } });
       expect(await c.json("GET", `/api/phone-upload/${link.id}`)).toEqual({ state: "expired" });
       expect(phone.listening).toBe(false);
 

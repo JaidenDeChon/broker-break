@@ -53,6 +53,7 @@ import { serveStatic } from "hono/bun";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
+import { errorReply, securityHeaders } from "./http";
 import type { PhoneUploads } from "./phone";
 import { lastTick } from "./scheduler";
 
@@ -76,11 +77,8 @@ export interface AppOptions {
   phone?: PhoneUploads;
 }
 
-const NOT_FOUND = /not_found$/;
 /** API paths open without a session. */
 const OPEN_PATHS = new Set(["/api/session", "/api/login", "/api/setup"]);
-const CSP =
-  "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
 const PasswordBody = z.object({ password: z.string() });
 const IdentifierBody = z.object({ kind: z.string(), value: z.string(), current: z.boolean().optional() });
@@ -123,24 +121,14 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   const hosts = new Set(["localhost", "127.0.0.1", "[::1]", ...(opts.allowedHosts ?? []).map((h) => h.toLowerCase())]);
   const app = new Hono();
 
-  app.onError((e, c) => {
-    if (e instanceof PdError) {
-      return c.json({ error: { code: e.code, message: e.message } }, NOT_FOUND.test(e.code) ? 404 : 400);
-    }
-    console.error(e);
-    return c.json({ error: { code: "internal", message: "Something went wrong." } }, 500);
-  });
+  app.onError(errorReply);
 
   app.use("*", async (c, next) => {
     const host = (c.req.header("host") ?? "").replace(/:\d+$/, "").toLowerCase();
     if (!hosts.has(host)) return c.text("Unknown host", 421);
     await next();
-    c.header("X-Content-Type-Options", "nosniff");
-    c.header("Referrer-Policy", "no-referrer");
-    c.header("X-Frame-Options", "DENY");
-    // A route that set its own policy (evidence files are sandboxed) keeps it.
-    if (!c.res.headers.has("Content-Security-Policy")) c.header("Content-Security-Policy", CSP);
   });
+  app.use("*", securityHeaders);
 
   const api = new Hono();
   api.use("*", async (c, next) => {

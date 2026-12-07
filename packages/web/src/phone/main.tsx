@@ -15,6 +15,8 @@ import { Card, CardContent } from "../components/ui/card";
  */
 
 const token = location.hash.slice(1);
+// Keep the code out of the address bar and history once it's read.
+if (token) history.replaceState(null, "", location.pathname);
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(path, { ...init, headers: { ...init.headers, "X-Upload-Token": token } });

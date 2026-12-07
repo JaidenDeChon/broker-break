@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { type Context, getPerson, MAX_ID_IMAGE_BYTES, PdError, setIdDocumentBytes } from "@broker-break/core";
 import { Hono } from "hono";
 import { serveStatic } from "hono/bun";
+import { CSP, errorReply, securityHeaders } from "./http";
 
 /**
  * Adding a redacted ID from a phone. The dashboard listens on this computer
@@ -48,8 +49,6 @@ const MAX_BAD_TRIES = 10;
 const DEFAULT_TTL_MS = 10 * 60_000;
 const HOST_RE =
   /^(?:\d{1,3}(?:\.\d{1,3}){3}|[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*)$/i;
-const CSP =
-  "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 const random = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes)));
 
@@ -82,12 +81,7 @@ export class PhoneUploads {
   /** Whether a phone can be offered, and the address the link will use. */
   info() {
     const host = this.opts.advertiseHost || (this.opts.inContainer ? undefined : detectLanAddress());
-    return {
-      host: host ?? null,
-      port: this.#port,
-      minutes: Math.round(this.#ttl / 60_000),
-      container: Boolean(this.opts.inContainer),
-    };
+    return { host: host ?? null, container: Boolean(this.opts.inContainer) };
   }
 
   /**
@@ -165,7 +159,11 @@ export class PhoneUploads {
     }
   }
 
-  /** Checks the one-time code. Too many wrong codes close the link. */
+  /**
+   * Checks the one-time code. Only a code of the right length counts as a
+   * wrong try, so a stray request without one (another page in the browser
+   * poking the port) can't use up the tries and close the link.
+   */
   #check(given: string | undefined, now = Date.now()): Link {
     const l = this.#link;
     const bad = () => new PdError("phone_link_not_found", "This link has expired. Make a new one on the computer.");
@@ -175,7 +173,8 @@ export class PhoneUploads {
       throw bad();
     }
     const token = Buffer.from(given ?? "", "base64url");
-    if (token.length !== l.token.length || !timingSafeEqual(token, l.token)) {
+    if (token.length !== l.token.length) throw bad();
+    if (!timingSafeEqual(token, l.token)) {
       if (++l.badTries >= MAX_BAD_TRIES) this.#end(l, "expired");
       throw bad();
     }
@@ -185,21 +184,22 @@ export class PhoneUploads {
   /** The phone server's routes: the phone page, its scripts, and the two calls it makes. */
   app() {
     const app = new Hono();
-    app.onError((e, c) => {
-      if (e instanceof PdError) {
-        return c.json({ error: { code: e.code, message: e.message } }, e.code === "phone_link_not_found" ? 404 : 400);
-      }
-      console.error(e);
-      return c.json({ error: { code: "internal", message: "Something went wrong." } }, 500);
-    });
+    app.onError(errorReply);
     app.use("*", async (c, next) => {
-      await next();
-      c.header("X-Content-Type-Options", "nosniff");
-      c.header("Referrer-Policy", "no-referrer");
-      c.header("X-Frame-Options", "DENY");
+      // Only the phone page itself calls the API; a cross-site request is turned away before it counts.
+      const site = c.req.header("sec-fetch-site");
+      if (c.req.path.startsWith("/api/") && site && site !== "same-origin" && site !== "none") {
+        return c.json({ error: { code: "cross_site", message: "Requests from other sites aren't allowed." } }, 403);
+      }
+      // Nothing the phone server says is worth caching; its page is stricter than the dashboard's.
       c.header("Cache-Control", "no-store");
-      c.header("Content-Security-Policy", CSP);
+      c.header(
+        "Content-Security-Policy",
+        `${CSP.replace("form-action 'self'", "form-action 'none'")}; connect-src 'self'`,
+      );
+      await next();
     });
+    app.use("*", securityHeaders);
 
     app.get("/api/link", (c) => {
       const l = this.#check(c.req.header(TOKEN_HEADER));
@@ -210,6 +210,11 @@ export class PhoneUploads {
     app.post("/api/upload", async (c) => {
       const l = this.#check(c.req.header(TOKEN_HEADER));
       const bytes = new Uint8Array(await c.req.arrayBuffer());
+      // The upload can take a while; if the link was cancelled, replaced or timed out meanwhile, drop it.
+      if (this.#link !== l || l.state !== "waiting" || Date.now() >= l.expires) {
+        throw new PdError("phone_link_not_found", "This link was closed on the computer. Make a new one there.");
+      }
+      // From the check above to here nothing awaits, so a second upload can't slip in between.
       setIdDocumentBytes(this.ctx, l.personId, bytes);
       this.#end(l, "received");
       return c.json({ received: true });

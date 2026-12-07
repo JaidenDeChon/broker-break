@@ -58,14 +58,21 @@ set_env() {
 }
 get_env() { [ -f .env ] && sed -n "s/^$1=//p" .env | head -n 1 | sed "s/^'\(.*\)'$/\1/" || true; }
 
-# This computer's address on the local network (empty if there isn't one).
-lan_address() {
+# The address this computer uses to reach the internet, whatever it is.
+any_address() {
   if [ "$(uname -s)" = Darwin ]; then
     for i in en0 en1 en2; do ipconfig getifaddr "$i" 2> /dev/null && return 0; done
   elif command -v ip > /dev/null 2>&1; then
     ip -4 route get 1.1.1.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1
   fi
-  return 0
+}
+# This computer's address on the local network: a private (home or office)
+# address only, never a public one. Empty if there isn't one.
+lan_address() {
+  a="$(any_address | head -n 1)"
+  case "$a" in
+    10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) printf '%s' "$a" ;;
+  esac
 }
 
 # "~/x" and relative paths, as the user meant them.

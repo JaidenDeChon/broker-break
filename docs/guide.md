@@ -262,7 +262,7 @@ The boxes are burned into the picture in your browser, and redrawing it drops th
 
 How the phone link stays safe: the dashboard itself only listens on this computer. When you press **Use my phone**, a second, tiny server starts on your network that accepts one photo for that one person and nothing else. The link carries a long random code, works once, and closes after ten minutes, when you close the dialog, or after ten wrong codes. It's plain HTTP on your own network, so use it at home, not on public Wi-Fi.
 
-With Docker, the installer asks once whether to allow this and saves your computer's network address in `.env` (`PD_PHONE_BIND` and `PD_PHONE_HOST`); run it again if the address changes. If the phone can't open the link, check the address shown under the QR code (your network settings show the right one) and, on Windows or macOS, allow Docker through the firewall. Without Docker, `pd serve` finds the address itself; `--phone-host` sets it, `--phone-port` changes the port (4322) and `--no-phone-upload` turns it off.
+With Docker, the installer asks once whether to allow this and saves your computer's network address in `.env` (`PD_PHONE_BIND` and `PD_PHONE_HOST`); run it again if the address changes. If port 4322 is taken, set `PD_PHONE_PORT` in `.env` to another one. If the phone can't open the link, check the address shown under the QR code (your network settings show the right one) and, on Windows or macOS, allow Docker through the firewall. Without Docker, `pd serve` finds the address itself; `--phone-host` sets it, `--phone-port` changes the port (4322) and `--no-phone-upload` turns it off.
 
 From the command line:
 
