@@ -327,6 +327,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.patch("/people/:id", async (c) => {
     const b = await body(c, EditPersonBody);
     const id = c.req.param("id");
+    if (b.optOutEmail) checkOptOutEmail(b.optOutEmail);
     const out = editPerson(ctx, id, b);
     if (b.optOutEmail) setOptOutEmail(ctx, id, b.optOutEmail);
     return c.json(b.optOutEmail ? { ...out, hasOptOutEmail: true } : out);

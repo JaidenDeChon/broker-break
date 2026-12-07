@@ -9,6 +9,7 @@ import {
   type PersonDetail,
   type Setting,
   useChange,
+  withField,
 } from "../lib/api";
 import { humanize } from "../lib/utils";
 import { Badge } from "./ui/badge";
@@ -168,9 +169,7 @@ export function filledRows(rows: IdentifierRow[]) {
 export function atRow(e: unknown, toRow: (sent: number) => number | undefined): unknown {
   const sent = e instanceof ApiError ? /^identifiers\.(\d+)$/.exec(e.field ?? "") : null;
   const row = sent ? toRow(Number(sent[1])) : undefined;
-  return e instanceof ApiError && row !== undefined
-    ? new ApiError(e.status, e.code, e.message, `identifiers.${row}`)
-    : e;
+  return e instanceof ApiError && row !== undefined ? withField(e, `identifiers.${row}`) : e;
 }
 
 export function IdentifierInputs({
@@ -178,15 +177,18 @@ export function IdentifierInputs({
   onChange,
   legend = "What to search for",
   invalid,
+  disabled,
 }: {
   rows: IdentifierRow[];
   onChange: (rows: IdentifierRow[]) => void;
   legend?: string;
   /** From useFieldError: marks the row an error names ("identifiers.<row>"). */
   invalid?: (field: string) => object;
+  /** While the rows are saving, so they can't change under the save. */
+  disabled?: boolean;
 }) {
   return (
-    <fieldset className="flex flex-col gap-2">
+    <fieldset className="flex flex-col gap-2" disabled={disabled}>
       <legend className="mb-1 text-sm font-medium">{legend}</legend>
       {rows.map((r, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: rows are edited in place and have no id yet
@@ -347,7 +349,16 @@ export function AddPerson({
           </p>
         </div>
       </div>
-      <IdentifierInputs rows={rows} onChange={setRows} invalid={invalid} />
+      <IdentifierInputs
+        rows={rows}
+        onChange={(r) => {
+          // An error names a row by its place, so it goes once the rows change.
+          add.reset();
+          setRows(r);
+        }}
+        invalid={invalid}
+        disabled={add.isPending}
+      />
       <div className="flex items-start gap-2">
         <Checkbox id={`${uid}new-consent`} checked={consent} onChange={(e) => setConsent(e.target.checked)} required />
         <Label htmlFor={`${uid}new-consent`} className="font-normal">

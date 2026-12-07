@@ -38,6 +38,7 @@ import {
   useChange,
   useListings,
   useReveal,
+  withField,
 } from "../lib/api";
 import { LANES } from "../lib/lanes";
 import { useNames } from "../lib/people";
@@ -107,10 +108,11 @@ function Identifiers({ p }: { p: Person }) {
         await api(`/people/${p.id}/identifiers`, { method: "POST", body: i });
       } catch (e) {
         const saved = new Set(at.slice(0, n));
-        if (saved.size) setRows((now) => now.filter((_, j) => !saved.has(j)));
-        throw e instanceof ApiError && e.field === "value"
-          ? new ApiError(e.status, e.code, e.message, `identifiers.${at[n]! - n}`)
-          : e;
+        if (saved.size) {
+          setRows((now) => now.filter((_, j) => !saved.has(j)));
+          if (show) await detail.refetch();
+        }
+        throw e instanceof ApiError && e.field === "value" ? withField(e, `identifiers.${at[n]! - n}`) : e;
       }
     }
     if (show) await detail.refetch();
@@ -145,7 +147,17 @@ function Identifiers({ p }: { p: Person }) {
           ))}
         </ul>
       ) : null}
-      <IdentifierInputs rows={rows} onChange={setRows} legend="Add more" invalid={invalid} />
+      <IdentifierInputs
+        rows={rows}
+        onChange={(r) => {
+          // An error names a row by its place, so it goes once the rows change.
+          add.reset();
+          setRows(r);
+        }}
+        legend="Add more"
+        invalid={invalid}
+        disabled={add.isPending}
+      />
       {rows.length ? (
         <Button
           size="sm"
@@ -156,7 +168,7 @@ function Identifiers({ p }: { p: Person }) {
           Save new details
         </Button>
       ) : null}
-      <FormError id={errorId} error={add.error ?? drop.error} />
+      <FormError id={errorId} error={drop.error ?? add.error} />
     </div>
   );
 }

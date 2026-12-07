@@ -1,10 +1,9 @@
 import { type ComponentProps, useId } from "react";
 import { cn } from "../../lib/utils";
 
-// An invalid control gets a red border: one the API error names (aria-invalid), or one the browser's
-// own checks fail (required, type="email") once the person has touched it or tried to submit.
+// A control an API error names (aria-invalid, see useFieldError) gets a red border.
 const field =
-  "h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs transition-colors placeholder:text-muted-foreground disabled:opacity-60 aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive user-invalid:border-destructive user-invalid:ring-1 user-invalid:ring-destructive";
+  "h-9 w-full rounded-md border border-input bg-card px-3 text-sm shadow-xs transition-colors placeholder:text-muted-foreground disabled:opacity-60 aria-invalid:border-destructive aria-invalid:ring-1 aria-invalid:ring-destructive";
 
 export const Input = ({ className, ...props }: ComponentProps<"input">) => (
   <input className={cn(field, className)} {...props} />

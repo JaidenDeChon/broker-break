@@ -53,6 +53,9 @@ export class ApiError extends Error {
   }
 }
 
+/** The same error, about another field: a form re-aims an error at the control on screen. */
+export const withField = (e: ApiError, field: string) => new ApiError(e.status, e.code, e.message, field);
+
 export async function api<T>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   const method = opts.method ?? "GET";
   // A Blob (an uploaded photo) goes as it is; anything else as JSON.
@@ -115,7 +118,8 @@ export function useChange<V, T = unknown>(fn: (vars: V) => Promise<T>) {
   const client = useQueryClient();
   return useMutation<T, ApiError, V>({
     mutationFn: fn,
-    onSuccess: () => client.invalidateQueries({ queryKey: ["api"] }),
+    // Settled, not only on success: a change that failed partway (several requests) may have saved some.
+    onSettled: () => client.invalidateQueries({ queryKey: ["api"] }),
   });
 }
 
