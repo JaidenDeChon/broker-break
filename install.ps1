@@ -128,7 +128,7 @@ if (-not $Data -and $saved) {
   $Data = $saved
   Say "Keeping the data in $Data, as before"
 } elseif (-not $Data -and $hasVolume) {
-  Say "Keeping the data in its Docker volume, as before (-Data <folder> moves to a folder)"
+  Say "Keeping the data in its Docker volume, as before (-Data <folder> uses a new folder instead)"
 } elseif (-not $Data) {
   Write-Host "`nWhere should Broker Break keep its data?"
   Write-Host "  1) A Docker volume (recommended)"
