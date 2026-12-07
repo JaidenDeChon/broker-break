@@ -3,7 +3,7 @@ import type { BrokerEntry } from "./catalog/schema";
 import type { Context } from "./context";
 import { broker, emailConfirmation, listing, type task } from "./db/schema";
 import { entryOf } from "./job-common";
-import { pendingRechecks, searchInputs, searchUrlsFor } from "./scans";
+import { dueRechecks, searchInputs, searchUrlsFor } from "./scans";
 
 /**
  * What a person needs to act on a task: the exact pages to open, the steps,
@@ -70,14 +70,15 @@ function stepWords(s: Step): string | null {
 
 /** Addresses written into a task's notes, like a setup page. */
 const linksInNotes = (notes: string | null): TaskLink[] =>
-  [...(notes ?? "").matchAll(/https?:\/\/[^\s"')]+/g)].map((m) => {
+  [...(notes ?? "").matchAll(/https?:\/\/[^\s"')]+/g)].flatMap((m) => {
     const url = m[0].replace(/[.,;:]+$/, "");
-    return { label: `Open ${new URL(url).hostname.replace(/^www\./, "")}`, url };
+    const host = URL.parse(url)?.hostname;
+    return host ? [{ label: `Open ${host.replace(/^www\./, "")}`, url }] : [];
   });
 
 const site = (domain: string): TaskLink => ({ label: `Open ${domain}`, url: `https://${domain}` });
 
-export function taskGuide(ctx: Context, t: TaskRow): TaskGuide {
+export function taskGuide(ctx: Context, t: TaskRow, now = new Date()): TaskGuide {
   const b = t.brokerSlug ? ctx.db.select().from(broker).where(eq(broker.slug, t.brokerSlug)).get() : undefined;
   const entry = b?.inCatalog ? entryOf(b) : undefined;
   const l = t.listingId ? ctx.db.select().from(listing).where(eq(listing.id, t.listingId)).get() : undefined;
@@ -95,7 +96,8 @@ export function taskGuide(ctx: Context, t: TaskRow): TaskGuide {
           links.push({ label: `Search ${b.domain}${urls.length > 1 ? ` (${i + 1})` : ""}`, url });
         }
         if (!urls.length) links.push(site(b.domain));
-        for (const r of pendingRechecks(ctx, { personId: t.personId, brokerSlug: b.slug })) {
+        // The same set a saved search settles.
+        for (const r of dueRechecks(ctx, now, { personId: t.personId, brokerSlug: b.slug })) {
           links.push({
             label: "A listing that was opted out",
             url: ctx.vault.open(r.listing.urlSealed, "listing.url"),

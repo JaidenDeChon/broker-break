@@ -108,7 +108,7 @@ export function pendingRechecks(ctx: Context, where?: { personId: string; broker
 }
 
 /** Pending rechecks whose date has passed. */
-function dueRechecks(ctx: Context, now: Date, where?: { personId: string; brokerSlug: string }) {
+export function dueRechecks(ctx: Context, now: Date, where?: { personId: string; brokerSlug: string }) {
   const at = now.toISOString();
   return pendingRechecks(ctx, where).filter((r) => r.request.dueBy! <= at);
 }
@@ -584,6 +584,9 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
           }
         }
 
+        if (report.result === "found" || report.result === "not_found") {
+          closeSearchTasks(tx, job.personId, job.brokerSlug, stamp);
+        }
         if (report.result === "blocked") {
           const t = askToSearchByHand(tx, job.personId, brokerRow, stamp);
           if (t) outcome.tasks.push(t);
@@ -637,10 +640,17 @@ export function prepareHandSearch(ctx: Context, t: typeof task.$inferSelect, url
       matched: [],
       confidence: 100,
     })),
-  );
+  ).map((l) => ({ ...l, matched: l.existing?.matchedIdentifiers ?? [] }));
   for (const l of prepared) {
+    // Not the pasted host: a subdomain can carry a name.
     if (!onDomain(new URL(l.url).hostname, b.domain)) {
-      throw new PdError("invalid_listing_url", `${new URL(l.url).hostname} isn't ${b.domain}.`);
+      throw new PdError("invalid_listing_url", `One of those addresses isn't on ${b.domain}.`);
+    }
+    if (l.existing?.status === "dismissed") {
+      throw new PdError(
+        "listing_dismissed",
+        "One of those listings was answered as not this person before, so it's left alone. Save the others without it.",
+      );
     }
   }
   return { broker: b, personId: t.personId, prepared };
@@ -648,7 +658,9 @@ export function prepareHandSearch(ctx: Context, t: typeof task.$inferSelect, url
 
 /**
  * Records a person's own search like an agent's scan: the listings they saved
- * (none means not listed), and the rechecks due on the site, which their look answers too.
+ * (none means not listed). With `rechecks` (the person was shown the listings
+ * opted out on the site), the due rechecks are settled too: one whose address
+ * they gave is still listed, the rest are gone.
  */
 export function recordHandSearch(
   ctx: Context,
@@ -656,10 +668,11 @@ export function recordHandSearch(
   search: ReturnType<typeof prepareHandSearch>,
   stamp: string,
   now: Date,
+  opts: { rechecks: boolean },
 ) {
   const { broker: b, personId, prepared } = search;
   const result = prepared.length ? "found" : "not_found";
-  const rechecks = dueRechecks(ctx, now, { personId, brokerSlug: b.slug });
+  const rechecks = opts.rechecks ? dueRechecks(ctx, now, { personId, brokerSlug: b.slug }) : [];
   tx.insert(scan)
     .values({
       id: newId("scn"),
@@ -672,10 +685,41 @@ export function recordHandSearch(
       purpose: rechecks.length ? "recheck" : "sweep",
     })
     .run();
-  const listings = prepared.map((l) => recordListing(ctx, tx, { personId, brokerSlug: b.slug }, l, new Map(), stamp));
+  // A site that left the catalog can't be opted out by an agent, so its pages go to the person.
+  const where = { personId, brokerSlug: b.slug, ...(b.inCatalog ? {} : { offCatalog: { domain: b.domain } }) };
+  const listings = prepared.map((l) => {
+    const r = recordListing(ctx, tx, where, l, new Map(), stamp).listing;
+    // A match the agent wasn't sure of: the person just said it's them.
+    if (b.inCatalog && !r.isNew && r.status === "needs_human" && closeReview(tx, l.id, stamp)) {
+      setListingStatus(tx, l.id, "found", stamp);
+      return { ...r, status: "found" as const };
+    }
+    return r;
+  });
   const seen = new Set(prepared.map((l) => l.id));
   const rechecked = rechecks.map((r) => settleRecheck(tx, r.request.id, r.listing, seen.has(r.listing.id), stamp));
-  return { result, listings: listings.map((r) => r.listing), rechecked };
+  return { result, listings, rechecked };
+}
+
+/** Answers a listing's open "is this them?" task as a match. True if there was one. */
+function closeReview(tx: Tx, listingId: string, stamp: string): boolean {
+  const open = tx
+    .select({ id: task.id })
+    .from(task)
+    .where(and(eq(task.kind, "review_match"), eq(task.listingId, listingId), isNull(task.doneAt)))
+    .get();
+  if (open) tx.update(task).set({ doneAt: stamp, decision: "match" }).where(eq(task.id, open.id)).run();
+  return Boolean(open);
+}
+
+/** An agent got an answer from a site, so a person no longer needs to search it by hand. */
+function closeSearchTasks(tx: Tx, personId: string, brokerSlug: string, stamp: string) {
+  tx.update(task)
+    .set({ doneAt: stamp, decision: "agent_searched" })
+    .where(
+      and(eq(task.kind, "search"), eq(task.personId, personId), eq(task.brokerSlug, brokerSlug), isNull(task.doneAt)),
+    )
+    .run();
 }
 
 /** Gone: the listing is removed. Still there: file again, until MAX_OPT_OUT_ATTEMPTS. */

@@ -268,7 +268,14 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     return c.body(new Uint8Array(bytes), 200, { "Content-Type": type, "Content-Security-Policy": "sandbox" });
   });
   api.get("/tasks", (c) =>
-    c.json(listTasks(ctx, { all: c.req.query("all") === "1", personId: c.req.query("person"), guide: true })),
+    c.json(
+      listTasks(ctx, {
+        all: c.req.query("all") === "1",
+        personId: c.req.query("person"),
+        // Only screens that show the cards ask for the links: they hold names, so each fetch is logged.
+        guide: c.req.query("links") === "1",
+      }),
+    ),
   );
   api.post("/tasks/:id/done", async (c) => {
     const { decision, urls } = await body(c, DoneBody, true);

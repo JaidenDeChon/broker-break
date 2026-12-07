@@ -181,7 +181,7 @@ describe("opt-out jobs", () => {
     const { listingId } = findListing();
     const a = optOutOf(day(0))!;
     const r = reportOptOutJob(a.id, { result: "blocked" }, day(0));
-    const t = listTasks(ctx, { guide: true }).find((x) => x.id === r.tasks[0])!;
+    const t = listTasks(asPerson(), { guide: true }).find((x) => x.id === r.tasks[0])!;
     expect(t.kind).toBe("captcha");
     // The person gets the form to finish and the listing it's for.
     expect(t.guide!.links.map((l) => l.url)).toEqual([
@@ -228,7 +228,7 @@ describe("rechecks", () => {
     const { listingId, url } = submitted();
     const r = nextJob(ctx, { kind: "recheck" }, day(3)).job as ScanJob;
     reportScanJob(r.id, { result: "blocked" }, day(3));
-    const t = listTasks(ctx, { guide: true }).find((x) => x.kind === "search")!;
+    const t = listTasks(asPerson(), { guide: true, now: day(3) }).find((x) => x.kind === "search")!;
     expect(t.guide!.links.map((l) => l.url)).toContain(url);
     completeTask(asPerson(), t.id, { decision: "found", urls: [url] }, day(3));
     // Still up: filed again.

@@ -32,8 +32,10 @@ const DECISION_LABEL: Record<string, string> = {
   dont_use: "Don't use",
 };
 
-/** Addresses pasted one per line, or separated by spaces or commas. */
-const splitUrls = (text: string) => text.split(/[\s,]+/).filter(Boolean);
+/** Addresses pasted one per line or separated by spaces. Not commas: listing addresses can hold them. */
+const splitUrls = (text: string) => text.split(/\s+/).filter(Boolean);
+/** Only web, mail and phone links are made clickable. */
+const SAFE_LINK = /^(https?:|mailto:|tel:)/i;
 
 /** A step waiting on a person: the pages to open, what to do, and the answers as buttons. */
 export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: (id: string) => void }) {
@@ -69,20 +71,23 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
         <>
           {guide?.links.length ? (
             <div className="flex flex-wrap gap-2">
-              {guide.links.map((l) => (
-                <Button key={l.url} asChild size="sm" variant="outline">
-                  <a href={l.url} target="_blank" rel="noopener noreferrer">
-                    {l.label}
-                    <ExternalLink aria-hidden />
-                  </a>
-                </Button>
-              ))}
+              {guide.links
+                .filter((l) => SAFE_LINK.test(l.url))
+                .map((l) => (
+                  <Button key={l.url} asChild size="sm" variant="outline">
+                    <a href={l.url} target="_blank" rel="noopener noreferrer">
+                      {l.label}
+                      <ExternalLink aria-hidden />
+                    </a>
+                  </Button>
+                ))}
             </div>
           ) : null}
           {guide?.steps.length ? (
             <ol className="ml-5 list-decimal text-sm text-muted-foreground">
-              {guide.steps.map((s) => (
-                <li key={s}>{s}</li>
+              {guide.steps.map((s, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: steps are fixed text and can repeat
+                <li key={i}>{s}</li>
               ))}
             </ol>
           ) : null}

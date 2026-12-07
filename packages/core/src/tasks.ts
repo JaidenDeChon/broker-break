@@ -14,11 +14,12 @@ import { type TaskGuide, taskGuide } from "./task-guide";
  * With `guide`, each open task also carries the pages to open and its steps; those
  * links hold names, so asking for them is logged, and agents never get them.
  */
-export function listTasks(ctx: Context, opts: { all?: boolean; personId?: string; guide?: boolean } = {}) {
+export function listTasks(ctx: Context, opts: { all?: boolean; personId?: string; guide?: boolean; now?: Date } = {}) {
   const where = and(
     opts.all ? undefined : isNull(task.doneAt),
     opts.personId ? eq(task.personId, opts.personId) : undefined,
   );
+  if (opts.guide) requirePerson(ctx.actor, "see the links in tasks");
   const rows: (ReturnType<typeof withDecisions<typeof task.$inferSelect>>[number] & { guide?: TaskGuide })[] =
     withDecisions(ctx.db.select().from(task).where(where).orderBy(desc(task.createdAt)).all());
   if (!opts.guide) return rows;
@@ -26,7 +27,7 @@ export function listTasks(ctx: Context, opts: { all?: boolean; personId?: string
   if (open.length) {
     audit(ctx.db, ctx.actor, "task.reveal", "task", null, { count: open.length, personId: opts.personId ?? null });
   }
-  return rows.map((t) => (t.doneAt ? t : { ...t, guide: taskGuide(ctx, t) }));
+  return rows.map((t) => (t.doneAt ? t : { ...t, guide: taskGuide(ctx, t, opts.now) }));
 }
 
 /** Adds the answers each task takes, for screens that show them as buttons. */
@@ -75,7 +76,8 @@ export const MAX_FOUND_URLS = 20;
 export function completeTask(
   ctx: Context,
   id: string,
-  opts: { decision?: string; urls?: string[] } = {},
+  /** rechecks: false when the person wasn't shown the site's opted-out listings (a reply by message). */
+  opts: { decision?: string; urls?: string[]; rechecks?: boolean } = {},
   now = new Date(),
 ) {
   requirePerson(ctx.actor, "finish a task");
@@ -104,7 +106,11 @@ export function completeTask(
   const stamp = now.toISOString();
   let searched: ReturnType<typeof recordHandSearch> | undefined;
   ctx.db.transaction((tx) => {
-    if (search) searched = recordHandSearch(ctx, tx, search, stamp, now);
+    // Two answers at once (two tabs, a message and a click): only the first counts.
+    if (tx.select({ doneAt: task.doneAt }).from(task).where(eq(task.id, id)).get()?.doneAt) {
+      throw new PdError("task_done", `Task ${id} is already done.`);
+    }
+    if (search) searched = recordHandSearch(ctx, tx, search, stamp, now, { rechecks: opts.rechecks ?? true });
     else if (t.kind === "review_match") {
       setListingStatus(tx, t.listingId, decision === "match" ? "found" : "dismissed", stamp);
     } else if (t.kind === "approve" && decision === "no") setListingStatus(tx, t.listingId, "failed", stamp);

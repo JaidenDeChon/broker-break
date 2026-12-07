@@ -211,7 +211,7 @@ describe("dashboard API", () => {
     expect(report.totals.listings).toBe(1);
     expect(JSON.stringify(report)).not.toContain("https://");
 
-    const [t] = await c.json("GET", "/api/tasks");
+    const [t] = await c.json("GET", "/api/tasks?links=1");
     // The card links straight to the listing to review.
     expect(t.guide.links).toEqual([{ label: "Open the listing", url: "https://testco.com/p/1" }]);
     expect(

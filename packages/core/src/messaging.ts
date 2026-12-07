@@ -170,7 +170,7 @@ export function answerTask(
   const answer = urls.length ? "found" : parseReply(text, TASK_DECISIONS[t.kind]);
   if (!answer) return `I didn't catch that. Reply with ${answerList(t)}.`;
   try {
-    completeTask(ctx, t.id, { decision: answer, urls }, now);
+    completeTask(ctx, t.id, { decision: answer, urls, rechecks: false }, now);
   } catch (e) {
     return `That didn't work: ${(e as Error).message}`;
   }

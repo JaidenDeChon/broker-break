@@ -93,7 +93,7 @@ function AgentChip() {
 
 export function OverviewPage() {
   const cards = useApi<PersonCard[]>("/overview");
-  const tasks = useApi<Task[]>("/tasks");
+  const tasks = useApi<Task[]>("/tasks?links=1");
   const stats = useApi<Stats>("/stats");
   const { personName } = useNames();
   const openListing = useOpenListing();

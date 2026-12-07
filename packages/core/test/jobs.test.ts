@@ -263,7 +263,8 @@ describe("pd report", () => {
     expect(t!.decisions).toEqual(["found", "not_listed", "skip"]);
     // Agents (and pd task list without --links) never get the links: they hold names.
     expect(t).not.toHaveProperty("guide");
-    const [g] = listTasks(ctx, { guide: true });
+    expect(() => listTasks(ctx, { guide: true })).toThrow(/Only a person/);
+    const [g] = listTasks(asPerson(), { guide: true });
     expect(g!.guide!.takesListingUrls).toBe(true);
     expect(g!.guide!.links.map((l) => l.url)).toEqual(job.search.urls);
     expect(recentEvents(ctx.db, 5).some((e) => e.action === "task.reveal")).toBe(true);
@@ -273,6 +274,40 @@ describe("pd report", () => {
     expect(again.broker.slug).toBe(job.broker.slug);
     reportJob(ctx, again.id, { result: "blocked" }, day(1, 13));
     expect(listTasks(ctx)).toHaveLength(1);
+    // Once the agent gets through, the person needn't search it.
+    reportJob(ctx, nextJob(ctx, {}, day(2, 14)).job!.id, { result: "not_found" }, day(2, 14));
+    expect(listTasks(ctx)).toEqual([]);
+  });
+
+  test("a hand search confirms an unsure match and won't revive a dismissed one", () => {
+    jane();
+    const day = (n: number, h = 12) => new Date(Date.UTC(2026, 11, 6 + n, h));
+    const job = nextJob(ctx, {}, day(0)).job!;
+    const slug = job.broker.slug;
+    reportJob(
+      ctx,
+      job.id,
+      {
+        result: "found",
+        listings: [
+          { url: `https://${slug}.com/p/a`, matched: ["name", "city"], confidence: 50 },
+          { url: `https://${slug}.com/p/b`, matched: ["name"], confidence: 30 },
+        ],
+      },
+      day(0),
+    );
+    const review = listTasks(ctx).find((t) => t.kind === "review_match")!;
+    completeTask(asPerson(), listTasks(ctx).find((t) => t.id !== review.id)!.id, { decision: "not_match" });
+    // The site turns the agent away later; the person searches it.
+    ctx.db.insert(task).values({ id: "tsk_hand", kind: "search", personId: review.personId, brokerSlug: slug }).run();
+    expect(() =>
+      completeTask(asPerson(), "tsk_hand", { decision: "found", urls: [`https://${slug}.com/p/b`] }),
+    ).toThrow(/not this person/);
+    const done = completeTask(asPerson(), "tsk_hand", { decision: "found", urls: [`https://${slug}.com/p/a`] }, day(2));
+    expect(done).toMatchObject({ listings: [{ status: "found", isNew: false }] });
+    // Its review is answered, and the agent's matched signals are kept.
+    expect(listTasks(ctx)).toEqual([]);
+    expect(listListings(ctx).find((l) => l.status === "found")!.matched).toEqual(["name", "city"]);
   });
 
   test("a person's own search brings listings onto the board and counts as the site's scan", () => {
