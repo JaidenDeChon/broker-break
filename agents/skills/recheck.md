@@ -10,7 +10,7 @@ The job has a `recheck.urls` list: the listings the opt-outs were for.
    - If the page still shows this person's listing, report it as a listing (same format as a scan, with evidence).
    - If the page is gone, shows "not found", redirects to a search page, or shows someone else, it's removed. Don't report it.
 2. Then run the search from `search.urls` as in a normal scan, and report any listing for this person you find there too. A listing that moved to a new URL is still a listing.
-3. If a page is blocked (CAPTCHA, bot check), report `blocked`; nothing is decided, and the person gets a search-by-hand task with the listing to look at, or the recheck runs again later.
+3. If a page is blocked (a CAPTCHA you couldn't pass in two tries under rule 3 in `AGENTS.md`, or a bot check), report `blocked`; nothing is decided, and the person gets a search-by-hand task with the listing to look at, or the recheck runs again later.
 
 Report `found` with the listings that are still there, or `not_found` if all of them are gone:
 

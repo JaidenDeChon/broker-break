@@ -14,7 +14,7 @@ Broker Break finds a household's personal information on data broker and people-
 
 1. **Use only what `pd` gives you.** Never invent, guess or "fill in" a name, address, phone, email or date of birth. If a form wants something the job didn't include, stop and report `needs_human`.
 2. **Send a site no more than it already shows.** Prefer the listing URL and the opt-out email over personal details.
-3. **Never solve or bypass a CAPTCHA**, and never use a solving service. Report it as a human step.
+3. **CAPTCHAs: two tries at a simple one, then a person.** If the challenge is a simple picture puzzle (type the characters shown, pick the squares with crosswalks), you may answer it yourself, using only what you see on the page. If the first answer fails, try once more on the new puzzle. After that, stop and report `blocked`. Don't try anything else: no solving services or other third parties, no faking your browser or fingerprint, and no press-and-hold, audio, slider or "checking your browser" challenges. Those go straight to a person.
 4. **Stop on any request for ID, payment, a phone call or account creation** that the job doesn't explicitly allow. Report it as a human step.
 5. **Log everything through `pd`.** Every search and submission is reported with `pd report`, with evidence. Don't keep your own notes containing personal data.
 6. **Don't claim legal rights the person doesn't have.** Cite a law only when the job has `legal` (residents of a state with a privacy law, like California or Texas), and then use `legal.reason` as given. Otherwise, as for Arizona residents, ask for removal under the site's own published opt-out policy.

@@ -24,20 +24,20 @@ So a lot of the blocking is likely self-inflicted by the cheapest browser setup,
 
 Effort: S (a day or two), M (about a week), L (more). Success is my estimate of how many of the 19 blocked sites it would unblock on its own; we'll replace guesses with real numbers from step 1.
 
-| #   | Option                                                                    | Effort | Expected success           | Cost                                               | Main risks                                                 | Recommend                      |
-| --- | ------------------------------------------------------------------------- | ------ | -------------------------- | -------------------------------------------------- | ---------------------------------------------------------- | ------------------------------ |
-| 1   | Record which bot check blocked us                                         | S      | none by itself             | free                                               | none                                                       | **Yes, first**                 |
-| 2   | Run a real Chromium (not the headless shell), headed in a virtual display | S      | medium                     | +~150 MB image, more RAM                           | low                                                        | **Yes**                        |
-| 3   | Keep a persistent profile per broker, and pace the work                   | S      | medium, multiplies 2 and 5 | disk                                               | cookies are tracking data, store them encrypted            | **Yes**                        |
-| 4   | Opt-out channels that skip the search page                                | M      | high for coverage          | free or postage                                    | blind requests are harder to confirm                       | **Yes**                        |
-| 5   | Hand the challenge to the person, with a live view of the browser         | M      | very high                  | person's time, about 30 s per site every few weeks | exposing a live browser safely                             | **Yes**                        |
-| 6   | Run the browser on the person's own computer                              | M to L | high                       | computer must be on                                | agent near the person's real accounts                      | **Yes, later**                 |
-| 7   | Search engines to find listing URLs                                       | S      | medium                     | free, or a paid API                                | names sent to a search provider                            | Maybe                          |
-| 8   | Identify honestly as a signed agent (Web Bot Auth)                        | S to M | low today                  | free                                               | brokers may just block it                                  | Watch                          |
-| 9   | Stealth patches and anti-detect browsers                                  | S to M | medium, decays             | maintenance                                        | deception, ToS, unvetted browser binaries handle PII       | No                             |
-| 10  | Local vision model that solves CAPTCHAs (Jaiden's idea)                   | L      | low to medium              | 2 to 8 GB download, CPU/GPU                        | ToS, legal, breaks AGENTS.md rule 3, arms race             | **Decision needed**, see below |
-| 11  | Paid CAPTCHA-solving services                                             | S      | high                       | per solve                                          | sends pages to third parties, often human farms            | No                             |
-| 12  | Residential proxy pools                                                   | S      | medium                     | monthly fee                                        | third party sees all traffic, sourced from others' devices | No                             |
+| #   | Option                                                                                  | Effort | Expected success           | Cost                                                       | Main risks                                                 | Recommend          |
+| --- | --------------------------------------------------------------------------------------- | ------ | -------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------- | ------------------ |
+| 1   | Record which bot check blocked us                                                       | S      | none by itself             | free                                                       | none                                                       | **Yes, first**     |
+| 2   | Run a real Chromium (not the headless shell), headed in a virtual display               | S      | medium                     | +~150 MB image, more RAM                                   | low                                                        | **Yes**            |
+| 3   | Keep a persistent profile per broker, and pace the work                                 | S      | medium, multiplies 2 and 5 | disk                                                       | cookies are tracking data, store them encrypted            | **Yes**            |
+| 4   | Opt-out channels that skip the search page                                              | M      | high for coverage          | free or postage                                            | blind requests are harder to confirm                       | **Yes**            |
+| 5   | Hand the challenge to the person, with a live view of the browser                       | M      | very high                  | person's time, about 30 s per site every few weeks         | exposing a live browser safely                             | **Yes**            |
+| 6   | Run the browser on the person's own computer                                            | M to L | high                       | computer must be on                                        | agent near the person's real accounts                      | **Yes, later**     |
+| 7   | Search engines to find listing URLs                                                     | S      | medium                     | free, or a paid API                                        | names sent to a search provider                            | Maybe              |
+| 8   | Identify honestly as a signed agent (Web Bot Auth)                                      | S to M | low today                  | free                                                       | brokers may just block it                                  | Watch              |
+| 9   | Stealth patches and anti-detect browsers                                                | S to M | medium, decays             | maintenance                                                | deception, ToS, unvetted browser binaries handle PII       | No                 |
+| 10  | Agent tries a simple CAPTCHA itself, then hands off (Jaiden's idea, decided Dec 7 2026) | M      | low to medium on its own   | free with the agent's own model; 2 to 8 GB for a local one | site terms, images sent to a cloud AI, Claude may decline  | **Yes**, see below |
+| 11  | Paid CAPTCHA-solving services                                                           | S      | high                       | per solve                                                  | sends pages to third parties, often human farms            | No                 |
+| 12  | Residential proxy pools                                                                 | S      | medium                     | monthly fee                                                | third party sees all traffic, sourced from others' devices | No                 |
 
 ### 1. Record which bot check blocked us
 
@@ -78,7 +78,7 @@ Often we don't need the search page at all. Ranked by reach:
 
 When the agent meets a challenge it can't pass, it pauses with the browser still open and sends the person a message (Discord now, phone later) with a link. The link opens a live view of that browser in the dashboard, the person clicks the box or does the puzzle, and the agent carries on. Because of option 3, that clearance usually lasts for weeks, so the person sees these rarely.
 
-- This keeps AGENTS.md rule 3 ("never solve or bypass a CAPTCHA") exactly as written: the person does it. It is also how the paid services stay reliable: they use people for the hard parts.
+- This is the fallback after the agent's two tries under AGENTS.md rule 3 (option 10). It is also how the paid services stay reliable: they use people for the hard parts.
 - Building blocks: a CDP screencast or noVNC on the Xvfb display, shown through the existing dashboard, behind its sign-in and passkeys. Reuse the short-lived, single-use link design from the phone QR flow (PR 169).
 - Time limit: the agent waits a few minutes, then reports `blocked` as it does today.
 - The same live view lets the person watch any run, which builds trust.
@@ -110,24 +110,38 @@ Plugins and patched browsers (playwright-extra stealth, Camoufox, CloakBrowser a
 - A patched browser binary from a small project would be handling the household's personal data. That is a supply-chain risk we'd have to vet on every release.
 - Options 2, 3 and 6 get most of the benefit honestly: a real browser on a real machine doesn't need disguising.
 
-### 10. Local vision model for CAPTCHAs (Jaiden's idea)
+### 10. The agent tries a simple CAPTCHA, then hands off (decided)
 
-The idea: the person can opt in to download a small vision-language model into the container, which looks at screenshots and does simple actions, such as dealing with a CAPTCHA.
+Jaiden decided on Dec 7 2026: when the CAPTCHA is a simple kind, such as "type the characters in this picture" or "select every square with a crosswalk", the agent tries it. If the first answer fails, it tries once more. If that fails too, the person gets it through their messaging channel, with a picture of the first CAPTCHA and a plain-English note of what the agent answered and that it was wrong.
 
-What would help, and what wouldn't:
+AGENTS.md rule 3 and the playbooks now say this (two tries at a simple picture puzzle, then `blocked`). The rest is to build.
 
-- **Modern challenges are mostly not puzzles.** Cloudflare Turnstile, reCAPTCHA v3, DataDome and HUMAN score the browser's fingerprint and behavior. If they've already decided we're a bot, a model clicking the checkbox just gets another challenge or a loop. A model can't fix a bad fingerprint; options 2, 3 and 6 can.
-- **Where image puzzles remain** (hCaptcha grids, some reCAPTCHA v2), small open models get some right and many wrong, and vendors rotate puzzle types to defeat exactly this.
-- **Resources.** A useful model is a 2 to 8 GB download. Docker on macOS has no GPU access, so it would run on CPU, slowly. Running it through Ollama on the host (already our second agent option) avoids that.
-- **Rules and risk.** Solving a CAPTCHA by machine breaks AGENTS.md rule 3, every broker's terms, and sits closer to "circumventing an access control" than anything else in this list. In the US, the legal risk of automated access to public pages is lower since _Van Buren_ and _hiQ v. LinkedIn_, but it isn't zero, and an open-source project that ships a CAPTCHA solver invites the brokers to fight it.
+**Who answers.** In this order:
 
-A version that fits the project: use the same optional local model for **everything except solving**. It can recognize which challenge is on screen (feeding step 1), read pages and fill ordinary forms more cheaply than a cloud model (saving tokens), and decide when to hand off to the person (step 5). It keeps the data local, which is the good part of the idea.
+1. A local vision model, if the person downloaded one in Settings. Nothing leaves the machine. It needs a 2 to 8 GB download; Docker on macOS has no GPU access, so serve it from Ollama on the host (already the second agent option) rather than on the container's CPU.
+2. Otherwise, the agent's own model, which already sees the page. No new party sees anything, but the picture does go to that AI's provider, as every page the agent reads already does.
+3. Never a solving service or other third party (option 11).
 
-**Decision for Jaiden:** keep rule 3 and use a local model only for recognizing and handing off (recommended), or relax rule 3 for an opt-in local solver.
+**What it won't try.** Press-and-hold, sliders, audio, and "checking your browser" pages. Those score the browser rather than ask a question, so an answer doesn't help; options 2, 3 and 6 do.
+
+**The handoff message.** The challenge in the picture will have expired by the time the person reads it, so the message is context, not the thing to solve. It says, for example: "Spokeo asked which squares show a crosswalk. I picked squares 2, 5 and 7, and it said that was wrong; I tried a second puzzle and that failed too. Open the page and do it yourself, or open the live view." Then it links the live view (option 5) or the search and opt-out links, as tasks do today.
+
+To build:
+
+- `pd report` takes a `captcha` block on `blocked`: the kind, a screenshot of the first puzzle (stored like other evidence, in the data volume), and the answers tried in words. It never includes personal data; the screenshot is cropped to the puzzle.
+- The task card and the Discord/SMS message show that picture and note.
+- A Settings switch, on by default, to turn the agent's tries off, and an optional local model download with its size.
+- Count tries and successes per broker in the block telemetry (option 1), so we can see whether it's worth it.
+
+**Risks to know about:**
+
+- **Site terms.** Every broker's terms forbid automated access, and answering their CAPTCHA by machine is the clearest breach of them in this plan. The likely result is a block or an ignored request, not a lawsuit, and in the US the legal risk for automated access to public pages fell after _Van Buren_ and _hiQ v. LinkedIn_. It isn't zero, and an open-source project that ships this is easier for brokers to notice and push back on.
+- **Claude may decline.** Anthropic's models are trained to be cautious about solving CAPTCHAs, so the built-in Claude agent may refuse or stop and report `blocked`. That's fine: it falls through to the person. A local model is the dependable path for the tries.
+- **Small payoff.** Most blocks on the 19 sites are likely fingerprint checks, not picture puzzles, so expect this to help on a minority of sites. Options 2 and 3 matter more.
 
 ### 11. Paid CAPTCHA-solving services (not recommended)
 
-Services like 2Captcha and CapSolver take the page or challenge and return a token, often by paying people per solve. They work well, but they send pages from a person's opt-out session to a third party, break the "data stays local" promise, and are banned by rule 3 already. Leave them out.
+Services like 2Captcha and CapSolver take the page or challenge and return a token, often by paying people per solve. They work well, but they send pages from a person's opt-out session to a third party, break the "data stays local" promise, and rule 3 still bans them. Leave them out.
 
 ### 12. Residential proxy pools (not recommended)
 
@@ -138,7 +152,7 @@ Unneeded for home installs, which already have a residential IP. Commercial pool
 1. **Measure** (option 1): tag every block with its vendor and kind, and re-run the 19 sites.
 2. **Stop looking like a bot** (options 2 and 3): real Chromium headed under Xvfb, a persistent profile per broker, pacing. Re-measure.
 3. **Go around search** (option 4): DROP tasks for California residents, email requests, and parent-company suppression, so fewer sites need a search at all.
-4. **Bring the person in** (option 5): the live-view handoff over Discord, with clearance reused for weeks.
+4. **Try, then bring the person in** (options 10 and 5): two tries at simple CAPTCHAs, then the handoff message with the puzzle's picture, and the live view over Discord, with clearance reused for weeks.
 5. **Host browser** (option 6) when the host helper is built.
 
 Steps 1 to 3 are small and could land in a week; step 4 is the one that makes the product reliable whatever the bot vendors do next.
