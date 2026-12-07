@@ -41,11 +41,13 @@ Each job names its playbook: [`scan.md`](agents/skills/scan.md) for scans, [`rec
 
 `pd next` returns `captcha` with each job: `tries` (2, or 0 when the household turned tries off) and `answeredBy`:
 
-- `local_model`: the household runs a local vision model. Take a screenshot of **only the puzzle** (the element, not the page), then `pd captcha ask --picture <file> --prompt "<the puzzle's instructions>"` (the `ask_captcha_model` tool). It answers with the characters, or square numbers counted left to right, top to bottom, from 1. Enter that.
-- `yourself`: no local model. Read the puzzle from your own screenshot and answer.
+Before your first try, take a screenshot of **only the puzzle** (`browser_take_screenshot` with the puzzle's element, never the whole page): it goes to the person on Discord, so it must not show their name or anything else from the page.
+
+- `local_model`: the household runs a local vision model. With that screenshot, run `pd captcha ask --picture <file> --prompt "<the puzzle's instructions>"` (the `ask_captcha_model` tool). It answers with the characters, or square numbers counted left to right, top to bottom, from 1. Enter that.
+- `yourself`: no local model. Read the puzzle from that screenshot and answer.
 - `nobody`: don't try; report `blocked` with the `captcha` block and no tries.
 
-Keep the first puzzle's screenshot. If both tries fail, or the puzzle isn't a kind you may try, report:
+Keep that first screenshot. If both tries fail, or the puzzle isn't a kind you may try, report:
 
 ```json
 {

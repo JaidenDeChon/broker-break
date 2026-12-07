@@ -4,8 +4,8 @@ import {
   blockedCaptcha,
   blockedTask,
   type CaptchaReport,
+  type CheckedCaptcha,
   captchaEvidence,
-  type checkCaptcha,
   isStale,
   refreshBlockedTask,
 } from "./captcha";
@@ -14,6 +14,7 @@ import type { Context } from "./context";
 import type { Tx } from "./db";
 import { broker, type ListingStatus, listing, removalRequest, scan, task } from "./db/schema";
 import { PdError } from "./errors";
+import { removeEvidence } from "./evidence";
 import { newId } from "./ids";
 import {
   addTask,
@@ -595,6 +596,7 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
     ctx,
     evidence,
     (stored) => {
+      let unused: string | undefined;
       ctx.db.transaction((tx) => {
         tx.update(scan).set({ finishedAt: stamp, result: report.result }).where(eq(scan.id, jobId)).run();
 
@@ -623,7 +625,8 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
             captcha,
             picture: stored.get(job.personId),
           });
-          if (t) outcome.tasks.push(t);
+          if (t.created) outcome.tasks.push(t.created);
+          unused = t.unusedPicture;
         }
 
         audit(tx, ctx.actor, "job.report", "scan", jobId, {
@@ -635,6 +638,7 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
           tasks: outcome.tasks.length,
         });
       });
+      if (unused) removeEvidence(ctx, unused);
       return { job: jobId, result: report.result, ...outcome };
     },
     opts,
@@ -650,14 +654,16 @@ function askToSearchByHand(
   personId: string,
   b: BrokerRow | undefined,
   stamp: string,
-  opts: { create: boolean; captcha?: ReturnType<typeof checkCaptcha>; picture?: string },
-): string | undefined {
-  if (!b) return undefined;
+  opts: { create: boolean; captcha?: CheckedCaptcha; picture?: string },
+): { created?: string; unusedPicture?: string } {
+  if (!b) return { unusedPicture: opts.picture };
   const fields = blockedTask(
     b.name,
     `${b.name} turned the agent away (a bot check or a login wall), so it couldn't look for this person there. Search the site yourself, then save the address of each listing that's them, or answer not listed. If you skip, the agent tries again in ${RETRY_AFTER_HOURS} hours.`,
     opts.captcha,
     opts.picture,
+    stamp,
+    opts.create ? "blocked" : "error",
   );
   const open = tx
     .select({ id: task.id })
@@ -665,12 +671,9 @@ function askToSearchByHand(
     .where(and(eq(task.kind, "search"), eq(task.personId, personId), eq(task.brokerSlug, b.slug), isNull(task.doneAt)))
     .get();
   // Tried again under this pipeline: the open task is up to date, so it isn't retried right away again.
-  if (open) {
-    refreshBlockedTask(tx, open.id, fields, stamp);
-    return undefined;
-  }
-  if (!opts.create) return undefined;
-  return addTask(tx, stamp, { kind: "search", personId, brokerSlug: b.slug, ...fields });
+  if (open) return { unusedPicture: refreshBlockedTask(tx, open.id, fields, stamp) };
+  if (!opts.create) return { unusedPicture: opts.picture };
+  return { created: addTask(tx, stamp, { kind: "search", personId, brokerSlug: b.slug, ...fields }) };
 }
 
 /** A person's own search of a site, checked before it's recorded. */

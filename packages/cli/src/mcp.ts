@@ -119,7 +119,7 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
           })
           .optional()
           .describe(
-            "scans and opt-outs with blocked: the CAPTCHA you couldn't pass. kind text, pick_images or other; prompt as the site worded it; tries are your answers in words; picture is a screenshot of only the first puzzle",
+            "scans and opt-outs with blocked: the CAPTCHA you couldn't pass. kind text, pick_images or other; prompt as the site worded it; tries are your answers in words; picture is a screenshot of only the first puzzle's element, never the page: it is sent to Discord",
           ),
       },
     },
@@ -139,14 +139,13 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
       },
     },
     async ({ picture, prompt }) => {
-      try {
-        const out = await askCaptchaModel(ctx, { picture, prompt });
-        return reply(() => out);
-      } catch (e) {
-        return reply(() => {
+      const out = await askCaptchaModel(ctx, { picture, prompt }).then(
+        (ok) => () => ok,
+        (e) => () => {
           throw e;
-        });
-      }
+        },
+      );
+      return reply(out);
     },
   );
 

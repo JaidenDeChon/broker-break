@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import {
   askCaptchaModel,
+  blockLadder,
   captchaPolicy,
   checkCaptcha,
   describeCaptcha,
@@ -101,6 +102,8 @@ describe("reported CAPTCHAs", () => {
     expect(text).toContain('FormCo showed a CAPTCHA: "Select all squares with crosswalks".');
     expect(text).toContain('The agent answered "squares 2, 5 and 7", and the site said that was wrong.');
     expect(text).toContain('tried a new puzzle with "squares 1 and 4"');
+    expect(text).not.toContain("show a picture"); // none was reported
+    expect(describeCaptcha("FormCo", { ...CAPTCHA, picture: "evidence/x.png.sealed" })).toContain("show a picture");
     expect(describeCaptcha("FormCo", { kind: "other", prompt: "Press and hold", tries: [] })).toMatch(/needs you/);
   });
 
@@ -199,6 +202,29 @@ describe("a newer unblocking pipeline", () => {
     expect(scanOf(day(0, 14)).job).toBeNull(); // not retried again until the usual wait
   });
 
+  test("a daily retry under the same pipeline doesn't post again, and drops its unused picture", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    reportJob(ctx, job.id, { result: "blocked", captcha: { ...CAPTCHA, picture: picture() } }, day(0));
+    const [t] = openTasks();
+    ctx.db
+      .insert(message)
+      .values({ id: "msg_first", taskId: t!.id, channel: "discord", externalId: "1", sentAt: day(0).toISOString() })
+      .run();
+    const evidenceDir = join(paths.dataDir, "evidence");
+    const files = () => readdirSync(evidenceDir, { recursive: true }).filter((f) => String(f).endsWith(".sealed"));
+    expect(files()).toHaveLength(1);
+    const again = scanOf(day(1, 13)).job as ScanJob;
+    reportJob(
+      ctx,
+      again.id,
+      { result: "blocked", captcha: { ...CAPTCHA, tries: ["squares 3"], picture: picture() } },
+      day(1, 13),
+    );
+    expect(openTasks()[0]!.notes).toContain('"squares 2, 5 and 7"'); // the first one stays
+    expect(ctx.db.select().from(message).where(eq(message.id, "msg_first")).get()!.supersededAt).toBeNull();
+    expect(files()).toHaveLength(1);
+  });
+
   test("a retried search that gets through closes the hand search", () => {
     const job = scanOf(day(0)).job as ScanJob;
     reportJob(ctx, job.id, { result: "blocked" }, day(0));
@@ -283,5 +309,45 @@ describe("the handoff on Discord", () => {
       attachments: [{ id: 0, filename: "captcha.png" }],
     });
     expect(form.get("files[0]")).toBeInstanceOf(Blob);
+  });
+});
+
+describe("the retry ladder on a card", () => {
+  test("shows each step: visit, two tries, the handoff, then the retry after an update", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    reportJob(ctx, job.id, { result: "blocked", captcha: CAPTCHA }, day(0));
+    const steps = openTasks()[0]!.ladder!;
+    expect(steps.map((s) => [s.step, s.state])).toEqual([
+      ["The agent visited the site", "done"],
+      ["CAPTCHA try 1", "done"],
+      ["CAPTCHA try 2", "done"],
+      ["Handed to you", "waiting"],
+      ["Tried again after an update", "later"],
+    ]);
+    expect(steps[1]!.detail).toBe('Answered "squares 2, 5 and 7"; the site said no.');
+
+    // An update comes, the retry is blocked again: the same card shows it.
+    ctx.db.update(task).set({ pipeline: 0 }).run();
+    const stored = openTasks()[0]!;
+    ctx.db
+      .update(task)
+      .set({ attempts: stored.attempts.map((a) => ({ ...a, pipeline: 0 })) })
+      .run();
+    const again = scanOf(day(0, 13)).job as ScanJob;
+    reportJob(ctx, again.id, { result: "blocked" }, day(0, 13));
+    const after = openTasks()[0]!.ladder!;
+    expect(after[0]!.detail).toBe("Turned away 2 times.");
+    expect(after[4]).toMatchObject({ state: "done", detail: "Still blocked." });
+  });
+
+  test("says why a try didn't happen, and isn't shown on other tasks", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    reportJob(ctx, job.id, { result: "blocked" }, day(0));
+    expect(openTasks()[0]!.ladder![1]!).toMatchObject({
+      state: "skipped",
+      detail: expect.stringContaining("bot check"),
+    });
+    const other = { kind: "review_match", createdAt: "", doneAt: null, decision: null, pipeline: null, attempts: [] };
+    expect(blockLadder(other)).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { audit, requirePerson } from "./audit";
-import { publicCaptcha } from "./captcha";
+import { blockLadder, publicCaptcha } from "./captcha";
 import type { Context } from "./context";
 import { listing, type TaskKind, task } from "./db/schema";
 import { answerDraft } from "./drafts";
@@ -21,7 +21,10 @@ export function listTasks(ctx: Context, opts: { all?: boolean; personId?: string
     opts.personId ? eq(task.personId, opts.personId) : undefined,
   );
   if (opts.guide) requirePerson(ctx.actor, "see the links in tasks");
-  type Row = Omit<typeof task.$inferSelect, "captcha"> & { captcha: ReturnType<typeof publicCaptcha> };
+  type Row = Omit<typeof task.$inferSelect, "captcha"> & {
+    captcha: ReturnType<typeof publicCaptcha>;
+    ladder: ReturnType<typeof blockLadder>;
+  };
   const rows: (ReturnType<typeof withDecisions<Row>>[number] & { guide?: TaskGuide })[] = withDecisions(
     ctx.db
       .select()
@@ -30,7 +33,7 @@ export function listTasks(ctx: Context, opts: { all?: boolean; personId?: string
       .orderBy(desc(task.createdAt))
       .all()
       // The picture's stored path stays on the server; screens fetch it by task.
-      .map(({ captcha, ...t }) => ({ ...t, captcha: publicCaptcha(captcha) })),
+      .map(({ captcha, ...t }) => ({ ...t, captcha: publicCaptcha(captcha), ladder: blockLadder(t) })),
   );
   if (!opts.guide) return rows;
   const open = rows.filter((t) => !t.doneAt);

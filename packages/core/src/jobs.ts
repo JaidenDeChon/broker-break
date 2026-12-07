@@ -106,8 +106,9 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     reason: "no legal name recorded; add one with --legal-name",
   }));
   const wants = (k: JobKind) => !opts.kind || opts.kind === k;
+  // With a job goes the household's CAPTCHA policy (AGENTS.md rule 3).
+  const issued = (job: Job) => ({ job, captcha: captchaPolicy(ctx), ...extras() });
   const extras = () => ({
-    captcha: captchaPolicy(ctx),
     ...(skipped.length ? { skipped } : {}),
     ...(synced ? { catalogSynced: true } : {}),
   });
@@ -116,22 +117,21 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     const o = dueOptOuts(ctx, opts, now, true);
     skipped.push(...o.skipped);
     const c = o.due[0];
-    if (c) return { job: issueOptOut(ctx, c, now, opts), ...extras() };
+    if (c) return issued(issueOptOut(ctx, c, now, opts));
   }
   if (wants("confirm")) {
     const c = dueConfirmations(ctx, opts, now)[0];
-    if (c) return { job: issueConfirm(ctx, c, now), ...extras() };
+    if (c) return issued(issueConfirm(ctx, c, now));
   }
   if (wants("recheck") || wants("scan")) {
     const c = dueScans(ctx, opts, now).find((s) => (s.purpose === "recheck" ? wants("recheck") : wants("scan")));
-    if (c) return { job: issueScan(ctx, c, now), ...extras() };
+    if (c) return issued(issueScan(ctx, c, now));
   }
   if (wants("discover") || wants("watch") || wants("draft")) {
     const c = dueWebJobs(ctx, opts, now).find((w) => wants(w.kind));
-    if (c) return { job: issueWebJob(ctx, c, now), ...extras() };
+    if (c) return issued(issueWebJob(ctx, c, now));
   }
-  const { captcha: _, ...rest } = extras();
-  return { job: null, reason: "Nothing is due.", ...rest };
+  return { job: null, reason: "Nothing is due.", ...extras() };
 }
 
 export type Report = ScanReport | OptOutReport | ConfirmReport | WatchReport | DraftReport;

@@ -231,7 +231,17 @@ export const task = sqliteTable("task", {
   captcha: text("captcha", { mode: "json" }).$type<TaskCaptcha>(),
   /** For a task made by a block: the UNBLOCK_PIPELINE it was blocked under. Older ones are retried. */
   pipeline: integer("pipeline"),
+  /** For a task made by a block: each time the agent was turned away, newest last. */
+  attempts: text("attempts", { mode: "json" }).$type<BlockAttempt[]>().notNull().default([]),
 });
+
+export interface BlockAttempt {
+  at: string;
+  pipeline: number;
+  result: "blocked" | "error";
+  /** The CAPTCHA's kind and the answers tried, when it was one. */
+  captcha?: { kind: TaskCaptcha["kind"]; tries: string[] };
+}
 
 export interface TaskCaptcha {
   kind: "text" | "pick_images" | "other";

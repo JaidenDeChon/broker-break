@@ -3,8 +3,8 @@ import { extname } from "node:path";
 import { and, eq, isNull } from "drizzle-orm";
 import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
-import type { Tx } from "./db";
-import { message, type TaskCaptcha, task } from "./db/schema";
+import type { Db, Tx } from "./db";
+import { type BlockAttempt, message, type TaskCaptcha, task } from "./db/schema";
 import { PdError } from "./errors";
 import { readEvidence } from "./evidence";
 import { deleteSetting, getSetting, setSetting } from "./settings";
@@ -55,8 +55,10 @@ const oneLine = (s: string) =>
     .trim()
     .slice(0, MAX_TEXT);
 
-/** Checks a reported CAPTCHA. Returns it cleaned, without the picture path. */
-export function checkCaptcha(c: unknown): Omit<TaskCaptcha, "picture"> & { picture?: string } {
+export type CheckedCaptcha = Omit<TaskCaptcha, "picture"> & { picture?: string };
+
+/** Checks a reported CAPTCHA. Returns it cleaned; `picture` is still the agent's file. */
+export function checkCaptcha(c: unknown): CheckedCaptcha {
   const r = c as Partial<CaptchaReport> | null;
   if (!r || typeof r !== "object") throw new PdError("invalid_report", "captcha is an object.");
   if (!(CAPTCHA_KINDS as readonly string[]).includes(r.kind as string)) {
@@ -95,7 +97,7 @@ export function blockedCaptcha(result: string, c: unknown) {
 }
 
 /** The CAPTCHA in plain English, for a task's notes and its message. */
-export function describeCaptcha(site: string, c: Omit<TaskCaptcha, "picture">): string {
+export function describeCaptcha(site: string, c: TaskCaptcha): string {
   const asked = `${site} showed a CAPTCHA: "${c.prompt}".`;
   const [first, second] = c.tries;
   if (!first) {
@@ -106,7 +108,8 @@ export function describeCaptcha(site: string, c: Omit<TaskCaptcha, "picture">): 
   const again = second
     ? ` It tried a new puzzle with "${second}", and that failed too.`
     : " It didn't get a second puzzle to try.";
-  return `${asked} The agent answered "${first}", and the site said that was wrong.${again} The dashboard and Discord show a picture of the first puzzle. It has expired, so open the site and do a new one yourself.`;
+  const picture = c.picture ? " The dashboard and Discord show a picture of the first puzzle." : "";
+  return `${asked} The agent answered "${first}", and the site said that was wrong.${again}${picture} That puzzle has expired, so open the site and do a new one yourself.`;
 }
 
 /**
@@ -116,40 +119,72 @@ export function describeCaptcha(site: string, c: Omit<TaskCaptcha, "picture">): 
 export function blockedTask(
   site: string,
   notes: string,
-  c: ReturnType<typeof checkCaptcha> | undefined,
+  c: CheckedCaptcha | undefined,
   storedPicture: string | undefined,
+  stamp: string,
+  result: BlockAttempt["result"] = "blocked",
 ) {
-  const { picture: _, ...rest } = c ?? { picture: undefined };
-  return {
-    notes: c ? `${describeCaptcha(site, c as Omit<TaskCaptcha, "picture">)} ${notes}` : notes,
-    captcha: c
-      ? ({
-          ...(rest as Omit<TaskCaptcha, "picture">),
-          ...(storedPicture ? { picture: storedPicture } : {}),
-        } as TaskCaptcha)
-      : null,
+  const captcha: TaskCaptcha | null = c
+    ? { kind: c.kind, prompt: c.prompt, tries: c.tries, ...(storedPicture ? { picture: storedPicture } : {}) }
+    : null;
+  const attempt: BlockAttempt = {
+    at: stamp,
     pipeline: UNBLOCK_PIPELINE,
+    result,
+    ...(c ? { captcha: { kind: c.kind, tries: c.tries } } : {}),
+  };
+  return {
+    notes: captcha ? `${describeCaptcha(site, captcha)} ${notes}` : notes,
+    captcha,
+    pipeline: UNBLOCK_PIPELINE,
+    attempts: [attempt],
   };
 }
+
+/** The attempts a task keeps: enough to tell the story, not a log. */
+const MAX_ATTEMPTS = 20;
+const withAttempt = (old: BlockAttempt[] | undefined, add: BlockAttempt[]) =>
+  [...(old ?? []), ...add].slice(-MAX_ATTEMPTS);
 
 /**
  * A task already open for a block, blocked again: it takes the newest CAPTCHA
  * and pipeline. When that changes what it says, its messages are marked
  * replaced so Discord and SMS post the new version.
  */
-export function refreshBlockedTask(tx: Tx, taskId: string, fields: ReturnType<typeof blockedTask>, stamp: string) {
-  const old = tx.select({ notes: task.notes }).from(task).where(eq(task.id, taskId)).get();
-  const changed = Boolean(fields.captcha) && old?.notes !== fields.notes;
+export function refreshBlockedTask(
+  tx: Tx,
+  taskId: string,
+  fields: ReturnType<typeof blockedTask>,
+  stamp: string,
+): string | undefined {
+  const old = tx
+    .select({ pipeline: task.pipeline, captcha: task.captcha, attempts: task.attempts })
+    .from(task)
+    .where(eq(task.id, taskId))
+    .get();
+  // Only a newer pipeline, or a first CAPTCHA, changes the card: a daily retry under the same one
+  // would otherwise post the person a new message every day.
+  const update = Boolean(fields.captcha) && (!old?.captcha || (old && isStale(old)));
+  const attempts = withAttempt(old?.attempts, fields.attempts);
   tx.update(task)
-    .set(fields.captcha ? fields : { pipeline: fields.pipeline })
+    .set(update ? { ...fields, attempts } : { pipeline: fields.pipeline, attempts })
     .where(eq(task.id, taskId))
     .run();
-  if (changed) {
+  if (update) {
     tx.update(message)
       .set({ supersededAt: stamp })
       .where(and(eq(message.taskId, taskId), isNull(message.supersededAt)))
       .run();
   }
+  // The picture nobody points at any more: the one replaced, or the new one that wasn't used.
+  return update ? old?.captcha?.picture : fields.captcha?.picture;
+}
+
+/** Marks a task tried under this pipeline (the try ended in an error) without changing what it says. */
+export function markCurrent(tx: Tx | Db, taskId: string, stamp: string) {
+  const old = tx.select({ attempts: task.attempts }).from(task).where(eq(task.id, taskId)).get();
+  const attempts = withAttempt(old?.attempts, [{ at: stamp, pipeline: UNBLOCK_PIPELINE, result: "error" }]);
+  tx.update(task).set({ pipeline: UNBLOCK_PIPELINE, attempts }).where(eq(task.id, taskId)).run();
 }
 
 /** Blocked under an older pipeline, so worth trying again now. */
@@ -173,7 +208,9 @@ export function captchaPicture(ctx: Context, t: { personId: string | null; captc
 export function taskCaptchaPicture(ctx: Context, taskId: string) {
   const t = ctx.db.select().from(task).where(eq(task.id, taskId)).get();
   if (!t) throw new PdError("task_not_found", `No task ${taskId}.`);
-  return captchaPicture(ctx, t);
+  const pic = captchaPicture(ctx, t);
+  audit(ctx.db, ctx.actor, "captcha.picture.view", "task", taskId);
+  return pic;
 }
 
 const IMAGE_TYPES: Record<string, string> = {
@@ -364,4 +401,92 @@ export async function askCaptchaModel(
   }
   audit(ctx.db, ctx.actor, "captcha.ask", "settings", MODEL_KEY, { model: m.model });
   return { answer, model: m.model };
+}
+
+/* The retry ladder ----------------------------------------------------------- */
+
+export interface LadderStep {
+  step: string;
+  /** done; skipped (didn't apply); waiting (on the person now); later (happens on its own when it can). */
+  state: "done" | "skipped" | "waiting" | "later";
+  detail: string;
+  at?: string;
+}
+
+type LadderTask = {
+  kind: string;
+  createdAt: string;
+  doneAt: string | null;
+  decision: string | null;
+  pipeline: number | null;
+  attempts: BlockAttempt[];
+};
+
+/** Tasks a block made: every hand search, and puzzle tasks from a blocked opt-out. */
+const fromBlock = (t: LadderTask) =>
+  t.kind === "search" || (t.kind === "captcha" && (t.pipeline !== null || t.attempts.length > 0));
+
+/**
+ * How far a blocked site has come along the steps for getting past it, for a
+ * task's card: the visit, the two CAPTCHA tries, the handoff, and the retry
+ * after a newer pipeline. Null for tasks no block made.
+ */
+export function blockLadder(t: LadderTask): LadderStep[] | null {
+  if (!fromBlock(t)) return null;
+  const blocked = t.attempts.filter((a) => a.result === "blocked");
+  const first = t.attempts[0];
+  const withCaptcha = [...t.attempts].reverse().find((a) => a.captcha);
+  const tries = withCaptcha?.captcha?.tries ?? [];
+  const noTry = !withCaptcha
+    ? "No picture puzzle to answer: a bot check or login wall the agent can't get past."
+    : withCaptcha.captcha!.kind === "other"
+      ? "A kind of CAPTCHA the agent doesn't try, like press-and-hold."
+      : "Tries were turned off in Settings > CAPTCHAs.";
+  const tryStep = (n: 0 | 1): LadderStep => {
+    const answer = tries[n];
+    if (answer)
+      return { step: `CAPTCHA try ${n + 1}`, state: "done", detail: `Answered "${answer}"; the site said no.` };
+    if (n === 1 && tries[0]) return { step: "CAPTCHA try 2", state: "skipped", detail: "No second puzzle came up." };
+    return { step: `CAPTCHA try ${n + 1}`, state: "skipped", detail: noTry };
+  };
+  const retried = t.attempts.find((a) => first && a.pipeline > first.pipeline);
+  const gotThrough = t.decision === "agent_searched" || t.decision === "retried";
+  const handoff: LadderStep = {
+    step: "Handed to you",
+    state: t.doneAt ? "done" : "waiting",
+    detail: t.doneAt
+      ? gotThrough
+        ? "Not needed in the end: the agent got through."
+        : "You answered it."
+      : "Waiting on you. The agent keeps trying on its own too.",
+    at: t.createdAt,
+  };
+  return [
+    {
+      step: "The agent visited the site",
+      state: "done",
+      detail:
+        blocked.length > 1
+          ? `Turned away ${blocked.length} times.`
+          : first
+            ? "Turned away."
+            : "Turned away, before Broker Break kept a record of each try.",
+      at: first?.at ?? t.createdAt,
+    },
+    tryStep(0),
+    tryStep(1),
+    handoff,
+    retried || gotThrough
+      ? {
+          step: "Tried again after an update",
+          state: "done",
+          detail: gotThrough ? "Got through." : "Still blocked.",
+          ...(retried ? { at: retried.at } : t.doneAt ? { at: t.doneAt } : {}),
+        }
+      : {
+          step: "Tried again after an update",
+          state: "later",
+          detail: "Happens on its own when Broker Break gets a better way past blocks.",
+        },
+  ];
 }

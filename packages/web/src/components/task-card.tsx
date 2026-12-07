@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { api, type Task, useChange } from "../lib/api";
 import { useNames } from "../lib/people";
 import { humanize, shortDate } from "../lib/utils";
+import { BlockLadder } from "./block-ladder";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { FormError, Label, Textarea, useFieldError } from "./ui/form";
@@ -77,10 +78,11 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
           </figcaption>
         </figure>
       ) : null}
+      {task.ladder ? <BlockLadder steps={task.ladder} /> : null}
       {task.doneAt ? (
         <p className="text-sm text-muted-foreground">
           {task.decision === "retried"
-            ? `The agent tried again with a newer way past the block on ${shortDate(task.doneAt)}.`
+            ? `The agent tried again with a newer way past the block on ${shortDate(task.doneAt)}. If you had already done it by hand, nothing more is needed.`
             : `Answered ${task.decision ? humanize(task.decision).toLowerCase() : "done"} on ${shortDate(task.doneAt)}.`}
         </p>
       ) : (

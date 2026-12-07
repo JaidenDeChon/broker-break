@@ -2,19 +2,13 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { join } from "node:path";
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { audit } from "./audit";
-import {
-  blockedCaptcha,
-  blockedTask,
-  type CaptchaReport,
-  captchaEvidence,
-  isStale,
-  refreshBlockedTask,
-} from "./captcha";
+import { blockedCaptcha, blockedTask, type CaptchaReport, captchaEvidence, isStale, markCurrent } from "./captcha";
 import { type BrokerEntry, coversJurisdiction } from "./catalog/schema";
 import { LOCAL_DRAFT_VERSION } from "./catalog/sync";
 import type { Context } from "./context";
-import type { Tx } from "./db";
+import type { Db, Tx } from "./db";
 import {
+  type BlockAttempt,
   broker,
   type ListingStatus,
   listing,
@@ -235,7 +229,11 @@ export function dueOptOuts(
 
       const human = personOnlyStep(entry);
       if (human) {
-        if (queue) queueHumanStep(ctx, target, b, human, stamp);
+        if (queue) {
+          // A retried block that now needs a person another way: the old puzzle task goes.
+          settleStaleBlocks(ctx.db, target, null, stamp);
+          queueHumanStep(ctx, target, b, human, stamp);
+        }
         continue;
       }
       if (needsId(entry)) {
@@ -247,7 +245,10 @@ export function dueOptOuts(
           .get();
         if (answer?.decision === "no") continue;
         if (!autoSendId && answer?.decision !== "yes") {
-          if (queue) askToSendId(ctx, target, b, l, hasId, stamp);
+          if (queue) {
+            settleStaleBlocks(ctx.db, target, null, stamp);
+            askToSendId(ctx, target, b, l, hasId, stamp);
+          }
           continue;
         }
         if (!hasId) {
@@ -549,7 +550,7 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
     ],
     (stored) => {
       ctx.db.transaction((tx) => {
-        settleStaleBlocks(tx, target, jobId, report.result, stamp);
+        const earlier = settleStaleBlocks(tx, target, report.result, stamp);
         tx.update(removalRequest)
           .set({
             finishedAt: stamp,
@@ -570,6 +571,11 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
         }
         if (report.result === "needs_human" || report.result === "blocked") {
           const step: HumanStep = report.result === "blocked" ? "captcha" : report.step!;
+          // Blocked again after a retry: the new card keeps the story of the old one.
+          const blockedAgain = (site: string, notes: string, at: string) => {
+            const f = blockedTask(site, notes, captcha, stored.get(req.personId), at);
+            return { ...f, attempts: [...earlier, ...f.attempts] };
+          };
           setListingStatus(tx, req.listingId, "needs_human", stamp);
           const notes = `${b.name}'s opt-out stopped at a step only a person can do (${step}). Finish it at ${where}, then mark this task done, or skip it.`;
           tasks.push(
@@ -577,9 +583,7 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
               kind: step,
               ...target,
               requestId: jobId,
-              ...(report.result === "blocked"
-                ? blockedTask(b.name, notes, captcha, stored.get(req.personId))
-                : { notes }),
+              ...(report.result === "blocked" ? blockedAgain(b.name, notes, stamp) : { notes }),
             }),
           );
         }
@@ -604,16 +608,18 @@ const blockedBy = (requests: (typeof removalRequest.$inferSelect)[], id: string 
  * CAPTCHA task is closed now that there's a newer answer. After an error the
  * task stays, marked current, so it isn't retried right away again.
  */
-function settleStaleBlocks(tx: Tx, target: Target, jobId: string, result: string, stamp: string) {
+function settleStaleBlocks(tx: Tx | Db, target: Target, result: string | null, stamp: string): BlockAttempt[] {
   const stale = tx
-    .select({ id: task.id, pipeline: task.pipeline })
+    .select({ id: task.id, pipeline: task.pipeline, attempts: task.attempts })
     .from(task)
-    .where(and(sameTaskTarget(target), eq(task.kind, "captcha"), isNull(task.doneAt), ne(task.requestId, jobId)))
-    .all();
+    .where(and(sameTaskTarget(target), eq(task.kind, "captcha"), isNull(task.doneAt)))
+    .all()
+    .filter(isStale);
   for (const t of stale) {
-    if (result === "error") refreshBlockedTask(tx, t.id, blockedTask("", "", undefined, undefined), stamp);
+    if (result === "error") markCurrent(tx, t.id, stamp);
     else tx.update(task).set({ doneAt: stamp, decision: "retried" }).where(eq(task.id, t.id)).run();
   }
+  return result === "error" ? [] : stale.flatMap((t) => t.attempts);
 }
 
 /**
