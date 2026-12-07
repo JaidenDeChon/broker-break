@@ -4,7 +4,7 @@ This guide covers installing Broker Break, adding the people it protects, and th
 
 Broker Break runs on your own computer in Docker, and the data stays there, encrypted. There's no Broker Break account or server. What does leave your computer:
 
-- **The agent's work goes to the AI you choose**: Claude, ChatGPT, Gemini, another provider, or a model on your own computer, in which case it stays there. For each job the AI sees the details that one site's search or form needs (for example a name and city), and the pages the agent visits. A cloud AI processes that under your account's terms with it. [Let the agent work](#let-the-agent-work) lists who sees what for each choice.
+- **The agent's work goes to the AI you choose**: Claude, ChatGPT, Gemini, another provider, or a model on your own computer, in which case it stays there. For each job the AI sees the details that one site's search or form needs (for example a name and city), and the pages the agent visits. A cloud AI processes that under your account's terms with it. [Let the agent work](#let-the-agent-work) lists who sees what for each choice. **Your chosen AI will see the full details of every person whose information it works to delete from the internet**, so if you don't want OpenAI, Anthropic or others to have that data, a good local model is recommended whenever possible.
 - **The agent's browser visits data broker sites**, which see what's typed into their forms, as they would if you did it yourself.
 - **Discord messages**, if you set them up, include a person's display name and the site, never their details.
 - **Your opt-out inbox** is read over IMAP, if you set that up.
@@ -179,7 +179,7 @@ Nineteen states have a consumer privacy law in effect: California, Colorado, Con
 
 Nevada has no full privacy law, but its residents can tell a data broker not to sell their information (NRS 603A.346), so their opt-outs at people search and other data broker sites cite that. It doesn't reach other kinds of site, like face search or genealogy sites, and showing a listing usually isn't a "sale" under it, so expect less from it than from a full privacy law. Oklahoma and Louisiana (January 2027), Alabama (May 2027) and Vermont (January 2028) have laws on the way; they'll be added as each takes effect.
 
-In every other state, as in Arizona, brokers don't have to remove anyone. Most do when asked under their own published policy, and that's what the app asks for.
+In every other state, brokers don't have to remove anyone. Most do when asked under their own published policy, and that's what the app asks for.
 
 ### California
 

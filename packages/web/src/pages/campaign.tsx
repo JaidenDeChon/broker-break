@@ -183,9 +183,11 @@ function IdentifierInputs({
   );
 }
 
+const DEFAULT_STATE = "AZ";
+
 function AddPerson({ jurisdictions }: { jurisdictions: Jurisdiction[] }) {
   const [name, setName] = useState("");
-  const [state, setState] = useState("AZ");
+  const [state, setState] = useState(DEFAULT_STATE);
   const [consent, setConsent] = useState(false);
   const [optOutEmail, setOptOutEmail] = useState("");
   const [rows, setRows] = useState<{ kind: IdentifierKind; value: string }[]>([
@@ -193,6 +195,9 @@ function AddPerson({ jurisdictions }: { jurisdictions: Jurisdiction[] }) {
     { kind: "city", value: "" },
   ]);
   const add = useChange((body: unknown) => api("/people", { method: "POST", body }));
+  // Once anything is filled in, the button reads as saving that work rather than starting a new person.
+  const edited =
+    name !== "" || state !== DEFAULT_STATE || consent || optOutEmail !== "" || rows.some((r) => r.value !== "");
   const submit = (e: FormEvent) => {
     e.preventDefault();
     add.mutate(
@@ -261,7 +266,7 @@ function AddPerson({ jurisdictions }: { jurisdictions: Jurisdiction[] }) {
       </div>
       <FormError error={add.error} />
       <Button type="submit" className="self-start" disabled={add.isPending}>
-        Add person
+        {edited ? "Save" : "Add person"}
       </Button>
     </form>
   );
