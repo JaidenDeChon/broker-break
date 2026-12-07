@@ -189,6 +189,8 @@ describe("dashboard API", () => {
     // Sign in from another browser with just the passkey.
     const other = client();
     expect((await other.json("GET", "/api/session")).hasPasskeys).toBe(true);
+    // Only passkeys made at this host name can sign in here.
+    expect((await other.json("GET", "/api/session", undefined, { Host: "127.0.0.1:4321" })).hasPasskeys).toBe(false);
     const signIn = await other.json("POST", "/api/passkey/options", {}, origin);
     const res = await other.call("POST", "/api/passkey/login", { response: await key.signIn(signIn) }, origin);
     expect(res.status).toBe(200);
@@ -205,6 +207,15 @@ describe("dashboard API", () => {
     expect((await c.call("DELETE", `/api/passkeys/${key.credentialId}`)).status).toBe(200);
     expect((await other.call("GET", "/api/people")).status).toBe(401);
     expect((await c.call("GET", "/api/people")).status).toBe(200);
+
+    // A new password removes every passkey, so whoever knew the old one is out.
+    const second = new SoftPasskey();
+    const opts2 = await c.json("POST", "/api/passkeys/options", { password: "correct horse battery" }, origin);
+    await c.call("POST", "/api/passkeys", { name: "Phone", response: await second.register(opts2) }, origin);
+    expect(await c.json("GET", "/api/passkeys")).toHaveLength(1);
+    await setPassword({ ...ctx, actor: "cli" }, "a brand new password");
+    await c.call("POST", "/api/login", { password: "a brand new password" });
+    expect(await c.json("GET", "/api/passkeys")).toEqual([]);
   });
 
   test("passkeys refuse other origins, IP addresses, unverified users and unknown keys", async () => {

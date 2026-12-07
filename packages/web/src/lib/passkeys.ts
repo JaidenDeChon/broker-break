@@ -6,8 +6,8 @@ import { api } from "./api";
  * each answer; this only hands them to the browser's passkey prompt.
  */
 
-/** Browsers only offer passkeys at a name (localhost), never at an IP address like 127.0.0.1. */
-export const passkeysWork = () => browserSupportsWebAuthn() && !/^(\d+\.){3}\d+$|^\[/.test(location.hostname);
+/** The server explains the rest, like passkeys not working at an IP address. */
+export const passkeysWork = browserSupportsWebAuthn;
 
 /** The browser's own errors, in plain words. A cancelled prompt isn't worth more than a nudge. */
 function friendly(e: unknown): Error {

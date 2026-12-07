@@ -59,7 +59,8 @@ export function PasskeysCard() {
         <CardTitle>Signing in</CardTitle>
         <CardDescription>
           Sign in with a passkey (your fingerprint, face or device PIN) instead of typing the password. The password
-          always still works, and is changed with pd dashboard password, which signs out every browser.
+          always still works. It's changed with pd dashboard password, which signs out every browser and removes every
+          passkey.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4 text-sm">
@@ -93,10 +94,7 @@ export function PasskeysCard() {
         ) : null}
         <FormError error={list.error ?? remove.error} />
         {!passkeysWork() ? (
-          <p className="text-muted-foreground">
-            This browser can't add a passkey here. Passkeys need the dashboard opened at a name like localhost, not an
-            IP address like 127.0.0.1.
-          </p>
+          <p className="text-muted-foreground">This browser can't use passkeys.</p>
         ) : adding ? (
           <AddPasskey onDone={() => setAdding(false)} />
         ) : (

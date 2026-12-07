@@ -28,6 +28,7 @@ const CHALLENGE_MS = 5 * 60_000;
 /** Sign-in challenges are asked for without a session, so only so many are kept. */
 const MAX_LOGIN_CHALLENGES = 50;
 const MAX_PASSKEYS = 20;
+export const MAX_NAME = 60;
 const IP_HOST = /^(\d{1,3}(\.\d{1,3}){3}|\[.*\])$/;
 
 export interface StoredPasskey {
@@ -49,12 +50,31 @@ export type PasskeyInfo = Pick<StoredPasskey, "id" | "name" | "rpId" | "createdA
 const stored = (ctx: Context) => getSetting<StoredPasskey[]>(ctx.db, PASSKEYS_KEY) ?? [];
 const save = (ctx: Context, list: StoredPasskey[]) => setSetting(ctx.db, PASSKEYS_KEY, list);
 
+const toInfo = ({ id, name, rpId, createdAt, lastUsedAt }: StoredPasskey): PasskeyInfo => ({
+  id,
+  name,
+  rpId,
+  createdAt,
+  lastUsedAt,
+});
+
 export const hasPasskey = (ctx: Context, id: string) => stored(ctx).some((p) => p.id === id);
-export const passkeyCount = (ctx: Context) => stored(ctx).length;
+/** Whether a passkey made at this host name exists: only those can sign in here. */
+export const hasPasskeyAt = (ctx: Context, rpId: string) => stored(ctx).some((p) => p.rpId === rpId);
+export const listPasskeys = (ctx: Context): PasskeyInfo[] => stored(ctx).map(toInfo);
 
-export const listPasskeys = (ctx: Context): PasskeyInfo[] =>
-  stored(ctx).map(({ id, name, rpId, createdAt, lastUsedAt }) => ({ id, name, rpId, createdAt, lastUsedAt }));
+/**
+ * A new password removes every passkey: whoever knew the old one may have
+ * added their own, and a password change is how a household takes the
+ * dashboard back.
+ */
+export function clearPasskeys(ctx: Context) {
+  if (!stored(ctx).length) return;
+  save(ctx, []);
+  audit(ctx.db, ctx.actor, "dashboard.passkeys_cleared", "settings", PASSKEYS_KEY);
+}
 
+/** Needs only a session, like everything else a signed-in browser can do. */
 export function removePasskey(ctx: Context, id: string) {
   const list = stored(ctx);
   if (!list.some((p) => p.id === id)) throw new PdError("passkey_not_found", "That passkey isn't on this dashboard.");
@@ -122,6 +142,7 @@ export class Passkeys {
     if (list.length >= MAX_PASSKEYS) {
       throw new PdError("too_many_passkeys", `This dashboard already has ${MAX_PASSKEYS} passkeys. Remove one first.`);
     }
+    for (const [s, p] of this.#registering) if (p.expires < now) this.#registering.delete(s);
     const options = await generateRegistrationOptions({
       rpName: "Broker Break",
       rpID: rp.rpId,
@@ -164,7 +185,7 @@ export class Passkeys {
       publicKey: Buffer.from(credential.publicKey).toString("base64url"),
       counter: credential.counter,
       transports: credential.transports,
-      name: name.trim().slice(0, 60) || "Passkey",
+      name: name.trim().slice(0, MAX_NAME) || "Passkey",
       rpId: rp.rpId,
       createdAt: new Date(now).toISOString(),
       lastUsedAt: null,
@@ -174,8 +195,7 @@ export class Passkeys {
     if (list.some((p) => p.id === passkey.id)) throw new PdError("passkey_exists", "That passkey is already added.");
     save(this.ctx, [...list, passkey]);
     audit(this.ctx.db, this.ctx.actor, "dashboard.passkey_added", "settings", PASSKEYS_KEY, { passkey: passkey.id });
-    const { publicKey: _, counter: __, transports: ___, ...info } = passkey;
-    return info;
+    return toInfo(passkey);
   }
 
   /** Starts a passkey sign-in. Any passkey made at this name may answer. */
@@ -200,7 +220,8 @@ export class Passkeys {
       throw new PdError("passkey_failed", "That passkey didn't work here. Use the password instead.");
     };
     const passkey = stored(this.ctx).find((p) => p.id === response.id && p.rpId === rp.rpId);
-    if (!passkey) return fail();
+    // A key this dashboard never saw isn't a guess at anything, so it isn't logged.
+    if (!passkey) throw new PdError("passkey_failed", "That passkey didn't work here. Use the password instead.");
     const result = await verifyAuthenticationResponse({
       response,
       // The challenge is used up whether or not the rest checks out.

@@ -49,7 +49,15 @@ import { serveStatic } from "hono/bun";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
-import { listPasskeys, Passkeys, passkeyCount, type RelyingParty, relyingParty, removePasskey } from "./passkeys";
+import {
+  hasPasskeyAt,
+  listPasskeys,
+  MAX_NAME,
+  Passkeys,
+  type RelyingParty,
+  relyingParty,
+  removePasskey,
+} from "./passkeys";
 import { lastTick } from "./scheduler";
 
 /**
@@ -82,10 +90,15 @@ const Credential = z.looseObject({
   id: z.string().max(1024),
   rawId: z.string().max(1024),
   type: z.literal("public-key"),
-  response: z.looseObject({ clientDataJSON: z.string().max(16_384) }),
+  response: z.looseObject({
+    clientDataJSON: z.string().max(16_384),
+    attestationObject: z.string().max(65_536).optional(),
+    authenticatorData: z.string().max(16_384).optional(),
+    signature: z.string().max(1024).optional(),
+  }),
 });
 const PasskeyLoginBody = z.object({ response: Credential });
-const NewPasskeyBody = z.object({ name: z.string().max(200), response: Credential });
+const NewPasskeyBody = z.object({ name: z.string().max(MAX_NAME), response: Credential });
 const IdentifierBody = z.object({ kind: z.string(), value: z.string(), current: z.boolean().optional() });
 const NewPersonBody = z.object({
   displayName: z.string(),
@@ -183,7 +196,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     c.json({
       signedIn: sessions.valid(getCookie(c, SESSION_COOKIE)),
       needsPassword: !hasPassword(ctx),
-      hasPasskeys: passkeyCount(ctx) > 0,
+      hasPasskeys: hasPasskeyAt(ctx, (c.req.header("host") ?? "").replace(/:\d+$/, "").toLowerCase()),
     }),
   );
   // First run only: set the password from the dashboard. Afterward it's changed with pd.

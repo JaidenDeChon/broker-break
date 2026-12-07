@@ -1,5 +1,5 @@
 import { audit, type Context, getSetting, PdError, setSetting } from "@broker-break/core";
-import { hasPasskey } from "./passkeys";
+import { clearPasskeys, hasPasskey } from "./passkeys";
 
 /**
  * Dashboard login: one household password, hashed with Argon2id. Sessions
@@ -19,11 +19,15 @@ function checkStrength(password: string) {
   if (password.length < 10) throw new PdError("weak_password", "Use at least 10 characters.");
 }
 
-/** Sets or changes the password (pd dashboard password). Sessions from the old password stop working. */
+/**
+ * Sets or changes the password (pd dashboard password). Sessions from the old
+ * password stop working, and passkeys are removed (see clearPasskeys).
+ */
 export async function setPassword(ctx: Context, password: string) {
   checkStrength(password);
   const hash = await Bun.password.hash(password, { algorithm: "argon2id" });
   setSetting(ctx.db, HASH_KEY, hash);
+  clearPasskeys(ctx);
   audit(ctx.db, ctx.actor, "dashboard.password", "settings", HASH_KEY);
 }
 
