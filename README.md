@@ -21,7 +21,7 @@ git clone https://github.com/JaidenDeChon/broker-break.git && cd broker-break
 ./install.sh
 ```
 
-On Windows, run `.\install.ps1` in PowerShell instead (if scripts are blocked, run `Set-ExecutionPolicy -Scope Process Bypass` first). The installer checks Docker, asks where to keep the data, creates the vault key and shows its recovery code once (save it in a password manager), starts the app, and opens the dashboard at http://localhost:4321. It's safe to run again, and it's how you update after `git pull`.
+On Windows, run `.\install.ps1` in PowerShell instead (if scripts are blocked, run `Set-ExecutionPolicy -Scope Process Bypass` first). The installer checks Docker, asks where to keep the data, creates the vault key and shows its recovery code once (save it in a password manager), starts the app, and opens the dashboard at http://localhost:4321. It's safe to run again, and it's how you update after `git pull`. With [Bun](https://bun.sh) or Node.js installed, `bun run app:install` runs the right installer on any system, and `bun run app:update` pulls and reinstalls in one step (`npm run` works too; put `--` before installer options, as in `npm run app:install -- --yes`).
 
 The [user guide](docs/guide.md) covers adding people, choosing the agent's AI, opt-out email aliases and confirmation emails, Discord messages, a redacted ID, backups and troubleshooting.
 
