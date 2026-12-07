@@ -20,7 +20,7 @@ export function Sheet({
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px] data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in" />
-        <Dialog.Content className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l bg-card shadow-lg data-[state=closed]:animate-slide-out data-[state=open]:animate-slide-in sm:rounded-l-2xl">
+        <Dialog.Content className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l bg-card shadow-lg data-[state=closed]:animate-slide-out data-[state=open]:animate-slide-in sm:rounded-l-xl">
           <div className="flex items-start justify-between gap-4 border-b p-4">
             <div>
               <Dialog.Title className="text-lg font-semibold tracking-tight">{title}</Dialog.Title>
@@ -30,7 +30,7 @@ export function Sheet({
                 <Dialog.Description className="sr-only">Details</Dialog.Description>
               )}
             </div>
-            <Dialog.Close className="rounded-lg p-1 transition-colors hover:bg-muted" aria-label="Close">
+            <Dialog.Close className="rounded-md p-1 transition-colors hover:bg-muted" aria-label="Close">
               <X className="size-5" />
             </Dialog.Close>
           </div>
