@@ -5,7 +5,7 @@ import { useNames } from "../lib/people";
 import { humanize, shortDate } from "../lib/utils";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { FormError, Label, Textarea } from "./ui/form";
+import { FormError, Label, Textarea, useFieldError } from "./ui/form";
 
 const KIND_LABEL: Record<Task["kind"], string> = {
   review_match: "Is this them?",
@@ -45,6 +45,7 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
   const done = useChange((vars: { decision: string; urls?: string[] }) =>
     api(`/tasks/${task.id}/done`, { method: "POST", body: vars }),
   );
+  const { errorId, invalid } = useFieldError(done.error);
   const b = broker(task.brokerSlug);
   const guide = task.guide;
   const takesUrls = Boolean(guide?.takesListingUrls);
@@ -102,6 +103,7 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
               <Label htmlFor={urlsId}>Listings that are this person, one address per line</Label>
               <Textarea
                 id={urlsId}
+                {...invalid("urls")}
                 value={urls}
                 onChange={(e) => setUrls(e.target.value)}
                 placeholder={b ? `https://${b.domain}/...` : "https://..."}
@@ -137,7 +139,7 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
           </div>
         </>
       )}
-      <FormError error={done.error} />
+      <FormError id={errorId} error={done.error} />
     </article>
   );
 }

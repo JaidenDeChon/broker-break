@@ -16,7 +16,7 @@ const LOCKOUT_MS = 60_000;
 export const hasPassword = (ctx: Context) => Boolean(getSetting<string>(ctx.db, HASH_KEY));
 
 function checkStrength(password: string) {
-  if (password.length < 10) throw new PdError("weak_password", "Use at least 10 characters.");
+  if (password.length < 10) throw new PdError("weak_password", "Use at least 10 characters.", { field: "password" });
 }
 
 /**
@@ -109,7 +109,7 @@ export class Sessions {
         this.#lockedUntil = Math.max(now, Date.now()) + LOCKOUT_MS;
       }
       audit(this.ctx.db, "dashboard", "dashboard.login_failed", "session", null);
-      throw new PdError("bad_password", "That password isn't right.");
+      throw new PdError("bad_password", "That password isn't right.", { field: "password" });
     }
     this.#failures = 0;
     return hash;

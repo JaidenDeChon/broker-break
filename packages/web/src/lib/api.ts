@@ -46,10 +46,15 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** The request body key the error is about, like "host" or "identifiers.2", when there is one. */
+    readonly field?: string,
   ) {
     super(message);
   }
 }
+
+/** The same error, about another field: a form re-aims an error at the control on screen. */
+export const withField = (e: ApiError, field: string) => new ApiError(e.status, e.code, e.message, field);
 
 export async function api<T>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
   const method = opts.method ?? "GET";
@@ -66,7 +71,12 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error?.code ?? "http_error", data?.error?.message ?? res.statusText);
+    throw new ApiError(
+      res.status,
+      data?.error?.code ?? "http_error",
+      data?.error?.message ?? res.statusText,
+      typeof data?.error?.field === "string" ? data.error.field : undefined,
+    );
   }
   return data as T;
 }
@@ -108,7 +118,8 @@ export function useChange<V, T = unknown>(fn: (vars: V) => Promise<T>) {
   const client = useQueryClient();
   return useMutation<T, ApiError, V>({
     mutationFn: fn,
-    onSuccess: () => client.invalidateQueries({ queryKey: ["api"] }),
+    // Settled, not only on success: a change that failed partway (several requests) may have saved some.
+    onSettled: () => client.invalidateQueries({ queryKey: ["api"] }),
   });
 }
 

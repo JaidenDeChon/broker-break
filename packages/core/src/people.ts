@@ -12,7 +12,7 @@ import {
   settings,
   task,
 } from "./db/schema";
-import { PdError } from "./errors";
+import { forField, PdError } from "./errors";
 import { readEvidence, removeEvidence, removeEvidenceFor, storeEvidence, storeEvidenceBytes } from "./evidence";
 import { newId } from "./ids";
 import { requireEnabledJurisdiction } from "./jurisdictions";
@@ -79,9 +79,12 @@ export function parseIdentifierKind(kind: string): IdentifierKind {
 
 export function addPerson(ctx: Context, input: NewPerson) {
   const displayName = input.displayName.trim();
-  if (!displayName) throw new PdError("invalid_person", "A person needs a display name.");
+  if (!displayName) throw new PdError("invalid_person", "A person needs a display name.", { field: "displayName" });
   const jurisdiction = requireEnabledJurisdiction(input.jurisdiction);
-  const identifiers = (input.identifiers ?? []).map((i) => ({ ...i, value: normalizeIdentifier(i.kind, i.value) }));
+  const identifiers = (input.identifiers ?? []).map((i, n) => ({
+    ...i,
+    value: forField(`identifiers.${n}`, () => normalizeIdentifier(i.kind, i.value)),
+  }));
   const id = newId("per");
   const now = new Date().toISOString();
 
@@ -194,7 +197,9 @@ export function editPerson(
 
   const update: Partial<typeof person.$inferInsert> = { updatedAt: new Date().toISOString() };
   if (changes.displayName !== undefined) {
-    if (!changes.displayName.trim()) throw new PdError("invalid_person", "A person needs a display name.");
+    if (!changes.displayName.trim()) {
+      throw new PdError("invalid_person", "A person needs a display name.", { field: "displayName" });
+    }
     update.displayNameSealed = ctx.vault.seal(changes.displayName.trim(), CTX.displayName);
   }
   if (changes.jurisdiction !== undefined) update.jurisdiction = requireEnabledJurisdiction(changes.jurisdiction);
@@ -222,7 +227,7 @@ export function editPerson(
 
 export function addIdentifier(ctx: Context, personId: string, input: IdentifierInput) {
   getPerson(ctx, personId, { reveal: false });
-  const value = normalizeIdentifier(input.kind, input.value);
+  const value = forField("value", () => normalizeIdentifier(input.kind, input.value));
   const id = newId("idf");
   ctx.db
     .insert(identifier)
@@ -294,9 +299,12 @@ export function getOptOutEmail(ctx: Context, personId: string): string | undefin
   return sealed ? ctx.vault.open(sealed, CTX.optOutEmail) : undefined;
 }
 
+/** The opt-out address as it's stored, or an error naming the optOutEmail field. */
+export const checkOptOutEmail = (email: string) => forField("optOutEmail", () => normalizeIdentifier("email", email));
+
 export function setOptOutEmail(ctx: Context, personId: string, email: string) {
   getPerson(ctx, personId, { reveal: false });
-  const value = normalizeIdentifier("email", email);
+  const value = checkOptOutEmail(email);
   setSetting(ctx.db, OPT_OUT_EMAIL_KEY, ctx.vault.seal(value, CTX.optOutEmail), personId);
   audit(ctx.db, ctx.actor, "person.optout_email", "person", personId);
 }
@@ -415,12 +423,13 @@ export const hasMailbox = (ctx: Context, personId: string) => Boolean(getSetting
 
 export function setMailbox(ctx: Context, personId: string, mailbox: Mailbox) {
   getPerson(ctx, personId, { reveal: false });
-  if (!/^[a-z0-9.-]+$/i.test(mailbox.host)) throw new PdError("invalid_mailbox", "The IMAP host should be a hostname.");
+  const bad = (field: keyof Mailbox, message: string) => new PdError("invalid_mailbox", message, { field });
+  if (!/^[a-z0-9.-]+$/i.test(mailbox.host)) throw bad("host", "The IMAP host should be a hostname.");
   if (!Number.isInteger(mailbox.port) || mailbox.port < 1 || mailbox.port > 65535) {
-    throw new PdError("invalid_mailbox", "The IMAP port should be a number like 993.");
+    throw bad("port", "The IMAP port should be a number like 993.");
   }
-  if (!mailbox.user || !mailbox.password)
-    throw new PdError("invalid_mailbox", "The mailbox needs a user and a password.");
+  if (!mailbox.user) throw bad("user", "The mailbox needs a user name.");
+  if (!mailbox.password) throw bad("password", "The mailbox needs a password.");
   setSetting(ctx.db, MAILBOX_KEY, ctx.vault.seal(JSON.stringify(mailbox), CTX.mailbox), personId);
   audit(ctx.db, ctx.actor, "person.mailbox.set", "person", personId, { host: mailbox.host });
   return { personId, hasMailbox: true };

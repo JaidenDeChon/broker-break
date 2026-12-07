@@ -253,6 +253,43 @@ describe("dashboard API", () => {
     expect(await c.json("GET", "/api/passkeys")).toEqual([]);
   });
 
+  test("a form error names the field it's about", async () => {
+    const c = client();
+    expect((await c.json("POST", "/api/setup", { password: "short" })).error).toMatchObject({
+      code: "weak_password",
+      field: "password",
+    });
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const add = (body: object) =>
+      c.json("POST", "/api/people", { displayName: "Jane", jurisdiction: "AZ", consent: true, ...body });
+    expect((await add({ displayName: " " })).error.field).toBe("displayName");
+    const second = await add({
+      identifiers: [
+        { kind: "name", value: "Jane Doe" },
+        { kind: "city", value: "Tempe" },
+      ],
+    });
+    expect(second.error).toMatchObject({ code: "invalid_identifier", field: "identifiers.1" });
+    // A bad opt-out address is caught before the person is added, not after.
+    expect((await add({ optOutEmail: "not-an-email" })).error.field).toBe("optOutEmail");
+    expect(await c.json("GET", "/api/people")).toEqual([]);
+
+    const p = await add({});
+    expect((await c.json("POST", `/api/people/${p.id}/identifiers`, { kind: "phone", value: "12" })).error.field).toBe(
+      "value",
+    );
+    const box = { host: "imap.example.com", port: 993, user: "jane", password: "", secure: true };
+    expect((await c.json("PUT", `/api/people/${p.id}/mailbox`, box)).error.field).toBe("password");
+    expect((await c.json("PUT", `/api/people/${p.id}/mailbox`, { ...box, port: 0 })).error.field).toBe("port");
+    expect((await c.json("PUT", "/api/sms", { from: "+16025550100", to: ["555"] })).error.field).toBe("to");
+    expect((await c.json("PUT", "/api/discord", { channelId: "x", allowedUserIds: [] })).error.field).toBe("channelId");
+    expect((await c.json("PUT", "/api/credentials/twilio", { value: `AC${"0".repeat(32)}:nope` })).error.field).toBe(
+      "token",
+    );
+    // An error that isn't about one field names none.
+    expect((await c.json("GET", "/api/people/per_missing")).error.field).toBeUndefined();
+  });
+
   test("people, listings, the drawer, evidence and tasks", async () => {
     const c = client();
     await c.call("POST", "/api/setup", { password: "correct horse battery" });

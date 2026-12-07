@@ -14,7 +14,7 @@ import { Loading } from "./page";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
-import { FormError, Input, Label } from "./ui/form";
+import { FormError, Input, Label, useFieldError } from "./ui/form";
 
 type Provider = AgentProvider;
 
@@ -187,6 +187,7 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
     }),
   );
   const test = useChange(() => api<AgentTest>("/agent/test", { method: "POST" }));
+  const { errorId, invalid } = useFieldError(save.error);
 
   if (!info.data || !current || !p) return <Loading error={info.error} />;
   const sameAsSaved = provider === current.provider && (baseUrl || "") === (current.baseUrl ?? "");
@@ -234,6 +235,7 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
               <Label htmlFor={`${uid}agent-model`}>Model{p.modelRequired ? "" : " (optional)"}</Label>
               <Input
                 id={`${uid}agent-model`}
+                {...invalid("model")}
                 value={model}
                 placeholder={p.modelHint}
                 required={p.modelRequired}
@@ -247,6 +249,7 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
                 <Label htmlFor={`${uid}agent-url`}>API address</Label>
                 <Input
                   id={`${uid}agent-url`}
+                  {...invalid("baseUrl")}
                   value={baseUrl}
                   placeholder={p.baseUrlHint}
                   required
@@ -264,6 +267,7 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
                 </Label>
                 <Input
                   id={`${uid}agent-key`}
+                  {...invalid("apiKey")}
                   type="password"
                   value={apiKey}
                   placeholder={keyOnFile ? "Saved. Leave empty to keep it." : (p.keyHint ?? "API key")}
@@ -314,7 +318,7 @@ export function AgentSetup({ bare = false }: { bare?: boolean }) {
             {test.isPending ? "Checking..." : test.data ? (test.data.ok ? "✓ " : "✗ ") + test.data.message : null}
           </span>
         </div>
-        <FormError error={save.error ?? test.error} />
+        <FormError id={errorId} error={save.error ?? test.error} />
       </form>
     </>
   );

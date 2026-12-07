@@ -5,12 +5,13 @@ import { addPasskey, deviceName, passkeysWork } from "../lib/passkeys";
 import { dateTime } from "../lib/utils";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
-import { FormError, Input, Label } from "./ui/form";
+import { FormError, Input, Label, useFieldError } from "./ui/form";
 
 function AddPasskey({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState("");
   const [name, setName] = useState(deviceName);
   const add = useChange(() => addPasskey(password, name));
+  const { errorId, invalid } = useFieldError(add.error);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     add.mutate(undefined, { onSuccess: onDone });
@@ -21,6 +22,7 @@ function AddPasskey({ onDone }: { onDone: () => void }) {
         <Label htmlFor="passkey-password">Dashboard password</Label>
         <Input
           id="passkey-password"
+          {...invalid("password", "passkey-password-help")}
           type="password"
           autoComplete="current-password"
           required
@@ -28,13 +30,15 @@ function AddPasskey({ onDone }: { onDone: () => void }) {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <p className="text-xs text-muted-foreground">Asked again so only you can add a way in.</p>
+        <p id="passkey-password-help" className="text-xs text-muted-foreground">
+          Asked again so only you can add a way in.
+        </p>
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="passkey-name">Name</Label>
         <Input id="passkey-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
       </div>
-      <FormError error={add.error} />
+      <FormError id={errorId} error={add.error} />
       <div className="flex gap-2">
         <Button type="submit" disabled={add.isPending}>
           {add.isPending ? "Waiting for your device…" : "Continue"}

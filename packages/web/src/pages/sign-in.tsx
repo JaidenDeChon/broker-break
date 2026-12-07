@@ -4,7 +4,7 @@ import { Wordmark } from "../components/brand";
 import { FirstRunNotice } from "../components/first-run-notice";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
-import { FormError, Input, Label } from "../components/ui/form";
+import { FormError, Input, Label, useFieldError } from "../components/ui/form";
 import { api, useChange } from "../lib/api";
 import { passkeysWork, signInWithPasskey } from "../lib/passkeys";
 
@@ -20,6 +20,7 @@ function Centered({ children }: { children: React.ReactNode }) {
 function PasswordForm({ path, label, minLength }: { path: "/login" | "/setup"; label: string; minLength?: number }) {
   const [password, setPassword] = useState("");
   const send = useChange((pw: string) => api(path, { method: "POST", body: { password: pw } }));
+  const { errorId, invalid } = useFieldError(send.error);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     send.mutate(password);
@@ -29,6 +30,7 @@ function PasswordForm({ path, label, minLength }: { path: "/login" | "/setup"; l
       <Label htmlFor="password">{label}</Label>
       <Input
         id="password"
+        {...invalid("password")}
         type="password"
         autoComplete={path === "/setup" ? "new-password" : "current-password"}
         minLength={minLength}
@@ -37,7 +39,7 @@ function PasswordForm({ path, label, minLength }: { path: "/login" | "/setup"; l
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
-      <FormError error={send.error} />
+      <FormError id={errorId} error={send.error} />
       <Button type="submit" disabled={send.isPending}>
         {path === "/setup" ? "Set password" : "Sign in"}
       </Button>

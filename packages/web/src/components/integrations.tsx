@@ -3,7 +3,7 @@ import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { api, type CredentialName, type Person, type SetupProgress, useChange } from "../lib/api";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Checkbox, FormError, Input, Label } from "./ui/form";
+import { Checkbox, FormError, Input, Label, useFieldError } from "./ui/form";
 
 /**
  * Setup for the optional services (Discord, text messages, breach watch) and
@@ -60,6 +60,7 @@ function CredentialField({
   const [values, setValues] = useState<Record<string, string>>({});
   const save = useChange((value: string) => api(`/credentials/${name}`, { method: "PUT", body: { value } }));
   const forget = useChange(() => api(`/credentials/${name}`, { method: "DELETE" }));
+  const { errorId, invalid } = useFieldError(save.error);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.mutate(fields.map((f) => (values[f.id] ?? "").trim()).join(":"), {
@@ -101,6 +102,7 @@ function CredentialField({
             <Label htmlFor={`${uid}cred-${f.id}`}>{f.label}</Label>
             <Input
               id={`${uid}cred-${f.id}`}
+              {...invalid(f.id)}
               type="password"
               required
               autoComplete="off"
@@ -122,7 +124,7 @@ function CredentialField({
           </Button>
         ) : null}
       </div>
-      <FormError error={save.error} />
+      <FormError id={errorId} error={save.error} />
     </form>
   );
 }
@@ -141,6 +143,7 @@ export function DiscordSetup({ progress }: { progress: SetupProgress["discord"] 
     api("/discord", { method: "PUT", body: { channelId: channel.trim(), allowedUserIds: ids(users) } }),
   );
   const test = useChange(() => api<{ ok: boolean }>("/discord/test", { method: "POST" }));
+  const { errorId, invalid } = useFieldError(save.error);
   const changed = channel.trim() !== (progress.channelId ?? "") || ids(users).join() !== progress.allowedUserIds.join();
   return (
     <div className="flex flex-col gap-5">
@@ -182,6 +185,7 @@ export function DiscordSetup({ progress }: { progress: SetupProgress["discord"] 
             <Label htmlFor={`${uid}discord-channel`}>Channel ID</Label>
             <Input
               id={`${uid}discord-channel`}
+              {...invalid("channelId")}
               required
               inputMode="numeric"
               placeholder="112233445566778899"
@@ -197,7 +201,7 @@ export function DiscordSetup({ progress }: { progress: SetupProgress["discord"] 
               placeholder="998877665544332211, 887766554433221100"
               value={users}
               onChange={(e) => setUsers(e.target.value)}
-              aria-describedby={`${uid}discord-users-help`}
+              {...invalid("allowedUserIds", `${uid}discord-users-help`)}
             />
             <span id={`${uid}discord-users-help`} className="text-xs text-muted-foreground">
               Replies from anyone else in the channel are ignored.
@@ -222,7 +226,7 @@ export function DiscordSetup({ progress }: { progress: SetupProgress["discord"] 
             {test.isPending ? "Sending..." : test.data ? "✓ Sent. Check the channel." : null}
           </span>
         </div>
-        <FormError error={save.error ?? test.error} />
+        <FormError id={errorId} error={save.error ?? test.error} />
       </form>
       {progress.done ? (
         <p className="text-sm text-muted-foreground">
@@ -244,6 +248,7 @@ export function SmsSetup({ progress }: { progress: SetupProgress["sms"] }) {
   const [from, setFrom] = useState(progress.from ?? "");
   const [to, setTo] = useState("");
   const save = useChange(() => api("/sms", { method: "PUT", body: { from: from.trim(), to: numbers(to) } }));
+  const { errorId, invalid } = useFieldError(save.error);
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm">
@@ -285,6 +290,7 @@ export function SmsSetup({ progress }: { progress: SetupProgress["sms"] }) {
             <Label htmlFor={`${uid}sms-from`}>Your Twilio number</Label>
             <Input
               id={`${uid}sms-from`}
+              {...invalid("from")}
               required
               type="tel"
               placeholder="+16025550100"
@@ -301,7 +307,7 @@ export function SmsSetup({ progress }: { progress: SetupProgress["sms"] }) {
               placeholder="+16025550101, +16025550102"
               value={to}
               onChange={(e) => setTo(e.target.value)}
-              aria-describedby={`${uid}sms-to-help`}
+              {...invalid("to", `${uid}sms-to-help`)}
             />
             <span id={`${uid}sms-to-help`} className="text-xs text-muted-foreground">
               {progress.numbers
@@ -313,7 +319,7 @@ export function SmsSetup({ progress }: { progress: SetupProgress["sms"] }) {
         <Button type="submit" size="sm" className="self-start" disabled={save.isPending}>
           Save numbers
         </Button>
-        <FormError error={save.error} />
+        <FormError id={errorId} error={save.error} />
       </form>
     </div>
   );
@@ -366,6 +372,8 @@ export function PersonInbox({ person }: { person: Person }) {
     }),
   );
   const removeBox = useChange(() => api(`/people/${person.id}/mailbox`, { method: "DELETE" }));
+  const emailError = useFieldError(saveEmail.error);
+  const boxError = useFieldError(saveBox.error);
   const set = (k: keyof typeof box, v: string | boolean) => setBox({ ...box, [k]: v });
   const idp = `${uid}inbox`;
   return (
@@ -383,6 +391,7 @@ export function PersonInbox({ person }: { person: Person }) {
         <div className="flex flex-wrap gap-2">
           <Input
             id={`${idp}-email`}
+            {...emailError.invalid("optOutEmail", `${idp}-email-help`)}
             type="email"
             required
             className="max-w-sm"
@@ -394,10 +403,10 @@ export function PersonInbox({ person }: { person: Person }) {
             Save
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p id={`${idp}-email-help`} className="text-xs text-muted-foreground">
           A separate address (an alias works) keeps their real one off broker sites.
         </p>
-        <FormError error={saveEmail.error} />
+        <FormError id={emailError.errorId} error={saveEmail.error} />
       </form>
 
       <div className="flex flex-col gap-2">
@@ -444,6 +453,7 @@ export function PersonInbox({ person }: { person: Person }) {
                 <Label htmlFor={`${idp}-host`}>IMAP server</Label>
                 <Input
                   id={`${idp}-host`}
+                  {...boxError.invalid("host")}
                   required
                   placeholder="imap.example.com"
                   value={box.host}
@@ -454,6 +464,7 @@ export function PersonInbox({ person }: { person: Person }) {
                 <Label htmlFor={`${idp}-port`}>Port</Label>
                 <Input
                   id={`${idp}-port`}
+                  {...boxError.invalid("port")}
                   required
                   inputMode="numeric"
                   value={box.port}
@@ -464,6 +475,7 @@ export function PersonInbox({ person }: { person: Person }) {
                 <Label htmlFor={`${idp}-user`}>User name</Label>
                 <Input
                   id={`${idp}-user`}
+                  {...boxError.invalid("user")}
                   required
                   autoComplete="off"
                   value={box.user}
@@ -474,6 +486,7 @@ export function PersonInbox({ person }: { person: Person }) {
                 <Label htmlFor={`${idp}-password`}>Password or app password</Label>
                 <Input
                   id={`${idp}-password`}
+                  {...boxError.invalid("password")}
                   type="password"
                   required
                   autoComplete="off"
@@ -500,7 +513,7 @@ export function PersonInbox({ person }: { person: Person }) {
             </div>
           </form>
         )}
-        <FormError error={saveBox.error ?? removeBox.error} />
+        <FormError id={boxError.errorId} error={saveBox.error ?? removeBox.error} />
       </div>
     </div>
   );

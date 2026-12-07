@@ -55,16 +55,28 @@ export function credentialSource(
   return getSetting(ctx.db, settingKey(name)) ? "dashboard" : null;
 }
 
-const CHECKS: Record<CredentialName, (v: string) => string | null> = {
+/** What's wrong with a pasted credential, and which part of it (the dashboard's field), or null when it looks right. */
+type Problem = { message: string; field: string } | null;
+const CHECKS: Record<CredentialName, (v: string) => Problem> = {
   // Bot tokens are three dot-separated base64url parts.
-  discord_token: (v) => (/^[\w-]{20,}\.[\w-]{4,}\.[\w-]{20,}$/.test(v) ? null : "That doesn't look like a bot token."),
+  discord_token: (v) =>
+    /^[\w-]{20,}\.[\w-]{4,}\.[\w-]{20,}$/.test(v)
+      ? null
+      : { message: "That doesn't look like a bot token.", field: "token" },
   twilio: (v) => {
     const [sid, token, extra] = v.split(":");
-    if (extra !== undefined || !sid || !token) return "Enter the account SID and the auth token.";
-    if (!/^AC[0-9a-f]{32}$/.test(sid)) return "The account SID is AC followed by 32 letters and digits.";
-    return /^[0-9a-f]{32}$/.test(token) ? null : "The auth token is 32 letters and digits.";
+    if (extra !== undefined || !sid || !token) {
+      return { message: "Enter the account SID and the auth token.", field: sid ? "token" : "sid" };
+    }
+    if (!/^AC[0-9a-f]{32}$/.test(sid)) {
+      return { message: "The account SID is AC followed by 32 letters and digits.", field: "sid" };
+    }
+    return /^[0-9a-f]{32}$/.test(token)
+      ? null
+      : { message: "The auth token is 32 letters and digits.", field: "token" };
   },
-  hibp_key: (v) => (/^[0-9a-f]{32}$/i.test(v) ? null : "A Have I Been Pwned key is 32 letters and digits."),
+  hibp_key: (v) =>
+    /^[0-9a-f]{32}$/i.test(v) ? null : { message: "A Have I Been Pwned key is 32 letters and digits.", field: "key" },
 };
 
 /** Saves a credential pasted into the dashboard. Only a person may: it decides where messages go. */
@@ -72,7 +84,7 @@ export function saveCredential(ctx: Context, name: CredentialName, value: string
   requirePerson(ctx.actor, `set the ${name} credential`);
   const v = value.trim();
   const problem = CHECKS[name](v);
-  if (problem) throw new PdError("invalid_credential", problem);
+  if (problem) throw new PdError("invalid_credential", problem.message, { field: problem.field });
   setSetting(ctx.db, settingKey(name), ctx.vault.seal(v, sealContext(name)));
   audit(ctx.db, ctx.actor, "credential.set", "settings", settingKey(name));
   return { name, source: credentialSource(ctx, name) };

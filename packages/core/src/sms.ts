@@ -69,9 +69,11 @@ export interface SmsApi {
 export function setSmsSetup(ctx: Context, setup: SmsSetup) {
   // It decides where steps are sent and whose replies answer them.
   requirePerson(ctx.actor, "change where messages go");
-  if (!E164.test(setup.from)) throw new PdError("invalid_sms", "The Twilio number looks like +16025550100.");
+  if (!E164.test(setup.from)) {
+    throw new PdError("invalid_sms", "The Twilio number looks like +16025550100.", { field: "from" });
+  }
   if (!setup.to.length || !setup.to.every((n) => E164.test(n))) {
-    throw new PdError("invalid_sms", "List at least one number to text, like +16025550100.");
+    throw new PdError("invalid_sms", "List at least one number to text, like +16025550100.", { field: "to" });
   }
   setSetting(ctx.db, SETUP_KEY, { from: setup.from, to: [...new Set(setup.to)] });
   audit(ctx.db, ctx.actor, "sms.setup", "settings", SETUP_KEY, { numbers: setup.to.length });

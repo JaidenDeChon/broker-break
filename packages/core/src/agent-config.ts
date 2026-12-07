@@ -203,26 +203,29 @@ export function checkAgentConfig(cfg: AgentConfig): AgentConfig & { baseUrl?: st
   const model = cfg.model?.trim() || undefined;
   // A fixed address can't be changed, and providers without an address field keep none.
   const baseUrl = p.baseUrl ?? (p.takesUrl ? cfg.baseUrl?.trim().replace(/\/+$/, "") || undefined : undefined);
-  const fail = (m: string) => {
-    throw new PdError("agent_not_configured", m);
+  const fail = (m: string, field: "model" | "baseUrl") => {
+    throw new PdError("agent_not_configured", m, { field });
   };
-  if (p.modelRequired && !model) fail(`${p.name} needs a model, like ${p.modelHint}.`);
-  if (model && (model.length > 200 || /\s/.test(model))) fail("A model id has no spaces.");
+  if (p.modelRequired && !model) fail(`${p.name} needs a model, like ${p.modelHint}.`, "model");
+  if (model && (model.length > 200 || /\s/.test(model))) fail("A model id has no spaces.", "model");
   if (p.takesUrl && !baseUrl) {
-    fail(`${p.name} needs the API's address, like ${p.baseUrlHint}.`);
+    fail(`${p.name} needs the API's address, like ${p.baseUrlHint}.`, "baseUrl");
   }
   const url = baseUrl && URL.canParse(baseUrl) ? new URL(baseUrl) : null;
   // No sign-in or query in the address: it's shown on screen and has paths added to it.
   if (baseUrl && (!url || !/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash)) {
-    fail(`The address should look like ${p.baseUrlHint ?? "https://api.example.com/v1"}.`);
+    fail(`The address should look like ${p.baseUrlHint ?? "https://api.example.com/v1"}.`, "baseUrl");
   }
   // The point of Ollama here is keeping personal details off other servers.
   if (p.where === "local" && (/(^|[-:])cloud$/i.test(model ?? "") || !isLocalAddress(baseUrl!))) {
-    fail("Use Ollama running on your own computer or network, not an Ollama cloud model or another server.");
+    fail(
+      "Use Ollama running on your own computer or network, not an Ollama cloud model or another server.",
+      /(^|[-:])cloud$/i.test(model ?? "") ? "model" : "baseUrl",
+    );
   }
   if (baseUrl && new URL(baseUrl).protocol === "http:" && !isLocalAddress(baseUrl)) {
     // The key and every job's details would cross the internet unencrypted.
-    fail("Use https for an API that isn't on your computer or home network.");
+    fail("Use https for an API that isn't on your computer or home network.", "baseUrl");
   }
   return { provider: p.id as AgentProviderId, ...(model ? { model } : {}), ...(baseUrl ? { baseUrl } : {}) };
 }
@@ -339,10 +342,12 @@ export function setAgentConfig(ctx: Context, setup: AgentSetup) {
   const before = getAgentConfig(ctx);
   const apiKey = setup.apiKey?.trim();
   if (apiKey && (apiKey.length > 4096 || /\s/.test(apiKey))) {
-    throw new PdError("agent_not_configured", "That doesn't look like an API key.");
+    throw new PdError("agent_not_configured", "That doesn't look like an API key.", { field: "apiKey" });
   }
   if (apiKey && agentProvider(cfg.provider).key === "none") {
-    throw new PdError("agent_not_configured", `${agentProvider(cfg.provider).name} doesn't use a key.`);
+    throw new PdError("agent_not_configured", `${agentProvider(cfg.provider).name} doesn't use a key.`, {
+      field: "apiKey",
+    });
   }
   const moved = !sameEndpoint(before, cfg);
   ctx.db.transaction((tx) => {

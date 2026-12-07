@@ -15,15 +15,16 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { PersonInbox } from "../components/integrations";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { Loading, Page } from "../components/page";
-import { IdentifierInputs, identifierSummary, kindLabel, SettingRow } from "../components/people-forms";
+import { filledRows, IdentifierInputs, identifierSummary, kindLabel, SettingRow } from "../components/people-forms";
 import { RedactedIdPanel } from "../components/redacted-id/redacted-id-panel";
 import { TaskCard } from "../components/task-card";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
-import { FormError, Input, Label, Select } from "../components/ui/form";
+import { FormError, Input, Label, Select, useFieldError } from "../components/ui/form";
 import { Ring, SegmentedBar } from "../components/widgets";
 import {
+  ApiError,
   api,
   type IdentifierKind,
   type Jurisdiction,
@@ -37,6 +38,7 @@ import {
   useChange,
   useListings,
   useReveal,
+  withField,
 } from "../lib/api";
 import { LANES } from "../lib/lanes";
 import { useNames } from "../lib/people";
@@ -49,6 +51,7 @@ function Basics({ p, jurisdictions }: { p: Person; jurisdictions: Jurisdiction[]
   const save = useChange(() =>
     api(`/people/${p.id}`, { method: "PATCH", body: { displayName: name.trim(), jurisdiction: state } }),
   );
+  const { errorId, invalid } = useFieldError(save.error);
   const changed = name.trim() !== p.displayName || state !== p.jurisdiction;
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -59,7 +62,13 @@ function Basics({ p, jurisdictions }: { p: Person; jurisdictions: Jurisdiction[]
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1">
           <Label htmlFor="person-name">Name to show here</Label>
-          <Input id="person-name" required value={name} onChange={(e) => setName(e.target.value)} />
+          <Input
+            id="person-name"
+            {...invalid("displayName")}
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="person-state">Where they live</Label>
@@ -76,7 +85,7 @@ function Basics({ p, jurisdictions }: { p: Person; jurisdictions: Jurisdiction[]
       <Button type="submit" size="sm" className="self-start" disabled={!changed || save.isPending}>
         Save
       </Button>
-      <FormError error={save.error} />
+      <FormError id={errorId} error={save.error} />
     </form>
   );
 }
@@ -91,10 +100,24 @@ function Identifiers({ p }: { p: Person }) {
     await api(`/people/${p.id}/identifiers/${id}`, { method: "DELETE" });
     await detail.refetch();
   });
-  const add = useChange(async (list: { kind: IdentifierKind; value: string }[]) => {
-    for (const i of list) await api(`/people/${p.id}/identifiers`, { method: "POST", body: i });
+  // One request per row. When one fails, the rows saved before it leave the form, so saving again
+  // doesn't add them twice, and the error marks the failed row (it moves up by the rows that left).
+  const add = useChange(async ({ rows: list, at }: ReturnType<typeof filledRows>) => {
+    for (const [n, i] of list.entries()) {
+      try {
+        await api(`/people/${p.id}/identifiers`, { method: "POST", body: i });
+      } catch (e) {
+        const saved = new Set(at.slice(0, n));
+        if (saved.size) {
+          setRows((now) => now.filter((_, j) => !saved.has(j)));
+          if (show) await detail.refetch();
+        }
+        throw e instanceof ApiError && e.field === "value" ? withField(e, `identifiers.${at[n]! - n}`) : e;
+      }
+    }
     if (show) await detail.refetch();
   });
+  const { errorId, invalid } = useFieldError(add.error);
   const counts = identifierSummary(p);
   return (
     <div className="flex flex-col gap-4">
@@ -124,23 +147,28 @@ function Identifiers({ p }: { p: Person }) {
           ))}
         </ul>
       ) : null}
-      <IdentifierInputs rows={rows} onChange={setRows} legend="Add more" />
+      <IdentifierInputs
+        rows={rows}
+        onChange={(r) => {
+          // An error names a row by its place, so it goes once the rows change.
+          add.reset();
+          setRows(r);
+        }}
+        legend="Add more"
+        invalid={invalid}
+        disabled={add.isPending}
+      />
       {rows.length ? (
         <Button
           size="sm"
           className="self-start"
           disabled={add.isPending}
-          onClick={() =>
-            add.mutate(
-              rows.filter((r) => r.value.trim()),
-              { onSuccess: () => setRows([]) },
-            )
-          }
+          onClick={() => add.mutate(filledRows(rows), { onSuccess: () => setRows([]) })}
         >
           Save new details
         </Button>
       ) : null}
-      <FormError error={drop.error ?? add.error} />
+      <FormError id={errorId} error={drop.error ?? add.error} />
     </div>
   );
 }

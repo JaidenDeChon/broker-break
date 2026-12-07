@@ -7,6 +7,7 @@ import {
   addPerson,
   breachStatus,
   type Context,
+  checkOptOutEmail,
   clearPersonSetting,
   completeTask,
   createBackup,
@@ -311,6 +312,8 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.get("/people", (c) => c.json(listPeople(ctx)));
   api.post("/people", async (c) => {
     const b = await body(c, NewPersonBody);
+    // Checked first, so a mistyped address doesn't leave the person added without it.
+    if (b.optOutEmail) checkOptOutEmail(b.optOutEmail);
     const p = addPerson(ctx, {
       displayName: b.displayName,
       jurisdiction: b.jurisdiction,
@@ -324,6 +327,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.patch("/people/:id", async (c) => {
     const b = await body(c, EditPersonBody);
     const id = c.req.param("id");
+    if (b.optOutEmail) checkOptOutEmail(b.optOutEmail);
     const out = editPerson(ctx, id, b);
     if (b.optOutEmail) setOptOutEmail(ctx, id, b.optOutEmail);
     return c.json(b.optOutEmail ? { ...out, hasOptOutEmail: true } : out);
