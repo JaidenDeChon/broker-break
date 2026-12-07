@@ -24,7 +24,7 @@ export function ListingDrawer() {
   // Opening the drawer decrypts the URL, which is logged: once per opening.
   const detail = useReveal<ListingDetail>(id ? `/listings/${encodeURIComponent(id)}` : null);
   // Open steps come from the task list, so answering one here updates it at once.
-  const tasks = useApi<Task[]>(id ? "/tasks" : null);
+  const tasks = useApi<Task[]>(id ? "/tasks?links=1" : null);
   const openTasks = (tasks.data ?? []).filter((t) => t.listingId === id);
   const { personName, broker } = useNames();
   const d = detail.data;

@@ -273,6 +273,8 @@ describe("discord", () => {
     // A notice only takes "ok"; everyday acknowledgements close it.
     for (const word of ["ok", "OK!", "yes", "done", "got it", "thanks"]) expect(parseReply(word, ["ok"])).toBe("ok");
     expect(parseReply("ok", ["yes", "no"])).toBe("yes");
+    expect(parseReply("Not listed", ["found", "not_listed", "skip"])).toBe("not_listed");
+    expect(parseReply("not there", ["removed", "still_listed"])).toBe("removed");
   });
 
   test("posts each task once and finishes it from an allowed reply, on a fresh channel", async () => {

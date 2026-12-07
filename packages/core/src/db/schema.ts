@@ -206,6 +206,8 @@ export const TASK_KINDS = [
   "setup",
   /** An agent drafted how to opt out of a site outside the catalog. Agents use it only once a person says so. */
   "draft_review",
+  /** A site turned the agent's search away, so a person searches it and saves what they find. */
+  "search",
 ] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 
