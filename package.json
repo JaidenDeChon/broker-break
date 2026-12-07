@@ -7,6 +7,8 @@
     "packages/*"
   ],
   "scripts": {
+    "app:install": "node scripts/app.mjs install",
+    "app:update": "node scripts/app.mjs update",
     "pd": "bun packages/cli/src/index.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/web/tsconfig.json",

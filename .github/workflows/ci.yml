@@ -53,10 +53,10 @@ jobs:
           cat session.json && grep -q '"needsPassword":true' session.json
           curl -fsS http://127.0.0.1:4321/board | grep -q '<div id="root">'
           docker compose exec -T app pd backup --out /data/ci.bbbackup | grep -q '"bytes"'
-      - name: Running install.sh again keeps the key and the data
+      - name: Running the installer again (through bun run app:install) keeps the key and the data
         run: |
           before="$(sha256sum secrets/vault.key)"
-          ./install.sh --yes --no-open
+          bun run app:install --yes --no-open
           [ "$before" = "$(sha256sum secrets/vault.key)" ]
           docker compose exec -T app pd status | grep -q '"active":1'
       - name: Without its key, install.sh won't make a new one over existing data

@@ -33,6 +33,8 @@ cd broker-break
 
 If PowerShell refuses to run scripts, run `Set-ExecutionPolicy -Scope Process Bypass` first. That allows scripts in this window only.
 
+If you have [Bun](https://bun.sh) or Node.js, `bun run app:install` (or `npm run app:install`) runs the right installer for your system, on Windows too, with no execution policy change needed.
+
 The installer:
 
 1. Checks that Docker is installed and running.
@@ -42,7 +44,7 @@ The installer:
 5. Starts the app and optionally asks which AI the agent should use, with its key (see [Let the agent work](#let-the-agent-work)).
 6. Opens http://localhost:4321.
 
-Run the installer again at any time. It keeps the existing key and data. Options (Windows names in brackets):
+Run the installer again at any time. It keeps the existing key and data. Options (Windows names in brackets; with `npm run`, put `--` before them):
 
 - `--yes` (`-Yes`): don't ask anything; use a Docker volume and choose the AI later in the dashboard.
 - `--data <folder>` (`-Data`): keep the data in a new or empty folder.
@@ -351,6 +353,8 @@ To turn it off, run `docker compose exec app pd vault plain`, put its `key` line
 git pull
 ./install.sh        # .\install.ps1 on Windows
 ```
+
+Or, with Bun or Node.js, `bun run app:update` (or `npm run app:update`) does both on any system. It pulls with `--ff-only`, so it stops rather than merge if your copy has its own commits.
 
 The installer rebuilds the app and restarts it. Database changes apply on their own at start-up. Use the installer rather than `docker compose up` alone: it also creates any new secret files the update expects (for example `secrets/hibp_key`, empty unless you use breach watch).
 
