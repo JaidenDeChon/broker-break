@@ -1,6 +1,6 @@
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
-import { LOCAL_DRAFT_VERSION, OFF_CATALOG_VERSION, offCatalogSlug, placeholderRow } from "./catalog/sync";
+import { ensureOutsideSite, LOCAL_DRAFT_VERSION, OFF_CATALOG_VERSION } from "./catalog/sync";
 import type { Context } from "./context";
 import { broker, listing, webJob } from "./db/schema";
 import { checkDraft, type DraftReport, saveDraft } from "./drafts";
@@ -170,9 +170,15 @@ export function dueWebJobs(ctx: Context, opts: { personId?: string }, now: Date)
       .from(broker)
       .where(and(eq(broker.catalogVersion, OFF_CATALOG_VERSION), eq(broker.draftStatus, "requested")))
       .all();
-    for (const site of [...asked, ...found]) {
-      const c = due("draft", null, DRAFT_RETRY_DAYS, site);
-      if (c) out.push(c);
+    // A person asking is a reason to try again now, whatever an earlier draft found.
+    for (const [sites, days] of [
+      [asked, 0],
+      [found, DRAFT_RETRY_DAYS],
+    ] as const) {
+      for (const site of sites) {
+        const c = due("draft", null, days, site);
+        if (c) out.push(c);
+      }
     }
   }
   return out.sort((a, b) => Number(b.neverRun) - Number(a.neverRun));
@@ -312,11 +318,7 @@ export function reportDiscover(ctx: Context, jobId: string, report: ScanReport, 
         tx.update(webJob).set({ finishedAt: stamp, result: report.result }).where(eq(webJob.id, jobId)).run();
         for (const h of hits) {
           const off = !h.broker?.inCatalog;
-          let slug = h.broker?.slug;
-          if (!slug) {
-            slug = offCatalogSlug(h.site);
-            tx.insert(broker).values(placeholderRow(h.site)).onConflictDoNothing().run();
-          }
+          const slug = h.broker?.slug ?? ensureOutsideSite(tx, h.site);
           const r = recordListing(
             ctx,
             tx,
@@ -416,16 +418,8 @@ export function reportWatch(ctx: Context, jobId: string, report: WatchReport, no
       setSetting(tx, SUGGESTED, [...(getSetting<string[]>(tx, SUGGESTED) ?? []), ...fresh.map((b) => b.domain)]);
       // Each one becomes a site outside the catalog (a web search may already have found one)
       // and a question: ask an agent to draft its entry, write it in the dashboard, or skip it.
-      const sites = tx.select().from(broker).where(eq(broker.catalogVersion, OFF_CATALOG_VERSION)).all();
       for (const b of fresh) {
-        let slug = sites.find((x) => x.domain === b.domain)?.slug;
-        if (!slug) {
-          slug = offCatalogSlug(b.domain);
-          tx.insert(broker)
-            .values({ ...placeholderRow(b.domain), slug, name: b.name })
-            .onConflictDoNothing()
-            .run();
-        }
+        const slug = ensureOutsideSite(tx, b.domain, b.name);
         tasks.push(
           addTask(tx, stamp, {
             kind: "new_broker",

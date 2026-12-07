@@ -51,13 +51,34 @@ export const placeholderRow = (site: string) => ({
 
 /**
  * Open questions about adding a site (a draft to check, a new broker to add)
- * that something else has answered: they become notices saying why.
+ * that something else has settled. With `why` (the catalog took the site over)
+ * they become notices saying so; without, the person settled them themselves,
+ * so they're closed.
  */
-export function settleSiteQuestions(tx: Tx, slug: string, why: string) {
+export function settleSiteQuestions(tx: Tx, slug: string, settled: { why: string } | { doneAt: string }) {
   tx.update(task)
-    .set({ kind: "notice", notes: why })
+    .set("why" in settled ? { kind: "notice", notes: settled.why } : { doneAt: settled.doneAt })
     .where(and(eq(task.brokerSlug, slug), inArray(task.kind, ["draft_review", "new_broker"]), isNull(task.doneAt)))
     .run();
+}
+
+/**
+ * The row of the site outside the catalog on this domain, made if it isn't
+ * there yet (named by `name`, else its domain).
+ */
+export function ensureOutsideSite(tx: Tx, domain: string, name?: string): string {
+  const found = tx
+    .select({ slug: broker.slug })
+    .from(broker)
+    .where(and(eq(broker.domain, domain), eq(broker.catalogVersion, OFF_CATALOG_VERSION)))
+    .get();
+  if (found) return found.slug;
+  const row = placeholderRow(domain);
+  tx.insert(broker)
+    .values({ ...row, ...(name ? { name } : {}) })
+    .onConflictDoNothing()
+    .run();
+  return row.slug;
 }
 
 /** The broker table's columns that come from an entry. */
@@ -135,8 +156,11 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
         result.added.push(b.slug);
       } else if (before.catalogVersion !== version || !before.inCatalog) {
         // A person's edit stands; only the version moves on, so the dashboard can say the shipped file changed.
-        const set = before.editedFrom
-          ? { catalogVersion: version, inCatalog: true, updatedAt: row.updatedAt }
+        // So does this install's own entry under a slug the release brings back: it becomes an edit of it.
+        const edited =
+          before.editedFrom ?? (before.catalogVersion === LOCAL_DRAFT_VERSION ? LOCAL_DRAFT_VERSION : null);
+        const set = edited
+          ? { catalogVersion: version, inCatalog: true, editedFrom: edited, updatedAt: row.updatedAt }
           : { ...row, editedFrom: null };
         tx.update(broker).set(set).where(eq(broker.slug, b.slug)).run();
         result.updated.push(b.slug);
@@ -153,12 +177,14 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
       if (!home) continue;
       reopenAsMatchReview(tx, ph.slug, `${home.name} is in the catalog now, so an agent can opt out there.`);
       // A draft or an add waiting for an answer isn't needed any more.
-      settleSiteQuestions(tx, ph.slug, `${home.name} is in the catalog now, so nothing more is needed for this site.`);
+      settleSiteQuestions(tx, ph.slug, {
+        why: `${home.name} is in the catalog now, so nothing more is needed for this site.`,
+      });
       if (ph.catalogVersion === LOCAL_DRAFT_VERSION) {
         addTask(tx, new Date().toISOString(), {
           kind: "notice",
           brokerSlug: home.slug,
-          notes: `${home.name} is in the shipped catalog now, so its entry replaces the one this install had for ${ph.domain}. If you had changed something in yours, check it under Broker catalog.`,
+          notes: `${home.name} is in the shipped catalog now, so its entry replaced the one this install had for ${ph.domain}. Agents use the shipped one from now on; edit it under Broker catalog if something in yours was better.`,
         });
       }
       for (const t of [listing, task, removalRequest, scan, webJob]) {

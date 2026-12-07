@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
 import { type MESSAGE_CHANNELS, message, person, task } from "./db/schema";
@@ -137,13 +137,16 @@ export function unpostedTasks(ctx: Context, channel: Channel) {
       .all()
       .map((r) => r.t),
   );
-  return ctx.db
-    .select()
-    .from(task)
-    .where(isNull(task.doneAt))
-    .orderBy(task.createdAt)
-    .all()
-    .filter((t) => !posted.has(t.id));
+  return (
+    ctx.db
+      .select()
+      .from(task)
+      // A new broker to consider isn't urgent, and a watch can find many: those wait in the dashboard.
+      .where(and(isNull(task.doneAt), ne(task.kind, "new_broker")))
+      .orderBy(task.createdAt)
+      .all()
+      .filter((t) => !posted.has(t.id))
+  );
 }
 
 /**

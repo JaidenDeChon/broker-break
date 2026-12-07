@@ -389,7 +389,8 @@ function EntryEditor({
   const [view, setView] = useState<"form" | "yaml">("form");
   const [yaml, setYaml] = useState(loaded.yaml);
   const [yamlError, setYamlError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const slug = loaded.slug;
   const isNew = !slug;
 
@@ -410,7 +411,9 @@ function EntryEditor({
     if (view === "form") return entry;
     try {
       const parsed = parse(yaml);
-      if (!parsed || typeof parsed !== "object") throw new Error("The YAML needs the entry's fields.");
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("The YAML needs the entry's fields, like name: and domain:.");
+      }
       setYamlError(null);
       return parsed;
     } catch (e) {
@@ -537,10 +540,18 @@ function EntryEditor({
             onClick={() =>
               api<{ yaml: string }>(`/catalog/${slug}/yaml`)
                 .then((r) => navigator.clipboard.writeText(r.yaml))
-                .then(() => setCopied(true))
+                .then(
+                  () => setCopied("yes"),
+                  () => setCopied("failed"),
+                )
             }
           >
-            <Copy aria-hidden /> {copied ? "Copied" : "Copy YAML to share"}
+            <Copy aria-hidden />{" "}
+            {copied === "yes"
+              ? "Copied"
+              : copied === "failed"
+                ? "Couldn't copy; use the YAML view"
+                : "Copy YAML to share"}
           </Button>
         ) : null}
         {loaded.source === "local" ? (
@@ -549,9 +560,9 @@ function EntryEditor({
             variant="ghost"
             className="ml-auto text-destructive"
             disabled={remove.isPending}
-            onClick={() => after(remove.mutateAsync(undefined))}
+            onClick={() => (confirmRemove ? after(remove.mutateAsync(undefined)) : setConfirmRemove(true))}
           >
-            <Trash2 aria-hidden /> Remove
+            <Trash2 aria-hidden /> {confirmRemove ? "Remove it for good" : "Remove"}
           </Button>
         ) : null}
       </div>

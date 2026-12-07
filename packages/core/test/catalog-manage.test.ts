@@ -122,9 +122,13 @@ describe("adding a site", () => {
 describe("editing a shipped entry", () => {
   test("stands through syncs, says when the shipped file changed, and resets", () => {
     const shipped = catalogEntry(ctx, "otherco");
-    const edited = saveCatalogEntry(person(), "otherco", {
-      entry: { ...shipped.entry, name: "Other Co (mine)", domain: "elsewhere.com" },
-    });
+    const edited = saveCatalogEntry(
+      person(),
+      "otherco",
+      { entry: { ...shipped.entry, name: "Other Co (mine)", domain: "elsewhere.com" } },
+      day(0),
+      dir,
+    );
     // The domain stays the site's own.
     expect(edited).toMatchObject({ source: "edited", name: "Other Co (mine)", domain: "otherco.com" });
     expect(edited.shippedChanged).toBe(false);
@@ -139,11 +143,21 @@ describe("editing a shipped entry", () => {
     expect(() => resetCatalogEntry(person(), "otherco", dir)).toThrow("nothing to reset");
   });
 
-  test("an edited entry that leaves the shipped catalog stays, as this install's own", () => {
-    saveCatalogEntry(person(), "otherco", { yaml: yaml("otherco").replace("name: otherco", "name: Mine") });
+  test("saving it unchanged, or changed back, keeps it following the shipped file", () => {
+    const shipped = catalogEntry(ctx, "otherco");
+    expect(saveCatalogEntry(person(), "otherco", { entry: shipped.entry }, day(0), dir).source).toBe("shipped");
+    saveCatalogEntry(person(), "otherco", { entry: { ...shipped.entry, name: "Mine" } }, day(0), dir);
+    expect(saveCatalogEntry(person(), "otherco", { entry: shipped.entry }, day(0), dir).source).toBe("shipped");
+  });
+
+  test("an edited entry that leaves the shipped catalog stays, as this install's own, and an edit if it returns", () => {
+    saveCatalogEntry(person(), "otherco", { yaml: yaml("otherco").replace("name: otherco", "name: Mine") }, day(0), dir);
     unlinkSync(join(dir, "otherco.yaml"));
     expect(syncCatalog(ctx, dir).kept).toEqual(["otherco"]);
     expect(catalogEntry(ctx, "otherco")).toMatchObject({ source: "local", name: "Mine" });
+    writeFileSync(join(dir, "otherco.yaml"), yaml("otherco"));
+    syncCatalog(ctx, dir);
+    expect(catalogEntry(ctx, "otherco")).toMatchObject({ source: "edited", name: "Mine", shippedChanged: true });
   });
 
   test("shipped entries can't be removed, only edited", () => {
@@ -221,6 +235,32 @@ describe("a new broker the watch found", () => {
     ) as { task: string };
     completeTask(person(), drafted.task, { decision: "use" }, day(1));
     expect(catalogList(ctx).find((s) => s.domain === "freshlookup.com")).toMatchObject({ source: "local" });
+  });
+
+  test("asking again runs a new draft at once, and never strands one waiting for an answer", () => {
+    const asked = requestCatalogDraft(person(), { domain: "againlookup.com" }, day(0));
+    const draftJob = () => nextJob(ctx, { kind: "draft" }, day(1)).job as { id: string } | null;
+    const first = draftJob()!;
+    const r = reportJob(
+      ctx,
+      first.id,
+      {
+        result: "found",
+        entry: { name: "Again", category: "people_search", opt_out: { method: "form", url: "https://againlookup.com/x" } },
+      } as never,
+      day(1),
+    ) as { task: string };
+    expect(() => requestCatalogDraft(person(), { domain: "againlookup.com" }, day(1))).toThrow("waiting for you");
+    expect(listTasks(ctx).some((t) => t.id === r.task && !t.doneAt)).toBe(true);
+    completeTask(person(), r.task, { decision: "dont_use" }, day(1));
+    requestCatalogDraft(person(), { slug: asked.slug }, day(1));
+    expect(draftJob()).not.toBeNull();
+  });
+
+  test("a site that's another's parent can't be removed", () => {
+    const parent = saveCatalogEntry(person(), undefined, { entry: entry("parentlookup.com") });
+    saveCatalogEntry(person(), undefined, { entry: entry("childlookup.com", { parent: parent.slug }) });
+    expect(() => removeCatalogEntry(person(), parent.slug)).toThrow("names this site as its parent");
   });
 
   test("an agent that finds no opt-out tells the person who asked", () => {

@@ -3,7 +3,7 @@ import { parse as parseYaml, stringify } from "yaml";
 import { audit, requirePerson } from "../audit";
 import type { Context } from "../context";
 import type { Tx } from "../db";
-import { broker, listing, OPT_OUT_METHODS, removalRequest, scan, task, webJob } from "../db/schema";
+import { broker, listing, OPT_OUT_METHODS, removalRequest, scan, task } from "../db/schema";
 import { PdError } from "../errors";
 import { type BrokerRow, entryOf, onDomain, siteOf } from "../job-common";
 import { loadCatalog } from "./load";
@@ -17,6 +17,7 @@ import {
 } from "./schema";
 import {
   defaultBrokersDir,
+  ensureOutsideSite,
   entryColumns,
   entryVersion,
   LOCAL_DRAFT_VERSION,
@@ -24,6 +25,7 @@ import {
   offCatalogSlug,
   placeholderRow,
   reopenAsMatchReview,
+  settleSiteQuestions,
 } from "./sync";
 
 /**
@@ -230,15 +232,7 @@ function siteDomain(raw: unknown): string {
  */
 function adopt(tx: Tx, b: BrokerRow, why: string, stamp: string) {
   reopenAsMatchReview(tx, b.slug, why);
-  closeSiteQuestions(tx, b.slug, stamp);
-}
-
-/** The person settled a site's open questions about adding it (a draft, a new broker) themselves. */
-function closeSiteQuestions(tx: Tx, slug: string, stamp: string) {
-  tx.update(task)
-    .set({ doneAt: stamp })
-    .where(and(eq(task.brokerSlug, slug), inArray(task.kind, ["draft_review", "new_broker"]), isNull(task.doneAt)))
-    .run();
+  settleSiteQuestions(tx, b.slug, { doneAt: stamp });
 }
 
 /**
@@ -247,7 +241,13 @@ function closeSiteQuestions(tx: Tx, slug: string, stamp: string) {
  * of an existing site don't change; a new site's slug is made from its domain,
  * apart from any shipped slug, so a later release can't collide with it.
  */
-export function saveCatalogEntry(ctx: Context, slug: string | undefined, input: EntryInput, now = new Date()) {
+export function saveCatalogEntry(
+  ctx: Context,
+  slug: string | undefined,
+  input: EntryInput,
+  now = new Date(),
+  dir = defaultBrokersDir(),
+) {
   requirePerson(ctx.actor, "change the broker catalog");
   const raw = readInput(input);
   let row = slug ? rowOf(ctx, slug) : undefined;
@@ -286,9 +286,13 @@ export function saveCatalogEntry(ctx: Context, slug: string | undefined, input: 
     } else if (source === "local") {
       tx.update(broker).set(set).where(eq(broker.slug, b.slug)).run();
     } else {
-      // Edited from the version shipped now, so a later release's change shows.
+      // Saved as shipped (unchanged, or changed back): it follows the shipped file again.
+      // Otherwise it's an edit, remembered against the version it was first edited from,
+      // so a later release's change keeps showing until the person resets it.
+      const shipped = loadCatalog(dir).brokers.find((x) => x.slug === b.slug);
+      const same = shipped && Bun.deepEquals(shipped, entry);
       tx.update(broker)
-        .set({ ...set, editedFrom: b.catalogVersion })
+        .set({ ...set, editedFrom: same ? null : (b.editedFrom ?? b.catalogVersion) })
         .where(eq(broker.slug, b.slug))
         .run();
     }
@@ -330,7 +334,12 @@ export function removeCatalogEntry(ctx: Context, slug: string, now = new Date())
   if (sourceOf(b) !== "local") {
     throw new PdError("not_local", "Only sites added on this install can be removed. Shipped ones can be edited.");
   }
-  const used = [listing, scan, removalRequest, task, webJob].some(
+  const child = ctx.db.select().from(broker).where(eq(broker.parentSlug, slug)).get();
+  if (child) {
+    throw new PdError("has_children", `${child.name} names this site as its parent. Change that entry first.`);
+  }
+  // Web jobs let go of a deleted site on their own (set null).
+  const used = [listing, scan, removalRequest, task].some(
     (t) => ctx.db.select({ s: t.brokerSlug }).from(t).where(eq(t.brokerSlug, slug)).limit(1).get() !== undefined,
   );
   ctx.db.transaction((tx) => {
@@ -372,23 +381,21 @@ export function requestDraftTx(tx: Tx, slug: string, stamp: string) {
  */
 export function requestCatalogDraft(ctx: Context, site: { slug?: string; domain?: string }, now = new Date()) {
   requirePerson(ctx.actor, "ask for a draft");
-  let slug = site.slug;
-  if (slug) {
-    const b = rowOf(ctx, slug);
-    if (b.catalogVersion !== OFF_CATALOG_VERSION) {
-      throw new PdError("already_in_catalog", `${b.name} is already in the catalog.`);
-    }
-    if (b.draftStatus === "pending") throw new PdError("draft_pending", `A draft for ${b.domain} is waiting for you.`);
-  } else {
-    const domain = siteDomain(site.domain);
-    slug = outsideRow(ctx, domain)?.slug ?? offCatalogSlug(domain);
-    ctx.db.insert(broker).values(placeholderRow(domain)).onConflictDoNothing().run();
+  // By domain, a site found before keeps its row; refused if the catalog covers it.
+  const domain = site.slug ? "" : siteDomain(site.domain);
+  const b = rowOf(
+    ctx,
+    site.slug ?? outsideRow(ctx, domain)?.slug ?? ctx.db.transaction((tx) => ensureOutsideSite(tx, domain)),
+  );
+  if (b.catalogVersion !== OFF_CATALOG_VERSION) {
+    throw new PdError("already_in_catalog", `${b.name} is already in the catalog.`);
   }
+  if (b.draftStatus === "pending") throw new PdError("draft_pending", `A draft for ${b.domain} is waiting for you.`);
   const stamp = now.toISOString();
   ctx.db.transaction((tx) => {
-    requestDraftTx(tx, slug, stamp);
-    closeSiteQuestions(tx, slug, stamp);
-    audit(tx, ctx.actor, "catalog.draft_requested", "broker", slug);
+    requestDraftTx(tx, b.slug, stamp);
+    settleSiteQuestions(tx, b.slug, { doneAt: stamp });
+    audit(tx, ctx.actor, "catalog.draft_requested", "broker", b.slug);
   });
-  return catalogEntry(ctx, slug);
+  return catalogEntry(ctx, b.slug);
 }
