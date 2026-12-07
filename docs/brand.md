@@ -18,19 +18,19 @@ How the dashboard looks and why. The tokens live in `packages/web/src/index.css`
 
 Each theme defines the same set of tokens. The brand hue is **Signal blue** with **Highlighter yellow** as its partner. Blue does the work (actions, links, active state, data bars); yellow is the spark, used sparingly: the logo glyph, the focus ring in dark themes, selected text, and a faint wash behind the page. Yellow is never a text color on a light surface (it can't reach 4.5:1 there). Neutrals are zinc: plain gray with the faintest cool cast.
 
-| Token                | Job                                        | Light                   | Dark                  | Rule                                  |
-| -------------------- | ------------------------------------------ | ----------------------- | --------------------- | ------------------------------------- |
-| `--primary`          | Main actions, links, active state          | `#0062cc`               | `#4da3ff`             | ≥ 4.5:1 on every surface (7:1 in HC)  |
-| `--primary-soft`     | Tinted fills behind active nav, icon chips | `#e5f0ff`               | `#0f2440`             | text and primary on it ≥ 4.5:1        |
-| `--brand-from/to`    | Logo and data-bar gradient only            | `#0070e8` → `#0052ad`   | same                  | `--brand-ink` on both ends ≥ 3:1      |
-| `--brand-ink`        | The logo glyph                             | `#ffd900`               | `#ffd900`             |                                       |
-| `--ring`             | Focus outline                              | `#0062cc`               | `#ffd900`             | ≥ 3:1 on every surface                |
-| `--highlight`        | Selected text (`::selection`)              | `#ffd900` on `#09090b`  | same                  | sepia uses `#e6bf1a`                  |
-| `--background`       | Page                                       | `#f5f6f8`               | `#0f1013`             |                                       |
-| `--card`             | Raised surfaces                            | `#ffffff`               | `#17181c`             | one step lighter than the page        |
-| `--muted`            | Wells, table headers, tracks               | `#eef0f3`               | `#212227`             |                                       |
-| `--lane-*`           | Listing stages and chart series            | see CSS                 | see CSS               | ≥ 4.5:1 on background, card and muted |
-| `--glow`, `--glow-2` | Two soft radial washes behind the page     | 10% blue / 10% yellow   | 16% / 5%              | transparent in HC                     |
+| Token                | Job                                        | Light                  | Dark      | Rule                                  |
+| -------------------- | ------------------------------------------ | ---------------------- | --------- | ------------------------------------- |
+| `--primary`          | Main actions, links, active state          | `#0062cc`              | `#4da3ff` | ≥ 4.5:1 on every surface (7:1 in HC)  |
+| `--primary-soft`     | Tinted fills behind active nav, icon chips | `#e5f0ff`              | `#0f2440` | text and primary on it ≥ 4.5:1        |
+| `--brand-from/to`    | Logo and data-bar gradient only            | `#0070e8` → `#0052ad`  | same      | `--brand-ink` on both ends ≥ 3:1      |
+| `--brand-ink`        | The logo glyph                             | `#ffd900`              | `#ffd900` |                                       |
+| `--ring`             | Focus outline                              | `#0062cc`              | `#ffd900` | ≥ 3:1 on every surface                |
+| `--highlight`        | Selected text (`::selection`)              | `#ffd900` on `#09090b` | same      | sepia uses `#e6bf1a`                  |
+| `--background`       | Page                                       | `#f5f6f8`              | `#0f1013` |                                       |
+| `--card`             | Raised surfaces                            | `#ffffff`              | `#17181c` | one step lighter than the page        |
+| `--muted`            | Wells, table headers, tracks               | `#eef0f3`              | `#212227` |                                       |
+| `--lane-*`           | Listing stages and chart series            | see CSS                | see CSS   | ≥ 4.5:1 on background, card and muted |
+| `--glow`, `--glow-2` | Two soft radial washes behind the page     | 10% blue / 10% yellow  | 16% / 5%  | transparent in HC                     |
 
 **Per theme:**
 
