@@ -148,12 +148,17 @@ main() {
   REPO="$(pwd)"
   OS="$(uname -s)"
 
-  # Where the data lives: a Docker volume unless a folder is chosen. Kept in .env.
+  # Where the data lives: a Docker volume unless a folder is chosen. A folder is
+  # kept in .env; a volume that already exists means the volume was chosen before.
   saved=""
   saved="$(get_env BROKER_BREAK_DATA)"
+  has_volume=0
+  docker volume inspect "$VOLUME" > /dev/null 2>&1 && has_volume=1
   if [ -z "$DATA" ] && [ -n "$saved" ]; then
     DATA="$saved"
     say "Keeping the data in $DATA, as before"
+  elif [ -z "$DATA" ] && [ "$has_volume" = 1 ]; then
+    say "Keeping the data in its Docker volume, as before (--data <folder> uses a new folder instead)"
   elif [ -z "$DATA" ]; then
     echo
     echo "Where should Broker Break keep its data?"
@@ -191,8 +196,8 @@ main() {
     has_data=0
     if [ -n "$DATA" ]; then
       [ ! -e "$DATA/broker-break.db" ] || has_data=1
-    elif docker volume inspect "$VOLUME" > /dev/null 2>&1; then
-      has_data=1
+    else
+      has_data="$has_volume"
     fi
     if [ "$RECOVER" = 1 ]; then
       say "Rebuilding the vault key from its recovery code"
