@@ -184,20 +184,32 @@ function IdentifierInputs({
 }
 
 const DEFAULT_STATE = "AZ";
+const emptyRows = (): { kind: IdentifierKind; value: string }[] => [
+  { kind: "name", value: "" },
+  { kind: "city", value: "" },
+];
 
 function AddPerson({ jurisdictions }: { jurisdictions: Jurisdiction[] }) {
   const [name, setName] = useState("");
   const [state, setState] = useState(DEFAULT_STATE);
   const [consent, setConsent] = useState(false);
   const [optOutEmail, setOptOutEmail] = useState("");
-  const [rows, setRows] = useState<{ kind: IdentifierKind; value: string }[]>([
-    { kind: "name", value: "" },
-    { kind: "city", value: "" },
-  ]);
+  const [rows, setRows] = useState(emptyRows);
+  const reset = () => {
+    setName("");
+    setState(DEFAULT_STATE);
+    setConsent(false);
+    setOptOutEmail("");
+    setRows(emptyRows());
+  };
   const add = useChange((body: unknown) => api("/people", { method: "POST", body }));
   // Once anything is filled in, the button reads as saving that work rather than starting a new person.
   const edited =
-    name !== "" || state !== DEFAULT_STATE || consent || optOutEmail !== "" || rows.some((r) => r.value !== "");
+    name.trim() !== "" ||
+    state !== DEFAULT_STATE ||
+    consent ||
+    optOutEmail.trim() !== "" ||
+    rows.some((r) => r.value.trim() !== "");
   const submit = (e: FormEvent) => {
     e.preventDefault();
     add.mutate(
@@ -208,17 +220,7 @@ function AddPerson({ jurisdictions }: { jurisdictions: Jurisdiction[] }) {
         identifiers: rows.filter((r) => r.value.trim()),
         ...(optOutEmail.trim() ? { optOutEmail: optOutEmail.trim() } : {}),
       },
-      {
-        onSuccess: () => {
-          setName("");
-          setConsent(false);
-          setOptOutEmail("");
-          setRows([
-            { kind: "name", value: "" },
-            { kind: "city", value: "" },
-          ]);
-        },
-      },
+      { onSuccess: reset },
     );
   };
   return (
