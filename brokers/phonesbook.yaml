@@ -1,0 +1,24 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: phonesbook
+name: "Phonesbook"
+domain: phonesbook.com
+category: people_search
+tier: 3
+parent: intelius
+search:
+  url: "https://www.phonesbook.com/"
+  by: [name, phone]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://suppression.peopleconnect.us/login"
+  needs: [optout_email, name, dob]
+  needs_email_confirm: true
+  steps:
+    - action: wait_for_email
+recheck_days: 30
+turnaround_days: 21
+sources:
+  - title: "DeleteMe: removing yourself from Phonesbook (Dec 2026)"
+    url: https://joindeleteme.com/blog/how-to-remove-yourself-from-phonesbook/
+notes: "Removed through its parent, Intelius (PeopleConnect): the PeopleConnect suppression covers it."

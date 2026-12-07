@@ -33,7 +33,7 @@ pd report <job-id> --input report.json         # when you found listings
 # repeat until `pd next` returns nothing
 ```
 
-Every command prints JSON. Failures print `{"error": {"code": "...", "message": "..."}}` and exit 1. Pass `--actor <your-agent-name>` so the audit log records who acted. Only a person can change which AI the agent uses (`pd agent use`).
+Every command prints JSON. Failures print `{"error": {"code": "...", "message": "..."}}` and exit 1. Pass `--actor <your-agent-name>` so the audit log records who acted. Only a person can change which AI the agent uses (`pd agent use`) or change the broker catalog (`pd brokers add`, `edit`, `reset`, `remove`, `request-draft`).
 
 Each job names its playbook: [`scan.md`](agents/skills/scan.md) for scans, [`recheck.md`](agents/skills/recheck.md) for rechecks and [`opt-out.md`](agents/skills/opt-out.md) for opt-outs, [`confirm-email.md`](agents/skills/confirm-email.md) for confirmation links, [`discover.md`](agents/skills/discover.md) for web searches and [`watch.md`](agents/skills/watch.md) for finding brokers the catalog is missing, [`draft.md`](agents/skills/draft.md) for drafting a site's opt-out, all in `agents/skills/`. Site quirks live in `agents/broker-notes/<slug>.md`; add what you learn there, without any personal data.
 

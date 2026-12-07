@@ -1,6 +1,7 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import {
   Activity,
+  BookOpen,
   Columns3,
   FileText,
   Gauge,
@@ -26,6 +27,7 @@ const NAV = [
   { to: "/report", label: "Report", icon: FileText },
   { to: "/runs", label: "Runs", icon: Workflow },
   { to: "/activity", label: "Activity", icon: Activity },
+  { to: "/catalog", label: "Broker catalog", icon: BookOpen },
   { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
 

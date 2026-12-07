@@ -41,4 +41,4 @@ pd --actor <your-agent-name> report wch_7k2m9q4x1c --input report.json
 
 None missing: `--result not_found`. The source wouldn't load: `--result blocked` or `error`.
 
-`pd` tells the household about each new domain once, as a notice. Don't copy any source's text into the catalog; adding a broker is a separate, reviewed change (see `brokers/README.md`).
+`pd` asks the household about each new domain once: a person can have an agent draft its entry (a draft job, see [`draft.md`](draft.md)), write it in the dashboard, or skip it. Don't copy any source's text into the catalog, and don't draft or add entries from a watch job.

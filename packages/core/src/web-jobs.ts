@@ -1,7 +1,6 @@
-import { createHash } from "node:crypto";
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
-import { LOCAL_DRAFT_VERSION, OFF_CATALOG_VERSION } from "./catalog/sync";
+import { LOCAL_DRAFT_VERSION, OFF_CATALOG_VERSION, offCatalogSlug, placeholderRow } from "./catalog/sync";
 import type { Context } from "./context";
 import { broker, listing, webJob } from "./db/schema";
 import { checkDraft, type DraftReport, saveDraft } from "./drafts";
@@ -151,9 +150,10 @@ export function dueWebJobs(ctx: Context, opts: { personId?: string }, now: Date)
     const c = due("watch", null, resolveSetting(ctx, "frequency.new_broker_watch_days"));
     if (c) out.push(c);
   }
-  // Sites outside the catalog where someone has an open listing, and no draft yet.
+  // Sites outside the catalog where someone has an open listing, and no draft yet, and
+  // sites a person asked an agent to draft.
   if (!opts.personId) {
-    const sites = ctx.db
+    const found = ctx.db
       .selectDistinct({ slug: broker.slug, domain: broker.domain })
       .from(broker)
       .innerJoin(listing, eq(listing.brokerSlug, broker.slug))
@@ -165,7 +165,12 @@ export function dueWebJobs(ctx: Context, opts: { personId?: string }, now: Date)
         ),
       )
       .all();
-    for (const site of sites) {
+    const asked = ctx.db
+      .select({ slug: broker.slug, domain: broker.domain })
+      .from(broker)
+      .where(and(eq(broker.catalogVersion, OFF_CATALOG_VERSION), eq(broker.draftStatus, "requested")))
+      .all();
+    for (const site of [...asked, ...found]) {
       const c = due("draft", null, DRAFT_RETRY_DAYS, site);
       if (c) out.push(c);
     }
@@ -257,10 +262,6 @@ function openJob(ctx: Context, jobId: string, kind: Kind) {
 
 export { siteOf } from "./job-common";
 
-/** Slug for a site outside the catalog. The prefix keeps it apart from catalog slugs; the hash keeps a-b.com and a.b-c.com apart. */
-const offCatalogSlug = (site: string) =>
-  `site-${site.replace(/[^a-z0-9]+/g, "-")}-${createHash("sha256").update(site).digest("hex").slice(0, 6)}`;
-
 /**
  * A web search's pages. Each page on a catalog broker is recorded like a scan's
  * listing; pages elsewhere get a placeholder broker row (kept out of the
@@ -314,20 +315,7 @@ export function reportDiscover(ctx: Context, jobId: string, report: ScanReport, 
           let slug = h.broker?.slug;
           if (!slug) {
             slug = offCatalogSlug(h.site);
-            tx.insert(broker)
-              .values({
-                slug,
-                name: h.site,
-                domain: h.site,
-                category: "people_search",
-                tier: 3,
-                optOutMethod: "form",
-                recheckDays: 30,
-                catalogVersion: OFF_CATALOG_VERSION,
-                inCatalog: false,
-              })
-              .onConflictDoNothing()
-              .run();
+            tx.insert(broker).values(placeholderRow(h.site)).onConflictDoNothing().run();
           }
           const r = recordListing(
             ctx,
@@ -375,8 +363,17 @@ export function reportDraft(ctx: Context, jobId: string, report: DraftReport, no
     tx.update(webJob).set({ finishedAt: stamp, result: report.result }).where(eq(webJob.id, jobId)).run();
     // Someone may have answered an earlier draft, or the catalog taken the site over, meanwhile.
     const current = tx.select().from(broker).where(eq(broker.slug, site.slug)).get();
-    if (entry && current?.catalogVersion === OFF_CATALOG_VERSION && !current.draftStatus) {
-      task = saveDraft(tx, site.slug, entry, stamp);
+    const open =
+      current?.catalogVersion === OFF_CATALOG_VERSION && (!current.draftStatus || current.draftStatus === "requested");
+    if (entry && open) task = saveDraft(tx, site.slug, entry, stamp);
+    else if (open && current.draftStatus === "requested" && report.result === "not_found") {
+      // The person asked for this one, so they hear that there was nothing to draft.
+      tx.update(broker).set({ draftStatus: null, updatedAt: stamp }).where(eq(broker.slug, site.slug)).run();
+      task = addTask(tx, stamp, {
+        kind: "notice",
+        brokerSlug: site.slug,
+        notes: `An agent found no opt-out form or address on ${site.domain} it could use. If you know how to opt out there, add it yourself under Settings > Broker catalog.`,
+      });
     }
     audit(tx, ctx.actor, "job.report", "web_job", jobId, { kind: "draft", site: site.slug, result: report.result });
   });
@@ -412,16 +409,31 @@ export function reportWatch(ctx: Context, jobId: string, report: WatchReport, no
     (b, i) => ![...known].some((k) => onDomain(b.domain, k)) && reported.findIndex((x) => x.domain === b.domain) === i,
   );
   const stamp = now.toISOString();
-  let taskId: string | undefined;
+  const tasks: string[] = [];
   ctx.db.transaction((tx) => {
     tx.update(webJob).set({ finishedAt: stamp, result: report.result }).where(eq(webJob.id, jobId)).run();
     if (fresh.length) {
       setSetting(tx, SUGGESTED, [...(getSetting<string[]>(tx, SUGGESTED) ?? []), ...fresh.map((b) => b.domain)]);
-      const list = fresh.map((b) => `${b.name} (${b.domain})`).join(", ");
-      taskId = addTask(tx, stamp, {
-        kind: "notice",
-        notes: `${fresh.length === 1 ? "A data broker isn't" : `${fresh.length} data brokers aren't`} in the catalog yet: ${list}. Agents only work on catalog sites. To add one, write a file in brokers/ (see brokers/README.md); until then, the site's own opt-out can be used by hand.`,
-      });
+      // Each one becomes a site outside the catalog (a web search may already have found one)
+      // and a question: ask an agent to draft its entry, write it in the dashboard, or skip it.
+      const sites = tx.select().from(broker).where(eq(broker.catalogVersion, OFF_CATALOG_VERSION)).all();
+      for (const b of fresh) {
+        let slug = sites.find((x) => x.domain === b.domain)?.slug;
+        if (!slug) {
+          slug = offCatalogSlug(b.domain);
+          tx.insert(broker)
+            .values({ ...placeholderRow(b.domain), slug, name: b.name })
+            .onConflictDoNothing()
+            .run();
+        }
+        tasks.push(
+          addTask(tx, stamp, {
+            kind: "new_broker",
+            brokerSlug: slug,
+            notes: `${b.name} (${b.domain}) is a data broker the catalog doesn't have yet, so agents don't search or opt out there. Answer Draft and an agent reads the site's own opt-out and writes its entry for you to check, or add it yourself under Settings > Broker catalog.`,
+          }),
+        );
+      }
     }
     audit(tx, ctx.actor, "job.report", "web_job", jobId, {
       kind: "watch",
@@ -435,7 +447,7 @@ export function reportWatch(ctx: Context, jobId: string, report: WatchReport, no
     result: report.result,
     newBrokers: fresh,
     alreadyKnown: reported.length - fresh.length,
-    ...(taskId ? { task: taskId } : {}),
+    ...(tasks.length ? { tasks } : {}),
   };
 }
 

@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
-import { Download, LogOut, Wand2 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { BookOpen, Download, LogOut, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { AgentSetup } from "../components/agent-setup";
 import { CaptchaSettings } from "../components/captcha-settings";
@@ -109,6 +110,23 @@ export function SettingsPage() {
       <AgentSetup />
 
       <Services />
+
+      <Card id="catalog" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>Broker catalog</CardTitle>
+          <CardDescription>
+            The {status.data?.brokers ?? ""} sites agents search and opt out of. Add a site, have an agent draft one
+            from its own opt-out page, or change how a site is handled. Your changes stay through updates.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button asChild variant="outline">
+            <Link to="/catalog">
+              <BookOpen aria-hidden /> Open the catalog
+            </Link>
+          </Button>
+        </CardContent>
+      </Card>
 
       <Card id="captcha" className="scroll-mt-8">
         <CardHeader>

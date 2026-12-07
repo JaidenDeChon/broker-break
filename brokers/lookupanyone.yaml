@@ -1,0 +1,24 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: lookupanyone
+name: "LookUpAnyone"
+domain: lookupanyone.com
+category: people_search
+tier: 3
+parent: intelius
+search:
+  url: "https://www.lookupanyone.com/"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://suppression.peopleconnect.us/login"
+  needs: [optout_email, name, dob]
+  needs_email_confirm: true
+  steps:
+    - action: wait_for_email
+recheck_days: 30
+turnaround_days: 21
+sources:
+  - title: "PrivacyOn: how to opt out of LookUpAnyone (Jun 2026)"
+    url: https://www.privacyon.com/blog/how-to-opt-out-of-lookupanyone
+notes: "Has no database or opt-out of its own: its results come from TruthFinder and Intelius, both PeopleConnect brands, so the PeopleConnect suppression covers it."

@@ -1,6 +1,7 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { audit, requirePerson } from "./audit";
 import { blockLadder, publicCaptcha } from "./captcha";
+import { requestDraftTx } from "./catalog/manage";
 import type { Context } from "./context";
 import { listing, type TaskKind, task } from "./db/schema";
 import { answerDraft } from "./drafts";
@@ -62,9 +63,18 @@ export const TASK_DECISIONS: Record<TaskKind, readonly string[]> = {
   setup: ["done", "skip"],
   draft_review: ["use", "dont_use"],
   search: ["found", "not_listed", "skip"],
+  new_broker: ["draft", "skip"],
 };
 export const ALL_DECISIONS = [...new Set(Object.values(TASK_DECISIONS).flat())];
-const NEEDS_ANSWER: TaskKind[] = ["review_match", "approve", "recheck", "off_catalog", "draft_review", "search"];
+const NEEDS_ANSWER: TaskKind[] = [
+  "review_match",
+  "approve",
+  "recheck",
+  "off_catalog",
+  "draft_review",
+  "search",
+  "new_broker",
+];
 /** Listing addresses one search task takes at a time. */
 export const MAX_FOUND_URLS = 20;
 
@@ -84,6 +94,8 @@ export const MAX_FOUND_URLS = 20;
  *   (queued for opt-out) as the person's own scan of the site; not_listed records a scan that
  *   found nothing; skip leaves it to the agent's next try. Either answer also settles the
  *   site's due rechecks: a listing that was opted out is still up only if its address is given.
+ * - new_broker (a site the new-broker watch found): draft → an agent drafts its entry, which
+ *   comes back as a draft_review; skip → nothing (it can still be added under Broker catalog).
  * Only people answer tasks; agents are refused.
  */
 export function completeTask(
@@ -137,6 +149,8 @@ export function completeTask(
       if (l) settleRecheck(tx, t.requestId, l, decision === "still_listed", stamp);
     } else if (t.kind === "draft_review") {
       answerDraft(tx, t.brokerSlug, decision === "use", stamp);
+    } else if (t.kind === "new_broker" && decision === "draft" && t.brokerSlug) {
+      requestDraftTx(tx, t.brokerSlug, stamp);
     } else if (t.kind === "off_catalog") {
       if (decision === "not_me") setListingStatus(tx, t.listingId, "dismissed", stamp);
       else {

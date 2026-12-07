@@ -3,6 +3,7 @@ import { Shell } from "./components/shell";
 import { isSetupStep, type SetupStep } from "./lib/setup";
 import { ActivityPage } from "./pages/activity";
 import { BoardPage } from "./pages/board";
+import { CatalogPage, type CatalogSearch } from "./pages/catalog";
 import { FreezePage } from "./pages/freeze";
 import { ListingsPage } from "./pages/listings";
 import { MessagesPage } from "./pages/messages";
@@ -52,6 +53,16 @@ export const routeTree = root.addChildren([
   page("/runs/$runId", RunPage),
   page("/activity", ActivityPage),
   page("/settings", SettingsPage),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/catalog",
+    component: CatalogPage,
+    validateSearch: (s: Record<string, unknown>): CatalogSearch => ({
+      site: typeof s.site === "string" && /^[a-z0-9-]+$/.test(s.site) ? s.site : undefined,
+      // ?add=1 opens an empty form; ?add=<domain> starts from that domain. A bare 1 arrives as a number.
+      add: typeof s.add === "string" || typeof s.add === "number" ? String(s.add) : undefined,
+    }),
+  }),
 ]);
 
 export const router = createRouter({ routeTree });

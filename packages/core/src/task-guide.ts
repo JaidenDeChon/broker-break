@@ -137,6 +137,14 @@ export function taskGuide(ctx: Context, t: TaskRow, now = new Date()): TaskGuide
         "If it is, look for the site's privacy or opt-out page (often linked at the bottom) and ask for removal there, then answer Done.",
       );
       break;
+    case "new_broker":
+      if (b) links.push(site(b.domain));
+      steps.push(
+        "Open the site. If it isn't a people-search or data broker site, answer Skip.",
+        "Answer Draft to have an agent read the site's privacy and opt-out pages and write its entry. Nothing is used until you say yes to the draft.",
+        "Or add it yourself under Settings > Broker catalog, if you already know how its opt-out works.",
+      );
+      break;
     case "approve":
       if (entry?.opt_out.url) links.push({ label: "The site's opt-out page", url: entry.opt_out.url });
       links.push(...listingLink);

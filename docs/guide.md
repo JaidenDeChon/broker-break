@@ -179,7 +179,18 @@ When a removed listing comes back, it moves to **Reappeared** and a new opt-out 
 
 The web search can find a person on a site the catalog doesn't cover. The agent can't opt out there, because nobody has written down how that site's opt-out works. You get a **Not in the catalog** step instead: open the link from the card, and if it's them, use the site's own opt-out and answer **Done**; otherwise answer **Not me**. If a later search finds the page again, you hear about it. The agent also reads that site's own pages and drafts how to opt out of it. You get a **Use this draft?** step: it shows the exact page or address and what would be sent there. Answer **Use** and agents search that site for everyone and opt out of the pages they find (on your install only), or **Don't use** to keep it by hand. A drafted site only ever gets a name, the listing's link and your opt-out address; anything more becomes a step for you. `pd brokers draft <slug>` prints the draft as YAML, ready to check and add to `brokers/` in a pull request. If the catalog later adds the site, the page moves there and the step becomes an ordinary "Is this them?" question, after which an agent files the opt-out.
 
-When the new-broker check finds data brokers the catalog is missing, you get a heads-up listing them. Adding a site to the catalog is a file in `brokers/` (see `brokers/README.md`); a pull request is welcome.
+When the new-broker check finds a data broker the catalog is missing, you get an **Add to the catalog?** step for each one. Answer **Draft** and an agent reads the site's own opt-out and drafts its entry, which comes back as a **Use this draft?** step; choose **Write it myself** to fill it in yourself; or answer **Skip**.
+
+### The broker catalog page
+
+**Broker catalog** (in the sidebar, and linked from Settings) lists every site agents work on, and the sites found outside the catalog. From there you can:
+
+- **Add a site**: type its domain, then fill in how it's searched and how its opt-out works (or ask an agent to draft it).
+- **Edit any site**, as a form or as YAML (the same as a file in `brokers/`). An edit of a shipped site stays yours until you choose **Use the shipped entry**; if an update changes the shipped one meanwhile, the page says so.
+- **Remove** a site you added. One with history goes back to being handled by hand.
+- **Copy YAML to share** your site or edit, ready for a pull request to `brokers/`.
+
+What you add or change is kept in the database, so updates and catalog syncs never lose it. If an update ships a site you had added yourself, the shipped entry takes over and you get a heads-up. The same works from the CLI: `pd brokers show`, `add --file`, `edit <slug> --file`, `reset`, `remove` and `request-draft <domain>`. Only people can change the catalog; agents are refused.
 
 ### Google's "Results about you"
 

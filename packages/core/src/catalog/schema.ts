@@ -27,6 +27,20 @@ export const SEARCH_PLACEHOLDERS = [
 ] as const;
 const placeholder = z.enum(SEARCH_PLACEHOLDERS);
 
+export const BROKER_CATEGORIES = [
+  "people_search",
+  "marketing",
+  "background_check",
+  "genealogy",
+  "public_records",
+  "face_search",
+  "search_engine",
+  "b2b",
+] as const;
+export const SEARCH_BY = ["name", "phone", "email", "address"] as const;
+/** What an opt-out may be handed: the person's identifier kinds, the listing's address and their opt-out alias. */
+export const OPT_OUT_NEEDS = [...IDENTIFIER_KINDS, "listing_url", "optout_email"] as const;
+
 const step = z.discriminatedUnion("action", [
   z.object({ action: z.literal("navigate"), url: z.url() }),
   z.object({
@@ -51,16 +65,7 @@ export const brokerSchema = z
     slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "lowercase letters, digits and dashes"),
     name: z.string().min(1),
     domain: z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/, "a bare domain like example.com"),
-    category: z.enum([
-      "people_search",
-      "marketing",
-      "background_check",
-      "genealogy",
-      "public_records",
-      "face_search",
-      "search_engine",
-      "b2b",
-    ]),
+    category: z.enum(BROKER_CATEGORIES),
     tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
     /** Slug of the parent company's broker file, when one opt-out covers several brands. */
     parent: z.string().optional(),
@@ -70,7 +75,7 @@ export const brokerSchema = z
     search: z
       .object({
         url: z.string().describe("May contain {placeholders}"),
-        by: z.array(z.enum(["name", "phone", "email", "address"])).min(1),
+        by: z.array(z.enum(SEARCH_BY)).min(1),
         match_hints: z.array(z.string()).default([]),
         /** Searching needs a login. Agents don't create or use accounts, so these aren't scanned automatically. */
         requires_account: z.boolean().default(false),
@@ -82,7 +87,7 @@ export const brokerSchema = z
       email: z.email().optional(),
       phone: z.string().optional(),
       /** Identifier kinds the form asks for. Only these are handed to the agent. */
-      needs: z.array(z.enum([...IDENTIFIER_KINDS, "listing_url", "optout_email"])).default([]),
+      needs: z.array(z.enum(OPT_OUT_NEEDS)).default([]),
       needs_email_confirm: z.boolean().default(false),
       needs_id: z.boolean().default(false),
       one_per_email: z.boolean().default(false),

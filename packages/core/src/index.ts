@@ -5,6 +5,7 @@ export * from "./backup";
 export * from "./breaches";
 export * from "./captcha";
 export * from "./catalog/load";
+export * from "./catalog/manage";
 export * from "./catalog/schema";
 export * from "./catalog/sync";
 export * from "./config";

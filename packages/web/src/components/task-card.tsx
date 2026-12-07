@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 import { useId, useState } from "react";
 import { api, type Task, useChange } from "../lib/api";
@@ -22,6 +23,7 @@ const KIND_LABEL: Record<Task["kind"], string> = {
   setup: "One-time setup",
   draft_review: "Use this draft?",
   search: "Search by hand",
+  new_broker: "Add to the catalog?",
 };
 
 /** Words on the answer buttons, where humanize alone reads oddly. */
@@ -148,6 +150,13 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
                   {DECISION_LABEL[d] ?? humanize(d)}
                 </Button>
               ))}
+            {task.kind === "new_broker" && task.brokerSlug ? (
+              <Button asChild size="sm" variant="ghost">
+                <Link to="/catalog" search={{ site: task.brokerSlug }}>
+                  Write it myself
+                </Link>
+              </Button>
+            ) : null}
             {task.listingId && onOpenListing ? (
               <Button size="sm" variant="ghost" onClick={() => onOpenListing(task.listingId!)}>
                 Listing details
