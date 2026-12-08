@@ -36,29 +36,26 @@ export const MCP_CLI = join(import.meta.dir, "..", "..", "..", "node_modules", "
 const SERVE = join(import.meta.dir, "serve.ts");
 
 /** The virtual screen's size: a common laptop screen, not a server's default. */
-const SCREEN = { width: 1920, height: 1080 };
+export const SCREEN = { width: 1920, height: 1080 };
 
 /**
  * How the agent's Chromium starts. Headed wherever there's a screen, or a
- * virtual one (xvfb-run) on Linux without one; headless only as a last
- * resort, since headless Chromium names itself HeadlessChrome. Never with
+ * virtual one (Xvfb) on Linux without one; headless only as a last resort,
+ * since headless Chromium names itself HeadlessChrome. Never with
  * --enable-automation, which tells every page it's automated.
  */
 export function browserLaunch(env: {
   platform: NodeJS.Platform;
   display: boolean;
-  xvfbRun: string | null;
+  xvfb: string | null;
   cacheDir: string;
   executablePath?: string;
 }) {
-  const virtual = env.platform === "linux" && !env.display && env.xvfbRun !== null;
-  const headless = env.platform === "linux" && !env.display && !virtual;
+  const noScreen = env.platform === "linux" && !env.display;
+  const virtualScreen = noScreen && env.xvfb !== null;
+  const headless = noScreen && !virtualScreen;
   return {
-    /** What the server is started under: the virtual screen, if one is needed. */
-    prefix: virtual
-      ? [env.xvfbRun as string, "-a", "-s", `-screen 0 ${SCREEN.width}x${SCREEN.height}x24 -nolisten tcp`]
-      : [],
-    headless,
+    virtualScreen,
     launchOptions: {
       headless,
       ...(env.executablePath ? { executablePath: env.executablePath } : {}),

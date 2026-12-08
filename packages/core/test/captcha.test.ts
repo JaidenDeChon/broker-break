@@ -17,7 +17,7 @@ import {
 import { type Context, initialize, openContext } from "../src/context";
 import { message, task } from "../src/db/schema";
 import { type DiscordApi, type DiscordFile, restApi, setDiscordSetup, snowflakeAt, syncDiscord } from "../src/discord";
-import { nextJob, type OptOutJob, reportJob, type ScanJob, SitePacer } from "../src/jobs";
+import { nextJob, type OptOutJob, reportJob, type ScanJob } from "../src/jobs";
 import { addPerson, setOptOutEmail } from "../src/people";
 import { setUserSetting } from "../src/settings-keys";
 import { listTasks } from "../src/tasks";
@@ -392,17 +392,14 @@ describe("whose bot check blocked the agent", () => {
   });
 });
 
-describe("pacing within a run", () => {
-  test("a site visited moments ago waits, and the reason says so", () => {
-    const pacer = new SitePacer();
-    const first = nextJob(ctx, { kind: "scan", resting: pacer.resting() }, day(0)).job as ScanJob;
-    pacer.visit(first, day(0).getTime());
+describe("pacing", () => {
+  test("a site the agent was sent to moments ago waits, and the reason says so", () => {
+    const first = nextJob(ctx, { kind: "scan", pace: true }, day(0)).job as ScanJob;
     reportJob(ctx, first.id, { result: "blocked" }, day(0));
     ctx.db.update(task).set({ pipeline: 0 }).run(); // as if an update came, so it's due again right away
-    const soon = nextJob(ctx, { kind: "scan", resting: pacer.resting(day(0).getTime() + 60_000) }, day(0, 13));
+    const soon = nextJob(ctx, { kind: "scan", pace: true }, new Date(day(0).getTime() + 60_000));
     expect(soon.job).toBeNull();
-    expect(soon.reason).toMatch(/visited in the last 15 minutes/);
-    const later = pacer.resting(day(0).getTime() + 16 * 60_000);
-    expect(nextJob(ctx, { kind: "scan", resting: later }, day(0, 13)).job).not.toBeNull();
+    expect(soon.reason).toMatch(/last 15 minutes/);
+    expect(nextJob(ctx, { kind: "scan", pace: true }, new Date(day(0).getTime() + 16 * 60_000)).job).not.toBeNull();
   });
 });

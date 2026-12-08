@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { hostname, tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describeBrowserProfile, forgetBrowserProfile } from "../src/agent-browser";
-import { browserProfileDir, prepareProfile, profileInUse } from "../src/browser-profile";
+import { browserProfileDir, lockProfile, prepareProfile, profileInUse, pruneProfile } from "../src/browser-profile";
 import { type Context, initialize, openContext } from "../src/context";
 import { tempPaths } from "./helpers";
 
@@ -27,17 +27,37 @@ describe("the agent browser's saved profile", () => {
     });
   });
 
-  test("is in use only while a live browser on this machine holds its lock", () => {
-    mkdirSync(dir, { recursive: true });
+  test("is held by one run at a time; a lock left by a run that died is taken over", () => {
     expect(profileInUse(dir)).toBe(false);
-    symlinkSync(`${hostname()}-${process.pid}`, join(dir, "SingletonLock"));
+    const release = lockProfile(dir)!;
     expect(profileInUse(dir)).toBe(true);
-    rmSync(join(dir, "SingletonLock"));
-    symlinkSync(`${hostname()}-999999999`, join(dir, "SingletonLock"));
-    expect(profileInUse(dir)).toBe(false); // left by a browser that crashed
-    rmSync(join(dir, "SingletonLock"));
-    symlinkSync(`another-host-${process.pid}`, join(dir, "SingletonLock"));
+    expect(lockProfile(dir)).toBeNull();
+    release();
     expect(profileInUse(dir)).toBe(false);
+    writeFileSync(`${dir}.lock`, "999999999 1"); // its process is gone
+    expect(profileInUse(dir)).toBe(false);
+    writeFileSync(`${dir}.lock`, `${process.pid} not-its-start-time`); // a reused pid
+    expect(profileInUse(dir)).toBe(false);
+    expect(lockProfile(dir)).not.toBeNull();
+  });
+
+  test("keeps only cookies, site storage and settings", () => {
+    for (const f of [
+      "Default/Sessions/Session_1",
+      "Default/History",
+      "Default/Cookies",
+      "Default/Local Storage/x",
+      "Local State",
+      "Default/Favicons",
+    ]) {
+      mkdirSync(join(dir, f, ".."), { recursive: true });
+      writeFileSync(join(dir, f), "x");
+    }
+    pruneProfile(dir);
+    expect(existsSync(join(dir, "Default", "Cookies"))).toBe(true);
+    expect(existsSync(join(dir, "Default", "Local Storage", "x"))).toBe(true);
+    expect(existsSync(join(dir, "Local State"))).toBe(true);
+    for (const gone of ["Sessions", "History", "Favicons"]) expect(existsSync(join(dir, "Default", gone))).toBe(false);
   });
 
   test("only a person clears it, and not while a run has it open", async () => {
@@ -50,9 +70,10 @@ describe("the agent browser's saved profile", () => {
       prepareProfile(profile);
       expect(describeBrowserProfile(person)).toMatchObject({ saved: true, inUse: false });
       expect(() => forgetBrowserProfile(agent)).toThrow(/person/);
-      symlinkSync(`${hostname()}-${process.pid}`, join(profile, "SingletonLock"));
+      const release = lockProfile(profile)!;
+      expect(describeBrowserProfile(person).inUse).toBe(true);
       expect(() => forgetBrowserProfile(person)).toThrow(/open/);
-      rmSync(join(profile, "SingletonLock"));
+      release();
       forgetBrowserProfile(person);
       expect(existsSync(profile)).toBe(false);
     } finally {

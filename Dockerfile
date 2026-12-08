@@ -67,11 +67,11 @@ ARG CLAUDE_CODE_VERSION=2.1.337
 # so sites see an ordinary browser. The symlink gives the Playwright MCP server
 # a fixed path.
 RUN bunx playwright install --with-deps --no-shell chromium \
- && apt-get install -y --no-install-recommends curl ca-certificates xvfb xauth fonts-dejavu-core fonts-noto-core \
+ && apt-get install -y --no-install-recommends curl ca-certificates xvfb fonts-dejavu-core fonts-noto-core \
  && rm -rf /var/lib/apt/lists/* \
  && ln -s "$(find /ms-playwright -path '*chrome-linux*' -name chrome -type f | head -n 1)" /usr/local/bin/chromium \
  && test -x /usr/local/bin/chromium \
- && command -v xvfb-run
+ && command -v Xvfb
 ENV PLAYWRIGHT_CHROMIUM=/usr/local/bin/chromium \
     PATH=/home/bun/.local/bin:$PATH \
     DISABLE_AUTOUPDATER=1

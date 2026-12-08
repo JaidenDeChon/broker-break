@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { audit, requirePerson } from "./audit";
-import { browserProfileDir, profileInUse } from "./browser-profile";
+import { browserProfileDir, lockProfile, profileInUse } from "./browser-profile";
 import type { Context } from "./context";
 import { PdError } from "./errors";
 
@@ -31,10 +31,13 @@ export function describeBrowserProfile(ctx: Context) {
 export function forgetBrowserProfile(ctx: Context) {
   requirePerson(ctx.actor, "clear the agent browser's cookies");
   const dir = browserProfileDir(ctx.paths.dataDir);
-  if (existsSync(dir) && profileInUse(dir)) {
-    throw new PdError("browser_busy", "A run has the agent's browser open. Try again when it finishes.");
+  const release = lockProfile(dir);
+  if (!release) throw new PdError("browser_busy", "A run has the agent's browser open. Try again when it finishes.");
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } finally {
+    release();
   }
-  rmSync(dir, { recursive: true, force: true });
   audit(ctx.db, ctx.actor, "browser.profile.forget", "setting", null);
   return { forgotten: true };
 }

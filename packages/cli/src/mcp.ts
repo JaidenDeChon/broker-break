@@ -20,7 +20,6 @@ import {
   type Report,
   reportJob,
   resolvePaths,
-  SitePacer,
   status,
 } from "@broker-break/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -34,7 +33,6 @@ import { z } from "zod";
  */
 export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?: string; run?: string } = {}) {
   let issued = 0;
-  const pacer = new SitePacer();
   // A folder under /tmp, like an external agent's, is gone after a container restart.
   if (opts.filesDir) mkdirSync(opts.filesDir, { recursive: true, mode: 0o700 });
   const ctx = await openContext(resolvePaths(), actor);
@@ -68,10 +66,9 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
         if (opts.maxJobs !== undefined && issued >= opts.maxJobs) {
           return { job: null, reason: `This run's limit of ${opts.maxJobs} jobs is reached.` };
         }
-        const result = nextJob(ctx, { personId: person, kind, filesDir: opts.filesDir, resting: pacer.resting() });
+        const result = nextJob(ctx, { personId: person, kind, filesDir: opts.filesDir, pace: true });
         if (result.job) {
           issued++;
-          pacer.visit(result.job);
           // The agent run that started this server counts the job; a failure to count it doesn't lose the job.
           if (opts.run) {
             try {

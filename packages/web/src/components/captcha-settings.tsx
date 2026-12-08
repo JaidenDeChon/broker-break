@@ -150,8 +150,9 @@ function SavedProfile() {
       </h3>
       <p className="text-sm text-muted-foreground">
         The agent's browser keeps sites' cookies between runs, like your own browser does, so a site that let it past a
-        bot check once usually lets it back in for weeks. It doesn't keep history, form entries or passwords. Clearing
-        the cookies makes every site see a new visitor, and some may ask for their checks again.
+        bot check once usually lets it back in for weeks. It doesn't keep history, form entries or passwords. The
+        cookies are kept in the data folder without the vault's encryption. Clearing the cookies makes every site see a
+        new visitor, and some may ask for their checks again.
       </p>
       {info.data ? (
         <div className="flex flex-wrap items-center gap-3">

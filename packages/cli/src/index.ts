@@ -749,7 +749,7 @@ program
   .option("--files-dir <dir>", "where to put files a job hands out (default <data>/jobs)")
   .action(
     run(async (opts: { person?: string; kind?: JobKind; filesDir?: string }) =>
-      nextJob(await context(), { personId: opts.person, kind: opts.kind, filesDir: opts.filesDir }),
+      nextJob(await context(), { personId: opts.person, kind: opts.kind, filesDir: opts.filesDir, pace: true }),
     ),
   );
 

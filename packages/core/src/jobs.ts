@@ -1,6 +1,8 @@
+import { eq, gt } from "drizzle-orm";
 import { captchaPolicy } from "./captcha";
 import { syncCatalogIfChanged } from "./catalog/sync";
 import type { Context } from "./context";
+import { emailConfirmation, removalRequest, scan } from "./db/schema";
 import type { DraftReport } from "./drafts";
 import { PdError } from "./errors";
 import type { RunnerOptions } from "./job-common";
@@ -89,29 +91,33 @@ export interface NextOptions extends RunnerOptions {
    * is missing) or draft (work out how to opt out of a site outside the catalog).
    */
   kind?: JobKind;
-  /** Sites this run visited moments ago (see SitePacer): their jobs wait. */
-  resting?: ReadonlySet<string>;
+  /**
+   * Pace the work: a site the agent was sent to in the last SITE_REST_MINUTES
+   * isn't sent again yet, so a household's searches don't reach one site back
+   * to back (one of the clearest signs of a bot). Agents' job loops pass it.
+   */
+  pace?: boolean;
 }
 
-/** How long a site rests after the agent visits it, within one run. */
+/** How long a site rests after the agent is sent to it. */
 export const SITE_REST_MINUTES = 15;
 
-/**
- * Paces one run: a site the agent just visited isn't visited again for a
- * while, so a household's searches don't reach one site back to back (one of
- * the clearest signs of a bot). Jobs that have to wait go to a later run.
- */
-export class SitePacer {
-  private visited = new Map<string, number>();
-
-  resting(now = Date.now()): Set<string> {
-    const since = now - SITE_REST_MINUTES * 60_000;
-    return new Set([...this.visited].filter(([, at]) => at > since).map(([slug]) => slug));
-  }
-
-  visit(job: Job, now = Date.now()) {
-    if ("broker" in job && job.broker) this.visited.set(job.broker.slug, now);
-  }
+/** Sites the agent was sent to in the last SITE_REST_MINUTES: scans, opt-outs and confirmation links. */
+function restingSites(ctx: Context, now: Date): Set<string> {
+  const since = new Date(now.getTime() - SITE_REST_MINUTES * 60_000).toISOString();
+  const scans = ctx.db.select({ site: scan.brokerSlug }).from(scan).where(gt(scan.startedAt, since)).all();
+  const optOuts = ctx.db
+    .select({ site: removalRequest.brokerSlug })
+    .from(removalRequest)
+    .where(gt(removalRequest.issuedAt, since))
+    .all();
+  const links = ctx.db
+    .select({ site: removalRequest.brokerSlug })
+    .from(emailConfirmation)
+    .innerJoin(removalRequest, eq(emailConfirmation.requestId, removalRequest.id))
+    .where(gt(emailConfirmation.issuedAt, since))
+    .all();
+  return new Set([...scans, ...optOuts, ...links].map((r) => r.site));
 }
 
 /** Opt-outs first (they're the point), then confirmation links, then rechecks, then sweeps, then web searches. */
@@ -129,11 +135,12 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     reason: "no legal name recorded; add one with --legal-name",
   }));
   const wants = (k: JobKind) => !opts.kind || opts.kind === k;
+  const restingSet = opts.pace ? restingSites(ctx, now) : null;
   let rested = false;
   const fresh = (c: { broker: { slug: string } }) => {
-    const resting = Boolean(opts.resting?.has(c.broker.slug));
-    rested ||= resting;
-    return !resting;
+    const waits = Boolean(restingSet?.has(c.broker.slug));
+    rested ||= waits;
+    return !waits;
   };
   // With a job goes the household's CAPTCHA policy (AGENTS.md rule 3).
   const issued = (job: Job) => ({ job, captcha: captchaPolicy(ctx), ...extras() });
@@ -165,7 +172,7 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
   return {
     job: null,
     reason: rested
-      ? `What's left is on sites visited in the last ${SITE_REST_MINUTES} minutes; a later run does it.`
+      ? `What's left is on sites the agent visited in the last ${SITE_REST_MINUTES} minutes; try again later.`
       : "Nothing is due.",
     ...extras(),
   };
