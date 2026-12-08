@@ -94,7 +94,7 @@ import { bodyLimit } from "hono/body-limit";
 import { serveStatic } from "hono/bun";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
-import { hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
+import { changePassword, hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
 import { errorReply, securityHeaders } from "./http";
 import {
   hasPasskeyAt,
@@ -132,6 +132,11 @@ export interface AppOptions {
 const OPEN_PATHS = new Set(["/api/session", "/api/login", "/api/setup", "/api/passkey/options", "/api/passkey/login"]);
 
 const PasswordBody = z.object({ password: z.string() });
+const ChangePasswordBody = z.object({
+  current: z.string().max(1024),
+  password: z.string().max(1024),
+  removePasskeys: z.boolean().optional(),
+});
 /** A WebAuthn response as the browser sends it; @simplewebauthn checks the rest. */
 const Credential = z.looseObject({
   id: z.string().max(1024),
@@ -254,7 +259,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
       hasPasskeys: hasPasskeyAt(ctx, (c.req.header("host") ?? "").replace(/:\d+$/, "").toLowerCase()),
     }),
   );
-  // First run only: set the password from the dashboard. Afterward it's changed with pd.
+  // First run only: set the password from the dashboard. Afterward it's changed under Settings (or with pd).
   api.post("/setup", async (c) => {
     const { password } = await body(c, PasswordBody);
     await setFirstPassword(ctx, password);
@@ -265,6 +270,13 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     const { password } = await body(c, PasswordBody);
     startSession(c, await sessions.login(password));
     return c.json({ signedIn: true });
+  });
+  // Changing it needs the current one; this browser stays signed in, others are signed out.
+  api.post("/password", async (c) => {
+    const { current, password, removePasskeys } = await body(c, ChangePasswordBody);
+    await changePassword(ctx, sessions, current, password, removePasskeys);
+    startSession(c, await sessions.login(password));
+    return c.json({ changed: true });
   });
   api.post("/passkey/options", async (c) => c.json(await passkeys.signInOptions(rp(c))));
   api.post("/passkey/login", async (c) => {

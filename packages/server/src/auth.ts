@@ -45,6 +45,30 @@ export async function setFirstPassword(ctx: Context, password: string) {
   audit(ctx.db, ctx.actor, "dashboard.password", "settings", HASH_KEY);
 }
 
+/**
+ * Changes the password from the dashboard, given the current one (checked
+ * behind the same lockout as signing in). Other sessions end; the caller
+ * signs this browser in again. Passkeys stay unless `removePasskeys`
+ * (when someone else may have learned the password, they may have added one).
+ * Forgetting it is what `pd dashboard password` is for.
+ */
+export async function changePassword(
+  ctx: Context,
+  sessions: Sessions,
+  current: string,
+  next: string,
+  removePasskeys = false,
+) {
+  await sessions.checkPassword(current).catch((e) => {
+    throw e instanceof PdError && e.code === "bad_password" ? new PdError(e.code, e.message, { field: "current" }) : e;
+  });
+  checkStrength(next);
+  const hash = await Bun.password.hash(next, { algorithm: "argon2id" });
+  setSetting(ctx.db, HASH_KEY, hash);
+  if (removePasskeys) clearPasskeys(ctx);
+  audit(ctx.db, "dashboard", "dashboard.password", "settings", HASH_KEY, { from: "dashboard", removePasskeys });
+}
+
 interface Session {
   expires: number;
   /** The password hash at sign-in: changing the password ends the session. */

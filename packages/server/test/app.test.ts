@@ -18,6 +18,7 @@ import {
   type ScanJob,
   startAgentRun,
 } from "@broker-break/core";
+import { event } from "../../core/src/db/schema";
 import { quietMonitoring } from "../../core/test/helpers";
 import { createApp } from "../src/app";
 import { Sessions, setPassword } from "../src/auth";
@@ -157,6 +158,25 @@ describe("dashboard API", () => {
     expect((await winner.call("GET", "/api/people")).status).toBe(200);
     await setPassword({ ...ctx, actor: "cli" }, "a brand new password");
     expect((await winner.call("GET", "/api/people")).status).toBe(401);
+  });
+
+  test("the password is changed with the current one; other browsers are signed out, this one stays", async () => {
+    const [a, b] = [client(), client()];
+    await a.call("POST", "/api/setup", { password: "correct horse battery" });
+    await b.call("POST", "/api/login", { password: "correct horse battery" });
+    const wrong = await a.json("POST", "/api/password", { current: "not it at all", password: "a brand new password" });
+    expect(wrong.error).toMatchObject({ code: "bad_password", field: "current" });
+    const weak = await a.json("POST", "/api/password", { current: "correct horse battery", password: "short" });
+    expect(weak.error).toMatchObject({ code: "weak_password", field: "password" });
+    expect(
+      (await a.call("POST", "/api/password", { current: "correct horse battery", password: "a brand new password" }))
+        .status,
+    ).toBe(200);
+    expect((await a.call("GET", "/api/people")).status).toBe(200);
+    expect((await b.call("GET", "/api/people")).status).toBe(401);
+    expect((await b.call("POST", "/api/login", { password: "a brand new password" })).status).toBe(200);
+    const logged = JSON.stringify(ctx.db.select().from(event).all());
+    expect(logged).not.toContain("a brand new password");
   });
 
   test("wrong passwords lock sign-in after five tries, even sent at once", async () => {
