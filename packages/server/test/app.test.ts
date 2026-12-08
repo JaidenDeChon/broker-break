@@ -18,10 +18,9 @@ import {
   type ScanJob,
   startAgentRun,
 } from "@broker-break/core";
-import { event } from "../../core/src/db/schema";
 import { quietMonitoring } from "../../core/test/helpers";
 import { createApp } from "../src/app";
-import { Sessions, setPassword } from "../src/auth";
+import { changePassword, Sessions, setPassword } from "../src/auth";
 import { PhoneUploads } from "../src/phone";
 import { startScheduler, tick } from "../src/scheduler";
 import { SoftPasskey } from "./authenticator";
@@ -175,8 +174,27 @@ describe("dashboard API", () => {
     expect((await a.call("GET", "/api/people")).status).toBe(200);
     expect((await b.call("GET", "/api/people")).status).toBe(401);
     expect((await b.call("POST", "/api/login", { password: "a brand new password" })).status).toBe(200);
-    const logged = JSON.stringify(ctx.db.select().from(event).all());
+    const logged = JSON.stringify(recentActivity(ctx, { limit: 500 }));
     expect(logged).not.toContain("a brand new password");
+    expect(logged).not.toContain("correct horse battery");
+  });
+
+  test("a change from an older session can't undo a reset made meanwhile", async () => {
+    const a = client();
+    await a.call("POST", "/api/setup", { password: "correct horse battery" });
+    const s = new Sessions(ctx);
+    const verified = s.checkPassword("correct horse battery");
+    await verified;
+    await setPassword({ ...ctx, actor: "cli" }, "the reset password");
+    await expect(
+      changePassword(
+        ctx,
+        { checkPassword: () => verified } as unknown as Sessions,
+        "correct horse battery",
+        "a later password!",
+      ),
+    ).rejects.toThrow("changed somewhere else");
+    expect(await new Sessions(ctx).login("the reset password")).toBeTruthy();
   });
 
   test("wrong passwords lock sign-in after five tries, even sent at once", async () => {

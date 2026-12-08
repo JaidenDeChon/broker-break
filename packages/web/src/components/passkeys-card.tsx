@@ -56,17 +56,20 @@ function ChangePassword({ onDone }: { onDone: (changed: boolean) => void }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
+  // Said once the second field is left (or on submit), not while it's being typed.
+  const [checked, setChecked] = useState(false);
   const [removePasskeys, setRemovePasskeys] = useState(false);
   const change = useChange(() =>
     api("/password", { method: "POST", body: { current, password: next, removePasskeys } }),
   );
-  const mismatch = again !== "" && again !== next;
+  const mismatch = checked && again !== next;
   const { errorId, invalid } = useFieldError(change.error);
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        if (!mismatch) change.mutate(undefined, { onSuccess: () => onDone(true) });
+        setChecked(true);
+        if (again === next) change.mutate(undefined, { onSuccess: () => onDone(true) });
       }}
       className="flex max-w-sm flex-col gap-3 rounded-xl border p-4"
     >
@@ -109,6 +112,7 @@ function ChangePassword({ onDone }: { onDone: (changed: boolean) => void }) {
           required
           value={again}
           onChange={(e) => setAgain(e.target.value)}
+          onBlur={() => setChecked(again !== "")}
         />
         {mismatch ? (
           <p id="pw-again-error" role="alert" className="text-sm text-destructive">

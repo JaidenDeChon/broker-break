@@ -274,8 +274,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // Changing it needs the current one; this browser stays signed in, others are signed out.
   api.post("/password", async (c) => {
     const { current, password, removePasskeys } = await body(c, ChangePasswordBody);
-    await changePassword(ctx, sessions, current, password, removePasskeys);
-    startSession(c, await sessions.login(password));
+    startSession(c, sessions.loginAfterChange(await changePassword(ctx, sessions, current, password, removePasskeys)));
     return c.json({ changed: true });
   });
   api.post("/passkey/options", async (c) => c.json(await passkeys.signInOptions(rp(c))));

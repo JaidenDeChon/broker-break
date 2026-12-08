@@ -20,37 +20,45 @@ function checkStrength(password: string) {
 }
 
 /**
- * Sets or changes the password (pd dashboard password). Sessions from the old
- * password stop working, and passkeys are removed (see clearPasskeys).
+ * Hashes and saves a password. Hashing takes a moment, so `still` runs again
+ * after it, synchronously with the write: a check that throws when the
+ * password changed meanwhile (two first-run requests, or a reset racing a
+ * change), so only one of them wins. Answers the new hash.
+ */
+async function writePassword(ctx: Context, password: string, still: () => void = () => {}): Promise<string> {
+  checkStrength(password);
+  still();
+  const hash = await Bun.password.hash(password, { algorithm: "argon2id" });
+  still();
+  setSetting(ctx.db, HASH_KEY, hash);
+  return hash;
+}
+
+/**
+ * Sets or changes the password (pd dashboard password, for a forgotten one).
+ * Sessions from the old password stop working, and passkeys are removed (see clearPasskeys).
  */
 export async function setPassword(ctx: Context, password: string) {
-  checkStrength(password);
-  const hash = await Bun.password.hash(password, { algorithm: "argon2id" });
-  setSetting(ctx.db, HASH_KEY, hash);
+  await writePassword(ctx, password);
   clearPasskeys(ctx);
   audit(ctx.db, ctx.actor, "dashboard.password", "settings", HASH_KEY);
 }
 
-/**
- * First run only, from the dashboard. Hashing takes a moment, so the
- * "no password yet" check runs again after it, synchronously with the write:
- * when two first-run requests race, only one of them sets the password.
- */
+/** First run only, from the dashboard: refused once any password is set. */
 export async function setFirstPassword(ctx: Context, password: string) {
-  checkStrength(password);
-  if (hasPassword(ctx)) throw new PdError("already_set", "A password is already set.");
-  const hash = await Bun.password.hash(password, { algorithm: "argon2id" });
-  if (hasPassword(ctx)) throw new PdError("already_set", "A password is already set.");
-  setSetting(ctx.db, HASH_KEY, hash);
+  await writePassword(ctx, password, () => {
+    if (hasPassword(ctx)) throw new PdError("already_set", "A password is already set.");
+  });
   audit(ctx.db, ctx.actor, "dashboard.password", "settings", HASH_KEY);
 }
 
 /**
  * Changes the password from the dashboard, given the current one (checked
- * behind the same lockout as signing in). Other sessions end; the caller
- * signs this browser in again. Passkeys stay unless `removePasskeys`
- * (when someone else may have learned the password, they may have added one).
- * Forgetting it is what `pd dashboard password` is for.
+ * behind the same lockout as signing in). Other sessions end; answers the new
+ * hash, for the caller to sign this browser in with. Passkeys stay unless
+ * `removePasskeys` (someone else who learned the password may have added one).
+ * Refused if the password changed meanwhile, so a `pd dashboard password`
+ * reset isn't undone by an older session.
  */
 export async function changePassword(
   ctx: Context,
@@ -58,15 +66,19 @@ export async function changePassword(
   current: string,
   next: string,
   removePasskeys = false,
-) {
-  await sessions.checkPassword(current).catch((e) => {
+): Promise<string> {
+  const verified = await sessions.checkPassword(current).catch((e) => {
     throw e instanceof PdError && e.code === "bad_password" ? new PdError(e.code, e.message, { field: "current" }) : e;
   });
-  checkStrength(next);
-  const hash = await Bun.password.hash(next, { algorithm: "argon2id" });
-  setSetting(ctx.db, HASH_KEY, hash);
+  const hash = await writePassword(ctx, next, () => {
+    if (getSetting<string>(ctx.db, HASH_KEY) !== verified) {
+      throw new PdError("password_changed", "The password was just changed somewhere else. Sign in again.");
+    }
+  });
   if (removePasskeys) clearPasskeys(ctx);
+  // A person in the dashboard, like signing in.
   audit(ctx.db, "dashboard", "dashboard.password", "settings", HASH_KEY, { from: "dashboard", removePasskeys });
+  return hash;
 }
 
 interface Session {
@@ -105,6 +117,11 @@ export class Sessions {
     const attempt = this.#queue.then(() => this.#check(password, now));
     this.#queue = attempt.catch(() => undefined);
     return attempt;
+  }
+
+  /** Signs in with a password hash just set by this browser (a change), without checking it again. */
+  loginAfterChange(hash: string, now = Date.now()): string {
+    return this.#issue(hash, now);
   }
 
   /** Signs in after a passkey was verified. */
