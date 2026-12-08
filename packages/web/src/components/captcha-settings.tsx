@@ -35,6 +35,7 @@ export function CaptchaSettings() {
       </p>
       {tries ? <SettingRow s={tries} /> : null}
       <LocalModel info={info.data} />
+      <SavedProfile />
     </div>
   );
 }
@@ -131,6 +132,50 @@ function LocalModel({ info }: { info: CaptchaInfo }) {
         </p>
       ) : null}
       <FormError id={errorId} error={save.error ?? pull.error ?? remove.error} />
+    </section>
+  );
+}
+
+type ProfileInfo = { saved: boolean; bytes: number; inUse: boolean };
+
+/** The agent browser's saved cookies, and a way to clear them. */
+function SavedProfile() {
+  const uid = useId();
+  const info = useApi<ProfileInfo>("/browser-profile");
+  const forget = useChange(() => api("/browser-profile", { method: "DELETE" }));
+  return (
+    <section aria-labelledby={`${uid}-h`} className="flex flex-col gap-3">
+      <h3 id={`${uid}-h`} className="font-medium">
+        The agent's browser
+      </h3>
+      <p className="text-sm text-muted-foreground">
+        The agent's browser keeps sites' cookies between runs, like your own browser does, so a site that let it past a
+        bot check once usually lets it back in for weeks. It doesn't keep history, form entries or passwords. Clearing
+        the cookies makes every site see a new visitor, and some may ask for their checks again.
+      </p>
+      {info.data ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-sm" role="status">
+            {info.data.saved
+              ? `Saved cookies and site data: ${(info.data.bytes / 1_000_000).toFixed(1)} MB${info.data.inUse ? ", in use by a run now" : ""}.`
+              : "Nothing saved yet."}
+          </p>
+          {info.data.saved ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={forget.isPending || info.data.inUse}
+              onClick={() => forget.mutate(undefined)}
+            >
+              <Trash2 aria-hidden /> Clear cookies
+            </Button>
+          ) : null}
+        </div>
+      ) : (
+        <Loading error={info.error} />
+      )}
+      <FormError error={forget.error} />
     </section>
   );
 }

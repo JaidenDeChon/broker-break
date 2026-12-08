@@ -1,6 +1,15 @@
 # Contingency plan: getting past bot blocking
 
-Status: plan, not built. Written Dec 7 2026 after a run on a real install where 19 people-search sites (Spokeo, Whitepages, FastPeopleSearch, BeenVerified, Radaris and others) blocked the agent's browser, so every scan ended `blocked` and became a "Search by hand" card (PR 168).
+Status: steps 1 to 3 and 10 built (see [What's built](#whats-built)); 4 to 6 still a plan. Written Dec 7 2026 after a run on a real install where 19 people-search sites (Spokeo, Whitepages, FastPeopleSearch, BeenVerified, Radaris and others) blocked the agent's browser, so every scan ended `blocked` and became a "Search by hand" card (PR 168).
+
+## What's built
+
+- **Dec 7 2026 (pipeline 1):** option 10, two tries at simple picture CAPTCHAs and the handoff with the puzzle's picture.
+- **Dec 8 2026 (pipeline 2):** research found the tries couldn't work on their own: reCAPTCHA and its peers judge the browser (cookies, history, automation signals) more than the answer, and the headless shell gave itself away on every page (`HeadlessChrome` in its user agent, `navigator.webdriver` true, no plugins). Built:
+  - **Option 2.** Full Chromium, headed on a virtual screen (`xvfb-run`) in the container, headed on a real screen elsewhere; launched without `--enable-automation` and with `AutomationControlled` off, so `navigator.webdriver` is false as in a person's browser; more fonts. `packages/browser/src/serve.ts`, `Dockerfile`. The container still has a software GPU (SwiftShader), which option 6 fixes.
+  - **Option 3.** One saved profile in the data folder (`browser-profile`), so clearance cookies carry over. One profile for the household rather than one per broker: a run is one browser across many sites. It never keeps history, autofill, passwords or the last session, and the page cache goes to a throwaway folder (`packages/core/src/browser-profile.ts`). A run that finds it open in another run uses a throwaway profile. Clear it in Settings > CAPTCHAs or with `pd browser forget`.
+  - **Pacing.** Within a run, a site isn't visited again for 15 minutes (`SitePacer` in `packages/core/src/jobs.ts`), so a household's searches don't reach one site back to back; the rest wait for a later run.
+  - **Option 1.** Blocked reports carry `botCheck` (vendor and kind), kept on each attempt, shown on the card's first step, and summed up per site by `pd browser blocks`.
 
 Broker Break only acts on people who consented, and only to remove their own data. That purpose is legitimate, but it doesn't change how a site's bot checks see us, or what its terms say. So this plan ranks options by how much they help **and** by whether they keep the project's promises: data stays local, nothing is sent to a site it doesn't already show, and the person stays in control.
 

@@ -57,7 +57,7 @@ If you run `pd next --files-dir <dir>`, handed-out files go in that folder: pass
 
 | What you see                                                                             | Report                           |
 | ---------------------------------------------------------------------------------------- | -------------------------------- |
-| A CAPTCHA you couldn't pass in two tries (rule 3), "verify you're human", or a bot block | `blocked`                        |
+| A CAPTCHA you couldn't pass in two tries (rule 3), "verify you're human", or a bot block | `blocked`, with `botCheck`       |
 | An automated call or a code sent by text                                                 | `needs_human`, `step: phone`     |
 | A request for ID the job didn't include                                                  | `needs_human`, `step: id_upload` |
 | A fee or a paid account                                                                  | `needs_human`, `step: payment`   |

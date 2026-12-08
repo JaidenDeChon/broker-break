@@ -89,6 +89,29 @@ export interface NextOptions extends RunnerOptions {
    * is missing) or draft (work out how to opt out of a site outside the catalog).
    */
   kind?: JobKind;
+  /** Sites this run visited moments ago (see SitePacer): their jobs wait. */
+  resting?: ReadonlySet<string>;
+}
+
+/** How long a site rests after the agent visits it, within one run. */
+export const SITE_REST_MINUTES = 15;
+
+/**
+ * Paces one run: a site the agent just visited isn't visited again for a
+ * while, so a household's searches don't reach one site back to back (one of
+ * the clearest signs of a bot). Jobs that have to wait go to a later run.
+ */
+export class SitePacer {
+  private visited = new Map<string, number>();
+
+  resting(now = Date.now()): Set<string> {
+    const since = now - SITE_REST_MINUTES * 60_000;
+    return new Set([...this.visited].filter(([, at]) => at > since).map(([slug]) => slug));
+  }
+
+  visit(job: Job, now = Date.now()) {
+    if ("broker" in job && job.broker) this.visited.set(job.broker.slug, now);
+  }
 }
 
 /** Opt-outs first (they're the point), then confirmation links, then rechecks, then sweeps, then web searches. */
@@ -106,6 +129,12 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     reason: "no legal name recorded; add one with --legal-name",
   }));
   const wants = (k: JobKind) => !opts.kind || opts.kind === k;
+  let rested = false;
+  const fresh = (c: { broker: { slug: string } }) => {
+    const resting = Boolean(opts.resting?.has(c.broker.slug));
+    rested ||= resting;
+    return !resting;
+  };
   // With a job goes the household's CAPTCHA policy (AGENTS.md rule 3).
   const issued = (job: Job) => ({ job, captcha: captchaPolicy(ctx), ...extras() });
   const extras = () => ({
@@ -116,22 +145,30 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
   if (wants("optout")) {
     const o = dueOptOuts(ctx, opts, now, true);
     skipped.push(...o.skipped);
-    const c = o.due[0];
+    const c = o.due.find(fresh);
     if (c) return issued(issueOptOut(ctx, c, now, opts));
   }
   if (wants("confirm")) {
-    const c = dueConfirmations(ctx, opts, now)[0];
+    const c = dueConfirmations(ctx, opts, now).find(fresh);
     if (c) return issued(issueConfirm(ctx, c, now));
   }
   if (wants("recheck") || wants("scan")) {
-    const c = dueScans(ctx, opts, now).find((s) => (s.purpose === "recheck" ? wants("recheck") : wants("scan")));
+    const c = dueScans(ctx, opts, now).find(
+      (s) => (s.purpose === "recheck" ? wants("recheck") : wants("scan")) && fresh(s),
+    );
     if (c) return issued(issueScan(ctx, c, now));
   }
   if (wants("discover") || wants("watch") || wants("draft")) {
     const c = dueWebJobs(ctx, opts, now).find((w) => wants(w.kind));
     if (c) return issued(issueWebJob(ctx, c, now));
   }
-  return { job: null, reason: "Nothing is due.", ...extras() };
+  return {
+    job: null,
+    reason: rested
+      ? `What's left is on sites visited in the last ${SITE_REST_MINUTES} minutes; a later run does it.`
+      : "Nothing is due.",
+    ...extras(),
+  };
 }
 
 export type Report = ScanReport | OptOutReport | ConfirmReport | WatchReport | DraftReport;

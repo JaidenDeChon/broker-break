@@ -3,6 +3,8 @@ import {
   type Actor,
   addRunJob,
   askCaptchaModel,
+  BOT_CHECK_KINDS,
+  BOT_CHECK_VENDORS,
   CAPTCHA_KINDS,
   CAPTCHA_TRIES,
   HUMAN_STEPS,
@@ -18,6 +20,7 @@ import {
   type Report,
   reportJob,
   resolvePaths,
+  SitePacer,
   status,
 } from "@broker-break/core";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -31,6 +34,7 @@ import { z } from "zod";
  */
 export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?: string; run?: string } = {}) {
   let issued = 0;
+  const pacer = new SitePacer();
   // A folder under /tmp, like an external agent's, is gone after a container restart.
   if (opts.filesDir) mkdirSync(opts.filesDir, { recursive: true, mode: 0o700 });
   const ctx = await openContext(resolvePaths(), actor);
@@ -64,9 +68,10 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
         if (opts.maxJobs !== undefined && issued >= opts.maxJobs) {
           return { job: null, reason: `This run's limit of ${opts.maxJobs} jobs is reached.` };
         }
-        const result = nextJob(ctx, { personId: person, kind, filesDir: opts.filesDir });
+        const result = nextJob(ctx, { personId: person, kind, filesDir: opts.filesDir, resting: pacer.resting() });
         if (result.job) {
           issued++;
+          pacer.visit(result.job);
           // The agent run that started this server counts the job; a failure to count it doesn't lose the job.
           if (opts.run) {
             try {
@@ -110,6 +115,12 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
         confirmationRef: z.string().max(64).optional().describe("opt-outs: the confirmation number shown, if any"),
         evidence: z.string().optional().describe("opt-outs: screenshot of the confirmation page"),
         step: z.enum(HUMAN_STEPS).optional().describe("opt-outs with needs_human: what the person has to do"),
+        botCheck: z
+          .object({ vendor: z.enum(BOT_CHECK_VENDORS), kind: z.enum(BOT_CHECK_KINDS) })
+          .optional()
+          .describe(
+            "scans and opt-outs with blocked: whose bot check stopped you (from the page's text, scripts and challenge frames; unknown if you can't tell) and what kind it was",
+          ),
         captcha: z
           .object({
             kind: z.enum(CAPTCHA_KINDS),

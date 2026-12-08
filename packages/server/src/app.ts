@@ -21,12 +21,14 @@ import {
   currentRun,
   dashboardStats,
   describeAgent,
+  describeBrowserProfile,
   describeCaptchaModel,
   draftYaml,
   editPerson,
   evidenceFor,
   exposureTrend,
   finishSetup,
+  forgetBrowserProfile,
   forgetCredential,
   forgetSavedAgent,
   freezeStatus,
@@ -529,6 +531,11 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.get("/sms/numbers", (c) => c.json(smsNumbers(ctx)));
 
   /* The agent's AI ---------------------------------------------------- */
+
+  /* The agent browser's saved profile -------------------------------------- */
+
+  api.get("/browser-profile", (c) => c.json(describeBrowserProfile(ctx)));
+  api.delete("/browser-profile", (c) => c.json(forgetBrowserProfile(ctx)));
 
   /* CAPTCHAs: the optional local vision model ------------------------------ */
 

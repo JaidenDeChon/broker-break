@@ -4,7 +4,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import type { Db, Tx } from "./db";
-import { type BlockAttempt, message, type TaskCaptcha, task } from "./db/schema";
+import { type BlockAttempt, type BotCheck, message, type TaskCaptcha, task } from "./db/schema";
 import { PdError } from "./errors";
 import { readEvidence } from "./evidence";
 import { deleteSetting, getSetting, setSetting } from "./settings";
@@ -24,13 +24,87 @@ import { resolveSetting } from "./settings-keys";
  * older pipeline are then tried again right away, and their tasks updated.
  *
  * 1: two tries at simple picture CAPTCHAs, with the local vision model.
+ * 2: full Chromium, headed on a virtual screen, without the automation flag;
+ *    cookies kept between runs; jobs paced.
  */
-export const UNBLOCK_PIPELINE = 1;
+export const UNBLOCK_PIPELINE = 2;
 
 /** How many answers an agent may try on simple picture CAPTCHAs. */
 export const CAPTCHA_TRIES = 2;
 
 export const CAPTCHA_KINDS = ["text", "pick_images", "other"] as const;
+
+/** Whose bot check turned the agent away. human is HUMAN Security (PerimeterX); site is the site's own. */
+export const BOT_CHECK_VENDORS = [
+  "cloudflare",
+  "human",
+  "datadome",
+  "akamai",
+  "kasada",
+  "imperva",
+  "aws_waf",
+  "recaptcha",
+  "hcaptcha",
+  "site",
+  "unknown",
+] as const;
+
+/**
+ * What the check asked. invisible: a "checking your browser" page that never
+ * let us through. blocked_page: an access-denied page with nothing to do.
+ */
+export const BOT_CHECK_KINDS = [
+  "invisible",
+  "checkbox",
+  "picture",
+  "press_hold",
+  "slider",
+  "blocked_page",
+  "login_wall",
+  "other",
+] as const;
+
+const VENDOR_NAMES: Record<BotCheck["vendor"], string> = {
+  cloudflare: "Cloudflare",
+  human: "HUMAN (PerimeterX)",
+  datadome: "DataDome",
+  akamai: "Akamai",
+  kasada: "Kasada",
+  imperva: "Imperva",
+  aws_waf: "AWS WAF",
+  recaptcha: "reCAPTCHA",
+  hcaptcha: "hCaptcha",
+  site: "the site's own check",
+  unknown: "an unknown check",
+};
+
+const KIND_NAMES: Record<BotCheck["kind"], string> = {
+  invisible: 'a "checking your browser" page',
+  checkbox: "a checkbox",
+  picture: "a picture puzzle",
+  press_hold: "press and hold",
+  slider: "a slider",
+  blocked_page: "an access-denied page",
+  login_wall: "a sign-in wall",
+  other: "a check",
+};
+
+/** A bot check in words, like "Cloudflare: a "checking your browser" page". */
+export const describeBotCheck = (c: BotCheck) => `${VENDOR_NAMES[c.vendor]}: ${KIND_NAMES[c.kind]}`;
+
+/** A reported bot check, checked; only a blocked report carries one. */
+export function blockedBotCheck(result: string, c: unknown): BotCheck | undefined {
+  if (c === undefined || c === null) return undefined;
+  if (result !== "blocked") throw new PdError("invalid_report", "Only a blocked report carries a botCheck.");
+  const r = c as Partial<BotCheck>;
+  if (!(BOT_CHECK_VENDORS as readonly string[]).includes(r.vendor as string)) {
+    throw new PdError("invalid_report", `botCheck.vendor is one of ${BOT_CHECK_VENDORS.join(", ")}.`);
+  }
+  if (!(BOT_CHECK_KINDS as readonly string[]).includes(r.kind as string)) {
+    throw new PdError("invalid_report", `botCheck.kind is one of ${BOT_CHECK_KINDS.join(", ")}.`);
+  }
+  return { vendor: r.vendor as BotCheck["vendor"], kind: r.kind as BotCheck["kind"] };
+}
 
 /** What an agent reports about a CAPTCHA it couldn't pass. */
 export interface CaptchaReport {
@@ -123,6 +197,7 @@ export function blockedTask(
   storedPicture: string | undefined,
   stamp: string,
   result: BlockAttempt["result"] = "blocked",
+  check?: BotCheck,
 ) {
   const captcha: TaskCaptcha | null = c
     ? { kind: c.kind, prompt: c.prompt, tries: c.tries, ...(storedPicture ? { picture: storedPicture } : {}) }
@@ -132,6 +207,7 @@ export function blockedTask(
     pipeline: UNBLOCK_PIPELINE,
     result,
     ...(c ? { captcha: { kind: c.kind, tries: c.tries } } : {}),
+    ...(check ? { check } : {}),
   };
   return {
     notes: captcha ? `${describeCaptcha(site, captcha)} ${notes}` : notes,
@@ -437,6 +513,8 @@ export function blockLadder(t: LadderTask): LadderStep[] | null {
   const first = t.attempts[0];
   const withCaptcha = [...t.attempts].reverse().find((a) => a.captcha);
   const tries = withCaptcha?.captcha?.tries ?? [];
+  const check = t.attempts.findLast((a) => a.check)?.check;
+  const by = check ? ` By ${describeBotCheck(check)}.` : "";
   const noTry = !withCaptcha
     ? "No picture puzzle to answer: a bot check or login wall the agent can't get past."
     : withCaptcha.captcha!.kind === "other"
@@ -466,11 +544,11 @@ export function blockLadder(t: LadderTask): LadderStep[] | null {
       step: "The agent visited the site",
       state: "done",
       detail:
-        blocked.length > 1
+        (blocked.length > 1
           ? `Turned away ${blocked.length} times.`
           : first
             ? "Turned away."
-            : "Turned away, before Broker Break kept a record of each try.",
+            : "Turned away, before Broker Break kept a record of each try.") + by,
       at: first?.at ?? t.createdAt,
     },
     tryStep(0),
@@ -489,4 +567,38 @@ export function blockLadder(t: LadderTask): LadderStep[] | null {
           detail: "Happens on its own when Broker Break gets a better way past blocks.",
         },
   ];
+}
+
+/* What blocks the agent ---------------------------------------------------- */
+
+/**
+ * Each site's latest block across the household, newest first: whose bot
+ * check, what kind, and under which pipeline. Re-run after a change to see
+ * what it fixed (docs/bot-blocking-plan.md, step 1). No personal values.
+ */
+export function blockSummary(ctx: Context) {
+  const rows = ctx.db.select({ site: task.brokerSlug, doneAt: task.doneAt, attempts: task.attempts }).from(task).all();
+  const sites = new Map<string, { attempts: BlockAttempt[]; open: number }>();
+  for (const r of rows) {
+    if (!r.site || !r.attempts.length) continue;
+    const s = sites.get(r.site) ?? { attempts: [], open: 0 };
+    s.attempts.push(...r.attempts);
+    if (!r.doneAt) s.open++;
+    sites.set(r.site, s);
+  }
+  return [...sites]
+    .map(([site, s]) => {
+      const sorted = s.attempts.sort((a, b) => a.at.localeCompare(b.at));
+      const last = sorted.at(-1)!;
+      const check = sorted.findLast((a) => a.check)?.check;
+      return {
+        site,
+        at: last.at,
+        pipeline: last.pipeline,
+        result: last.result,
+        check: check ? describeBotCheck(check) : "not recorded",
+        openTasks: s.open,
+      };
+    })
+    .sort((a, b) => b.at.localeCompare(a.at));
 }

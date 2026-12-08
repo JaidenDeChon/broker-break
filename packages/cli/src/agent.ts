@@ -15,6 +15,7 @@ import {
   type AgentConfig,
   agentKey,
   agentProvider,
+  browserProfileDir,
   type Context,
   checkAgentConfig,
   checkMail,
@@ -30,6 +31,7 @@ import {
   queueHumanSteps,
   RunLog,
   type RunOutcome,
+  resolvePaths,
   resolveSetting,
   startAgentRun,
   syncCatalogIfChanged,
@@ -183,7 +185,11 @@ async function prepare(ctx: Context, dryRun = false) {
   return mail;
 }
 
-/** The two MCP servers for one run, with handed-out files and screenshots in `outputDir`. */
+/**
+ * The two MCP servers for one run, with handed-out files and screenshots in
+ * `outputDir`. The browser keeps the household's saved profile (cookies from
+ * bot checks passed before), from the data folder.
+ */
 function agentServers(opts: {
   actor: string;
   outputDir: string;
@@ -204,7 +210,10 @@ function agentServers(opts: {
         opts.outputDir,
       ],
     },
-    playwright: playwrightMcpServer({ outputDir: opts.outputDir }),
+    playwright: playwrightMcpServer({
+      outputDir: opts.outputDir,
+      profileDir: browserProfileDir(resolvePaths().dataDir),
+    }),
   };
 }
 

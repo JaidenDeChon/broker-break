@@ -63,6 +63,8 @@ Keep that first screenshot. If both tries fail, or the puzzle isn't a kind you m
 
 `kind` is `text`, `pick_images` or `other` (a kind you don't try, with no `tries`). Write `prompt` as the site worded it and `tries` in plain words; the person reads them. Never put a name or other personal value in either. The person gets the picture, what you tried, and the site's links.
 
+With every `blocked` report from a scan, recheck or opt-out, also say whose bot check stopped you, as `"botCheck": {"vendor": "...", "kind": "..."}`. Read it from the page: its text ("Performance & security by Cloudflare", "Press & Hold", "DataDome"), the challenge's frame or script address (`challenges.cloudflare.com`, `captcha-delivery.com`, `px-cdn`/`perimeterx`, `google.com/recaptcha`, `hcaptcha.com`), or the error page. `vendor` is `cloudflare`, `human` (HUMAN or PerimeterX), `datadome`, `akamai`, `kasada`, `imperva`, `aws_waf`, `recaptcha`, `hcaptcha`, `site` (the site's own) or `unknown`. `kind` is `invisible` (a "checking your browser" page that never lets you through), `checkbox`, `picture`, `press_hold`, `slider`, `blocked_page` (access denied, nothing to do), `login_wall` or `other`. It tells the household which changes help.
+
 Other commands: `pd task list` (steps waiting on a person), `pd listings` (what's been found), `pd status`. Only people finish tasks (`pd task done`); agents don't.
 
 If your agent prefers tools to a shell, `pd mcp` serves the same commands over MCP (stdio). `pd agent mcp-config` prints it and the browser as MCP servers, with the browser tools you may use, and `pd agent instructions` prints the instructions the built-in agent gets.

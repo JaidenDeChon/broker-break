@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import {
   askCaptchaModel,
   blockLadder,
+  blockSummary,
   captchaPolicy,
   checkCaptcha,
   describeCaptcha,
@@ -16,7 +17,7 @@ import {
 import { type Context, initialize, openContext } from "../src/context";
 import { message, task } from "../src/db/schema";
 import { type DiscordApi, type DiscordFile, restApi, setDiscordSetup, snowflakeAt, syncDiscord } from "../src/discord";
-import { nextJob, type OptOutJob, reportJob, type ScanJob } from "../src/jobs";
+import { nextJob, type OptOutJob, reportJob, type ScanJob, SitePacer } from "../src/jobs";
 import { addPerson, setOptOutEmail } from "../src/people";
 import { setUserSetting } from "../src/settings-keys";
 import { listTasks } from "../src/tasks";
@@ -349,5 +350,59 @@ describe("the retry ladder on a card", () => {
     });
     const other = { kind: "review_match", createdAt: "", doneAt: null, decision: null, pipeline: null, attempts: [] };
     expect(blockLadder(other)).toBeNull();
+  });
+});
+
+describe("whose bot check blocked the agent", () => {
+  test("is checked, kept on the attempt, named on the card and summed up per site", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    const check = { vendor: "cloudflare", kind: "invisible" } as const;
+    expect(() => reportJob(ctx, job.id, { result: "not_found", botCheck: check }, day(0))).toThrow(/blocked/);
+    expect(() =>
+      reportJob(ctx, job.id, { result: "blocked", botCheck: { vendor: "acme", kind: "invisible" } as never }, day(0)),
+    ).toThrow(/vendor/);
+    reportJob(ctx, job.id, { result: "blocked", botCheck: check }, day(0));
+    const t = openTasks()[0]!;
+    expect(t.attempts.at(-1)!.check).toEqual(check);
+    expect(t.ladder![0]!.detail).toBe('Turned away. By Cloudflare: a "checking your browser" page.');
+    expect(blockSummary(ctx)).toEqual([
+      {
+        site: "formco",
+        at: day(0).toISOString(),
+        pipeline: UNBLOCK_PIPELINE,
+        result: "blocked",
+        check: 'Cloudflare: a "checking your browser" page',
+        openTasks: 1,
+      },
+    ]);
+  });
+
+  test("a blocked opt-out keeps it too", () => {
+    const s = scanOf(day(0)).job as ScanJob;
+    reportJob(
+      ctx,
+      s.id,
+      { result: "found", listings: [{ url: "https://formco.com/p/jane-1", matched: ["name"], confidence: 90 }] },
+      day(0),
+    );
+    const o = nextJob(ctx, { kind: "optout" }, day(0)).job as OptOutJob;
+    reportJob(ctx, o.id, { result: "blocked", botCheck: { vendor: "datadome", kind: "slider" } }, day(0));
+    const t = openTasks().find((x) => x.kind === "captcha")!;
+    expect(t.attempts.at(-1)!.check).toEqual({ vendor: "datadome", kind: "slider" });
+  });
+});
+
+describe("pacing within a run", () => {
+  test("a site visited moments ago waits, and the reason says so", () => {
+    const pacer = new SitePacer();
+    const first = nextJob(ctx, { kind: "scan", resting: pacer.resting() }, day(0)).job as ScanJob;
+    pacer.visit(first, day(0).getTime());
+    reportJob(ctx, first.id, { result: "blocked" }, day(0));
+    ctx.db.update(task).set({ pipeline: 0 }).run(); // as if an update came, so it's due again right away
+    const soon = nextJob(ctx, { kind: "scan", resting: pacer.resting(day(0).getTime() + 60_000) }, day(0, 13));
+    expect(soon.job).toBeNull();
+    expect(soon.reason).toMatch(/visited in the last 15 minutes/);
+    const later = pacer.resting(day(0).getTime() + 16 * 60_000);
+    expect(nextJob(ctx, { kind: "scan", resting: later }, day(0, 13)).job).not.toBeNull();
   });
 });

@@ -2,13 +2,22 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { join } from "node:path";
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { audit } from "./audit";
-import { blockedCaptcha, blockedTask, type CaptchaReport, captchaEvidence, isStale, markCurrent } from "./captcha";
+import {
+  blockedBotCheck,
+  blockedCaptcha,
+  blockedTask,
+  type CaptchaReport,
+  captchaEvidence,
+  isStale,
+  markCurrent,
+} from "./captcha";
 import { type BrokerEntry, coversJurisdiction } from "./catalog/schema";
 import { LOCAL_DRAFT_VERSION } from "./catalog/sync";
 import type { Context } from "./context";
 import type { Db, Tx } from "./db";
 import {
   type BlockAttempt,
+  type BotCheck,
   broker,
   type ListingStatus,
   listing,
@@ -487,6 +496,8 @@ export interface OptOutReport {
   result: Exclude<RequestResult, "skipped">;
   /** With blocked: a CAPTCHA the agent couldn't pass. */
   captcha?: CaptchaReport;
+  /** With blocked: whose bot check it was, and what kind. */
+  botCheck?: BotCheck;
   /** A reference number the site showed, if any. Letters, digits and - _ . # only. */
   confirmationRef?: string;
   /** Path to a screenshot of the confirmation page; stored encrypted. */
@@ -541,6 +552,7 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
   const where = entry.opt_out.url ?? b.domain;
   const tasks: string[] = [];
   const captcha = blockedCaptcha(report.result, report.captcha);
+  const check = blockedBotCheck(report.result, report.botCheck);
 
   return withEvidence(
     ctx,
@@ -573,7 +585,7 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
           const step: HumanStep = report.result === "blocked" ? "captcha" : report.step!;
           // Blocked again after a retry: the new card keeps the story of the old one.
           const blockedAgain = (site: string, notes: string, at: string) => {
-            const f = blockedTask(site, notes, captcha, stored.get(req.personId), at);
+            const f = blockedTask(site, notes, captcha, stored.get(req.personId), at, "blocked", check);
             return { ...f, attempts: [...earlier, ...f.attempts] };
           };
           setListingStatus(tx, req.listingId, "needs_human", stamp);
@@ -590,6 +602,7 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
         audit(tx, ctx.actor, "job.report", "removal_request", jobId, {
           broker: b.slug,
           result: report.result,
+          ...(check ? { check } : {}),
           hasRef: Boolean(report.confirmationRef),
           tasks: tasks.length,
         });

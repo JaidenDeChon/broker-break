@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { BOT_CHECK_KINDS, BOT_CHECK_VENDORS } from "../captcha";
 
 /**
  * The tables live in one local SQLite file. Personal values are encrypted per
@@ -251,6 +252,13 @@ export interface BlockAttempt {
   result: "blocked" | "error";
   /** The CAPTCHA's kind and the answers tried, when it was one. */
   captcha?: { kind: TaskCaptcha["kind"]; tries: string[] };
+  /** Whose bot check turned the agent away, and what kind it was, as the agent read the page. */
+  check?: BotCheck;
+}
+
+export interface BotCheck {
+  vendor: (typeof BOT_CHECK_VENDORS)[number];
+  kind: (typeof BOT_CHECK_KINDS)[number];
 }
 
 export interface TaskCaptcha {
