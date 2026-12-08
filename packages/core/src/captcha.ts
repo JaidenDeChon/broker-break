@@ -89,8 +89,14 @@ const KIND_NAMES: Record<BotCheck["kind"], string> = {
   other: "a check",
 };
 
-/** A bot check in words, like "Cloudflare: a "checking your browser" page". */
-export const describeBotCheck = (c: BotCheck) => `${VENDOR_NAMES[c.vendor]}: ${KIND_NAMES[c.kind]}`;
+/** A bot check in words: whose it was and what it asked. */
+const botCheckWords = (c: BotCheck) => ({ who: VENDOR_NAMES[c.vendor], what: KIND_NAMES[c.kind] });
+
+/** The newest bot check a task's attempts name, in words, or null. */
+export function blockedBy(attempts: BlockAttempt[]) {
+  const check = attempts.findLast((a) => a.check)?.check;
+  return check ? botCheckWords(check) : null;
+}
 
 /** A reported bot check, checked; only a blocked report carries one. */
 export function blockedBotCheck(result: string, c: unknown): BotCheck | undefined {
@@ -513,8 +519,8 @@ export function blockLadder(t: LadderTask): LadderStep[] | null {
   const first = t.attempts[0];
   const withCaptcha = [...t.attempts].reverse().find((a) => a.captcha);
   const tries = withCaptcha?.captcha?.tries ?? [];
-  const check = t.attempts.findLast((a) => a.check)?.check;
-  const by = check ? ` By ${describeBotCheck(check)}.` : "";
+  const check = blockedBy(t.attempts);
+  const by = check ? ` By ${check.who}: ${check.what}.` : "";
   const noTry = !withCaptcha
     ? "No picture puzzle to answer: a bot check or login wall the agent can't get past."
     : withCaptcha.captcha!.kind === "other"
@@ -590,13 +596,12 @@ export function blockSummary(ctx: Context) {
     .map(([site, s]) => {
       const sorted = s.attempts.sort((a, b) => a.at.localeCompare(b.at));
       const last = sorted.at(-1)!;
-      const check = sorted.findLast((a) => a.check)?.check;
       return {
         site,
         at: last.at,
         pipeline: last.pipeline,
         result: last.result,
-        check: check ? describeBotCheck(check) : "not recorded",
+        check: sorted.findLast((a) => a.check)?.check ?? null,
         openTasks: s.open,
       };
     })

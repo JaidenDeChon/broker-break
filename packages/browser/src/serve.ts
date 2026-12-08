@@ -81,6 +81,7 @@ writeFileSync(
       browserName: "chromium",
       ...(profile ? { userDataDir: profile } : { isolated: true }),
       launchOptions: launch.launchOptions,
+      initPage: [join(import.meta.dir, "settle-window.cjs")],
       // The page fills the window, as in a person's browser, instead of a fixed viewport inside it.
       contextOptions: { viewport: null },
     },

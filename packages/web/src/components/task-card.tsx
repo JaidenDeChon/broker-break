@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, ShieldAlert } from "lucide-react";
 import { useId, useState } from "react";
 import { api, type Task, useChange } from "../lib/api";
 import { useNames } from "../lib/people";
@@ -67,6 +67,14 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
         <span className="ml-auto text-xs text-muted-foreground">{shortDate(task.createdAt)}</span>
       </div>
       {task.notes ? <p className="text-sm">{task.notes}</p> : null}
+      {task.blockedBy ? (
+        <p className="flex items-center gap-1.5 text-sm">
+          <ShieldAlert aria-hidden className="size-4 shrink-0 text-lane-needs" />
+          <span>
+            <span className="font-medium">Stopped by {task.blockedBy.who}:</span> {task.blockedBy.what}
+          </span>
+        </p>
+      ) : null}
       {task.captcha?.hasPicture && !task.doneAt ? (
         <figure className="flex flex-col gap-1">
           <img

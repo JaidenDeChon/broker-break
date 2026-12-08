@@ -365,13 +365,14 @@ describe("whose bot check blocked the agent", () => {
     const t = openTasks()[0]!;
     expect(t.attempts.at(-1)!.check).toEqual(check);
     expect(t.ladder![0]!.detail).toBe('Turned away. By Cloudflare: a "checking your browser" page.');
+    expect(t.blockedBy).toEqual({ who: "Cloudflare", what: 'a "checking your browser" page' });
     expect(blockSummary(ctx)).toEqual([
       {
         site: "formco",
         at: day(0).toISOString(),
         pipeline: UNBLOCK_PIPELINE,
         result: "blocked",
-        check: 'Cloudflare: a "checking your browser" page',
+        check,
         openTasks: 1,
       },
     ]);

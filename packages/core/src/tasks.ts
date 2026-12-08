@@ -1,6 +1,6 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { audit, requirePerson } from "./audit";
-import { blockLadder, publicCaptcha } from "./captcha";
+import { blockedBy, blockLadder, publicCaptcha } from "./captcha";
 import { requestDraftTx } from "./catalog/manage";
 import type { Context } from "./context";
 import { listing, type TaskKind, task } from "./db/schema";
@@ -25,6 +25,7 @@ export function listTasks(ctx: Context, opts: { all?: boolean; personId?: string
   type Row = Omit<typeof task.$inferSelect, "captcha"> & {
     captcha: ReturnType<typeof publicCaptcha>;
     ladder: ReturnType<typeof blockLadder>;
+    blockedBy: ReturnType<typeof blockedBy>;
   };
   const rows: (ReturnType<typeof withDecisions<Row>>[number] & { guide?: TaskGuide })[] = withDecisions(
     ctx.db
@@ -34,7 +35,12 @@ export function listTasks(ctx: Context, opts: { all?: boolean; personId?: string
       .orderBy(desc(task.createdAt))
       .all()
       // The picture's stored path stays on the server; screens fetch it by task.
-      .map(({ captcha, ...t }) => ({ ...t, captcha: publicCaptcha(captcha), ladder: blockLadder(t) })),
+      .map(({ captcha, ...t }) => ({
+        ...t,
+        captcha: publicCaptcha(captcha),
+        ladder: blockLadder(t),
+        blockedBy: blockedBy(t.attempts),
+      })),
   );
   if (!opts.guide) return rows;
   const open = rows.filter((t) => !t.doneAt);

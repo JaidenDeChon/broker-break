@@ -48,7 +48,8 @@ export function BoardPage() {
                     <span className="truncate font-medium">{broker(t.brokerSlug)?.domain ?? t.brokerSlug}</span>
                     <span className="text-muted-foreground">{personName(t.personId)}</span>
                     <span className="text-xs text-muted-foreground">
-                      Blocked the agent · {daysSince(t.createdAt)} days here
+                      {t.blockedBy ? `Blocked by ${t.blockedBy.who}` : "Blocked the agent"} · {daysSince(t.createdAt)}{" "}
+                      days here
                     </span>
                   </button>
                 </li>
