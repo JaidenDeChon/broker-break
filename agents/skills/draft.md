@@ -1,6 +1,6 @@
 # Draft playbook
 
-A draft job asks: how does someone opt out of this site? A web search found a person on a site the catalog doesn't cover. You read the site's own pages and write down how its search and opt-out work. Nothing you report is used until a person approves it. Read [AGENTS.md](../../AGENTS.md) first.
+A draft job asks: how does someone opt out of this site? A web search found a person on a site the catalog doesn't cover, or a person asked for this site to be added. You read the site's own pages and write down how its search and opt-out work. Nothing you report is used until a person approves it. Read [AGENTS.md](../../AGENTS.md) first.
 
 This job has no one's personal details, and you need none. **Don't search the site for anyone, and don't fill in or submit any form.**
 

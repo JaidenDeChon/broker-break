@@ -63,11 +63,19 @@ export const broker = sqliteTable("broker", {
   /** False once the broker leaves the catalog; kept only because history points at it. Never scanned again. */
   inCatalog: integer("in_catalog", { mode: "boolean" }).notNull().default(true),
   /**
-   * For a site outside the catalog (found by web search): "pending" while an
-   * agent-drafted entry waits for a person's OK, "rejected" if they said no.
-   * Null for catalog entries and sites without a draft.
+   * For a site outside the catalog (found by web search or the new-broker
+   * watch): "requested" when a person asked an agent to draft its entry,
+   * "pending" while an agent-drafted entry waits for a person's OK, "rejected"
+   * if they said no. Null for catalog entries and sites without a draft.
    */
-  draftStatus: text("draft_status", { enum: ["pending", "rejected"] }),
+  draftStatus: text("draft_status", { enum: ["requested", "pending", "rejected"] }),
+  /**
+   * A shipped catalog entry a person edited in the dashboard: the catalog_version
+   * it was edited from. Its entry is theirs, and a catalog sync leaves it alone;
+   * when the shipped file changes, catalog_version moves on and the two differ.
+   * Null for entries as shipped and for this machine's own entries.
+   */
+  editedFrom: text("edited_from"),
   /** The whole validated catalog entry, so jobs can hand agents the search and opt-out details. */
   entry: text("entry", { mode: "json" }).$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: now("updated_at"),
@@ -208,6 +216,8 @@ export const TASK_KINDS = [
   "draft_review",
   /** A site turned the agent's search away, so a person searches it and saves what they find. */
   "search",
+  /** The new-broker watch found a site the catalog is missing. The person can ask an agent to draft it, or skip it. */
+  "new_broker",
 ] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 

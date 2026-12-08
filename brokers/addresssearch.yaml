@@ -1,0 +1,22 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: addresssearch
+name: "AddressSearch"
+domain: addresssearch.com
+category: people_search
+tier: 3
+search:
+  url: "https://www.addresssearch.com/"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://www.addresssearch.com/remove-info.php"
+  needs: [listing_url, name, address, optout_email]
+recheck_days: 60
+turnaround_days: 3
+sources:
+  - title: "Optery: AddressSearch opt-out steps (Dec 2026)"
+    url: https://www.optery.com/addresssearch-how-to-opt-out-of-addresssearch-step-by-step-instructions/
+  - title: "Offlist: AddressSearch broker profile (Dec 2026)"
+    url: https://www.offlist.me/broker-knowledge/addresssearch-com
+notes: "A PeopleConnect company, but with its own removal form. The form asks for the name, an email and the full address exactly as the listing shows it, and confirms on the page."

@@ -1,0 +1,24 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: opennpi
+name: "OpenNPI"
+domain: opennpi.com
+category: public_records
+tier: 3
+search:
+  url: "https://opennpi.com/"
+  by: [name]
+  match_hints: [city]
+opt_out:
+  method: account
+  url: "https://nppes.cms.hhs.gov/"
+  steps:
+    - action: note
+      text: "OpenNPI republishes the federal NPI registry and has no opt-out. Sign in to NPPES and change the practice location and phone to a business address and number; OpenNPI picks up the change from the registry's next data release."
+recheck_days: 90
+turnaround_days: 45
+sources:
+  - title: "OpenNPI: a search of the CMS NPI registry (no contact or removal page, checked Dec 7 2026)"
+    url: https://opennpi.com/
+  - title: "CMS NPPES, where providers update their NPI record"
+    url: https://nppes.cms.hhs.gov/
+notes: "Only lists health care providers with an NPI. NPI records are public by federal rule, so the listing can't be removed, only changed to show business details instead of a home address or personal phone. Skip for anyone who isn't a provider."

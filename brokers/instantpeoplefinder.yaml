@@ -1,0 +1,26 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: instantpeoplefinder
+name: "InstantPeopleFinder"
+domain: instantpeoplefinder.com
+category: people_search
+tier: 3
+parent: intelius
+search:
+  url: "https://www.instantpeoplefinder.com/"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: form
+  url: "https://suppression.peopleconnect.us/login"
+  needs: [optout_email, name, dob]
+  needs_email_confirm: true
+  steps:
+    - action: wait_for_email
+recheck_days: 30
+turnaround_days: 21
+sources:
+  - title: "DeleteMe: removing yourself from Instant People Finder (Dec 2026)"
+    url: https://joindeleteme.com/blog/how-to-remove-yourself-from-instant-people-finder
+  - title: "Offlist: InstantPeopleFinder broker profile (Dec 2026)"
+    url: https://www.offlist.me/broker-knowledge/instantpeoplefinder-com
+notes: "Shares Intelius's data (PeopleConnect), so the PeopleConnect suppression covers it. The site also lists optout@instantpeoplefinder.com; one source says the site may have stopped running, so a search that finds no site at all counts as not found."

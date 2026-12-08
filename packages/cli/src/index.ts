@@ -13,6 +13,7 @@ import {
   breachStatus,
   bridgeLeaseMs,
   captchaModelStatus,
+  catalogEntry,
   checkBreaches,
   checkMail,
   clearCaptchaModel,
@@ -58,16 +59,20 @@ import {
   readDiscordToken,
   readKey,
   readTwilioCredentials,
+  removeCatalogEntry,
   removeIdDocument,
   removeIdentifier,
   removeMailbox,
   removePerson,
   reportJob,
+  requestCatalogDraft,
   requirePerson,
+  resetCatalogEntry,
   resolvePaths,
   restApi,
   restoreBackup,
   SUGGESTED_MODEL,
+  saveCatalogEntry,
   setAgentConfig,
   setCaptchaModel,
   setDiscordSetup,
@@ -658,9 +663,52 @@ const brokersCmd = program.command("brokers").description("The broker catalog");
 brokersCmd
   .command("draft <slug>")
   .description(
-    "An agent's draft for a site outside the catalog, as YAML for brokers/ (check it on the live site first)",
+    "A draft, a site added on this install, or an edited entry, as YAML for brokers/ (check it on the live site first)",
   )
   .action(run(async (slug: string) => ({ slug, yaml: draftYaml(await context(), slug) })));
+
+const readYaml = async (file: string) => (file === "-" ? await Bun.stdin.text() : readFileSync(file, "utf8"));
+
+brokersCmd
+  .command("show <slug>")
+  .description("One site's entry, as the catalog has it on this install")
+  .action(run(async (slug: string) => catalogEntry(await context(), slug)));
+
+brokersCmd
+  .command("add")
+  .description("Add a site to this install's catalog from a YAML entry (see brokers/_template.yaml). People only.")
+  .requiredOption("--file <file>", "the entry as YAML, or - for stdin")
+  .action(
+    run(async (opts: { file: string }) =>
+      saveCatalogEntry(await context(), undefined, { yaml: await readYaml(opts.file) }),
+    ),
+  );
+
+brokersCmd
+  .command("edit <slug>")
+  .description("Replace a site's entry on this install. A shipped entry stays edited until reset. People only.")
+  .requiredOption("--file <file>", "the entry as YAML, or - for stdin")
+  .action(
+    run(async (slug: string, opts: { file: string }) =>
+      saveCatalogEntry(await context(), slug, { yaml: await readYaml(opts.file) }),
+    ),
+  );
+
+brokersCmd
+  .command("reset <slug>")
+  .description("Drop this install's edit of a shipped entry. People only.")
+  .option("--dir <dir>", "catalog folder", defaultBrokersDir())
+  .action(run(async (slug: string, opts: { dir: string }) => resetCatalogEntry(await context(), slug, opts.dir)));
+
+brokersCmd
+  .command("remove <slug>")
+  .description("Remove a site this install added. People only.")
+  .action(run(async (slug: string) => removeCatalogEntry(await context(), slug)));
+
+brokersCmd
+  .command("request-draft <domain>")
+  .description("Ask an agent to draft a site's entry from its own opt-out pages. People only.")
+  .action(run(async (domain: string) => requestCatalogDraft(await context(), { domain })));
 
 brokersCmd
   .command("validate")
@@ -684,7 +732,7 @@ brokersCmd
 
 brokersCmd
   .command("list")
-  .description("Brokers in the database")
+  .description("Brokers in the database (catalog shows where each entry comes from)")
   .action(run(async () => listBrokers(await context())));
 
 /* jobs -------------------------------------------------------------- */

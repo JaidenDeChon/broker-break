@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { stringify } from "yaml";
 import { type BrokerEntry, brokerSchema } from "./catalog/schema";
-import { LOCAL_DRAFT_VERSION, OFF_CATALOG_VERSION, reopenAsMatchReview } from "./catalog/sync";
+import { entryColumns, LOCAL_DRAFT_VERSION, OFF_CATALOG_VERSION, reopenAsMatchReview } from "./catalog/sync";
 import type { Context } from "./context";
 import type { Tx } from "./db";
 import { broker } from "./db/schema";
@@ -153,12 +153,7 @@ export function answerDraft(tx: Tx, slug: string | null, use: boolean, stamp: st
   const entry = b.entry as unknown as BrokerEntry;
   tx.update(broker)
     .set({
-      name: entry.name,
-      category: entry.category,
-      optOutMethod: entry.opt_out.method,
-      needsEmailConfirm: entry.opt_out.needs_email_confirm,
-      needsId: entry.opt_out.needs_id,
-      recheckDays: entry.recheck_days,
+      ...entryColumns(entry),
       inCatalog: true,
       catalogVersion: LOCAL_DRAFT_VERSION,
       draftStatus: null,
@@ -169,18 +164,22 @@ export function answerDraft(tx: Tx, slug: string | null, use: boolean, stamp: st
   reopenAsMatchReview(tx, b.slug, `${entry.name} now has an opt-out agents can use.`);
 }
 
-/** A site's draft (pending or in use) as catalog YAML, for adding to brokers/ in a pull request. */
+/**
+ * An entry this install made or changed (a draft, a site a person added, an
+ * edit of a shipped entry) as catalog YAML, for adding to brokers/ in a pull request.
+ */
 export function draftYaml(ctx: Context, slug: string): string {
   const b = ctx.db.select().from(broker).where(eq(broker.slug, slug)).get();
   const local =
     b &&
     (b.catalogVersion === LOCAL_DRAFT_VERSION ||
+      b.editedFrom ||
       (b.catalogVersion === OFF_CATALOG_VERSION && b.draftStatus === "pending"));
   if (!b || !local || !b.entry || !("opt_out" in b.entry)) {
-    throw new PdError("no_draft", `No draft for ${slug}. pd brokers list shows sites and their drafts.`);
+    throw new PdError("no_draft", `No draft or local entry for ${slug}. pd brokers list shows sites and their drafts.`);
   }
   const entry = { ...(b.entry as unknown as BrokerEntry) };
   // A file in brokers/ needs a slug of its own (the site's name without its suffix) and a real source.
-  entry.slug = (siteOf(b.domain) ?? b.domain).split(".")[0]!.replace(/[^a-z0-9]+/g, "-");
-  return `# Drafted by an agent; check every value on the live site, and cite where it came from.\n${stringify(entry)}`;
+  if (!b.editedFrom) entry.slug = (siteOf(b.domain) ?? b.domain).split(".")[0]!.replace(/[^a-z0-9]+/g, "-");
+  return `# From this install's catalog; check every value on the live site, and cite where it came from.\n${stringify(entry)}`;
 }

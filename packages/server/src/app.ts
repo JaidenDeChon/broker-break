@@ -7,8 +7,12 @@ import {
   addPerson,
   auditRunReveal,
   breachStatus,
+  CATALOG_CHOICES,
   type Context,
   captchaModelStatus,
+  catalogEntry,
+  catalogList,
+  catalogNewSite,
   checkOptOutEmail,
   clearCaptchaModel,
   clearPersonSetting,
@@ -18,6 +22,7 @@ import {
   dashboardStats,
   describeAgent,
   describeCaptchaModel,
+  draftYaml,
   editPerson,
   evidenceFor,
   exposureTrend,
@@ -51,12 +56,16 @@ import {
   readEvidence,
   readIdDocument,
   recentActivity,
+  removeCatalogEntry,
   removeIdDocument,
   removeIdentifier,
   removeMailbox,
   removePerson,
+  requestCatalogDraft,
   resendTaskMessage,
+  resetCatalogEntry,
   runSteps,
+  saveCatalogEntry,
   saveCredential,
   setAgentConfig,
   setCaptchaModel,
@@ -173,6 +182,12 @@ const MailboxBody = z.object({
 });
 const PhoneLinkBody = z.object({ host: z.string().max(253).optional() });
 const CaptchaModelBody = z.object({ model: z.string().max(160), baseUrl: z.string().max(300) });
+/** A catalog entry, as the form's object or as YAML. The schema itself is checked in core. */
+const EntryBody = z.object({
+  entry: z.record(z.string(), z.unknown()).optional(),
+  yaml: z.string().max(65_536).optional(),
+});
+const DraftAskBody = z.object({ domain: z.string().max(253) });
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
 /** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
@@ -300,6 +315,19 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.get("/trend", (c) => c.json(exposureTrend(ctx, Math.min(365, Number(c.req.query("days") ?? 90) || 90))));
   api.get("/jurisdictions", (c) => c.json(listJurisdictions()));
   api.get("/brokers", (c) => c.json(listBrokers(ctx)));
+  /* The broker catalog: shipped entries, a person's edits, and sites of their own. */
+  api.get("/catalog", (c) => c.json({ sites: catalogList(ctx), choices: CATALOG_CHOICES }));
+  api.get("/catalog/new", (c) => c.json(catalogNewSite(ctx, c.req.query("domain") ?? "")));
+  api.post("/catalog", async (c) => c.json(saveCatalogEntry(ctx, undefined, await body(c, EntryBody))));
+  api.post("/catalog/drafts", async (c) =>
+    c.json(requestCatalogDraft(ctx, { domain: (await body(c, DraftAskBody)).domain })),
+  );
+  api.get("/catalog/:slug", (c) => c.json(catalogEntry(ctx, c.req.param("slug"))));
+  api.get("/catalog/:slug/yaml", (c) => c.json({ yaml: draftYaml(ctx, c.req.param("slug")) }));
+  api.put("/catalog/:slug", async (c) => c.json(saveCatalogEntry(ctx, c.req.param("slug"), await body(c, EntryBody))));
+  api.post("/catalog/:slug/draft", (c) => c.json(requestCatalogDraft(ctx, { slug: c.req.param("slug") })));
+  api.post("/catalog/:slug/reset", (c) => c.json(resetCatalogEntry(ctx, c.req.param("slug"))));
+  api.delete("/catalog/:slug", (c) => c.json(removeCatalogEntry(ctx, c.req.param("slug"))));
   api.get("/activity", (c) =>
     c.json(recentActivity(ctx, { limit: Number(c.req.query("limit") ?? 200), actor: c.req.query("actor") })),
   );

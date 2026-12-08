@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
+import { catalogList } from "../src/catalog/manage";
 import { syncCatalog } from "../src/catalog/sync";
 import { type Context, initialize, openContext } from "../src/context";
 import { broker as brokerTable } from "../src/db/schema";
@@ -15,6 +16,7 @@ import {
   nextJob,
   queueHumanSteps,
   type reportDiscover,
+  type reportDraft,
   reportJob,
   type reportWatch,
   siteOf,
@@ -84,7 +86,9 @@ const jane = (jurisdiction = "AZ") =>
 const discoverOf = (when: Date) => nextJob(ctx, { kind: "discover" }, when).job as DiscoverJob | null;
 const watchOf = (when: Date) => nextJob(ctx, { kind: "watch" }, when).job as WatchJob | null;
 const report = (id: string, r: unknown, when: Date) =>
-  reportJob(ctx, id, r as never, when) as ReturnType<typeof reportDiscover> & ReturnType<typeof reportWatch>;
+  reportJob(ctx, id, r as never, when) as ReturnType<typeof reportDiscover> &
+    ReturnType<typeof reportWatch> &
+    ReturnType<typeof reportDraft>;
 const hit = (url: string, confidence = 90) => ({ url, matched: ["name", "city"], confidence });
 const statusOf = (id: string) => listListings(ctx).find((l) => l.id === id)?.status;
 
@@ -324,15 +328,19 @@ describe("new-broker watch", () => {
     );
     expect(r.newBrokers).toEqual([{ name: "Fresh Lookup", domain: "freshlookup.com" }]);
     expect(r.alreadyKnown).toBe(4);
-    const notice = listTasks(ctx).find((t) => t.id === r.task)!;
-    expect(notice).toMatchObject({ kind: "notice", personId: null });
-    expect(notice.notes).toContain("Fresh Lookup (freshlookup.com)");
+    // One question per new site, on a site row outside the catalog: draft it, or skip it.
+    expect(r.tasks).toHaveLength(1);
+    const ask = listTasks(ctx).find((t) => t.id === r.tasks![0])!;
+    expect(ask).toMatchObject({ kind: "new_broker", personId: null, decisions: ["draft", "skip"] });
+    expect(ask.notes).toContain("Fresh Lookup (freshlookup.com)");
+    const site = catalogList(ctx).find((b) => b.domain === "freshlookup.com")!;
+    expect(site).toMatchObject({ name: "Fresh Lookup", source: "outside", slug: ask.brokerSlug });
 
     const later = watchOf(day(31))!;
     expect(later.known).toContain("freshlookup.com");
     const r2 = report(later.id, { result: "found", brokers: [{ name: "Fresh", domain: "freshlookup.com" }] }, day(31));
     expect(r2.newBrokers).toEqual([]);
-    expect(r2.task).toBeUndefined();
+    expect(r2.tasks).toBeUndefined();
   });
 
   test("rejects bad brokers", () => {
