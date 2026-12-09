@@ -17,9 +17,19 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { LiveBrowser, useLiveBrowsers } from "../components/live-browser";
 import { StatusIcon } from "../components/live-run";
 import { Loading, Page } from "../components/page";
+import { TaskCard } from "../components/task-card";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
-import { type AgentInfo, api, type RunDetail, type RunStep, type RunSummary, useApi, useChange } from "../lib/api";
+import {
+  type AgentInfo,
+  api,
+  type RunDetail,
+  type RunStep,
+  type RunSummary,
+  type Task,
+  useApi,
+  useChange,
+} from "../lib/api";
 import { type LogEntry, logEntries, type Node, pipeline, STATUS, span, useNow, useRunSteps } from "../lib/runs";
 import { compact } from "../lib/tokens";
 import { cn, dateTime } from "../lib/utils";
@@ -241,11 +251,15 @@ function RunView({ run }: { run: RunDetail }) {
 function RunBrowser({ run }: { run: string }) {
   const live = useLiveBrowsers();
   const b = live.data?.find((x) => x.kind === "run" && x.run === run);
+  // The agent stuck on a bot check and waiting for a person: answered right here.
+  const tasks = useApi<Task[]>("/tasks", { refetchInterval: 3_000 });
+  const waiting = tasks.data?.find((t) => t.kind === "take_over" && t.runId === run && !t.doneAt);
   return (
     <section aria-labelledby="run-browser" className="flex flex-col gap-2">
       <h2 id="run-browser" className="font-semibold">
         The agent's browser
       </h2>
+      {waiting ? <TaskCard task={waiting} showBrowser={false} /> : null}
       <p className="text-sm text-muted-foreground">
         What the agent sees, live. If a site asks you to prove you're human, click into the page and do it; the browser
         keeps the cookie, so later runs get through too.

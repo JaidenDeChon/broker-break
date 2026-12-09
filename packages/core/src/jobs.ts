@@ -5,6 +5,7 @@ import type { Context } from "./context";
 import { emailConfirmation, removalRequest, scan } from "./db/schema";
 import type { DraftReport } from "./drafts";
 import { PdError } from "./errors";
+import { expireHandoffs } from "./handoff";
 import type { RunnerOptions } from "./job-common";
 import { searchablePeople } from "./job-common";
 import {
@@ -181,8 +182,14 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
 export type Report = ScanReport | OptOutReport | ConfirmReport | WatchReport | DraftReport;
 
 export function reportJob(ctx: Context, jobId: string, report: Report, now = new Date(), opts: RunnerOptions = {}) {
-  if (jobId.startsWith("scn_")) return reportScan(ctx, jobId, report as ScanReport, now, opts);
-  if (jobId.startsWith("opt_")) return reportOptOut(ctx, jobId, report as OptOutReport, now, opts);
+  if (jobId.startsWith("scn_") || jobId.startsWith("opt_")) {
+    const out = jobId.startsWith("scn_")
+      ? reportScan(ctx, jobId, report as ScanReport, now, opts)
+      : reportOptOut(ctx, jobId, report as OptOutReport, now, opts);
+    // The job is settled: a person asked to take over for it has nothing left to do.
+    expireHandoffs(ctx, { job: jobId }, now);
+    return out;
+  }
   if (jobId.startsWith("cnf_")) return reportConfirm(ctx, jobId, report as ConfirmReport, now);
   if (jobId.startsWith("dsc_")) return reportDiscover(ctx, jobId, report as ScanReport, now, opts);
   if (jobId.startsWith("wch_")) return reportWatch(ctx, jobId, report as WatchReport, now);
@@ -200,6 +207,7 @@ export function queueHumanSteps(ctx: Context, now = new Date()) {
   queuePersonRechecks(ctx, now);
   queueConfirmFallbacks(ctx, now);
   queueSetupReminders(ctx, now);
+  expireHandoffs(ctx, {}, now);
   return { skipped: dueOptOuts(ctx, {}, now, true).skipped };
 }
 

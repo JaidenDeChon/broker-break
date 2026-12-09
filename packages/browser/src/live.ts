@@ -25,6 +25,8 @@ export interface LiveBrowser {
   run?: string;
   /** The site a person opened it for. */
   site?: string;
+  /** The task a person opened it from. */
+  task?: string;
 }
 
 const ID = /^[a-z0-9-]{1,40}$/;

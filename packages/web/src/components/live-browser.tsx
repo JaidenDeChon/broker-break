@@ -8,6 +8,7 @@ export type LiveBrowserInfo = {
   kind: "run" | "person";
   run?: string;
   site?: string;
+  task?: string;
   startedAt: string;
 };
 
@@ -22,7 +23,7 @@ const KEYS = new Set(["Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDo
  * and type to get past a bot check yourself; the agent sees what you did, and
  * the browser keeps the cookie for later runs.
  */
-export function LiveBrowser({ id, label }: { id: string; label: string }) {
+export function LiveBrowser({ id, label, onUrl }: { id: string; label: string; onUrl?: (url: string) => void }) {
   const [frame, setFrame] = useState<string | null>(null);
   const [url, setUrl] = useState("");
   const [gone, setGone] = useState(false);
@@ -31,6 +32,8 @@ export function LiveBrowser({ id, label }: { id: string; label: string }) {
 
   useEffect(() => {
     setGone(false);
+    setUrl("");
+    setFrame(null);
     let es: EventSource | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // The agent's browser opens on its first step and closes when idle, so
@@ -58,6 +61,11 @@ export function LiveBrowser({ id, label }: { id: string; label: string }) {
       es?.close();
     };
   }, [id]);
+
+  // Tells the card which page is showing, for "Add this page".
+  const onUrlRef = useRef(onUrl);
+  onUrlRef.current = onUrl;
+  useEffect(() => onUrlRef.current?.(url), [url]);
 
   // One at a time, so fast typing reaches the page in order.
   const queue = useRef(Promise.resolve());

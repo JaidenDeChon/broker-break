@@ -70,6 +70,7 @@ import {
   requirePerson,
   resendTaskMessage,
   resetCatalogEntry,
+  retryBlockedSoon,
   runSteps,
   saveCatalogEntry,
   saveCredential,
@@ -558,13 +559,15 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
 
   const liveDir = liveBrowsersDir(ctx.paths.dataDir);
   // The browser a person opened from a card; closed after a while without anyone watching.
-  let personBrowser: { id: string; close: () => Promise<void>; idle?: Timer } | null = null;
+  let personBrowser: { id: string; taskId: string; close: () => Promise<void>; idle?: Timer } | null = null;
   const PERSON_IDLE_MS = 10 * 60_000;
   const closePerson = async () => {
     const b = personBrowser;
     personBrowser = null;
     if (b?.idle) clearTimeout(b.idle);
     await b?.close();
+    // The person may have passed the site's check: the agent tries the site on its next run.
+    return b ? retryBlockedSoon(ctx, b.taskId) : false;
   };
   const touchPerson = () => {
     if (!personBrowser) return;
@@ -614,7 +617,13 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     const { task: taskId } = await body(c, LiveOpenBody);
     const target = taskBrowserTarget(ctx, taskId);
     await closePerson();
-    personBrowser = await openPersonBrowser({ dataDir: ctx.paths.dataDir, url: target.url, site: target.site });
+    const opened = await openPersonBrowser({
+      dataDir: ctx.paths.dataDir,
+      url: target.url,
+      site: target.site,
+      task: taskId,
+    });
+    personBrowser = { ...opened, taskId };
     touchPerson();
     return c.json({ id: personBrowser.id });
   });
@@ -622,8 +631,10 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     requirePerson(ctx.actor, "close the agent's browser");
     const id = c.req.param("id");
     if (personBrowser?.id !== id) throw new PdError("not_found", "Only a browser you opened can be closed here.");
-    await closePerson();
-    return c.json({ closed: true });
+    const retrying = await closePerson();
+    // Start that next run now, when the agent is set up to run on its own.
+    const run = retrying && opts.runNow ? await opts.runNow().catch(() => ({ started: false })) : { started: false };
+    return c.json({ closed: true, retrying, runStarted: run.started });
   });
   // Events: frame, page, ping; "retry" when the browser has no page yet or its
   // page closed (the viewer reconnects); "gone" when the browser has closed.

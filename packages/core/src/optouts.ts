@@ -218,7 +218,8 @@ export function dueOptOuts(
       const openTasks = ctx.db
         .select({ kind: task.kind, pipeline: task.pipeline, requestId: task.requestId })
         .from(task)
-        .where(and(sameTaskTarget(target), isNull(task.doneAt), ne(task.kind, "notice")))
+        // A run waiting on a person (take_over) is about the agent's browser, not this opt-out.
+        .where(and(sameTaskTarget(target), isNull(task.doneAt), ne(task.kind, "notice"), ne(task.kind, "take_over")))
         .all();
       // Waiting on a person, unless it's only a block from an older pipeline: that's tried again now.
       const staleBlock = (t: (typeof openTasks)[number]) =>

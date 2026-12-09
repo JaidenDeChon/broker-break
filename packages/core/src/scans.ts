@@ -216,11 +216,12 @@ export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): 
   // Blocked under an older pipeline: tried again now, without waiting out the retry delay.
   const staleBlocks = new Set(
     ctx.db
-      .select({ p: task.personId, b: task.brokerSlug, pipeline: task.pipeline })
+      .select({ p: task.personId, b: task.brokerSlug, pipeline: task.pipeline, retrySoon: task.retrySoon })
       .from(task)
       .where(and(eq(task.kind, "search"), isNull(task.doneAt)))
       .all()
-      .filter(isStale)
+      // Or a person just used the agent's browser there (and may have passed its check).
+      .filter((t) => isStale(t) || t.retrySoon)
       .map((t) => `${t.p}|${t.b}`),
   );
 

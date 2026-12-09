@@ -70,6 +70,7 @@ export const TASK_DECISIONS: Record<TaskKind, readonly string[]> = {
   draft_review: ["use", "dont_use"],
   search: ["found", "not_listed", "skip"],
   new_broker: ["draft", "skip"],
+  take_over: ["done", "skip"],
 };
 export const ALL_DECISIONS = [...new Set(Object.values(TASK_DECISIONS).flat())];
 const NEEDS_ANSWER: TaskKind[] = [

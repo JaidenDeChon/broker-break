@@ -19,6 +19,7 @@ export * from "./drafts";
 export * from "./errors";
 export * from "./evidence";
 export * from "./freeze";
+export * from "./handoff";
 export * from "./jobs";
 export * from "./jurisdictions";
 export * from "./listing-status";

@@ -1,13 +1,18 @@
 import { mkdirSync } from "node:fs";
+import { listLive } from "@broker-break/browser";
 import {
   type Actor,
   addRunJob,
   askCaptchaModel,
+  askForHandoff,
   BOT_CHECK_KINDS,
   BOT_CHECK_VENDORS,
   CAPTCHA_KINDS,
   CAPTCHA_TRIES,
+  expireHandoff,
+  HANDOFF_MINUTES,
   HUMAN_STEPS,
+  handoffFor,
   JOB_KINDS,
   listListings,
   listPeople,
@@ -15,13 +20,16 @@ import {
   MATCH_SIGNALS,
   nextJob,
   openContext,
+  openHandoff,
   PdError,
   REPORT_RESULTS,
   type Report,
   reportJob,
   resolvePaths,
   status,
+  waitForHandoff,
 } from "@broker-break/core";
+import { liveBrowsersDir } from "@broker-break/core/browser-profile";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
@@ -148,6 +156,45 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
     },
     async ({ picture, prompt }) => {
       const out = await askCaptchaModel(ctx, { picture, prompt }).then(
+        (ok) => () => ok,
+        (e) => () => {
+          throw e;
+        },
+      );
+      return reply(out);
+    },
+  );
+
+  server.registerTool(
+    "wait_for_person",
+    {
+      title: "Hand a bot check to a person, and wait",
+      description: `When a scan or opt-out is stuck on a bot check you can't pass (after your CAPTCHA tries, or a press-and-hold, slider or block page): asks the household to pass it in your browser, which they see live on the dashboard, and waits on the page you're on. Don't navigate or close the page while waiting. Returns answer done (re-read the page and carry on with the job), skip or timed_out (report the job blocked as usual), or waiting (call again with the same job and the task it returned; the whole wait is at most ${HANDOFF_MINUTES} minutes). Only in runs pd started, where your browser is shown live.`,
+      inputSchema: {
+        job: z.string().describe("the scn_... or opt_... job you're on"),
+        task: z.string().optional().describe("when calling again after waiting: the task the last call returned"),
+        botCheck: z
+          .object({ vendor: z.enum(BOT_CHECK_VENDORS), kind: z.enum(BOT_CHECK_KINDS) })
+          .optional()
+          .describe("whose bot check it is and what kind, as for report_job"),
+      },
+    },
+    async ({ job, task, botCheck }) => {
+      const out = await (async () => {
+        const run = opts.run;
+        if (!run || !listLive(liveBrowsersDir(ctx.paths.dataDir)).some((b) => b.run === run)) {
+          throw new PdError("no_live_browser", "Nobody can see your browser in this run; report the job blocked.");
+        }
+        // Calling again: the same handoff, even if the person answered between calls.
+        const again = task ? handoffFor(ctx, { run, job, task }) : undefined;
+        let taskId = again?.id;
+        if (!taskId) {
+          const open = openHandoff(ctx, run);
+          if (open && open.jobId !== job) expireHandoff(ctx, open.id); // the agent moved on from that job
+          taskId = open && open.jobId === job ? open.id : askForHandoff(ctx, { job, run, botCheck }).taskId;
+        }
+        return { answer: await waitForHandoff(ctx, taskId), task: taskId };
+      })().then(
         (ok) => () => ok,
         (e) => () => {
           throw e;

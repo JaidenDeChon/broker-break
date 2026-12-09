@@ -14,7 +14,7 @@ Broker Break finds a household's personal information on data broker and people-
 
 1. **Use only what `pd` gives you.** Never invent, guess or "fill in" a name, address, phone, email or date of birth. If a form wants something the job didn't include, stop and report `needs_human`.
 2. **Send a site no more than it already shows.** Prefer the listing URL and the opt-out email over personal details.
-3. **CAPTCHAs: two tries at a simple one, then a person.** If the challenge is a simple picture puzzle (type the characters shown, pick the squares with crosswalks), and the job's `captcha.tries` is 2, answer it as [CAPTCHAs](#captchas) below says. If the first answer fails, try once more on the new puzzle. After that, stop and report `blocked` with a `captcha` block. Don't try anything else: no solving services or other third parties, no faking your browser or fingerprint, and no press-and-hold, audio, slider or "checking your browser" challenges. Those go straight to a person.
+3. **CAPTCHAs: two tries at a simple one, then a person.** If the challenge is a simple picture puzzle (type the characters shown, pick the squares with crosswalks), and the job's `captcha.tries` is 2, answer it as [CAPTCHAs](#captchas) below says. If the first answer fails, try once more on the new puzzle. After that, stop and report `blocked` with a `captcha` block. Don't try anything else: no solving services or other third parties, no faking your browser or fingerprint, and no press-and-hold, audio, slider or "checking your browser" challenges. Those go straight to a person: see [Handing a check to a person](#handing-a-check-to-a-person).
 4. **Stop on any request for ID, payment, a phone call or account creation** that the job doesn't explicitly allow. Report it as a human step.
 5. **Log everything through `pd`.** Every search and submission is reported with `pd report`, with evidence. Don't keep your own notes containing personal data.
 6. **Don't claim legal rights the person doesn't have.** Cite a law only when the job has `legal` (residents of a state with a privacy law, like California or Texas), and then use `legal.reason` as given. Otherwise, as for Arizona residents, ask for removal under the site's own published opt-out policy.
@@ -62,6 +62,16 @@ Keep that first screenshot. If both tries fail, or the puzzle isn't a kind you m
 ```
 
 `kind` is `text`, `pick_images` or `other` (a kind you don't try, with no `tries`). Write `prompt` as the site worded it and `tries` in plain words; the person reads them. Never put a name or other personal value in either. The person gets the picture, what you tried, and the site's links.
+
+### Handing a check to a person
+
+In a run pd started, your browser is shown live on the dashboard, and the `wait_for_person` tool is there. Before you report `blocked` on a scan or opt-out because of a bot check (after your tries, or one you don't try), call `wait_for_person` with the job and the `botCheck`. The household is asked to pass the check in your browser, and you wait on the page you're on: don't navigate, reload or close it.
+
+- `done`: take a fresh snapshot and carry on with the job from that page.
+- `waiting`: call it again with the same job and the `task` it returned. The whole wait is at most 10 minutes.
+- `skip` or `timed_out`, or an error saying nobody can see your browser: report `blocked` as above.
+
+Ask once per job. Never ask a person to do anything else in your browser, and never type into a check yourself while waiting.
 
 With every `blocked` report from a scan, recheck or opt-out, also say whose bot check stopped you, as `"botCheck": {"vendor": "...", "kind": "..."}`. Read it from the page: its text ("Performance & security by Cloudflare", "Press & Hold", "DataDome"), the challenge's frame or script address (`challenges.cloudflare.com`, `captcha-delivery.com`, `px-cdn`/`perimeterx`, `google.com/recaptcha`, `hcaptcha.com`), or the error page. `vendor` is `cloudflare`, `human` (HUMAN or PerimeterX), `datadome`, `akamai`, `kasada`, `imperva`, `aws_waf`, `recaptcha`, `hcaptcha`, `site` (the site's own) or `unknown`. `kind` is `invisible` (a "checking your browser" page that never lets you through), `checkbox`, `picture`, `press_hold`, `slider`, `blocked_page` (access denied, nothing to do), `login_wall` or `other`. It tells the household which changes help.
 

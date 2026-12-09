@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, MonitorPlay, ShieldAlert } from "lucide-react";
+import { ExternalLink, ListPlus, MonitorPlay, ShieldAlert } from "lucide-react";
 import { useId, useState } from "react";
 import { api, type Task, useChange } from "../lib/api";
 import { useNames } from "../lib/people";
@@ -25,6 +25,7 @@ const KIND_LABEL: Record<Task["kind"], string> = {
   draft_review: "Use this draft?",
   search: "Search by hand",
   new_broker: "Add to the catalog?",
+  take_over: "The agent is waiting for you",
 };
 
 /** Words on the answer buttons, where humanize alone reads oddly. */
@@ -38,11 +39,30 @@ const DECISION_LABEL: Record<string, string> = {
 
 /** Addresses pasted one per line or separated by spaces. Not commas: listing addresses can hold them. */
 const splitUrls = (text: string) => text.split(/\s+/).filter(Boolean);
+/** A page on the site or one of its subdomains, over http(s). */
+const isOnSite = (url: string, site: string) => {
+  try {
+    const u = new URL(url);
+    const domain = site.toLowerCase().replace(/^www\./, "");
+    return /^https?:$/.test(u.protocol) && (u.hostname === domain || u.hostname.endsWith(`.${domain}`));
+  } catch {
+    return false;
+  }
+};
 /** Only web, mail and phone links are made clickable. */
 const SAFE_LINK = /^(https?:|mailto:|tel:)/i;
 
 /** A step waiting on a person: the pages to open, what to do, and the answers as buttons. */
-export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: (id: string) => void }) {
+export function TaskCard({
+  task,
+  onOpenListing,
+  showBrowser = true,
+}: {
+  task: Task;
+  onOpenListing?: (id: string) => void;
+  /** False where the page already shows the agent's browser, like the run's own page. */
+  showBrowser?: boolean;
+}) {
   const { personName, broker } = useNames();
   const [urls, setUrls] = useState("");
   const urlsId = useId();
@@ -112,7 +132,21 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
                 ))}
             </div>
           ) : null}
-          {task.ladder && b ? <AgentBrowser taskId={task.id} site={b.domain} /> : null}
+          {task.ladder && b ? (
+            <AgentBrowser
+              taskId={task.id}
+              site={b.domain}
+              onAddUrl={
+                takesUrls
+                  ? (u) =>
+                      setUrls((prev) =>
+                        splitUrls(prev).includes(u) ? prev : [prev.trim(), u].filter(Boolean).join("\n"),
+                      )
+                  : undefined
+              }
+            />
+          ) : null}
+          {task.kind === "take_over" && task.runId ? <RunTakeOver run={task.runId} show={showBrowser} /> : null}
           {guide?.steps.length ? (
             <ol className="ml-5 list-decimal text-sm text-muted-foreground">
               {guide.steps.map((s, i) => (
@@ -157,7 +191,7 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
                   disabled={done.isPending}
                   onClick={() => done.mutate({ decision: d })}
                 >
-                  {DECISION_LABEL[d] ?? humanize(d)}
+                  {task.kind === "take_over" && d === "done" ? "Done, carry on" : (DECISION_LABEL[d] ?? humanize(d))}
                 </Button>
               ))}
             {task.kind === "new_broker" && task.brokerSlug ? (
@@ -180,25 +214,73 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
   );
 }
 
+/** The waiting run's browser, right in the card, and a link to the run. */
+function RunTakeOver({ run, show }: { run: string; show: boolean }) {
+  const live = useLiveBrowsers(show);
+  const b = live.data?.find((x) => x.kind === "run" && x.run === run);
+  return (
+    <div className="flex flex-col gap-2">
+      {show && b ? <LiveBrowser id={b.id} label="The agent's browser, waiting for you" /> : null}
+      {show && live.data && !b ? (
+        <p className="text-sm text-muted-foreground">The agent's browser has closed; the run may have ended.</p>
+      ) : null}
+      {show ? (
+        <div>
+          <Button asChild size="sm" variant="ghost">
+            <Link to="/runs/$runId" params={{ runId: run }}>
+              Open the run
+            </Link>
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Opens the agent's own browser on this site, in the card: the person passes
  * the bot check there, and the cookie stays for the agent's later runs.
  */
-function AgentBrowser({ taskId, site }: { taskId: string; site: string }) {
+function AgentBrowser({
+  taskId,
+  site,
+  onAddUrl,
+}: {
+  taskId: string;
+  site: string;
+  /** Puts the page showing in the browser into the card's listing addresses. */
+  onAddUrl?: (url: string) => void;
+}) {
+  const [url, setUrl] = useState("");
+  const onSite = isOnSite(url, site);
   const live = useLiveBrowsers();
-  const mine = live.data?.find((b) => b.kind === "person" && b.site === site);
+  const mine = live.data?.find((b) => b.kind === "person" && b.task === taskId);
+  // Someone else's search of this site has the browser: one at a time.
+  const other = live.data?.find((b) => b.kind === "person" && b.task !== taskId);
   const running = live.data?.find((b) => b.kind === "run");
   const open = useChange(() => api<{ id: string }>("/live/open", { method: "POST", body: { task: taskId } }));
   const close = useChange((id: string) => api(`/live/${encodeURIComponent(id)}/close`, { method: "POST" }));
   if (mine) {
     return (
       <div className="flex flex-col gap-2">
-        <LiveBrowser id={mine.id} label={`The agent's browser on ${site}`} />
+        <LiveBrowser id={mine.id} label={`The agent's browser on ${site}`} onUrl={setUrl} />
         <p className="text-sm text-muted-foreground">
           Pass the check or search here as you would in your own browser. When you're done, close it: the agent keeps
-          the site's cookie for its next visit.
+          the site's cookie and tries this site again on its next run, which starts now if it runs on its own.
         </p>
         <div>
+          {onAddUrl ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="mr-2"
+              disabled={!onSite}
+              title={onSite ? undefined : `Open a page on ${site} first`}
+              onClick={() => onAddUrl(url)}
+            >
+              <ListPlus aria-hidden /> Add this page to the listings
+            </Button>
+          ) : null}
           <Button size="sm" onClick={() => close.mutate(mine.id)} disabled={close.isPending}>
             Done, close the browser
           </Button>
@@ -221,7 +303,9 @@ function AgentBrowser({ taskId, site }: { taskId: string; site: string }) {
       <p className="text-xs text-muted-foreground">
         {running
           ? "A run is using the agent's browser now; watch it on the Runs page."
-          : "Pass the check once in the agent's own browser, and its later runs get through."}
+          : other
+            ? `The agent's browser is open on another card${other.site ? ` (${other.site})` : ""}; opening it here closes that one.`
+            : "Pass the check once in the agent's own browser, and its later runs get through."}
       </p>
       <FormError error={open.error} />
     </div>

@@ -90,7 +90,7 @@ const KIND_NAMES: Record<BotCheck["kind"], string> = {
 };
 
 /** A bot check in words: whose it was and what it asked. */
-const botCheckWords = (c: BotCheck) => ({ who: VENDOR_NAMES[c.vendor], what: KIND_NAMES[c.kind] });
+export const botCheckWords = (c: BotCheck) => ({ who: VENDOR_NAMES[c.vendor], what: KIND_NAMES[c.kind] });
 
 /** The newest bot check a task's attempts name, in words, or null. */
 export function blockedBy(attempts: BlockAttempt[]) {
@@ -249,7 +249,7 @@ export function refreshBlockedTask(
   const update = Boolean(fields.captcha) && (!old?.captcha || (old && isStale(old)));
   const attempts = withAttempt(old?.attempts, fields.attempts);
   tx.update(task)
-    .set(update ? { ...fields, attempts } : { pipeline: fields.pipeline, attempts })
+    .set(update ? { ...fields, attempts, retrySoon: false } : { pipeline: fields.pipeline, attempts, retrySoon: false })
     .where(eq(task.id, taskId))
     .run();
   if (update) {

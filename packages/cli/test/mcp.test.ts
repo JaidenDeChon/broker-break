@@ -52,7 +52,16 @@ sources: [{ title: test, url: "https://example.org" }]
     try {
       const { tools } = await client.listTools();
       expect(tools.map((t) => t.name).sort()).toEqual(
-        ["ask_captcha_model", "list_listings", "list_people", "list_tasks", "next_job", "report_job", "status"].sort(),
+        [
+          "ask_captcha_model",
+          "list_listings",
+          "list_people",
+          "list_tasks",
+          "next_job",
+          "report_job",
+          "status",
+          "wait_for_person",
+        ].sort(),
       );
       const text = (r: unknown) => JSON.parse((r as { content: { text: string }[] }).content[0]!.text);
       const next = text(await client.callTool({ name: "next_job", arguments: {} }));
@@ -64,6 +73,10 @@ sources: [{ title: test, url: "https://example.org" }]
       expect(reported.result).toBe("not_found");
       const bad = await client.callTool({ name: "report_job", arguments: { job: next.job.id, result: "not_found" } });
       expect(bad.isError).toBe(true);
+      // Outside a run pd started, nobody can see the browser: the agent reports blocked instead.
+      const handoff = await client.callTool({ name: "wait_for_person", arguments: { job: next.job.id } });
+      expect(handoff.isError).toBe(true);
+      expect(text(handoff).error.code).toBe("no_live_browser");
       expect(text(bad).error.code).toBe("already_reported");
     } finally {
       await client.close();

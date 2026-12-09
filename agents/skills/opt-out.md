@@ -64,7 +64,7 @@ If you run `pd next --files-dir <dir>`, handed-out files go in that folder: pass
 | Account creation, or anything else you can't do                                          | `needs_human`, `step: manual`    |
 | A refusal, such as "only for residents of CA"                                            | `refused`                        |
 
-Give a simple picture CAPTCHA two tries at most (rule 3 in `AGENTS.md`). Never create an account or pay. If `broker.optOut.honors` is `privacy_law_states`, the site has been seen refusing people in states without a privacy law. Try anyway; if it refuses, report `refused`.
+Give a simple picture CAPTCHA two tries at most (rule 3 in `AGENTS.md`). Before reporting `blocked` for a bot check, hand it to a person with `wait_for_person` when you have it (Handing a check to a person in `AGENTS.md`), and carry on if they answer `done`. Never create an account or pay. If `broker.optOut.honors` is `privacy_law_states`, the site has been seen refusing people in states without a privacy law. Try anyway; if it refuses, report `refused`.
 
 ## 4. Report
 

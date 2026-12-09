@@ -19,7 +19,7 @@ import { browserLaunch } from "./mcp";
  * check here once, and the cookie it leaves lets the agent in on later runs.
  * Only one at a time, and not while a run has the profile.
  */
-export async function openPersonBrowser(opts: { dataDir: string; url: string; site: string }) {
+export async function openPersonBrowser(opts: { dataDir: string; url: string; site: string; task: string }) {
   const profile = browserProfileDir(opts.dataDir);
   const release = lockProfile(profile);
   if (!release) {
@@ -74,7 +74,9 @@ export async function openPersonBrowser(opts: { dataDir: string; url: string; si
     const page = context.pages()[0] ?? (await context.newPage());
     await page.waitForFunction("window.outerWidth > 0", null, { timeout: 5000 }).catch(() => {});
     const id = `person-${Date.now().toString(36)}`;
-    undo.push(registerLive(liveBrowsersDir(opts.dataDir), { id, port, kind: "person", site: opts.site }));
+    undo.push(
+      registerLive(liveBrowsersDir(opts.dataDir), { id, port, kind: "person", site: opts.site, task: opts.task }),
+    );
     page.goto(opts.url).catch(() => {});
     return { id, close };
   } catch (e) {

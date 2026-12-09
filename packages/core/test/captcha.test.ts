@@ -17,11 +17,12 @@ import {
 import { type Context, initialize, openContext } from "../src/context";
 import { message, task } from "../src/db/schema";
 import { type DiscordApi, type DiscordFile, restApi, setDiscordSetup, snowflakeAt, syncDiscord } from "../src/discord";
+import { askForHandoff, expireHandoffs, openHandoff, retryBlockedSoon, waitForHandoff } from "../src/handoff";
 import { nextJob, type OptOutJob, reportJob, type ScanJob } from "../src/jobs";
 import { addPerson, setOptOutEmail } from "../src/people";
 import { setUserSetting } from "../src/settings-keys";
 import { taskBrowserTarget } from "../src/task-guide";
-import { listTasks } from "../src/tasks";
+import { completeTask, listTasks } from "../src/tasks";
 import { quietMonitoring, tempPaths } from "./helpers";
 
 const ENTRY = `
@@ -413,5 +414,56 @@ describe("pacing", () => {
     expect(soon.job).toBeNull();
     expect(soon.reason).toMatch(/last 15 minutes/);
     expect(nextJob(ctx, { kind: "scan", pace: true }, new Date(day(0).getTime() + 16 * 60_000)).job).not.toBeNull();
+  });
+});
+
+describe("handing a bot check to a person", () => {
+  test("asks once per run, and the person's done reaches the waiting agent", async () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    const asked = askForHandoff(ctx, {
+      job: job.id,
+      run: "run_1",
+      botCheck: { vendor: "cloudflare", kind: "checkbox" },
+    });
+    expect(asked.site).toBe("formco.com");
+    expect(() => askForHandoff(ctx, { job: job.id, run: "run_1" })).toThrow(/already waiting/);
+    const [t] = openTasks();
+    expect(t!.kind).toBe("take_over");
+    expect(t!.runId).toBe("run_1");
+    expect(t!.notes).toContain("Cloudflare");
+    expect(await waitForHandoff(ctx, asked.taskId, { forMs: 10, everyMs: 5 })).toBe("waiting");
+    completeTask(asPerson(), asked.taskId, { decision: "done" });
+    expect(await waitForHandoff(ctx, asked.taskId, { everyMs: 5 })).toBe("done");
+    expect(openHandoff(ctx, "run_1")).toBeUndefined();
+  });
+
+  test("times out when nobody answers, and agents can't answer it", async () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    const asked = askForHandoff(ctx, { job: job.id, run: "run_2" });
+    expect(() => completeTask(ctx, asked.taskId, { decision: "done" })).toThrow();
+    expect(await waitForHandoff(ctx, asked.taskId, { minutes: 0, everyMs: 5 })).toBe("timed_out");
+    expect(openTasks().some((t) => t.id === asked.taskId)).toBe(false);
+    expect(() => askForHandoff(ctx, { job: "dsc_x", run: "run_3" })).toThrow(/scan|opt-out/);
+  });
+
+  test("closes once the job is reported, the run ends, or its time is up", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    const asked = askForHandoff(ctx, { job: job.id, run: "run_4" });
+    reportJob(ctx, job.id, { result: "blocked" }, day(0));
+    expect(openHandoff(ctx, "run_4")).toBeUndefined();
+    const late = askForHandoff(ctx, { job: job.id, run: "run_5" }, day(0));
+    expect(expireHandoffs(ctx, {}, day(0, 12.1))).toBe(0);
+    expect(expireHandoffs(ctx, {}, day(0, 13))).toBe(1);
+    expect(openHandoff(ctx, "run_5")).toBeUndefined();
+    expect(asked.taskId).not.toBe(late.taskId);
+  });
+
+  test("a blocked site a person opened is retried on the next run", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    reportJob(ctx, job.id, { result: "blocked" }, day(0));
+    expect(scanOf(day(0, 14)).job).toBeNull();
+    const [t] = openTasks();
+    expect(retryBlockedSoon(ctx, t!.id)).toBe(true);
+    expect((scanOf(day(0, 14)).job as ScanJob | null)?.broker.slug).toBe("formco");
   });
 });
