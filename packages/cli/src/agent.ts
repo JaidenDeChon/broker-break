@@ -24,6 +24,7 @@ import {
   emptyUsage,
   finishAgentRun,
   getAgentConfig,
+  liveBrowsersDir,
   loopSettings,
   onRunStop,
   PdError,
@@ -213,6 +214,8 @@ function agentServers(opts: {
     playwright: playwrightMcpServer({
       outputDir: opts.outputDir,
       profileDir: browserProfileDir(resolvePaths().dataDir),
+      liveDir: liveBrowsersDir(resolvePaths().dataDir),
+      run: opts.run,
     }),
   };
 }

@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@broker-break/browser": "workspace:*",
     "@broker-break/core": "workspace:*",
     "@simplewebauthn/server": "^14.1.0",
     "hono": "^4",

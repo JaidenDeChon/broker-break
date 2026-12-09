@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { ExternalLink, ShieldAlert } from "lucide-react";
+import { ExternalLink, MonitorPlay, ShieldAlert } from "lucide-react";
 import { useId, useState } from "react";
 import { api, type Task, useChange } from "../lib/api";
 import { useNames } from "../lib/people";
 import { humanize, shortDate } from "../lib/utils";
 import { BlockLadder } from "./block-ladder";
+import { LiveBrowser, useLiveBrowsers } from "./live-browser";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { FormError, Label, Textarea, useFieldError } from "./ui/form";
@@ -111,6 +112,7 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
                 ))}
             </div>
           ) : null}
+          {task.ladder && b ? <AgentBrowser taskId={task.id} site={b.domain} /> : null}
           {guide?.steps.length ? (
             <ol className="ml-5 list-decimal text-sm text-muted-foreground">
               {guide.steps.map((s, i) => (
@@ -175,5 +177,53 @@ export function TaskCard({ task, onOpenListing }: { task: Task; onOpenListing?: 
       )}
       <FormError id={errorId} error={done.error} />
     </article>
+  );
+}
+
+/**
+ * Opens the agent's own browser on this site, in the card: the person passes
+ * the bot check there, and the cookie stays for the agent's later runs.
+ */
+function AgentBrowser({ taskId, site }: { taskId: string; site: string }) {
+  const live = useLiveBrowsers();
+  const mine = live.data?.find((b) => b.kind === "person" && b.site === site);
+  const running = live.data?.find((b) => b.kind === "run");
+  const open = useChange(() => api<{ id: string }>("/live/open", { method: "POST", body: { task: taskId } }));
+  const close = useChange((id: string) => api(`/live/${encodeURIComponent(id)}/close`, { method: "POST" }));
+  if (mine) {
+    return (
+      <div className="flex flex-col gap-2">
+        <LiveBrowser id={mine.id} label={`The agent's browser on ${site}`} />
+        <p className="text-sm text-muted-foreground">
+          Pass the check or search here as you would in your own browser. When you're done, close it: the agent keeps
+          the site's cookie for its next visit.
+        </p>
+        <div>
+          <Button size="sm" onClick={() => close.mutate(mine.id)} disabled={close.isPending}>
+            Done, close the browser
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => open.mutate(undefined)}
+          disabled={open.isPending || Boolean(running)}
+        >
+          <MonitorPlay aria-hidden /> {open.isPending ? "Opening…" : "Open in the agent's browser"}
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {running
+          ? "A run is using the agent's browser now; watch it on the Runs page."
+          : "Pass the check once in the agent's own browser, and its later runs get through."}
+      </p>
+      <FormError error={open.error} />
+    </div>
   );
 }

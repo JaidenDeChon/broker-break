@@ -20,6 +20,7 @@ import { type DiscordApi, type DiscordFile, restApi, setDiscordSetup, snowflakeA
 import { nextJob, type OptOutJob, reportJob, type ScanJob } from "../src/jobs";
 import { addPerson, setOptOutEmail } from "../src/people";
 import { setUserSetting } from "../src/settings-keys";
+import { taskBrowserTarget } from "../src/task-guide";
 import { listTasks } from "../src/tasks";
 import { quietMonitoring, tempPaths } from "./helpers";
 
@@ -120,6 +121,16 @@ describe("reported CAPTCHAs", () => {
     const pic = taskCaptchaPicture(ctx, t!.id);
     expect(pic.type).toBe("image/png");
     expect([...pic.bytes]).toEqual([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  });
+
+  test("only a person can open a blocked task's site in the agent's browser", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    reportJob(ctx, job.id, { result: "blocked" }, day(0));
+    const [t] = openTasks();
+    expect(() => taskBrowserTarget(ctx, t!.id)).toThrow();
+    const target = taskBrowserTarget(asPerson(), t!.id);
+    expect(target.site).toBe("formco.com");
+    expect(target.url).toMatch(/^https:\/\//);
   });
 
   test("a blocked opt-out's puzzle task carries it too", () => {

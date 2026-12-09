@@ -13,7 +13,10 @@
  *   is pruned to cookies, site storage and settings before and after, and
  *   the page cache always goes in a throwaway folder.
  *
- * Usage: serve.ts --output-dir <dir> [--profile <dir>] [--executable-path <file>]
+ * - registered in --live-dir with a DevTools port on this machine only, so
+ *   the dashboard can show it live and the person can take over (live.ts).
+ *
+ * Usage: serve.ts --output-dir <dir> [--profile <dir>] [--live-dir <dir> [--run <id>]] [--executable-path <file>]
  * Run with an empty environment (see playwrightMcpServer). stdout carries the
  * MCP messages, so nothing else may write to it.
  */
@@ -22,12 +25,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { lockProfile, prepareProfile, pruneProfile } from "@broker-break/core/browser-profile";
-import { browserLaunch, MCP_CLI, SCREEN } from "./mcp";
+import { freePort, registerLive, startVirtualScreen } from "./live";
+import { browserLaunch, MCP_CLI } from "./mcp";
 
 const { values } = parseArgs({
   options: {
     "output-dir": { type: "string" },
     profile: { type: "string" },
+    "live-dir": { type: "string" },
+    run: { type: "string" },
     "executable-path": { type: "string" },
   },
 });
@@ -55,24 +61,14 @@ const launch = browserLaunch({
   executablePath: values["executable-path"],
 });
 
-/** Starts Xvfb on a free display and waits until it takes connections. */
-async function virtualScreen() {
-  const x = Bun.spawn(
-    ["Xvfb", "-displayfd", "1", "-nolisten", "tcp", "-screen", "0", `${SCREEN.width}x${SCREEN.height}x24`],
-    { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
-  );
-  const reader = x.stdout.getReader();
-  let text = "";
-  while (!text.includes("\n")) {
-    const { value, done } = await reader.read();
-    if (done) throw new Error("Xvfb didn't start.");
-    text += new TextDecoder().decode(value);
-  }
-  reader.releaseLock();
-  return { x, display: `:${text.trim()}` };
-}
-
-const screen = launch.virtualScreen ? await virtualScreen() : null;
+const screen = launch.virtualScreen ? await startVirtualScreen() : null;
+const liveDir = values["live-dir"];
+const port = liveDir ? await freePort() : null;
+const unregister =
+  liveDir && port
+    ? registerLive(liveDir, { id: `run-${process.pid}-${Date.now().toString(36)}`, port, kind: "run", run: values.run })
+    : null;
+if (port) launch.launchOptions.args.push(`--remote-debugging-port=${port}`);
 const config = join(scratch, "config.json");
 writeFileSync(
   config,
@@ -98,7 +94,8 @@ const child = Bun.spawn(["bun", MCP_CLI, "--config", config], {
 });
 for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(signal, () => child.kill(signal));
 const code = await child.exited;
-screen?.x.kill();
+unregister?.();
+screen?.stop();
 if (profile) pruneProfile(profile);
 release?.();
 rmSync(scratch, { recursive: true, force: true });

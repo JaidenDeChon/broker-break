@@ -13,11 +13,14 @@ export const BROWSER_PROFILE_DIR = "browser-profile";
 
 export const browserProfileDir = (dataDir: string) => join(dataDir, BROWSER_PROFILE_DIR);
 
+/** Where each open agent browser registers itself, so the dashboard can show it live. */
+export const liveBrowsersDir = (dataDir: string) => join(dataDir, "live-browsers");
+
 /** The lock a run holds for as long as it may use the profile: "<pid> <start time>". */
 const lockFile = (dir: string) => `${dir}.lock`;
 
 /** When a process started, from /proc where there is one, so a reused pid doesn't pass for the holder. */
-function startTime(pid: number): string {
+export function startTime(pid: number): string {
   try {
     const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
     return stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19] ?? "-";
@@ -26,13 +29,8 @@ function startTime(pid: number): string {
   }
 }
 
-function holderAlive(dir: string): boolean {
-  let holder: string;
-  try {
-    holder = readFileSync(lockFile(dir), "utf8");
-  } catch {
-    return false;
-  }
+/** True while the process that wrote "<pid> <start time>" is still the one running. */
+export function processAlive(holder: string): boolean {
   const [pidText, started] = holder.trim().split(" ");
   const pid = Number(pidText);
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -42,6 +40,17 @@ function holderAlive(dir: string): boolean {
     if ((e as NodeJS.ErrnoException).code !== "EPERM") return false;
   }
   return startTime(pid) === started;
+}
+
+/** This process, as processAlive reads it. */
+export const thisProcess = () => `${process.pid} ${startTime(process.pid)}`;
+
+function holderAlive(dir: string): boolean {
+  try {
+    return processAlive(readFileSync(lockFile(dir), "utf8"));
+  } catch {
+    return false;
+  }
 }
 
 /** True while a run holds the profile. */
@@ -56,7 +65,7 @@ export function lockProfile(dir: string): (() => void) | null {
   mkdirSync(join(dir, ".."), { recursive: true });
   for (let i = 0; i < 2; i++) {
     try {
-      writeFileSync(file, `${process.pid} ${startTime(process.pid)}`, { flag: "wx", mode: 0o600 });
+      writeFileSync(file, thisProcess(), { flag: "wx", mode: 0o600 });
       return () => rmSync(file, { force: true });
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST" || holderAlive(dir)) return null;

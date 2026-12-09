@@ -14,6 +14,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { LiveBrowser, useLiveBrowsers } from "../components/live-browser";
 import { StatusIcon } from "../components/live-run";
 import { Loading, Page } from "../components/page";
 import { Button } from "../components/ui/button";
@@ -218,6 +219,8 @@ function RunView({ run }: { run: RunDetail }) {
         </ol>
       </Card>
 
+      {running ? <RunBrowser run={run.id} /> : null}
+
       {selected ? (
         <LogPanel
           node={selected}
@@ -231,6 +234,28 @@ function RunView({ run }: { run: RunDetail }) {
         />
       ) : null}
     </Page>
+  );
+}
+
+/** The run's browser, live, while the run goes. */
+function RunBrowser({ run }: { run: string }) {
+  const live = useLiveBrowsers();
+  const b = live.data?.find((x) => x.kind === "run" && x.run === run);
+  return (
+    <section aria-labelledby="run-browser" className="flex flex-col gap-2">
+      <h2 id="run-browser" className="font-semibold">
+        The agent's browser
+      </h2>
+      <p className="text-sm text-muted-foreground">
+        What the agent sees, live. If a site asks you to prove you're human, click into the page and do it; the browser
+        keeps the cookie, so later runs get through too.
+      </p>
+      {b ? (
+        <LiveBrowser id={b.id} label="The agent's browser" />
+      ) : (
+        <p className="text-sm text-muted-foreground">The browser opens when the agent visits its first site.</p>
+      )}
+    </section>
   );
 }
 

@@ -58,6 +58,7 @@
       "name": "@broker-break/server",
       "version": "0.0.0",
       "dependencies": {
+        "@broker-break/browser": "workspace:*",
         "@broker-break/core": "workspace:*",
         "@simplewebauthn/server": "^14.1.0",
         "hono": "^4",

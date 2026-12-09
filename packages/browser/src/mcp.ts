@@ -35,8 +35,8 @@ export const MCP_CLI = join(import.meta.dir, "..", "..", "..", "node_modules", "
 /** The launcher that starts it for a run (see serve.ts). */
 const SERVE = join(import.meta.dir, "serve.ts");
 
-/** The virtual screen's size: a common laptop screen, not a server's default. */
-export const SCREEN = { width: 1920, height: 1080 };
+/** The virtual screen's size: the most common laptop screen, not a server's default. */
+export const SCREEN = { width: 1366, height: 768 };
 
 /**
  * How the agent's Chromium starts. Headed wherever there's a screen, or a
@@ -79,7 +79,14 @@ export function browserLaunch(env: {
  * (`env -i`), so a page that tricks the agent still finds no tokens or keys
  * in the server's process.
  */
-export function playwrightMcpServer(opts: { outputDir: string; profileDir?: string; executablePath?: string }) {
+export function playwrightMcpServer(opts: {
+  outputDir: string;
+  profileDir?: string;
+  /** Where to register the browser for the dashboard's live view, and the run it belongs to. */
+  liveDir?: string;
+  run?: string;
+  executablePath?: string;
+}) {
   const executablePath = opts.executablePath ?? process.env.PLAYWRIGHT_CHROMIUM;
   const keep = ["PATH", "PLAYWRIGHT_BROWSERS_PATH", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"].flatMap((k) =>
     process.env[k] ? [`${k}=${process.env[k]}`] : [],
@@ -95,6 +102,8 @@ export function playwrightMcpServer(opts: { outputDir: string; profileDir?: stri
       "--output-dir",
       opts.outputDir,
       ...(opts.profileDir ? ["--profile", opts.profileDir] : []),
+      ...(opts.liveDir ? ["--live-dir", opts.liveDir] : []),
+      ...(opts.liveDir && opts.run ? ["--run", opts.run] : []),
       ...(executablePath ? ["--executable-path", executablePath] : []),
     ],
   };
