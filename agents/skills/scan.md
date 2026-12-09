@@ -37,7 +37,7 @@ If `job` is `null`, stop: nothing is due. Otherwise you have a job like this (va
 2. If `broker.search.by` includes `phone` or `email` and the job gave you some, search those too.
 3. The search URLs in the catalog haven't all been checked on the live sites yet. If one leads to an error or a page that isn't a search result, use the site's own search box instead, and mention what worked in your final summary (no personal details) so it can be added to `agents/broker-notes/<slug>.md`.
 4. Read `broker.notes` and `agents/broker-notes/<slug>.md` (if it exists) for site quirks.
-5. If you hit a simple picture CAPTCHA, follow rule 3 in `AGENTS.md`: two tries, then stop. For anything else (a "verify you are human" page, a login wall, a block), or when both tries fail, **stop** and report `blocked`; the person gets the search links and looks by hand.
+5. If you hit a simple picture CAPTCHA, follow rule 3 in `AGENTS.md`: two tries, then stop. For anything else (a "verify you are human" page, a login wall, a block), or when both tries fail, hand it to a person with `wait_for_person` when you have it (see Handing a check to a person in `AGENTS.md`) and carry on if they answer `done`. Otherwise **stop** and report `blocked` with `botCheck` (see CAPTCHAs in `AGENTS.md`); the person gets the search links and looks by hand.
 
 ## 3. Judge each result
 

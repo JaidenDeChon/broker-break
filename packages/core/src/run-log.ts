@@ -77,6 +77,8 @@ export function stepSummary(tool: string, args: Record<string, unknown> = {}): s
         : "Reported the job";
     case "ask_captcha_model":
       return "Asked the local CAPTCHA model";
+    case "wait_for_person":
+      return "Waited for you to pass a bot check";
     case "status":
       return "Checked the status";
     case "list_tasks":

@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { findLive, KEYS, type LiveInput, listLive, openPersonBrowser, watchLive } from "@broker-break/browser";
 import {
   AGENT_PROVIDERS,
   type AgentProviderId,
   addIdentifier,
   addPerson,
+  audit,
   auditRunReveal,
   breachStatus,
   CATALOG_CHOICES,
@@ -21,12 +23,14 @@ import {
   currentRun,
   dashboardStats,
   describeAgent,
+  describeBrowserProfile,
   describeCaptchaModel,
   draftYaml,
   editPerson,
   evidenceFor,
   exposureTrend,
   finishSetup,
+  forgetBrowserProfile,
   forgetCredential,
   forgetSavedAgent,
   freezeStatus,
@@ -47,6 +51,7 @@ import {
   listRuns,
   listTasks,
   listUserSettings,
+  liveBrowsersDir,
   MAX_ID_IMAGE_BYTES,
   PdError,
   parseCredentialName,
@@ -62,8 +67,10 @@ import {
   removeMailbox,
   removePerson,
   requestCatalogDraft,
+  requirePerson,
   resendTaskMessage,
   resetCatalogEntry,
+  retryBlockedSoon,
   runSteps,
   saveCatalogEntry,
   saveCredential,
@@ -80,6 +87,7 @@ import {
   smsNumbers,
   status,
   stopRun,
+  taskBrowserTarget,
   taskCaptchaPicture,
   testAgent,
   testDiscord,
@@ -93,6 +101,7 @@ import { Hono, type Context as HonoContext } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { serveStatic } from "hono/bun";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { changePassword, hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
 import { errorReply, securityHeaders } from "./http";
@@ -193,6 +202,18 @@ const EntryBody = z.object({
   yaml: z.string().max(65_536).optional(),
 });
 const DraftAskBody = z.object({ domain: z.string().max(253) });
+const LiveInputBody: z.ZodType<LiveInput> = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("click"), x: z.number().min(0).max(1), y: z.number().min(0).max(1) }),
+  z.object({
+    type: z.literal("wheel"),
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    deltaY: z.number().min(-5000).max(5000),
+  }),
+  z.object({ type: z.literal("text"), text: z.string().min(1).max(500) }),
+  z.object({ type: z.literal("key"), key: z.enum(KEYS) }),
+]);
+const LiveOpenBody = z.object({ task: z.string().max(64) });
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
 /** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
@@ -529,6 +550,143 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.get("/sms/numbers", (c) => c.json(smsNumbers(ctx)));
 
   /* The agent's AI ---------------------------------------------------- */
+
+  /* The agent browser's saved profile -------------------------------------- */
+
+  api.get("/browser-profile", (c) => c.json(describeBrowserProfile(ctx)));
+
+  /* The agent's browser, live -------------------------------------------- */
+
+  const liveDir = liveBrowsersDir(ctx.paths.dataDir);
+  // The browser a person opened from a card; closed after a while without anyone watching.
+  let personBrowser: { id: string; taskId: string; close: () => Promise<void>; idle?: Timer } | null = null;
+  const PERSON_IDLE_MS = 10 * 60_000;
+  const closePerson = async () => {
+    const b = personBrowser;
+    personBrowser = null;
+    if (b?.idle) clearTimeout(b.idle);
+    await b?.close();
+    // The person may have passed the site's check: the agent tries the site on its next run.
+    return b ? retryBlockedSoon(ctx, b.taskId) : false;
+  };
+  const touchPerson = () => {
+    if (!personBrowser) return;
+    if (personBrowser.idle) clearTimeout(personBrowser.idle);
+    personBrowser.idle = setTimeout(() => void closePerson(), PERSON_IDLE_MS);
+  };
+  // One connection per browser, shared by everyone watching it. The promise
+  // goes in first, so viewers arriving together share one connection.
+  type Watcher = { live: Awaited<ReturnType<typeof watchLive>>; send: Set<(e: string, d: string) => void> };
+  const watchers = new Map<string, Promise<Watcher | null>>();
+  const watcher = (b: { id: string; port: number }) => {
+    let w = watchers.get(b.id);
+    if (w) return w;
+    const send = new Set<(e: string, d: string) => void>();
+    const tell = (e: string, d: string) => {
+      for (const s of send) s(e, d);
+    };
+    w = watchLive(
+      b.port,
+      (f) => tell("frame", JSON.stringify(f)),
+      (p) => tell("page", JSON.stringify({ url: p.url })),
+      () => {
+        if (watchers.get(b.id) === w) watchers.delete(b.id);
+        tell("closed", "{}");
+      },
+    ).then(
+      (live) => ({ live, send }),
+      () => {
+        watchers.delete(b.id);
+        return null;
+      },
+    );
+    watchers.set(b.id, w);
+    return w;
+  };
+  const liveOr404 = (id: string) => {
+    const b = findLive(liveDir, id);
+    if (!b) throw new PdError("not_found", "That browser isn't open any more.");
+    return b;
+  };
+
+  api.get("/live", (c) => {
+    requirePerson(ctx.actor, "see the agent's browser");
+    return c.json(listLive(liveDir).map(({ owner: _o, port: _p, ...b }) => b));
+  });
+  api.post("/live/open", async (c) => {
+    const { task: taskId } = await body(c, LiveOpenBody);
+    const target = taskBrowserTarget(ctx, taskId);
+    await closePerson();
+    const opened = await openPersonBrowser({
+      dataDir: ctx.paths.dataDir,
+      url: target.url,
+      site: target.site,
+      task: taskId,
+    });
+    personBrowser = { ...opened, taskId };
+    touchPerson();
+    return c.json({ id: personBrowser.id });
+  });
+  api.post("/live/:id/close", async (c) => {
+    requirePerson(ctx.actor, "close the agent's browser");
+    const id = c.req.param("id");
+    if (personBrowser?.id !== id) throw new PdError("not_found", "Only a browser you opened can be closed here.");
+    const retrying = await closePerson();
+    // Start that next run now, when the agent is set up to run on its own.
+    const run = retrying && opts.runNow ? await opts.runNow().catch(() => ({ started: false })) : { started: false };
+    return c.json({ closed: true, retrying, runStarted: run.started });
+  });
+  // Events: frame, page, ping; "retry" when the browser has no page yet or its
+  // page closed (the viewer reconnects); "gone" when the browser has closed.
+  api.get("/live/:id/stream", (c) => {
+    requirePerson(ctx.actor, "watch the agent's browser");
+    const b = liveOr404(c.req.param("id"));
+    if (c.req.query("again") !== "1") {
+      audit(ctx.db, ctx.actor, "browser.live.watch", "browser", b.id, {
+        kind: b.kind,
+        ...(b.run ? { run: b.run } : {}),
+      });
+    }
+    return streamSSE(c, async (stream) => {
+      const push = (event: string, data: string) => void stream.writeSSE({ event, data });
+      const w = await watcher(b);
+      if (!w) {
+        await stream.writeSSE({ event: findLive(liveDir, b.id) ? "retry" : "gone", data: "{}" });
+        return;
+      }
+      let closed = false;
+      const onEvent = (e: string, d: string) => {
+        if (e === "closed") closed = true;
+        else push(e, d);
+      };
+      w.send.add(onEvent);
+      const done = new Promise<void>((resolve) => stream.onAbort(() => resolve()));
+      // Ends when the person leaves, the page closes, or the browser closes.
+      while (!stream.aborted && !closed && findLive(liveDir, b.id)) {
+        if (b.kind === "person") touchPerson();
+        await Promise.race([done, Bun.sleep(5_000)]);
+        push("ping", "{}"); // keeps the connection open while the page doesn't change
+      }
+      w.send.delete(onEvent);
+      if (!w.send.size && !closed) {
+        w.live.stop();
+        watchers.delete(b.id);
+      }
+      // Awaited: the stream ends when this returns, and must carry the last word.
+      if (!stream.aborted) await stream.writeSSE({ event: findLive(liveDir, b.id) ? "retry" : "gone", data: "{}" });
+    });
+  });
+  api.post("/live/:id/input", async (c) => {
+    requirePerson(ctx.actor, "use the agent's browser");
+    const id = c.req.param("id");
+    liveOr404(id);
+    const w = await watchers.get(id);
+    if (!w) throw new PdError("not_found", "Open the live view first.");
+    w.live.input(await body(c, LiveInputBody));
+    if (personBrowser?.id === id) touchPerson();
+    return c.json({ ok: true });
+  });
+  api.delete("/browser-profile", (c) => c.json(forgetBrowserProfile(ctx)));
 
   /* CAPTCHAs: the optional local vision model ------------------------------ */
 

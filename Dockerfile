@@ -1,7 +1,7 @@
 # Broker Break: one image with Bun inside. Users only install Docker.
 #
 # Targets:
-#   app-browser  the default: pd, headless Chromium, the Playwright MCP server and Claude Code
+#   app-browser  the default: pd, Chromium on a virtual screen, the Playwright MCP server and Claude Code
 #   app          pd only, for running agents elsewhere
 
 # Only the manifests, so dependency layers are cached until a package.json changes.
@@ -61,14 +61,18 @@ USER bun
 
 FROM base AS app-browser
 ARG CLAUDE_CODE_VERSION=2.1.337
-# Headless Chromium and its system libraries, from the Playwright version pinned
-# in packages/browser. The symlink gives the Playwright MCP server a fixed path.
-RUN bunx playwright install --with-deps --only-shell chromium \
- && apt-get install -y --no-install-recommends curl ca-certificates \
+# Full Chromium (not the stripped headless shell, which names itself
+# HeadlessChrome) and its system libraries, from the Playwright version pinned
+# in packages/browser, plus a virtual screen to run it headed and common fonts,
+# so sites see an ordinary browser. The symlink gives the Playwright MCP server
+# a fixed path.
+RUN bunx playwright install --with-deps --no-shell chromium \
+ && apt-get install -y --no-install-recommends curl ca-certificates xvfb fonts-dejavu-core fonts-noto-core \
  && rm -rf /var/lib/apt/lists/* \
- && ln -s "$(find /ms-playwright \( -name chrome-headless-shell -o -name headless_shell \) \( -type f -o -type l \) | head -n 1)" /usr/local/bin/chromium-headless \
- && test -x /usr/local/bin/chromium-headless
-ENV PLAYWRIGHT_CHROMIUM=/usr/local/bin/chromium-headless \
+ && ln -s "$(find /ms-playwright -path '*chrome-linux*' -name chrome -type f | head -n 1)" /usr/local/bin/chromium \
+ && test -x /usr/local/bin/chromium \
+ && command -v Xvfb
+ENV PLAYWRIGHT_CHROMIUM=/usr/local/bin/chromium \
     PATH=/home/bun/.local/bin:$PATH \
     DISABLE_AUTOUPDATER=1
 USER bun

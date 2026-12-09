@@ -1,0 +1,139 @@
+import { Globe, MonitorPlay } from "lucide-react";
+import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState, type WheelEvent } from "react";
+import { api, useApi } from "../lib/api";
+import { cn } from "../lib/utils";
+
+export type LiveBrowserInfo = {
+  id: string;
+  kind: "run" | "person";
+  run?: string;
+  site?: string;
+  task?: string;
+  startedAt: string;
+};
+
+/** The agent browsers open now, for the run page and the cards. */
+export const useLiveBrowsers = (on = true) =>
+  useApi<LiveBrowserInfo[]>(on ? "/live" : null, { refetchInterval: 3_000 });
+
+const KEYS = new Set(["Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+
+/**
+ * The agent's browser, live: its screen streamed into the page. Click into it
+ * and type to get past a bot check yourself; the agent sees what you did, and
+ * the browser keeps the cookie for later runs.
+ */
+export function LiveBrowser({ id, label, onUrl }: { id: string; label: string; onUrl?: (url: string) => void }) {
+  const [frame, setFrame] = useState<string | null>(null);
+  const [url, setUrl] = useState("");
+  const [gone, setGone] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const img = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    setGone(false);
+    setUrl("");
+    setFrame(null);
+    let es: EventSource | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // The agent's browser opens on its first step and closes when idle, so
+    // "retry" means wait and reconnect; only "gone" means it has closed.
+    const connect = (again: boolean) => {
+      es = new EventSource(`/api/live/${encodeURIComponent(id)}/stream${again ? "?again=1" : ""}`);
+      es.addEventListener("frame", (e) => setFrame(JSON.parse((e as MessageEvent).data).data));
+      es.addEventListener("page", (e) => setUrl(JSON.parse((e as MessageEvent).data).url));
+      es.addEventListener("retry", () => {
+        es?.close();
+        timer = setTimeout(() => connect(true), 2_000);
+      });
+      es.addEventListener("gone", () => {
+        setGone(true);
+        es?.close();
+      });
+      // A refused stream (the browser closed between polls) doesn't reconnect by itself.
+      es.onerror = () => {
+        if (es?.readyState === EventSource.CLOSED) setGone(true);
+      };
+    };
+    connect(false);
+    return () => {
+      clearTimeout(timer);
+      es?.close();
+    };
+  }, [id]);
+
+  // Tells the card which page is showing, for "Add this page".
+  const onUrlRef = useRef(onUrl);
+  onUrlRef.current = onUrl;
+  useEffect(() => onUrlRef.current?.(url), [url]);
+
+  // One at a time, so fast typing reaches the page in order.
+  const queue = useRef(Promise.resolve());
+  const send = (body: unknown) => {
+    queue.current = queue.current
+      .then(() => api(`/live/${encodeURIComponent(id)}/input`, { method: "POST", body }))
+      .then(
+        () => {},
+        () => {},
+      );
+  };
+  const at = (e: MouseEvent | WheelEvent) => {
+    const r = img.current!.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (KEYS.has(e.key)) {
+      e.preventDefault();
+      send({ type: "key", key: e.key });
+    } else if (e.key.length === 1) {
+      e.preventDefault();
+      send({ type: "text", text: e.key });
+    }
+  };
+
+  return (
+    <figure className="flex flex-col overflow-hidden rounded-lg border bg-card shadow-sm">
+      <figcaption className="flex items-center gap-2 border-b bg-muted/50 px-3 py-2 text-xs">
+        <span className="flex gap-1" aria-hidden>
+          <span className="size-2.5 rounded-full bg-muted-foreground/30" />
+          <span className="size-2.5 rounded-full bg-muted-foreground/30" />
+          <span className="size-2.5 rounded-full bg-muted-foreground/30" />
+        </span>
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md border bg-background px-2 py-1 font-mono text-muted-foreground">
+          <Globe aria-hidden className="size-3.5 shrink-0" />
+          <span className="truncate">{url || "about:blank"}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1 font-medium text-lane-needs">
+          <MonitorPlay aria-hidden className="size-3.5" /> {gone ? "Closed" : "Live"}
+        </span>
+      </figcaption>
+      {gone ? (
+        <p className="p-6 text-sm text-muted-foreground">This browser has closed.</p>
+      ) : frame ? (
+        <div
+          role="application"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: role application is interactive: it takes clicks and keys
+          tabIndex={0}
+          aria-label={`${label}. Click to use it; typing goes to the page.`}
+          onKeyDown={onKey}
+          onClick={(e) => send({ type: "click", ...at(e) })}
+          onWheel={(e) => send({ type: "wheel", ...at(e), deltaY: Math.round(e.deltaY) })}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          className={cn("relative cursor-pointer outline-none", focused && "ring-2 ring-primary ring-inset")}
+        >
+          <img
+            ref={img}
+            src={`data:image/jpeg;base64,${frame}`}
+            alt=""
+            draggable={false}
+            className="block w-full select-none"
+          />
+        </div>
+      ) : (
+        <p className="p-6 text-sm text-muted-foreground">Connecting to the agent's browser…</p>
+      )}
+    </figure>
+  );
+}

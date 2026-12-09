@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import {
   askCaptchaModel,
   blockLadder,
+  blockSummary,
   captchaPolicy,
   checkCaptcha,
   describeCaptcha,
@@ -16,10 +17,12 @@ import {
 import { type Context, initialize, openContext } from "../src/context";
 import { message, task } from "../src/db/schema";
 import { type DiscordApi, type DiscordFile, restApi, setDiscordSetup, snowflakeAt, syncDiscord } from "../src/discord";
+import { askForHandoff, expireHandoffs, openHandoff, retryBlockedSoon, waitForHandoff } from "../src/handoff";
 import { nextJob, type OptOutJob, reportJob, type ScanJob } from "../src/jobs";
 import { addPerson, setOptOutEmail } from "../src/people";
 import { setUserSetting } from "../src/settings-keys";
-import { listTasks } from "../src/tasks";
+import { taskBrowserTarget } from "../src/task-guide";
+import { completeTask, listTasks } from "../src/tasks";
 import { quietMonitoring, tempPaths } from "./helpers";
 
 const ENTRY = `
@@ -119,6 +122,16 @@ describe("reported CAPTCHAs", () => {
     const pic = taskCaptchaPicture(ctx, t!.id);
     expect(pic.type).toBe("image/png");
     expect([...pic.bytes]).toEqual([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  });
+
+  test("only a person can open a blocked task's site in the agent's browser", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    reportJob(ctx, job.id, { result: "blocked" }, day(0));
+    const [t] = openTasks();
+    expect(() => taskBrowserTarget(ctx, t!.id)).toThrow();
+    const target = taskBrowserTarget(asPerson(), t!.id);
+    expect(target.site).toBe("formco.com");
+    expect(target.url).toMatch(/^https:\/\//);
   });
 
   test("a blocked opt-out's puzzle task carries it too", () => {
@@ -349,5 +362,108 @@ describe("the retry ladder on a card", () => {
     });
     const other = { kind: "review_match", createdAt: "", doneAt: null, decision: null, pipeline: null, attempts: [] };
     expect(blockLadder(other)).toBeNull();
+  });
+});
+
+describe("whose bot check blocked the agent", () => {
+  test("is checked, kept on the attempt, named on the card and summed up per site", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    const check = { vendor: "cloudflare", kind: "invisible" } as const;
+    expect(() => reportJob(ctx, job.id, { result: "not_found", botCheck: check }, day(0))).toThrow(/blocked/);
+    expect(() =>
+      reportJob(ctx, job.id, { result: "blocked", botCheck: { vendor: "acme", kind: "invisible" } as never }, day(0)),
+    ).toThrow(/vendor/);
+    reportJob(ctx, job.id, { result: "blocked", botCheck: check }, day(0));
+    const t = openTasks()[0]!;
+    expect(t.attempts.at(-1)!.check).toEqual(check);
+    expect(t.ladder![0]!.detail).toBe('Turned away. By Cloudflare: a "checking your browser" page.');
+    expect(t.blockedBy).toEqual({ who: "Cloudflare", what: 'a "checking your browser" page' });
+    expect(blockSummary(ctx)).toEqual([
+      {
+        site: "formco",
+        at: day(0).toISOString(),
+        pipeline: UNBLOCK_PIPELINE,
+        result: "blocked",
+        check,
+        openTasks: 1,
+      },
+    ]);
+  });
+
+  test("a blocked opt-out keeps it too", () => {
+    const s = scanOf(day(0)).job as ScanJob;
+    reportJob(
+      ctx,
+      s.id,
+      { result: "found", listings: [{ url: "https://formco.com/p/jane-1", matched: ["name"], confidence: 90 }] },
+      day(0),
+    );
+    const o = nextJob(ctx, { kind: "optout" }, day(0)).job as OptOutJob;
+    reportJob(ctx, o.id, { result: "blocked", botCheck: { vendor: "datadome", kind: "slider" } }, day(0));
+    const t = openTasks().find((x) => x.kind === "captcha")!;
+    expect(t.attempts.at(-1)!.check).toEqual({ vendor: "datadome", kind: "slider" });
+  });
+});
+
+describe("pacing", () => {
+  test("a site the agent was sent to moments ago waits, and the reason says so", () => {
+    const first = nextJob(ctx, { kind: "scan", pace: true }, day(0)).job as ScanJob;
+    reportJob(ctx, first.id, { result: "blocked" }, day(0));
+    ctx.db.update(task).set({ pipeline: 0 }).run(); // as if an update came, so it's due again right away
+    const soon = nextJob(ctx, { kind: "scan", pace: true }, new Date(day(0).getTime() + 60_000));
+    expect(soon.job).toBeNull();
+    expect(soon.reason).toMatch(/last 15 minutes/);
+    expect(nextJob(ctx, { kind: "scan", pace: true }, new Date(day(0).getTime() + 16 * 60_000)).job).not.toBeNull();
+  });
+});
+
+describe("handing a bot check to a person", () => {
+  test("asks once per run, and the person's done reaches the waiting agent", async () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    const asked = askForHandoff(ctx, {
+      job: job.id,
+      run: "run_1",
+      botCheck: { vendor: "cloudflare", kind: "checkbox" },
+    });
+    expect(asked.site).toBe("formco.com");
+    expect(() => askForHandoff(ctx, { job: job.id, run: "run_1" })).toThrow(/already waiting/);
+    const [t] = openTasks();
+    expect(t!.kind).toBe("take_over");
+    expect(t!.runId).toBe("run_1");
+    expect(t!.notes).toContain("Cloudflare");
+    expect(await waitForHandoff(ctx, asked.taskId, { forMs: 10, everyMs: 5 })).toBe("waiting");
+    completeTask(asPerson(), asked.taskId, { decision: "done" });
+    expect(await waitForHandoff(ctx, asked.taskId, { everyMs: 5 })).toBe("done");
+    expect(openHandoff(ctx, "run_1")).toBeUndefined();
+  });
+
+  test("times out when nobody answers, and agents can't answer it", async () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    const asked = askForHandoff(ctx, { job: job.id, run: "run_2" });
+    expect(() => completeTask(ctx, asked.taskId, { decision: "done" })).toThrow();
+    expect(await waitForHandoff(ctx, asked.taskId, { minutes: 0, everyMs: 5 })).toBe("timed_out");
+    expect(openTasks().some((t) => t.id === asked.taskId)).toBe(false);
+    expect(() => askForHandoff(ctx, { job: "dsc_x", run: "run_3" })).toThrow(/scan|opt-out/);
+  });
+
+  test("closes once the job is reported, the run ends, or its time is up", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    const asked = askForHandoff(ctx, { job: job.id, run: "run_4" });
+    reportJob(ctx, job.id, { result: "blocked" }, day(0));
+    expect(openHandoff(ctx, "run_4")).toBeUndefined();
+    const late = askForHandoff(ctx, { job: job.id, run: "run_5" }, day(0));
+    expect(expireHandoffs(ctx, {}, day(0, 12.1))).toBe(0);
+    expect(expireHandoffs(ctx, {}, day(0, 13))).toBe(1);
+    expect(openHandoff(ctx, "run_5")).toBeUndefined();
+    expect(asked.taskId).not.toBe(late.taskId);
+  });
+
+  test("a blocked site a person opened is retried on the next run", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    reportJob(ctx, job.id, { result: "blocked" }, day(0));
+    expect(scanOf(day(0, 14)).job).toBeNull();
+    const [t] = openTasks();
+    expect(retryBlockedSoon(ctx, t!.id)).toBe(true);
+    expect((scanOf(day(0, 14)).job as ScanJob | null)?.broker.slug).toBe("formco");
   });
 });

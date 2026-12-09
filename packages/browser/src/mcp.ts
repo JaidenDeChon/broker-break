@@ -29,15 +29,68 @@ export const SAFE_BROWSER_TOOLS = [
   "browser_close",
 ] as const;
 
+/** The Playwright MCP server's entry point. */
+export const MCP_CLI = join(import.meta.dir, "..", "..", "..", "node_modules", "@playwright", "mcp", "cli.js");
+
+/** The launcher that starts it for a run (see serve.ts). */
+const SERVE = join(import.meta.dir, "serve.ts");
+
+/** The virtual screen's size: the most common laptop screen, not a server's default. */
+export const SCREEN = { width: 1366, height: 768 };
+
 /**
- * How agents get a browser: the Playwright MCP server, run under Bun,
- * headless, with an in-memory profile, pointed at the Chromium in the image.
- * It starts with an empty environment (`env -i`), so a page that tricks the
- * agent still finds no tokens or keys in the server's process.
+ * How the agent's Chromium starts. Headed wherever there's a screen, or a
+ * virtual one (Xvfb) on Linux without one; headless only as a last resort,
+ * since headless Chromium names itself HeadlessChrome. Never with
+ * --enable-automation, which tells every page it's automated.
  */
-export function playwrightMcpServer(opts: { outputDir: string; executablePath?: string }) {
+export function browserLaunch(env: {
+  platform: NodeJS.Platform;
+  display: boolean;
+  xvfb: string | null;
+  cacheDir: string;
+  executablePath?: string;
+}) {
+  const noScreen = env.platform === "linux" && !env.display;
+  const virtualScreen = noScreen && env.xvfb !== null;
+  const headless = noScreen && !virtualScreen;
+  return {
+    virtualScreen,
+    launchOptions: {
+      headless,
+      ...(env.executablePath ? { executablePath: env.executablePath } : {}),
+      ignoreDefaultArgs: ["--enable-automation"],
+      args: [
+        "--disable-blink-features=AutomationControlled",
+        `--disk-cache-dir=${env.cacheDir}`,
+        `--window-size=${SCREEN.width},${SCREEN.height}`,
+        "--window-position=0,0",
+        "--no-first-run",
+        "--no-default-browser-check",
+      ],
+    },
+  };
+}
+
+/**
+ * How agents get a browser: the Playwright MCP server, run under Bun by
+ * serve.ts, with the household's saved profile when `profileDir` is given,
+ * pointed at the Chromium in the image. It starts with an empty environment
+ * (`env -i`), so a page that tricks the agent still finds no tokens or keys
+ * in the server's process.
+ */
+export function playwrightMcpServer(opts: {
+  outputDir: string;
+  profileDir?: string;
+  /** Where to register the browser for the dashboard's live view, and the run it belongs to. */
+  liveDir?: string;
+  run?: string;
+  executablePath?: string;
+}) {
   const executablePath = opts.executablePath ?? process.env.PLAYWRIGHT_CHROMIUM;
-  const keep = ["PATH", "PLAYWRIGHT_BROWSERS_PATH"].flatMap((k) => (process.env[k] ? [`${k}=${process.env[k]}`] : []));
+  const keep = ["PATH", "PLAYWRIGHT_BROWSERS_PATH", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"].flatMap((k) =>
+    process.env[k] ? [`${k}=${process.env[k]}`] : [],
+  );
   return {
     command: "env",
     args: [
@@ -45,14 +98,12 @@ export function playwrightMcpServer(opts: { outputDir: string; executablePath?: 
       ...keep,
       `HOME=${opts.outputDir}`,
       "bun",
-      join(import.meta.dir, "..", "..", "..", "node_modules", "@playwright", "mcp", "cli.js"),
-      "--headless",
-      "--browser",
-      "chromium",
-      "--isolated",
-      "--no-sandbox",
+      SERVE,
       "--output-dir",
       opts.outputDir,
+      ...(opts.profileDir ? ["--profile", opts.profileDir] : []),
+      ...(opts.liveDir ? ["--live-dir", opts.liveDir] : []),
+      ...(opts.liveDir && opts.run ? ["--run", opts.run] : []),
       ...(executablePath ? ["--executable-path", executablePath] : []),
     ],
   };

@@ -10,6 +10,7 @@ import {
   addPerson,
   agentProvider,
   askCaptchaModel,
+  blockSummary,
   breachStatus,
   bridgeLeaseMs,
   captchaModelStatus,
@@ -21,9 +22,11 @@ import {
   DEFAULT_MODEL_URL,
   defaultBrokersDir,
   describeAgent,
+  describeBrowserProfile,
   describeCaptchaModel,
   draftYaml,
   editPerson,
+  forgetBrowserProfile,
   forgetUnlocked,
   freezeStatus,
   fromRecoveryCode,
@@ -90,6 +93,7 @@ import {
   testAgent,
   toRecoveryCode,
   twilioApi,
+  UNBLOCK_PIPELINE,
   unlockVault,
   writeBackup,
   writeKeyFile,
@@ -745,7 +749,7 @@ program
   .option("--files-dir <dir>", "where to put files a job hands out (default <data>/jobs)")
   .action(
     run(async (opts: { person?: string; kind?: JobKind; filesDir?: string }) =>
-      nextJob(await context(), { personId: opts.person, kind: opts.kind, filesDir: opts.filesDir }),
+      nextJob(await context(), { personId: opts.person, kind: opts.kind, filesDir: opts.filesDir, pace: true }),
     ),
   );
 
@@ -826,6 +830,21 @@ captchaModelCmd
   .description("Download the model into Ollama (takes a while)")
   .action(run(async () => pullCaptchaModel(await context())));
 captchaModelCmd.command("remove").action(run(async () => clearCaptchaModel(await context())));
+
+/* the agent's browser ------------------------------------------------ */
+
+const browserCmd = program
+  .command("browser")
+  .description("The agent browser's saved profile: cookies from bot checks it passed before");
+browserCmd.command("show").action(run(async () => describeBrowserProfile(await context())));
+browserCmd
+  .command("blocks")
+  .description("Each site's latest block: whose bot check, what kind, and under which pipeline")
+  .action(run(async () => ({ pipeline: UNBLOCK_PIPELINE, sites: blockSummary(await context()) })));
+browserCmd
+  .command("forget")
+  .description("Clear every site's cookies; sites may ask for their bot checks again")
+  .action(run(async () => forgetBrowserProfile(await context())));
 
 /* tasks and listings ------------------------------------------------- */
 

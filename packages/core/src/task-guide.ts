@@ -1,7 +1,9 @@
 import { desc, eq } from "drizzle-orm";
+import { audit, requirePerson } from "./audit";
 import type { BrokerEntry } from "./catalog/schema";
 import type { Context } from "./context";
-import { broker, emailConfirmation, listing, type task } from "./db/schema";
+import { broker, emailConfirmation, listing, task } from "./db/schema";
+import { PdError } from "./errors";
 import { entryOf } from "./job-common";
 import { dueRechecks, searchInputs, searchUrlsFor } from "./scans";
 
@@ -186,4 +188,19 @@ export function taskGuide(ctx: Context, t: TaskRow, now = new Date()): TaskGuide
   // Pages the notes name (a setup page, an opt-out address), once.
   for (const n of linksInNotes(t.notes)) if (!links.some((x) => x.url === n.url)) links.push(n);
   return { links, steps, takesListingUrls: false };
+}
+
+/**
+ * Where the agent's browser opens for a person working on a task: the task's
+ * first page (a search or the opt-out form), else the site's home page.
+ */
+export function taskBrowserTarget(ctx: Context, taskId: string): { url: string; site: string } {
+  requirePerson(ctx.actor, "open the agent's browser");
+  const t = ctx.db.select().from(task).where(eq(task.id, taskId)).get();
+  if (!t) throw new PdError("task_not_found", `No task ${taskId}.`);
+  const b = t.brokerSlug ? ctx.db.select().from(broker).where(eq(broker.slug, t.brokerSlug)).get() : undefined;
+  if (!b) throw new PdError("invalid_args", "This task isn't about a site.");
+  const url = taskGuide(ctx, t).links.find((l) => /^https:\/\//.test(l.url))?.url ?? `https://${b.domain}/`;
+  audit(ctx.db, ctx.actor, "browser.live.open", "task", taskId, { broker: b.slug });
+  return { url, site: b.domain };
 }

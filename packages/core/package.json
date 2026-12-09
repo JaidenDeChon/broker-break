@@ -5,7 +5,9 @@
   "type": "module",
   "license": "AGPL-3.0-only",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./browser-profile": "./src/browser-profile.ts",
+    "./errors": "./src/errors.ts"
   },
   "dependencies": {
     "better-sqlite3": "npm:better-sqlite3-multiple-ciphers@^13.2.0",

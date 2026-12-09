@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { BOT_CHECK_KINDS, BOT_CHECK_VENDORS } from "../captcha";
 
 /**
  * The tables live in one local SQLite file. Personal values are encrypted per
@@ -218,6 +219,8 @@ export const TASK_KINDS = [
   "search",
   /** The new-broker watch found a site the catalog is missing. The person can ask an agent to draft it, or skip it. */
   "new_broker",
+  /** An agent run is stuck on a bot check and waiting: the person passes it in the agent's live browser. */
+  "take_over",
 ] as const;
 export type TaskKind = (typeof TASK_KINDS)[number];
 
@@ -243,6 +246,12 @@ export const task = sqliteTable("task", {
   pipeline: integer("pipeline"),
   /** For a task made by a block: each time the agent was turned away, newest last. */
   attempts: text("attempts", { mode: "json" }).$type<BlockAttempt[]>().notNull().default([]),
+  /** For a take_over task: the agent run waiting on the person, whose browser they use. */
+  runId: text("run_id"),
+  /** For a take_over task: the job the agent was on. */
+  jobId: text("job_id"),
+  /** For a search task: a person used the agent's browser on the site, so it's tried again on the next run. */
+  retrySoon: integer("retry_soon", { mode: "boolean" }).notNull().default(false),
 });
 
 export interface BlockAttempt {
@@ -251,6 +260,13 @@ export interface BlockAttempt {
   result: "blocked" | "error";
   /** The CAPTCHA's kind and the answers tried, when it was one. */
   captcha?: { kind: TaskCaptcha["kind"]; tries: string[] };
+  /** Whose bot check turned the agent away, and what kind it was, as the agent read the page. */
+  check?: BotCheck;
+}
+
+export interface BotCheck {
+  vendor: (typeof BOT_CHECK_VENDORS)[number];
+  kind: (typeof BOT_CHECK_KINDS)[number];
 }
 
 export interface TaskCaptcha {

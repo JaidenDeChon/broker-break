@@ -15,6 +15,7 @@
       "name": "@broker-break/browser",
       "version": "0.0.0",
       "dependencies": {
+        "@broker-break/core": "workspace:*",
         "@modelcontextprotocol/sdk": "^1.32.2",
         "@playwright/mcp": "0.0.86",
         "playwright": "1.65.2",
@@ -57,6 +58,7 @@
       "name": "@broker-break/server",
       "version": "0.0.0",
       "dependencies": {
+        "@broker-break/browser": "workspace:*",
         "@broker-break/core": "workspace:*",
         "@simplewebauthn/server": "^14.1.0",
         "hono": "^4",

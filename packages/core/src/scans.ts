@@ -1,6 +1,7 @@
 import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
 import {
+  blockedBotCheck,
   blockedCaptcha,
   blockedTask,
   type CaptchaReport,
@@ -12,7 +13,7 @@ import {
 import { type BrokerEntry, coversJurisdiction } from "./catalog/schema";
 import type { Context } from "./context";
 import type { Tx } from "./db";
-import { broker, type ListingStatus, listing, removalRequest, scan, task } from "./db/schema";
+import { type BotCheck, broker, type ListingStatus, listing, removalRequest, scan, task } from "./db/schema";
 import { PdError } from "./errors";
 import { removeEvidence } from "./evidence";
 import { newId } from "./ids";
@@ -215,11 +216,12 @@ export function dueScans(ctx: Context, opts: { personId?: string }, now: Date): 
   // Blocked under an older pipeline: tried again now, without waiting out the retry delay.
   const staleBlocks = new Set(
     ctx.db
-      .select({ p: task.personId, b: task.brokerSlug, pipeline: task.pipeline })
+      .select({ p: task.personId, b: task.brokerSlug, pipeline: task.pipeline, retrySoon: task.retrySoon })
       .from(task)
       .where(and(eq(task.kind, "search"), isNull(task.doneAt)))
       .all()
-      .filter(isStale)
+      // Or a person just used the agent's browser there (and may have passed its check).
+      .filter((t) => isStale(t) || t.retrySoon)
       .map((t) => `${t.p}|${t.b}`),
   );
 
@@ -398,6 +400,8 @@ export interface ScanReport {
   listings?: ReportedListing[];
   /** With blocked: a CAPTCHA the agent couldn't pass. */
   captcha?: CaptchaReport;
+  /** With blocked: whose bot check it was, and what kind. */
+  botCheck?: BotCheck;
 }
 
 /**
@@ -572,6 +576,7 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
   }
   const listings = checkFoundReport(report.result, report.listings, "listing");
   const captcha = blockedCaptcha(report.result, report.captcha);
+  const check = blockedBotCheck(report.result, report.botCheck);
   const brokerRow = ctx.db.select().from(broker).where(eq(broker.slug, job.brokerSlug)).get();
   const prepared = prepareListings(ctx, job.personId, listings);
   for (const l of prepared) {
@@ -623,6 +628,7 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
           const t = askToSearchByHand(tx, job.personId, brokerRow, stamp, {
             create: report.result === "blocked",
             captcha,
+            check,
             picture: stored.get(job.personId),
           });
           if (t.created) outcome.tasks.push(t.created);
@@ -633,6 +639,7 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
           broker: job.brokerSlug,
           purpose: job.purpose,
           result: report.result,
+          ...(check ? { check } : {}),
           listings: outcome.listings,
           rechecked: outcome.rechecked,
           tasks: outcome.tasks.length,
@@ -654,7 +661,7 @@ function askToSearchByHand(
   personId: string,
   b: BrokerRow | undefined,
   stamp: string,
-  opts: { create: boolean; captcha?: CheckedCaptcha; picture?: string },
+  opts: { create: boolean; captcha?: CheckedCaptcha; check?: BotCheck; picture?: string },
 ): { created?: string; unusedPicture?: string } {
   if (!b) return { unusedPicture: opts.picture };
   const fields = blockedTask(
@@ -664,6 +671,7 @@ function askToSearchByHand(
     opts.picture,
     stamp,
     opts.create ? "blocked" : "error",
+    opts.check,
   );
   const open = tx
     .select({ id: task.id })

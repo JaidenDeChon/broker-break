@@ -3,6 +3,7 @@ import { audit } from "./audit";
 import type { Context } from "./context";
 import { agentRun, agentRunStep, event } from "./db/schema";
 import { PdError } from "./errors";
+import { expireHandoffs } from "./handoff";
 import { newId } from "./ids";
 
 /**
@@ -220,7 +221,8 @@ export function finishAgentRun(
     jobs: row.jobs.length,
     tokens: reported ? r.usage.input + r.usage.output : null,
     outcome: r.outcome,
-  });
+  }); // A person asked to take over this run's browser has nothing left to do.
+  expireHandoffs(ctx, { run: id });
 }
 
 export const USAGE_RANGES = ["day", "week", "month", "year"] as const;

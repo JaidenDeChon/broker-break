@@ -1,8 +1,11 @@
+import { eq, gt } from "drizzle-orm";
 import { captchaPolicy } from "./captcha";
 import { syncCatalogIfChanged } from "./catalog/sync";
 import type { Context } from "./context";
+import { emailConfirmation, removalRequest, scan } from "./db/schema";
 import type { DraftReport } from "./drafts";
 import { PdError } from "./errors";
+import { expireHandoffs } from "./handoff";
 import type { RunnerOptions } from "./job-common";
 import { searchablePeople } from "./job-common";
 import {
@@ -89,6 +92,33 @@ export interface NextOptions extends RunnerOptions {
    * is missing) or draft (work out how to opt out of a site outside the catalog).
    */
   kind?: JobKind;
+  /**
+   * Pace the work: a site the agent was sent to in the last SITE_REST_MINUTES
+   * isn't sent again yet, so a household's searches don't reach one site back
+   * to back (one of the clearest signs of a bot). Agents' job loops pass it.
+   */
+  pace?: boolean;
+}
+
+/** How long a site rests after the agent is sent to it. */
+export const SITE_REST_MINUTES = 15;
+
+/** Sites the agent was sent to in the last SITE_REST_MINUTES: scans, opt-outs and confirmation links. */
+function restingSites(ctx: Context, now: Date): Set<string> {
+  const since = new Date(now.getTime() - SITE_REST_MINUTES * 60_000).toISOString();
+  const scans = ctx.db.select({ site: scan.brokerSlug }).from(scan).where(gt(scan.startedAt, since)).all();
+  const optOuts = ctx.db
+    .select({ site: removalRequest.brokerSlug })
+    .from(removalRequest)
+    .where(gt(removalRequest.issuedAt, since))
+    .all();
+  const links = ctx.db
+    .select({ site: removalRequest.brokerSlug })
+    .from(emailConfirmation)
+    .innerJoin(removalRequest, eq(emailConfirmation.requestId, removalRequest.id))
+    .where(gt(emailConfirmation.issuedAt, since))
+    .all();
+  return new Set([...scans, ...optOuts, ...links].map((r) => r.site));
 }
 
 /** Opt-outs first (they're the point), then confirmation links, then rechecks, then sweeps, then web searches. */
@@ -106,6 +136,13 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     reason: "no legal name recorded; add one with --legal-name",
   }));
   const wants = (k: JobKind) => !opts.kind || opts.kind === k;
+  const restingSet = opts.pace ? restingSites(ctx, now) : null;
+  let rested = false;
+  const fresh = (c: { broker: { slug: string } }) => {
+    const waits = Boolean(restingSet?.has(c.broker.slug));
+    rested ||= waits;
+    return !waits;
+  };
   // With a job goes the household's CAPTCHA policy (AGENTS.md rule 3).
   const issued = (job: Job) => ({ job, captcha: captchaPolicy(ctx), ...extras() });
   const extras = () => ({
@@ -116,29 +153,43 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
   if (wants("optout")) {
     const o = dueOptOuts(ctx, opts, now, true);
     skipped.push(...o.skipped);
-    const c = o.due[0];
+    const c = o.due.find(fresh);
     if (c) return issued(issueOptOut(ctx, c, now, opts));
   }
   if (wants("confirm")) {
-    const c = dueConfirmations(ctx, opts, now)[0];
+    const c = dueConfirmations(ctx, opts, now).find(fresh);
     if (c) return issued(issueConfirm(ctx, c, now));
   }
   if (wants("recheck") || wants("scan")) {
-    const c = dueScans(ctx, opts, now).find((s) => (s.purpose === "recheck" ? wants("recheck") : wants("scan")));
+    const c = dueScans(ctx, opts, now).find(
+      (s) => (s.purpose === "recheck" ? wants("recheck") : wants("scan")) && fresh(s),
+    );
     if (c) return issued(issueScan(ctx, c, now));
   }
   if (wants("discover") || wants("watch") || wants("draft")) {
     const c = dueWebJobs(ctx, opts, now).find((w) => wants(w.kind));
     if (c) return issued(issueWebJob(ctx, c, now));
   }
-  return { job: null, reason: "Nothing is due.", ...extras() };
+  return {
+    job: null,
+    reason: rested
+      ? `What's left is on sites the agent visited in the last ${SITE_REST_MINUTES} minutes; try again later.`
+      : "Nothing is due.",
+    ...extras(),
+  };
 }
 
 export type Report = ScanReport | OptOutReport | ConfirmReport | WatchReport | DraftReport;
 
 export function reportJob(ctx: Context, jobId: string, report: Report, now = new Date(), opts: RunnerOptions = {}) {
-  if (jobId.startsWith("scn_")) return reportScan(ctx, jobId, report as ScanReport, now, opts);
-  if (jobId.startsWith("opt_")) return reportOptOut(ctx, jobId, report as OptOutReport, now, opts);
+  if (jobId.startsWith("scn_") || jobId.startsWith("opt_")) {
+    const out = jobId.startsWith("scn_")
+      ? reportScan(ctx, jobId, report as ScanReport, now, opts)
+      : reportOptOut(ctx, jobId, report as OptOutReport, now, opts);
+    // The job is settled: a person asked to take over for it has nothing left to do.
+    expireHandoffs(ctx, { job: jobId }, now);
+    return out;
+  }
   if (jobId.startsWith("cnf_")) return reportConfirm(ctx, jobId, report as ConfirmReport, now);
   if (jobId.startsWith("dsc_")) return reportDiscover(ctx, jobId, report as ScanReport, now, opts);
   if (jobId.startsWith("wch_")) return reportWatch(ctx, jobId, report as WatchReport, now);
@@ -156,6 +207,7 @@ export function queueHumanSteps(ctx: Context, now = new Date()) {
   queuePersonRechecks(ctx, now);
   queueConfirmFallbacks(ctx, now);
   queueSetupReminders(ctx, now);
+  expireHandoffs(ctx, {}, now);
   return { skipped: dueOptOuts(ctx, {}, now, true).skipped };
 }
 
