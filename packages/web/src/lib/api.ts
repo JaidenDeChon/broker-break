@@ -8,7 +8,13 @@ import { keepPreviousData, type QueryKey, useMutation, useQuery, useQueryClient 
 
 type Out<F extends (...args: never[]) => unknown> = ReturnType<F>;
 
-export type Session = { signedIn: boolean; needsPassword: boolean; hasPasskeys: boolean };
+export type Session = {
+  signedIn: boolean;
+  needsPassword: boolean;
+  hasPasskeys: boolean;
+  /** Passphrase mode, after a start: only the Unlock page answers until it's typed. */
+  locked?: boolean;
+};
 /** A passkey as GET /api/passkeys lists it (the server's PasskeyInfo). */
 export type Passkey = { id: string; name: string; rpId: string; createdAt: string; lastUsedAt: string | null };
 export type AgentProvider = core.AgentProvider;

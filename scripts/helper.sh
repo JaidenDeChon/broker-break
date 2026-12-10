@@ -16,7 +16,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 REPO="$(pwd)"
 # Raise when the helper's behaviour changes, so the dashboard can tell an old one.
-HELPER_VERSION=2
+HELPER_VERSION=3
 LABEL="org.brokerbreak.helper"
 UNIT="broker-break-helper.service"
 # Docker Desktop's command, and Claude Code's, can live in any of these; launchd starts with a bare PATH.
@@ -77,12 +77,28 @@ apply_plan() {
         printf 'env %s=%s\n' "$key" "$value" >> "$checked"
         ;;
       "stop ollama" | "stop discord" | "stop sms") printf '%s\n' "$line" >> "$checked" ;;
+      "key "*)
+        # A new key file from Settings > Passphrase: the app's own key, with or without a passphrase.
+        value="${line#key }"
+        rest="${value#pd-locked-key.v1:}"
+        case "$rest" in "" | *[!A-Za-z0-9+/=]*) echo "Refused the key file." && return 1 ;; esac
+        printf 'key %s\n' "$value" >> "$checked"
+        ;;
       "") ;;
-      *) echo "Refused: $line" && return 1 ;;
+      *) echo "Refused: ${line%% *}" && return 1 ;;
     esac
   done < "$1"
+  recreate=0
   while IFS= read -r line; do
     case "$line" in
+      "key "*)
+        printf '%s\n' "${line#key }" > secrets/vault.key.tmp
+        # Readable by the container's user, as the installer leaves it.
+        chmod 644 secrets/vault.key.tmp
+        mv secrets/vault.key.tmp secrets/vault.key
+        recreate=1
+        echo "Saved the new key file."
+        ;;
       "env "*)
         kv="${line#env }"
         key="${kv%%=*}"
@@ -96,6 +112,11 @@ apply_plan() {
   rm -f "$checked"
   echo "==> Restarting what changed"
   docker compose up -d < /dev/null || return 1
+  if [ "$recreate" = 1 ]; then
+    # The key file is read when a container starts: start each running one again.
+    # shellcheck disable=SC2046 # one service name per word
+    docker compose up -d --force-recreate $(docker compose ps --services --status running < /dev/null) < /dev/null || return 1
+  fi
   echo "==> Waiting for the dashboard"
   i=0
   until curl -fsS -m 5 "$(url)/api/session" > /dev/null 2>&1; do

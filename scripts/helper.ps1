@@ -15,7 +15,7 @@ param([string]$Command = "")
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 # Raise when the helper's behaviour changes, so the dashboard can tell an old one.
-$HelperVersion = "2"
+$HelperVersion = "3"
 $EnvFile = Join-Path $Repo ".env"
 $Task = "Broker Break helper"
 $Script = Join-Path $Repo "scripts\helper.ps1"
@@ -60,6 +60,7 @@ function ApplyPlan($plan, $log) {
   $out = New-Object System.Collections.Generic.List[string]
   $sets = New-Object System.Collections.Generic.List[object]
   $stops = New-Object System.Collections.Generic.List[string]
+  $newKey = $null
   $ok = $true
   foreach ($line in ($plan -split "`n")) {
     $line = $line.Trim()
@@ -75,16 +76,32 @@ function ApplyPlan($plan, $log) {
       $sets.Add(@($key, $value))
     } elseif ($line -match '^stop (ollama|discord|sms)$') {
       $stops.Add($Matches[1])
-    } else { $out.Add("Refused: $line"); $ok = $false }
+    } elseif ($line -match '^key ((pd-locked-key\.v1:)?[A-Za-z0-9+/=]+)$') {
+      # A new key file from Settings > Passphrase: the app's own key, with or without a passphrase.
+      $newKey = $Matches[1]
+    } else { $out.Add("Refused: $(($line -split " ")[0])"); $ok = $false }
   }
   if (-not $ok) { $out.Add("Nothing was changed."); Set-Content -Path $log -Value $out; return 1 }
   foreach ($kv in $sets) { SetEnv $kv[0] $kv[1]; $out.Add("Set $($kv[0]) $($kv[1])") }
+  if ($newKey) {
+    $keyFile = Join-Path $Repo "secrets\vault.key"
+    [System.IO.File]::WriteAllText("$keyFile.tmp", "$newKey`n", (New-Object System.Text.UTF8Encoding $false))
+    Move-Item -Force "$keyFile.tmp" $keyFile
+    $out.Add("Saved the new key file.")
+  }
   foreach ($svc in $stops) { $out.Add((Native docker compose rm -sf $svc).Out) }
   Set-Content -Path $log -Value $out
   Add-Content $log "==> Restarting what changed"
   $up = Native docker compose up -d
   Add-Content $log $up.Out
   if (-not $up.Ok) { return 1 }
+  if ($newKey) {
+    # The key file is read when a container starts: start each running one again.
+    $running = @((Native docker compose ps --services --status running).Out -split "`r?`n" | Where-Object { $_ })
+    $again = Native docker compose up -d --force-recreate @running
+    Add-Content $log $again.Out
+    if (-not $again.Ok) { return 1 }
+  }
   Add-Content $log "==> Waiting for the dashboard"
   for ($i = 0; $i -lt 60; $i++) {
     try { Invoke-WebRequest -UseBasicParsing -Uri "$(Url)/api/session" -TimeoutSec 5 | Out-Null; Add-Content $log "Done."; return 0 }

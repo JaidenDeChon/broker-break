@@ -11,6 +11,7 @@ import { FirstRunNotice } from "../components/first-run-notice";
 import { BreachWatchSetup, DiscordSetup, SmsSetup } from "../components/integrations";
 import { Loading, Page } from "../components/page";
 import { PasskeysCard } from "../components/passkeys-card";
+import { PassphraseSettings } from "../components/passphrase-settings";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
@@ -180,6 +181,15 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent>
           <Backups />
+        </CardContent>
+      </Card>
+
+      <Card id="passphrase" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>Passphrase (optional)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <PassphraseSettings />
         </CardContent>
       </Card>
 

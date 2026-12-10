@@ -90,10 +90,12 @@ export function isHelperToken(given: string | undefined, hash = helperTokenHash(
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** Passphrase mode: after a restart nothing opens until someone types the passphrase. */
-function passphraseMode(ctx: Context) {
+/** Passphrase mode: after a restart nothing opens until someone types the passphrase (on the dashboard). */
+export function hasPassphrase(ctx: Context) {
   return existsSync(ctx.paths.keyFile) && isLockedKeyText(readFileSync(ctx.paths.keyFile, "utf8"));
 }
+
+const withoutPlan = ({ plan: _, ...job }: HelperJob): HelperJob => job;
 
 /** A job that stopped being heard from ends as failed, so a new one can be asked for. */
 function current(ctx: Context, now: Date): HelperJob | null {
@@ -105,7 +107,7 @@ function current(ctx: Context, now: Date): HelperJob | null {
     (job.state === "running" && quiet > QUIET_MS);
   if (!tooLong) return job;
   const ended: HelperJob = {
-    ...job,
+    ...withoutPlan(job),
     state: "failed",
     finishedAt: now.toISOString(),
     log:
@@ -145,8 +147,18 @@ export function helperStatus(ctx: Context, now = new Date()): HelperStatus {
     version: seen?.version ?? null,
     dir: seen?.dir ?? null,
     outdated: Boolean(seen) && !knows(seen?.version ?? null, "apply"),
-    job,
+    // The plan can hold a key file (Settings > Passphrase): only the helper reads it, through helperPlan.
+    job: job ? withoutPlan(job) : null,
   };
+}
+
+/** The running job's plan, for the helper. */
+export function helperPlan(ctx: Context, id: string, now = new Date()): string {
+  const job = current(ctx, now);
+  if (!job || job.id !== id || job.state !== "running" || !job.plan) {
+    throw new PdError("not_found", "No plan for that job.");
+  }
+  return job.plan;
 }
 
 /** A person asks the helper to do something. One job at a time. */
@@ -197,12 +209,6 @@ function queueJob(ctx: Context, action: HelperAction, now: Date, extra: { plan?:
       "The helper on this computer is from an older version. Update Broker Break once under Settings > Updates; the new helper can do this.",
     );
   }
-  if (action === "update" && passphraseMode(ctx)) {
-    throw new PdError(
-      "vault_passphrase",
-      "This install has a vault passphrase, and an update restarts the app, which then waits for it. Update from the installer on that computer, which asks for the passphrase.",
-    );
-  }
   const job: HelperJob = {
     id: crypto.randomUUID(),
     action,
@@ -231,7 +237,7 @@ export function helperCheckIn(
   const job = current(ctx, now);
   if (job?.state === "running") {
     const log = `${job.log}\nThe helper restarted before it finished (the computer may have restarted or slept).`;
-    setSetting(ctx.db, JOB, { ...job, state: "failed", finishedAt: now.toISOString(), log: log.trim() });
+    setSetting(ctx.db, JOB, { ...withoutPlan(job), state: "failed", finishedAt: now.toISOString(), log: log.trim() });
     return { job: null };
   }
   if (job?.state !== "queued") return { job: null };
@@ -251,7 +257,8 @@ export function helperProgress(
   if (!job || job.id !== id) throw new PdError("not_found", "No such helper job.");
   if (job.state === "done" || job.state === "failed") return job;
   const next: HelperJob = {
-    ...job,
+    // A finished job's plan isn't needed again, so a key in it isn't kept.
+    ...(update.state === "running" ? job : withoutPlan(job)),
     state: update.state,
     log: update.log.slice(-MAX_LOG),
     heardAt: now.toISOString(),

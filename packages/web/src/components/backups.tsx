@@ -130,8 +130,8 @@ function Restore() {
           <>
             <p className="font-medium">Restored, but Broker Break hasn't come back yet.</p>
             <p className="text-sm text-muted-foreground">
-              If this install uses a passphrase, it's waiting for it: double-click Install Broker Break in the Broker
-              Break folder and type it there. Otherwise give it another minute, then reload this page.
+              Give it another minute, then reload this page. If it still doesn't open, restart Docker Desktop (or the
+              computer); Broker Break starts with it.
             </p>
             <Button className="self-start" variant="outline" onClick={() => window.location.assign("/")}>
               Reload

@@ -334,7 +334,7 @@ docker compose cp app:/data/backups/today.bbbackup .
 
 A backup can only be opened with the same vault key, or its recovery code. Keep the code and the backups in different places. **Settings > Backups > Show recovery code** shows the code again after you type the dashboard password (it's noted in the activity log).
 
-**To restore a backup on the same install**, choose the file under **Settings > Backups > Restore a backup**, tick the box and click **Restore**. Everything goes back to how it was when the backup was made, including the dashboard password; what was there is moved to a `before-restore-<date>` folder in the data folder, not deleted. The app restarts on the restored data, and you sign in with the backup's password. A restore is refused while an agent run is going. If the install uses a vault passphrase, the restarted app waits for it: double-click the installer and type it there. Restoring from the dashboard needs Docker; with `pd serve` on its own, use `pd restore`.
+**To restore a backup on the same install**, choose the file under **Settings > Backups > Restore a backup**, tick the box and click **Restore**. Everything goes back to how it was when the backup was made, including the dashboard password; what was there is moved to a `before-restore-<date>` folder in the data folder, not deleted. The app restarts on the restored data, and you sign in with the backup's password. A restore is refused while an agent run is going. If the install uses a vault passphrase, the restarted app asks for it on the dashboard first. Restoring from the dashboard needs Docker; with `pd serve` on its own, use `pd restore`.
 
 **To restore on a new computer**, install Broker Break there. When the installer asks whether you're moving from another computer, type the old install's recovery code; the new install then uses the same key. Then restore the backup in the dashboard as above. (If you have the old `secrets/vault.key` file instead, put it in the new `secrets` folder before installing.) From a terminal, the old way still works:
 
@@ -351,23 +351,13 @@ docker compose up -d
 
 By default the key in `secrets/vault.key` unlocks everything on its own, so restarts and scheduled runs need nobody. If you'd rather have no usable key on disk, lock the key file with a passphrase. The catch: after every restart of the computer or of Docker, nothing runs until you unlock it.
 
-To turn it on:
+To turn it on, open **Settings > Passphrase**, type a passphrase twice (at least 12 characters), tick the box that says you've saved it, and click **Add the passphrase**. The helper (see Updating) puts the locked key file in `secrets/vault.key` and restarts Broker Break. From then on, after every start, the dashboard's address shows **Unlock Broker Break** and asks for the passphrase; once it's typed, the usual sign-in follows. **Forgot it? Use the recovery code** on that page unlocks with the recovery code instead. The same card changes the passphrase or takes it off.
 
-```sh
-docker compose exec app pd vault lock
-```
+The unlocked key stays in memory, shared by the app and the Discord service, until they have all stopped (`docker compose down`, or a restart of Docker or the computer). Your recovery code still works, and backups are the same as before.
 
-It asks for a passphrase twice (at least 12 characters) and prints a `key` line starting with `pd-locked-key`. Replace everything in `secrets/vault.key` with that line, then run `docker compose up -d --force-recreate`. After each start:
+What it protects: a stolen disk, or a copy of the `secrets` folder, is useless without the passphrase. What it doesn't: anything running inside the container while it's unlocked, including the agent, can still use the key.
 
-```sh
-docker compose exec app pd vault unlock
-```
-
-The unlocked key stays in memory, shared by the app and the Discord service, until they have all stopped (`docker compose down`, or a restart of Docker or the computer). `pd vault forget` drops it: new commands and agent runs stop at once, and `docker compose restart` makes the running app wait for the passphrase too. Your recovery code still works, and backups are the same as before. `./install.sh` asks for the passphrase when it restarts the app.
-
-What it protects: a stolen disk, or a copy of the `secrets` folder, is useless without the passphrase. What it doesn't: anything running inside the container while it's unlocked, including the agent, can still use the key. If you forget the passphrase, the recovery code rebuilds a plain key file (`./install.sh --recover`, after moving `secrets/vault.key` aside).
-
-To turn it off, run `docker compose exec app pd vault plain`, put its `key` line in `secrets/vault.key`, and recreate the containers.
+From a terminal, `pd vault lock`, `unlock`, `forget` and `plain` do the same by hand (`docker compose exec app pd vault ...`); `lock` and `plain` print a `key` line for `secrets/vault.key`, after which the containers need `docker compose up -d --force-recreate`.
 
 ## Updating
 
@@ -375,7 +365,7 @@ To turn it off, run `docker compose exec app pd vault plain`, put its `key` line
 
 The app runs in Docker and can't rebuild itself, so the button asks the **Broker Break helper**, a small program the installer sets up on your computer. It starts when you log in (a Login Item called `org.brokerbreak.helper` on a Mac, a scheduled task called "Broker Break helper" on Windows, a systemd user service on Linux), asks the app every few seconds whether you clicked a button that needs it, and does only that: it knows no other actions, and only someone signed in to the dashboard can ask. It talks to the app on this computer only, with a token from `secrets/helper_token`; the app holds only the token's hash, so nothing inside Docker, the agent included, can act as the helper. If the computer restarts mid-update, the card says the update didn't finish; click Update now again. Its code is [`scripts/helper.sh`](../scripts/helper.sh) and [`scripts/helper.ps1`](../scripts/helper.ps1); `helper.sh uninstall` (or `helper.ps1 uninstall`) removes it.
 
-With a vault passphrase (see above), update from the installer instead (`./install.sh --update`), because the restarted app waits for the passphrase and the installer asks for it.
+With a vault passphrase (see above), the updated app asks for it on the dashboard once it's back.
 
 An install from before the helper existed shows a **Download for Mac / Windows / Linux** button in the same card instead. Open that file once on the computer Broker Break runs on: it finds the install through Docker, updates it and sets up the helper.
 

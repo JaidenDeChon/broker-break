@@ -294,18 +294,14 @@ Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for 
   # shellcheck disable=SC2086 # one service name per word
   [ -z "$others" ] || docker compose up -d $others < /dev/null
   [ -n "${PD_FROM_HELPER:-}" ] || set_up_helper
-  # Passphrase mode: nothing opens the data until the key is unlocked.
-  # (Unless another service, still running, kept it unlocked.)
+  # Passphrase mode: nothing opens the data until the key is unlocked, which
+  # the dashboard asks for. (Unless another service, still running, kept it unlocked.)
   if grep -q 'pd-locked-key' secrets/vault.key &&
     docker compose exec -T app pd status < /dev/null 2>&1 | grep -q vault_locked; then
-    if ! (: < /dev/tty) 2> /dev/null; then
-      echo
-      echo "Broker Break is updated and running, and waiting for its passphrase."
-      return 0
-    fi
-    YES=0
-    ask_secret "Vault passphrase:"
-    out="$(printf '%s\n' "$REPLY" | docker compose exec -T app pd vault unlock 2>&1)" || fail "Couldn't unlock the key: $out"
+    echo
+    echo "Broker Break is running and waiting for its passphrase: type it at $URL"
+    open_dashboard
+    return 0
   fi
   out="$(docker compose exec -T app pd init < /dev/null 2>&1)" || fail "Setup didn't finish: $out"
   choose_agent
@@ -322,12 +318,15 @@ Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for 
   echo "Broker Break is running: $URL"
   echo "The first visit shows a short notice and asks you to choose a dashboard password."
   echo "To update, use Settings > Updates in the dashboard."
-  if [ "$OPEN" = 1 ]; then
-    if [ "$OS" = Darwin ]; then
-      open "$URL" > /dev/null 2>&1 || true
-    elif command -v xdg-open > /dev/null 2>&1; then
-      xdg-open "$URL" > /dev/null 2>&1 || true
-    fi
+  open_dashboard
+}
+
+open_dashboard() {
+  [ "$OPEN" = 1 ] || return 0
+  if [ "$OS" = Darwin ]; then
+    open "$URL" > /dev/null 2>&1 || true
+  elif command -v xdg-open > /dev/null 2>&1; then
+    xdg-open "$URL" > /dev/null 2>&1 || true
   fi
 }
 

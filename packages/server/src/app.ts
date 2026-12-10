@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import { findLive, KEYS, type LiveInput, listLive, openPersonBrowser, watchLive } from "@broker-break/browser";
 import {
   AGENT_PROVIDERS,
@@ -46,14 +44,15 @@ import {
   getSmsSetup,
   HELPER_OS,
   type HelperOs,
+  hasPassphrase,
   helperCheckIn,
+  helperPlan,
   helperProgress,
   helperSetupDownload,
   helperStatus,
   helperTokenHash,
   householdOverview,
   installedVersion,
-  isHelperToken,
   listBreaches,
   listBrokers,
   listingDetail,
@@ -99,6 +98,7 @@ import {
   setSmsSetup,
   setUserSetting,
   setupProgress,
+  setVaultPassphrase,
   showRecoveryCode,
   smsNumbers,
   status,
@@ -116,12 +116,20 @@ import {
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { Hono, type Context as HonoContext } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { serveStatic } from "hono/bun";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { changePassword, hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
-import { errorReply, securityHeaders } from "./http";
+import {
+  dashboardHosts,
+  errorReply,
+  HelperProgressState,
+  helperGuard,
+  hostGuard,
+  sameSiteRefusal,
+  securityHeaders,
+  serveWeb,
+} from "./http";
 import {
   hasPasskeyAt,
   listPasskeys,
@@ -271,7 +279,7 @@ const HelperCheckInBody = z.object({
     .refine((d) => d.length > 0 && [...d].every((ch) => ch.charCodeAt(0) >= 32))
     .optional(),
 });
-const HelperProgressState = z.enum(["running", "done", "failed"]);
+const VaultBody = z.object({ passphrase: z.string().max(1024).nullable() });
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
 /** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
@@ -285,33 +293,18 @@ async function body<T>(c: HonoContext, schema: z.ZodType<T>, optional = false): 
 export function createApp(ctx: Context, opts: AppOptions = {}) {
   const sessions = new Sessions(ctx);
   const passkeys = new Passkeys(ctx);
-  const hosts = new Set(["localhost", "127.0.0.1", "[::1]", ...(opts.allowedHosts ?? []).map((h) => h.toLowerCase())]);
+  const hosts = dashboardHosts(opts.allowedHosts);
   const app = new Hono();
 
   app.onError(errorReply);
 
-  app.use("*", async (c, next) => {
-    const host = (c.req.header("host") ?? "").replace(/:\d+$/, "").toLowerCase();
-    if (!hosts.has(host)) return c.text("Unknown host", 421);
-    await next();
-  });
+  app.use("*", hostGuard(hosts));
   app.use("*", securityHeaders);
 
   const api = new Hono();
   api.use("*", async (c, next) => {
-    // Only the dashboard's own pages may call the API: not another site, not even for a GET.
-    const site = c.req.header("sec-fetch-site");
-    const origin = c.req.header("origin");
-    const originHost = origin ? (URL.parse(origin)?.hostname ?? "").toLowerCase() : null;
-    if (
-      (site && site !== "same-origin" && site !== "none") ||
-      (originHost !== null && !hosts.has(originHost) && !hosts.has(`[${originHost}]`))
-    ) {
-      return c.json({ error: { code: "cross_site", message: "Requests from other sites aren't allowed." } }, 403);
-    }
-    if (c.req.method !== "GET" && c.req.header("x-broker-break") !== "1") {
-      return c.json({ error: { code: "csrf", message: "Missing X-Broker-Break header." } }, 403);
-    }
+    const refused = sameSiteRefusal(c, hosts);
+    if (refused) return refused;
     if (!OPEN_PATHS.has(c.req.path) && !sessions.valid(getCookie(c, SESSION_COOKIE))) {
       return c.json({ error: { code: "unauthorized", message: "Sign in first." } }, 401);
     }
@@ -867,6 +860,12 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   });
   api.get("/host-settings", (c) => c.json(currentHostSettings()));
   api.put("/host-settings", async (c) => c.json(applyHostSettings(ctx, await body(c, HostSettingsBody))));
+  // Settings > Passphrase. null takes it off.
+  api.get("/vault", (c) => c.json({ passphrase: hasPassphrase(ctx) }));
+  api.put("/vault", async (c) => {
+    const { passphrase } = await body(c, VaultBody);
+    return c.json(setVaultPassphrase(ctx, passphrase));
+  });
   api.get("/helper/setup/:os", (c) => {
     const os = HELPER_OS.find((o) => o === c.req.param("os"));
     if (!os) throw new PdError("not_found", "No helper for that computer.");
@@ -880,24 +879,10 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // The helper itself: no session, its token instead. Not under /api, so the
   // dashboard's session rules don't apply, and nothing here gives out data.
   const helper = new Hono();
-  const tokenHash = opts.helperTokenHash ?? helperTokenHash();
-  helper.use("*", async (c, next) => {
-    const given = c.req.header("authorization")?.replace(/^Bearer /, "");
-    if (!isHelperToken(given, tokenHash)) {
-      return c.json({ error: { code: "unauthorized", message: "Not the helper." } }, 401);
-    }
-    await next();
-    c.header("Cache-Control", "no-store");
-  });
+  helper.use("*", helperGuard(opts.helperTokenHash ?? helperTokenHash()));
   helper.post("/check-in", async (c) => c.json(helperCheckIn(ctx, await body(c, HelperCheckInBody))));
   // What an apply job writes, as lines the helper checks one by one.
-  helper.post("/jobs/:id/plan", (c) => {
-    const job = helperStatus(ctx).job;
-    if (!job || job.id !== c.req.param("id") || job.state !== "running" || !job.plan) {
-      throw new PdError("not_found", "No plan for that job.");
-    }
-    return c.text(job.plan);
-  });
+  helper.post("/jobs/:id/plan", (c) => c.text(helperPlan(ctx, c.req.param("id"))));
   helper.post("/jobs/:id", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
     const state = HelperProgressState.safeParse(c.req.query("state"));
     if (!state.success) throw new PdError("bad_request", "state must be running, done or failed.");
@@ -908,13 +893,6 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   app.route("/api", api);
 
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "No such API route." } }, 404));
-  if (opts.webDir && existsSync(join(opts.webDir, "index.html"))) {
-    const index = readFileSync(join(opts.webDir, "index.html"), "utf8");
-    app.use("/*", serveStatic({ root: opts.webDir }));
-    // A missing script (an old tab after an upgrade) is a 404, not the page, which would fail to load as a module.
-    app.get("/assets/*", (c) => c.text("Not found", 404));
-    // Every other path is a page of the dashboard; the app routes it in the browser.
-    app.get("*", (c) => c.html(index));
-  }
+  if (opts.webDir) serveWeb(app, opts.webDir);
   return app;
 }

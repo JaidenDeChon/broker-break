@@ -206,6 +206,20 @@ export function unlockVault(paths: Paths, passphrase: string): { unlocked: true;
   return { unlocked: true, keyId: keyId(key) };
 }
 
+/** The same, with the recovery code in place of a forgotten passphrase. */
+export function unlockWithRecoveryCode(paths: Paths, code: string): { unlocked: true; keyId: string } {
+  const text = readKeyText(paths.keyFile);
+  if (!isLockedKeyText(text))
+    throw new PdError("not_locked", "The vault key has no passphrase; there's nothing to unlock.");
+  if (!paths.unlockedKeyFile) throw new PdError("invalid_args", "PD_UNLOCKED_KEY_FILE isn't set.");
+  const key = fromRecoveryCode(code);
+  if (keyId(key) !== readLocked(text).id) {
+    throw new PdError("wrong_recovery_code", "That recovery code is for a different install.");
+  }
+  writePrivate(paths.unlockedKeyFile, keyFileText(key));
+  return { unlocked: true, keyId: keyId(key) };
+}
+
 /**
  * Writes into a folder only this user can reach (refusing one someone else
  * made or a link), through a new file renamed into place, so an existing
