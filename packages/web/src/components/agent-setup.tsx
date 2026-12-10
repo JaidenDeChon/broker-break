@@ -1,4 +1,4 @@
-import { Bot, Cloud, ExternalLink, HardDrive, PlugZap } from "lucide-react";
+import { Bot, Cloud, Download, ExternalLink, HardDrive, PlugZap } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import {
   type AgentInfo,
@@ -14,6 +14,7 @@ import { Loading } from "./page";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
+import { CopyButton } from "./ui/copy-button";
 import { FormError, Input, Label, SecretInput, useFieldError } from "./ui/form";
 
 type Provider = AgentProvider;
@@ -75,28 +76,95 @@ function ProviderPicker({
   );
 }
 
-/** What to run for an agent the person starts themselves. */
+type ExternalAgent = {
+  mcpServers: Record<string, { command: string; args: string[] }>;
+  allowTools: Record<string, readonly string[]>;
+  codex: string[];
+  prompt: string;
+  composeFile: string | null;
+};
+
+/** A file the browser saves, made from text on the page. */
+const downloadHref = (text: string, type: string) => `data:${type};charset=utf-8,${encodeURIComponent(text)}`;
+
+/** What to give an agent the person starts themselves: settings, instructions and a first message. */
 function ExternalSteps() {
+  const info = useApi<ExternalAgent>("/agent/external");
+  if (!info.data) return <Loading error={info.error} />;
+  const { mcpServers, allowTools, codex, prompt, composeFile } = info.data;
+  const json = `${JSON.stringify({ mcpServers }, null, 2)}\n`;
   return (
-    <div className="flex flex-col gap-2 text-sm">
-      <p>
-        From the Broker Break folder, print the two tools' MCP settings and add them to your agent (Codex, Gemini CLI,
-        Cursor, Goose, Claude Desktop, or anything else that speaks MCP):
-      </p>
-      <pre className="overflow-x-auto rounded-lg border bg-muted/60 p-3 font-mono text-xs">
-        {'docker compose exec -T app pd agent mcp-config --compose-file "$PWD/compose.yaml"\n'}
-        {"docker compose exec -T app pd agent instructions > broker-break-agent.md"}
-      </pre>
-      <p>
-        Give the agent that file as its instructions and ask it to work through due jobs. The data, the key and the
-        browser stay in the app; the agent only gets the job list and the browser.
-      </p>
-      <p className="font-medium">
-        Broker Break can't limit an agent it doesn't start. Turn off its shell, file and web tools (or run it in a
-        folder with nothing else in it), and allow only the tools listed under allowTools. A page the agent reads could
-        try to talk it into other things.
-      </p>
-    </div>
+    <ol className="flex list-decimal flex-col gap-4 pl-5 text-sm">
+      <li className="flex flex-col gap-2">
+        <span>
+          <span className="font-medium">Add Broker Break's tools to your agent.</span> In its settings, find MCP servers
+          (Claude Desktop: Settings &gt; Developer &gt; Edit Config; Cursor: Settings &gt; MCP; Gemini CLI:
+          settings.json) and paste these in, or download them as a file.
+        </span>
+        <pre className="max-h-64 overflow-auto rounded-lg border bg-muted/60 p-3 font-mono text-xs">{json}</pre>
+        <span className="flex flex-wrap gap-2">
+          <CopyButton text={json} />
+          <Button asChild size="sm" variant="outline">
+            <a href={downloadHref(json, "application/json")} download="broker-break-mcp.json">
+              <Download aria-hidden /> Download
+            </a>
+          </Button>
+        </span>
+        {composeFile ? null : (
+          <span className="text-muted-foreground">
+            Start your agent from the Broker Break folder, or set up the helper under Settings &gt; Updates and these
+            settings will name the folder, so it works from anywhere.
+          </span>
+        )}
+        <details>
+          <summary className="cursor-pointer text-muted-foreground">Using Codex?</summary>
+          <p className="mt-2">Codex adds them with these lines in a terminal instead:</p>
+          <pre className="mt-2 overflow-x-auto rounded-lg border bg-muted/60 p-3 font-mono text-xs">
+            {codex.join("\n")}
+          </pre>
+          <span className="mt-2 flex">
+            <CopyButton text={codex.join("\n")} />
+          </span>
+        </details>
+      </li>
+      <li className="flex flex-col gap-2">
+        <span>
+          <span className="font-medium">Give it the instructions.</span> Download this file and add it as your agent's
+          instructions (or attach it to the chat).
+        </span>
+        <Button asChild size="sm" variant="outline" className="self-start">
+          <a href="/api/agent/external/instructions" download>
+            <Download aria-hidden /> broker-break-agent.md
+          </a>
+        </Button>
+      </li>
+      <li className="flex flex-col gap-2">
+        <span>
+          <span className="font-medium">Ask it to start.</span> Send it this message whenever you want it to work
+          through what's due.
+        </span>
+        <p className="whitespace-pre-wrap rounded-lg border bg-muted/60 p-3">{prompt}</p>
+        <span className="flex">
+          <CopyButton text={prompt} />
+        </span>
+      </li>
+      <li className="flex flex-col gap-2">
+        <span className="font-medium">Keep it to these tools.</span>
+        <span>
+          Broker Break can't limit an agent it doesn't start. Turn off its shell, file and web tools (or run it in a
+          folder with nothing else in it), and allow only these. A page the agent reads could try to talk it into other
+          things.
+        </span>
+        <dl className="flex flex-col gap-2 rounded-lg border bg-muted/60 p-3 text-xs">
+          {Object.entries(allowTools).map(([server, tools]) => (
+            <div key={server}>
+              <dt className="font-medium">{server}</dt>
+              <dd className="font-mono">{tools.join(", ")}</dd>
+            </div>
+          ))}
+        </dl>
+      </li>
+    </ol>
   );
 }
 

@@ -170,8 +170,10 @@ run_job() {
 }
 
 run() {
+  # The folder goes in settings the dashboard shows (an agent's MCP settings), as a JSON string.
+  dir_json="$(printf '%s' "$REPO" | sed 's/\\/\\\\/g; s/"/\\"/g')"
   while :; do
-    answer="$(call check-in -H "Content-Type: application/json" -d "{\"os\":\"$OS\",\"version\":\"$HELPER_VERSION\"}" 2> /dev/null)"
+    answer="$(call check-in -H "Content-Type: application/json" -d "{\"os\":\"$OS\",\"version\":\"$HELPER_VERSION\",\"dir\":\"$dir_json\"}" 2> /dev/null)"
     id="$(printf '%s' "$answer" | sed -n 's/.*"id":"\([0-9a-f-]*\)".*/\1/p')"
     action="$(printf '%s' "$answer" | sed -n 's/.*"action":"\([a-z-]*\)".*/\1/p')"
     if [ -n "$id" ] && [ -n "$action" ]; then

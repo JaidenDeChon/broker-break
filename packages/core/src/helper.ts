@@ -61,6 +61,8 @@ interface HelperSeen {
   at: string;
   os: HelperOs;
   version: string;
+  /** The Broker Break folder on the computer, for settings that name it. */
+  dir?: string;
 }
 
 const JOB = "helper.job";
@@ -123,6 +125,8 @@ export interface HelperStatus {
   seenAt: string | null;
   os: HelperOs | null;
   version: string | null;
+  /** The Broker Break folder on the computer, when the helper said. */
+  dir: string | null;
   /** An older helper that only knows how to update; updating once brings the newer one. */
   outdated: boolean;
   /** The newest job, finished or not. */
@@ -139,6 +143,7 @@ export function helperStatus(ctx: Context, now = new Date()): HelperStatus {
     seenAt: seen?.at ?? null,
     os: seen?.os ?? null,
     version: seen?.version ?? null,
+    dir: seen?.dir ?? null,
     outdated: Boolean(seen) && !knows(seen?.version ?? null, "apply"),
     job,
   };
@@ -219,7 +224,7 @@ function queueJob(ctx: Context, action: HelperAction, now: Date, extra: { plan?:
  */
 export function helperCheckIn(
   ctx: Context,
-  seen: { os: HelperOs; version: string },
+  seen: { os: HelperOs; version: string; dir?: string },
   now = new Date(),
 ): { job: Pick<HelperJob, "id" | "action"> | null } {
   setSetting(ctx.db, SEEN, { at: now.toISOString(), ...seen } satisfies HelperSeen);

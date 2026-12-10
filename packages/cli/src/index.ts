@@ -1097,6 +1097,7 @@ program
           // In Docker the container restarts and opens the restored data. Elsewhere nothing would
           // start it again, so the dashboard says to restore with pd restore instead.
           restartAfterRestore: existsSync("/.dockerenv") ? () => process.exit(0) : undefined,
+          externalAgent: { config: externalAgentConfig, instructions: agentInstructions },
           phoneUpload: opts.phoneUpload && {
             port: Number(opts.phonePort) || 4322,
             advertiseHost: opts.phoneHost || undefined,

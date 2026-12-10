@@ -1,7 +1,8 @@
-import { CheckCircle2, Copy, Download, Eye, EyeOff, Loader2, Upload } from "lucide-react";
+import { CheckCircle2, Download, Eye, EyeOff, Loader2, Upload } from "lucide-react";
 import { useId, useState } from "react";
 import { api, useChange } from "../lib/api";
 import { Button } from "./ui/button";
+import { CopyButton } from "./ui/copy-button";
 import { Checkbox, FormError, Input, Label } from "./ui/form";
 
 /**
@@ -33,7 +34,6 @@ export function Backups() {
 function RecoveryCode() {
   const uid = useId();
   const [password, setPassword] = useState("");
-  const [copied, setCopied] = useState(false);
   const show = useChange((pw: string) =>
     api<{ recoveryCode: string }>("/recovery-code", { method: "POST", body: { password: pw } }),
   );
@@ -51,21 +51,8 @@ function RecoveryCode() {
         <div className="flex flex-col gap-2">
           <p className="break-all rounded-md border bg-muted p-3 font-mono text-sm">{code}</p>
           <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void navigator.clipboard.writeText(code).then(() => setCopied(true))}
-            >
-              <Copy aria-hidden /> {copied ? "Copied" : "Copy"}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                show.reset();
-                setCopied(false);
-              }}
-            >
+            <CopyButton text={code} />
+            <Button variant="ghost" size="sm" onClick={() => show.reset()}>
               <EyeOff aria-hidden /> Hide
             </Button>
           </div>

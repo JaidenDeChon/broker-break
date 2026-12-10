@@ -160,6 +160,18 @@ export interface AppOptions {
   restartAfterRestore?: () => void;
   /** Asks GitHub for the newest version; tests pass a stand-in. */
   checkForUpdate?: () => Promise<UpdateInfo>;
+  /** For an agent the person runs themselves: its MCP settings and instructions (pd agent mcp-config). */
+  externalAgent?: {
+    config: (composeFile?: string) => ExternalAgentConfig;
+    instructions: () => string;
+  };
+}
+
+export interface ExternalAgentConfig {
+  mcpServers: Record<string, { command: string; args: string[] }>;
+  allowTools: Record<string, readonly string[]>;
+  codex: string[];
+  prompt: string;
 }
 
 /** API paths open without a session. */
@@ -248,7 +260,16 @@ const HostSettingsBody = z
     phonePort: z.number().int(),
   })
   .partial();
-const HelperCheckInBody = z.object({ os: z.enum(HELPER_OS), version: z.string().max(20) });
+const HelperCheckInBody = z.object({
+  os: z.enum(HELPER_OS),
+  version: z.string().max(20),
+  // Shown in settings the person copies; no control characters.
+  dir: z
+    .string()
+    .max(1024)
+    .refine((d) => d.length > 0 && [...d].every((ch) => ch.charCodeAt(0) >= 32))
+    .optional(),
+});
 const HelperProgressState = z.enum(["running", "done", "failed"]);
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
@@ -784,6 +805,23 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // The key comes in once and is sealed; no route ever sends it back.
   api.put("/agent", async (c) => c.json(setAgentConfig(ctx, await body(c, AgentBody))));
   api.post("/agent/test", async (c) => c.json(await testAgent(ctx)));
+  // Settings > AI agent > "An agent you run": what to give it, to copy or download.
+  const external = () => {
+    if (!opts.externalAgent) throw new PdError("not_available", "This dashboard can't make an agent's settings.");
+    return opts.externalAgent;
+  };
+  api.get("/agent/external", (c) => {
+    // The helper says where Broker Break is, so an agent started anywhere finds compose.yaml.
+    const { dir, os } = helperStatus(ctx);
+    const composeFile = dir ? `${dir}${os === "windows" ? "\\" : "/"}compose.yaml` : undefined;
+    return c.json({ ...external().config(composeFile), composeFile: composeFile ?? null });
+  });
+  api.get("/agent/external/instructions", (c) =>
+    c.body(external().instructions(), 200, {
+      "Content-Type": "text/markdown; charset=utf-8",
+      "Content-Disposition": 'attachment; filename="broker-break-agent.md"',
+    }),
+  );
   api.post("/agent/saved/:id/use", (c) => c.json(useSavedAgent(ctx, c.req.param("id"))));
   api.delete("/agent/saved/:id", (c) => c.json(forgetSavedAgent(ctx, c.req.param("id"))));
 

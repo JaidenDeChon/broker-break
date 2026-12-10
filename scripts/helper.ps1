@@ -161,7 +161,7 @@ function Run {
   $m = New-Object System.Threading.Mutex($false, $Mutex)
   try { $mine = $m.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mine = $true }
   if (-not $mine) { return }  # Already running.
-  $os = @{ os = "windows"; version = $HelperVersion } | ConvertTo-Json -Compress
+  $os = @{ os = "windows"; version = $HelperVersion; dir = $Repo } | ConvertTo-Json -Compress
   while ($true) {
     $answer = $null
     try { $answer = Call "check-in" $os "application/json" } catch { }

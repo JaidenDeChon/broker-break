@@ -145,18 +145,17 @@ Claude Code's own error reports and telemetry are turned off in this mode too. I
 
 ### Use your own agent (Codex, Gemini CLI, Cursor and others)
 
-Any agent that speaks [MCP](https://modelcontextprotocol.io) can do the work instead. Pick **Your own agent (MCP)** under **Settings > AI agent**, so the app stops starting its own runs. Then, from the Broker Break folder:
+Any agent that speaks [MCP](https://modelcontextprotocol.io) can do the work instead. Pick **Your own agent (MCP)** under **Settings > AI agent** and press **Save**, so the app stops starting its own runs. The same card then walks through the rest:
 
-```sh
-docker compose exec -T app pd agent mcp-config --compose-file "$PWD/compose.yaml"
-docker compose exec -T app pd agent instructions > broker-break-agent.md
-```
+1. **Add Broker Break's tools to your agent.** Copy or download the MCP settings (`mcpServers`, the format most agents read) and paste them into your agent's MCP settings. A **Using Codex?** section has ready-made `codex mcp add` lines. Both servers start inside the container through `docker compose exec`, so the data, the key and the browser stay there. With the helper set up (Settings > Updates), the settings name the Broker Break folder, so the agent can start anywhere.
+2. **Give it the instructions:** download `broker-break-agent.md` and add it as the agent's instructions.
+3. **Ask it to start** with the message shown, copied with one click.
 
-The first prints the two tools as MCP servers (`mcpServers`, the format most agents read) and, for Codex, ready-made `codex mcp add` commands. Both servers start inside the container through `docker compose exec`, so the data, the key and the browser stay there. Give your agent `broker-break-agent.md` as its instructions and ask it to work through due jobs.
+From a terminal, `pd agent mcp-config --compose-file "$PWD/compose.yaml"` and `pd agent instructions` print the same.
 
 Broker Break can't limit an agent it doesn't start. Before you use one:
 
-- Allow only the tools listed under `allowTools` in that output. The browser server offers others, such as running code in the page, that the built-in agent never gets.
+- Allow only the tools the card lists under **Keep it to these tools** (`allowTools` in the terminal output). The browser server offers others, such as running code in the page, that the built-in agent never gets.
 - Turn off the agent's shell, file and web tools, or at least run it in an empty folder. The `secrets` folder next to `compose.yaml` holds the vault key, and a data broker page could try to talk an agent into reading it.
 - Don't let it keep transcripts if you can help it: they would hold the details jobs hand out.
 - Only a person may change which AI the agent uses or finish a step that needs you, but the app can only tell a person from an agent by what the command says it is. An agent with a shell could claim to be you, which is one more reason to turn its shell off.

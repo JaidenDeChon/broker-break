@@ -362,7 +362,8 @@ export function externalAgentConfig(composeFile?: string) {
     codex: Object.entries(wrapped).map(([k, s]) =>
       ["codex", "mcp", "add", k, "--", s.command, ...s.args].map(shellQuote).join(" "),
     ),
-    instructions: 'Give your agent the output of "pd agent instructions" as its instructions.',
+    instructions:
+      'Give your agent the output of "pd agent instructions" (or the file from Settings > AI agent) as its instructions.',
     prompt: runPrompt(10, outputDir),
   };
 }
