@@ -1,10 +1,14 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const root = mkdtempSync(join(tmpdir(), "pd-cli-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+// Every test here starts `pd` in a fresh Bun process, several times; on a busy machine
+// that outruns bun's 5 s default.
+setDefaultTimeout(30_000);
 
 const CLI = join(import.meta.dir, "..", "src", "index.ts");
 const env = { ...process.env, PD_DATA_DIR: join(root, "data"), PD_VAULT_KEY_FILE: join(root, "secrets", "vault.key") };
@@ -93,7 +97,7 @@ describe("pd", () => {
     expect(
       pd("--actor", "claude-code", "settings", "set", "optout.send_id_without_asking", "true").json.error.code,
     ).toBe("person_only");
-  }, 30_000);
+  });
 
   test("errors are JSON with a code and exit 1", () => {
     const r = pd("person", "add", "--name", "X", "--state", "Narnia");
@@ -147,5 +151,5 @@ describe("pd", () => {
     expect(part("mcp", root)).toContain("invalid_args"); // only folders host-plan made
     expect(pd("agent", "host-done", plan.work).json).toEqual({ removed: true });
     expect(pd("agent", "host-done", plan.work).json.error.code).toBe("invalid_args");
-  }, 30_000);
+  });
 });

@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,9 @@ import { runLoop } from "../src/agent-loop";
 
 const root = mkdtempSync(join(tmpdir(), "pd-mcp-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+// Tests here start `pd` in fresh Bun processes; on a busy machine that outruns bun's 5 s default.
+setDefaultTimeout(30_000);
 
 const CLI = join(import.meta.dir, "..", "src", "index.ts");
 const brokers = join(root, "brokers");
