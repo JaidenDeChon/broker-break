@@ -5,10 +5,15 @@
 #
 # It checks for Docker, asks where to keep the data, creates the vault key
 # (and shows its recovery code once), builds and starts the app, and opens
-# the dashboard. It's safe to run again, and it's how you update: it keeps an
-# existing key and data.
+# the dashboard. It also sets up the Broker Break helper (scripts\helper.ps1),
+# which lets the dashboard's Update button work. It's safe to run again: it
+# keeps an existing key and data.
+#
+# Most people never run this by hand: they double-click "Install Broker
+# Break.bat" once, and update from Settings > Updates in the dashboard.
 #
 # Options:
+#   -Update         fetch the newest version first (git pull in a clone, else GitHub's download), ask nothing
 #   -Yes            don't ask; keep the data in a Docker volume, choose the AI later
 #   -Data <folder>  keep the data in this folder (new or empty) instead of a Docker volume
 #   -Dir <folder>   where to put the app when not run from a clone (default ~\broker-break)
@@ -19,10 +24,16 @@ param(
   [string]$Data = "",
   [string]$Dir = (Join-Path $HOME "broker-break"),
   [switch]$Recover,
-  [switch]$NoOpen
+  [switch]$NoOpen,
+  [switch]$Update,
+  # Set by -Update when it starts the newly fetched installer.
+  [switch]$Updated
 )
 $ErrorActionPreference = "Stop"
-$RepoUrl = "https://github.com/JaidenDeChon/broker-break.git"
+$Slug = "JaidenDeChon/broker-break"
+$RepoUrl = "https://github.com/$Slug.git"
+# An update keeps every choice made before, so it asks nothing.
+if ($Update -or $Updated) { $Yes = [switch]$true }
 $Url = "http://localhost:4321"
 $Volume = "broker-break_broker-break-data"
 $Image = "broker-break:local"
@@ -108,6 +119,44 @@ if ($PSScriptRoot -and (IsRepo $PSScriptRoot)) {
 }
 $Repo = (Get-Location).Path
 
+# Fetches the newest version into this folder: with git in a clone, else
+# GitHub's download of the newest commit, which replaces the app's files and
+# keeps .env and secrets\.
+if ($Update) {
+  if ((Test-Path (Join-Path $Repo ".git")) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+    Say "Fetching the newest version"
+    Run git pull --ff-only
+  } else {
+    Say "Downloading the newest version"
+    $sha = ""
+    try {
+      $sha = (Invoke-WebRequest -UseBasicParsing -Headers @{ Accept = "application/vnd.github.sha" } `
+          -Uri "https://api.github.com/repos/$Slug/commits/main").Content.Trim()
+    } catch { Fail "Couldn't reach GitHub. Check the internet connection and try again." }
+    if ($sha -notmatch '^[0-9a-f]{40}$') { Fail "GitHub didn't say which version is the newest." }
+    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("broker-break-" + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path $tmp | Out-Null
+    $zip = Join-Path $tmp "new.zip"
+    Invoke-WebRequest -UseBasicParsing -Uri "https://codeload.github.com/$Slug/zip/$sha" -OutFile $zip
+    Expand-Archive -Path $zip -DestinationPath $tmp
+    $new = Get-ChildItem -Directory $tmp | Select-Object -First 1
+    if (-not $new -or -not (IsRepo $new.FullName)) { Fail "The download doesn't look like Broker Break." }
+    foreach ($item in Get-ChildItem -Force $new.FullName) {
+      if (@("secrets", ".env", ".version", ".git") -contains $item.Name) { continue }
+      $target = Join-Path $Repo $item.Name
+      if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+      Move-Item $item.FullName $target
+    }
+    Remove-Item -Recurse -Force $tmp
+    WriteText (Join-Path $Repo ".version") "$sha`n"
+  }
+  # Carry on with the installer that just arrived, which may know more.
+  $next = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Repo "install.ps1"), "-Updated")
+  if ($NoOpen) { $next += "-NoOpen" }
+  & powershell @next
+  exit $LASTEXITCODE
+}
+
 # Settings kept in .env, as KEY='value' lines.
 $envFile = Join-Path $Repo ".env"
 function GetEnv($key) {
@@ -181,6 +230,19 @@ foreach ($f in "claude_token", "discord_token", "hibp_key", "twilio") {
   $p = Join-Path $Repo "secrets\$f"
   if (-not (Test-Path $p)) { New-Item -ItemType File -Path $p | Out-Null }
 }
+# Lets the helper on this computer, and nothing else, ask the app for work.
+$tokenFile = Join-Path $Repo "secrets\helper_token"
+if (-not ((Test-Path $tokenFile) -and (Get-Item $tokenFile).Length -gt 0)) {
+  $bytes = New-Object byte[] 32
+  [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  WriteText $tokenFile (($bytes | ForEach-Object { $_.ToString("x2") }) -join "")
+}
+
+# The version this is, so the dashboard can tell when there's a newer one.
+$env:PD_VERSION = ""
+$rev = if (Get-Command git -ErrorAction SilentlyContinue) { Native git rev-parse HEAD } else { $null }
+if ($rev -and $rev.Ok) { $env:PD_VERSION = $rev.Out }
+elseif (Test-Path (Join-Path $Repo ".version")) { $env:PD_VERSION = (Get-Content -Raw (Join-Path $Repo ".version")).Trim() }
 
 Say "Building the app (the first build takes a few minutes)"
 Run docker compose build
@@ -222,9 +284,21 @@ if (-not $hasKey) {
 Say "Starting Broker Break"
 # --force-recreate picks up a changed key or token file.
 Run docker compose up -d --force-recreate app
+# Optional services that were started before (Discord, SMS, the CAPTCHA model) move to the new version too.
+Run docker compose up -d
+if (-not $env:PD_FROM_HELPER) {
+  Say "Setting up the Broker Break helper"
+  try { & (Join-Path $Repo "scripts\helper.ps1") install }
+  catch { Write-Host "The helper didn't start, so the dashboard's Update button won't work. Everything else does." }
+}
 # Passphrase mode: nothing opens the data until the key is unlocked.
 # (Unless another service, still running, kept it unlocked.)
 if ((Get-Content -Raw $keyFile) -match "pd-locked-key" -and (Native docker compose exec -T app pd status).Out -match "vault_locked") {
+  if ($env:PD_FROM_HELPER) {
+    Write-Host "`nBroker Break is updated and running, and waiting for its passphrase."
+    exit 0
+  }
+  $Yes = [switch]$false
   $unlock = PipeTo (AskSecret "Vault passphrase") docker compose exec -T app pd vault unlock
   if (-not $unlock.Ok) { Fail "Couldn't unlock the key: $($unlock.Out)" }
 }
@@ -282,5 +356,5 @@ if (-not $ready) { Fail "The dashboard didn't start. See: docker compose logs ap
 
 Write-Host "`nBroker Break is running: $Url" -ForegroundColor Green
 Write-Host "The first visit shows a short notice and asks you to choose a dashboard password."
-Write-Host "To stop it: docker compose down   To update: git pull; .\install.ps1"
+Write-Host "To update, use Settings > Updates in the dashboard."
 if (-not $NoOpen) { Start-Process $Url }

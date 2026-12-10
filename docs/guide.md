@@ -15,7 +15,14 @@ This isn't legal advice.
 
 You need [Docker](https://docs.docker.com/get-docker/): Docker Desktop on macOS and Windows, or Docker Engine with the Compose plugin on Linux. Start it before installing.
 
-**macOS and Linux:**
+**Without a terminal (macOS and Windows):** on the [GitHub page](https://github.com/JaidenDeChon/broker-break), click **Code**, then **Download ZIP**, and open the zip. In the folder that appears, double-click **Install Broker Break.command** (Mac) or **Install Broker Break.bat** (Windows). The first time, your computer stops it because it isn't from an app store:
+
+- **Mac:** click **Done**, open **System Settings > Privacy & Security**, scroll down, click **Open Anyway** next to the installer's name, confirm with your password or Touch ID, and click **Open Anyway** again. A Mac install in Downloads, Desktop or Documents moves itself to a `broker-break` folder in your home folder, because macOS keeps background helpers out of those three.
+- **Windows:** if the browser says the file isn't commonly downloaded, choose **Keep**. When Windows says it protected your PC, click **More info**, then **Run anyway**.
+
+A window opens and asks the same questions as below.
+
+**From a terminal, macOS and Linux:**
 
 ```sh
 git clone https://github.com/JaidenDeChon/broker-break.git
@@ -42,10 +49,12 @@ The installer:
 3. Builds the app. The first build takes a few minutes.
 4. Creates the vault key in `secrets/vault.key` and shows its **recovery code** once. Save the code in a password manager. Without the key file or the code, the data can't be decrypted by anyone, you included.
 5. Starts the app and optionally asks which AI the agent should use, with its key (see [Let the agent work](#let-the-agent-work)).
-6. Opens http://localhost:4321.
+6. Sets up the Broker Break helper (see [Updating](#updating)).
+7. Opens http://localhost:4321.
 
 Run the installer again at any time. It keeps the existing key and data. Options (Windows names in brackets; `app:install` and `app:update` take either on Windows; with `npm run`, put `--` before them):
 
+- `--update` (`-Update`): fetch the newest version first, then reinstall without asking anything.
 - `--yes` (`-Yes`): don't ask anything; use a Docker volume and choose the AI later in the dashboard.
 - `--data <folder>` (`-Data`): keep the data in a new or empty folder.
 - `--dir <folder>` (`-Dir`): where to download the app when the installer isn't run from a clone.
@@ -372,14 +381,13 @@ To turn it off, run `docker compose exec app pd vault plain`, put its `key` line
 
 ## Updating
 
-```sh
-git pull
-./install.sh        # .\install.ps1 on Windows
-```
+**Settings > Updates** says which version you have, whether there's a newer one and what changed, and has an **Update now** button. Updating downloads the newest version, rebuilds the app and restarts it, which takes a few minutes; your people, listings, settings and key stay as they are. The dashboard asks you to sign in again afterwards. To see what's new, the dashboard asks GitHub about once an hour while that card is open; GitHub sees your address, as with any visit.
 
-Or, with Bun or Node.js, `bun run app:update` (or `npm run app:update`) does both on any system. It pulls with `--ff-only`, so it stops rather than merge if your copy has its own commits.
+The app runs in Docker and can't rebuild itself, so the button asks the **Broker Break helper**, a small program the installer sets up on your computer. It starts when you log in (a Login Item called `org.brokerbreak.helper` on a Mac, a shortcut in the Startup folder on Windows, a systemd user service on Linux), asks the app every few seconds whether you clicked a button that needs it, and does only that: it knows no other actions, and only someone signed in to the dashboard can ask. It talks to the app on this computer only, with a token from `secrets/helper_token`. Its code is [`scripts/helper.sh`](../scripts/helper.sh) and [`scripts/helper.ps1`](../scripts/helper.ps1); `helper.sh uninstall` (or `helper.ps1 uninstall`) removes it.
 
-The installer rebuilds the app and restarts it. Database changes apply on their own at start-up. Use the installer rather than `docker compose up` alone: it also creates any new secret files the update expects (for example `secrets/hibp_key`, empty unless you use breach watch).
+An install from before the helper existed shows a **Download for Mac / Windows / Linux** button in the same card instead. Open that file once on the computer Broker Break runs on: it finds the install through Docker, updates it and sets up the helper.
+
+From a terminal, `./install.sh --update` (`.\install.ps1 -Update`) does the same: in a git clone it runs `git pull --ff-only`, which stops rather than merge if your copy has its own commits; otherwise it downloads the newest version from GitHub and replaces the app's files, keeping `.env` and `secrets/`. `bun run app:update` runs it on any system. Database changes apply on their own at start-up. Use the installer rather than `docker compose up` alone: it also creates any new secret files the update expects.
 
 ## Removing someone
 
