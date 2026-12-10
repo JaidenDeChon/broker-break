@@ -19,7 +19,7 @@ import {
   type ScanJob,
 } from "../src/jobs";
 import { addListing, listListings } from "../src/listings";
-import { addPerson, removePerson, setIdDocument, setOptOutEmail } from "../src/people";
+import { addPerson, removePerson, setIdDocument, setMailbox, setOptOutEmail } from "../src/people";
 import { setUserSetting } from "../src/settings-keys";
 import { completeTask, listTasks } from "../src/tasks";
 import { quietMonitoring, tempPaths } from "./helpers";
@@ -706,6 +706,40 @@ describe("opting out through a parent site", () => {
     reportScanJob(r.id, { result: "found", listings: [{ url, matched: ["name"], confidence: 90 }] }, day(4));
     expect(statusOf(listingId)).toBe("found");
     expect(optOutOf(day(4))?.broker.slug).toBe("parentco");
+  });
+
+  test("a parent job whose lease lapsed unreported is handed out again", () => {
+    childListing();
+    expect(optOutOf(day(0))?.broker.slug).toBe("parentco"); // never reported
+    expect(optOutOf(day(1))?.broker.slug).toBe("parentco");
+  });
+
+  test("brands found one after another share one parent opt-out in flight", () => {
+    catalog({
+      parentco: yaml("parentco", PARENT),
+      childco: yaml("childco", "  method: parent", "parent: parentco"),
+      otherco: yaml("otherco", "  method: parent", "parent: parentco"),
+    });
+    const p = jane();
+    setMailbox(ctx, p.id, { host: "imap.example.com", port: 993, user: "jane", password: "pw", secure: true });
+    for (
+      let s = scanOf(day(0)) as ScanJob | null;
+      s;
+      s = nextJob(ctx, { kind: "scan" }, day(0)).job as ScanJob | null
+    ) {
+      const url = `https://${s.broker.slug}.com/p/jane-q-doe-1`;
+      reportScanJob(
+        s.id,
+        s.broker.slug === "parentco"
+          ? { result: "not_found" }
+          : { result: "found", listings: [{ url, matched: ["name", "age"], confidence: 90 }] },
+        day(0),
+      );
+      const job = optOutOf(day(0));
+      if (job) reportOptOutJob(job.id, { result: "awaiting_confirmation" }, day(0));
+    }
+    expect(optOutOf(day(0))).toBeNull();
+    expect(requestsAt("parentco")).toHaveLength(1);
   });
 
   test("the catalog refuses a parent opt-out with no parent", () => {

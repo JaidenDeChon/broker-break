@@ -127,7 +127,7 @@ function Field({
   );
 }
 
-type Site = { slug: string; name: string };
+type Site = { slug: string; name: string; method: string; source: string };
 
 /** The usual fields as a form. Steps, covers, states and match hints stay as they are (edit them as YAML). */
 function EntryForm({
@@ -272,7 +272,8 @@ function EntryForm({
                 >
                   <option value="">Choose a site</option>
                   {sites
-                    .filter((x) => x.slug !== entry.slug)
+                    // A parent needs an opt-out of its own, in the catalog.
+                    .filter((x) => x.slug !== entry.slug && x.method !== "parent" && x.source !== "outside")
                     .map((x) => (
                       <option key={x.slug} value={x.slug}>
                         {x.name}

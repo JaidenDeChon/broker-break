@@ -63,6 +63,18 @@ describe("broker catalog", () => {
     expect(paths.some((p) => p === "" || p.includes("surprise"))).toBe(true);
   });
 
+  test("reports a parent that opts out through a parent of its own", () => {
+    const child = (slug: string, parent: string) =>
+      good
+        .replaceAll("examplebroker", slug)
+        .replace("tier: 1", `tier: 1\nparent: ${parent}`)
+        .replace(/ {2}method: form[\s\S]*?(?=recheck_days)/, "  method: parent\n");
+    const { problems } = catalog({ "a.yaml": child("a", "b"), "b.yaml": child("b", "a") });
+    expect(problems.map((p) => p.message)).toContain(
+      'parent "b" opts out through its own parent; name the site that has the opt-out',
+    );
+  });
+
   test("reports a parent that isn't in the catalog", () => {
     const { problems } = catalog({ "examplebroker.yaml": good.replace("tier: 1", "tier: 1\nparent: nobody") });
     expect(problems).toEqual([

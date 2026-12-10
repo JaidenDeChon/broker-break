@@ -44,10 +44,17 @@ export function loadCatalog(dir: string): Catalog {
     brokers.push(parsed.data);
   }
 
-  const slugs = new Set(brokers.map((b) => b.slug));
+  const bySlug = new Map(brokers.map((b) => [b.slug, b]));
   for (const b of brokers) {
-    if (b.parent && !slugs.has(b.parent)) {
+    const parent = b.parent ? bySlug.get(b.parent) : undefined;
+    if (b.parent && !parent) {
       problems.push({ file: `${b.slug}.yaml`, path: "parent", message: `parent "${b.parent}" isn't in the catalog` });
+    } else if (b.opt_out.method === "parent" && parent?.opt_out.method === "parent") {
+      problems.push({
+        file: `${b.slug}.yaml`,
+        path: "parent",
+        message: `parent "${b.parent}" opts out through its own parent; name the site that has the opt-out`,
+      });
     }
   }
   return { brokers, problems };
