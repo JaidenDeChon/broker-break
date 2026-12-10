@@ -622,3 +622,94 @@ describe("reappearance", () => {
     expect(optOutOf(day(40))?.listingId).toBe(listingId); // the notice doesn't hold it up
   });
 });
+
+describe("opting out through a parent site", () => {
+  const PARENT = "  method: form\n  url: https://parentco.com/optout\n  needs: [name, optout_email]";
+  beforeEach(() => {
+    catalog({
+      parentco: yaml("parentco", PARENT),
+      childco: yaml("childco", "  method: parent", "parent: parentco"),
+    });
+  });
+
+  /** Sweeps both sites; childco lists Jane at `url`. */
+  function sweep(when: Date, url = "https://childco.com/p/jane-q-doe-1") {
+    let listingId = "";
+    for (let s = nextJob(ctx, { kind: "scan" }, when).job as ScanJob | null; s; ) {
+      if (s.broker.slug === "childco") {
+        const r = reportScanJob(
+          s.id,
+          { result: "found", listings: [{ url, matched: ["name", "age"], confidence: 90 }] },
+          when,
+        );
+        listingId = r.listings[0]!.id;
+      } else reportScanJob(s.id, { result: "not_found" }, when);
+      s = nextJob(ctx, { kind: "scan" }, when).job as ScanJob | null;
+    }
+    return listingId;
+  }
+
+  function childListing() {
+    const p = jane();
+    return { p, listingId: sweep(day(0)) };
+  }
+
+  const requestsAt = (slug: string) =>
+    ctx.db.select().from(removalRequest).where(eq(removalRequest.brokerSlug, slug)).all();
+
+  test("a brand's listing is filed once at its parent, and counts as sent there once the parent's is through", () => {
+    const { listingId } = childListing();
+    const job = optOutOf(day(0))!;
+    expect(job.broker.slug).toBe("parentco");
+    expect(job.listingId).toBeUndefined();
+    expect(job.fields).toEqual({ name: "Jane Q Doe", optout_email: "jane.optout@example.com" });
+    expect(optOutOf(day(0))).toBeNull(); // nothing at childco itself
+
+    reportOptOutJob(job.id, { result: "submitted" }, day(0));
+    expect(optOutOf(day(1))).toBeNull();
+    expect(statusOf(listingId)).toBe("submitted");
+    const [viaParent] = requestsAt("childco");
+    expect(viaParent).toMatchObject({ method: "parent", result: "submitted", listingId });
+    expect(viaParent!.dueBy).toBe(new Date(day(1).getTime() + 3 * 86_400_000).toISOString());
+  });
+
+  test("while the parent's opt-out waits on its email link, the brand's listing waits too", () => {
+    const { listingId } = childListing();
+    const job = optOutOf(day(0))!;
+    reportOptOutJob(job.id, { result: "awaiting_confirmation" }, day(0));
+    expect(optOutOf(day(1))).toBeNull();
+    expect(statusOf(listingId)).toBe("found");
+    expect(requestsAt("childco")).toHaveLength(0);
+  });
+
+  test("a refusal at the parent fails the brand's listing", () => {
+    const { listingId } = childListing();
+    reportOptOutJob(optOutOf(day(0))!.id, { result: "refused" }, day(0));
+    queueHumanSteps(ctx, day(1));
+    expect(statusOf(listingId)).toBe("failed");
+  });
+
+  test("an error at the parent is filed again a day later", () => {
+    childListing();
+    reportOptOutJob(optOutOf(day(0))!.id, { result: "error" }, day(0));
+    expect(optOutOf(new Date(day(0).getTime() + 3_600_000))).toBeNull();
+    expect(optOutOf(day(2))?.broker.slug).toBe("parentco");
+  });
+
+  test("still listed after the turnaround: the parent's opt-out is filed again", () => {
+    const { listingId } = childListing();
+    reportOptOutJob(optOutOf(day(0))!.id, { result: "submitted" }, day(0));
+    optOutOf(day(1));
+    const r = nextJob(ctx, { kind: "recheck" }, day(4)).job as ScanJob;
+    expect(r.broker.slug).toBe("childco");
+    const url = "https://childco.com/p/jane-q-doe-1";
+    reportScanJob(r.id, { result: "found", listings: [{ url, matched: ["name"], confidence: 90 }] }, day(4));
+    expect(statusOf(listingId)).toBe("found");
+    expect(optOutOf(day(4))?.broker.slug).toBe("parentco");
+  });
+
+  test("the catalog refuses a parent opt-out with no parent", () => {
+    const entry = parse(yaml("childco", "  method: parent"));
+    expect(brokerSchema.safeParse(entry).success).toBe(false);
+  });
+});

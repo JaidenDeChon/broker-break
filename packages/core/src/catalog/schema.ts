@@ -89,6 +89,8 @@ export const brokerSchema = z
       /** Identifier kinds the form asks for. Only these are handed to the agent. */
       needs: z.array(z.enum(OPT_OUT_NEEDS)).default([]),
       needs_email_confirm: z.boolean().default(false),
+      /** The emailed link opens a second form that finishes the opt-out, so the confirm job gets the form's fields too. */
+      confirm_form: z.boolean().default(false),
       needs_id: z.boolean().default(false),
       one_per_email: z.boolean().default(false),
       captcha: z.boolean().default(false),
@@ -116,6 +118,20 @@ export const brokerSchema = z
     }
     if (b.opt_out.method === "email" && !b.opt_out.email) {
       ctx.addIssue({ code: "custom", path: ["opt_out", "email"], message: "email opt-outs need an email" });
+    }
+    if (b.opt_out.method === "parent" && !b.parent) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["parent"],
+        message: "opting out through a parent needs the parent's slug",
+      });
+    }
+    if (b.opt_out.confirm_form && !b.opt_out.needs_email_confirm) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["opt_out", "confirm_form"],
+        message: "a form behind the emailed link needs needs_email_confirm",
+      });
     }
     if (b.category === "face_search" && b.search) {
       // Agents don't search by face, so these sites get one person-run opt-out and no scans or rechecks.

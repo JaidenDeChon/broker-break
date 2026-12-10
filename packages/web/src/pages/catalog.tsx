@@ -19,7 +19,7 @@ import {
   useApi,
   useChange,
 } from "../lib/api";
-import { humanize } from "../lib/utils";
+import { humanize, methodLabel } from "../lib/utils";
 
 /**
  * The broker catalog: the sites agents search and opt out of. Shipped entries
@@ -127,17 +127,21 @@ function Field({
   );
 }
 
-/** The usual fields as a form. Steps, parent, covers, states and match hints stay as they are (edit them as YAML). */
+type Site = { slug: string; name: string };
+
+/** The usual fields as a form. Steps, covers, states and match hints stay as they are (edit them as YAML). */
 function EntryForm({
   entry,
   set,
   choices,
+  sites,
   isNew,
   invalid,
 }: {
   entry: Entry;
   set: (path: string, value: unknown) => void;
   choices: CatalogChoices;
+  sites: Site[];
   isNew: boolean;
   invalid: ReturnType<typeof useFieldError>["invalid"];
 }) {
@@ -248,12 +252,36 @@ function EntryForm({
               <Select id={id} value={o.method} onChange={(e) => set("opt_out.method", e.target.value)}>
                 {choices.methods.map((m) => (
                   <option key={m} value={m}>
-                    {humanize(m)}
+                    {methodLabel(m)}
                   </option>
                 ))}
               </Select>
             )}
           </Field>
+          {o.method === "parent" ? (
+            <Field
+              label="Parent site"
+              help="The site whose one opt-out also removes listings here. Agents file it there instead."
+            >
+              {(id, help) => (
+                <Select
+                  id={id}
+                  {...invalid("parent", help)}
+                  value={entry.parent ?? ""}
+                  onChange={(e) => set("parent", e.target.value || undefined)}
+                >
+                  <option value="">Choose a site</option>
+                  {sites
+                    .filter((x) => x.slug !== entry.slug)
+                    .map((x) => (
+                      <option key={x.slug} value={x.slug}>
+                        {x.name}
+                      </option>
+                    ))}
+                </Select>
+              )}
+            </Field>
+          ) : null}
           <Field label="Opt-out page">
             {(id) => (
               <Input
@@ -379,10 +407,12 @@ function EntryForm({
 function EntryEditor({
   loaded,
   choices,
+  sites,
   onDone,
 }: {
   loaded: CatalogEntry;
   choices: CatalogChoices;
+  sites: Site[];
   onDone: () => void;
 }) {
   const [entry, setEntry] = useState<Entry>(loaded.entry as Entry);
@@ -488,6 +518,7 @@ function EntryEditor({
           entry={entry}
           set={(path, v) => setEntry((e) => setIn(e, path, v))}
           choices={choices}
+          sites={sites}
           isNew={isNew}
           invalid={invalid}
         />
@@ -574,10 +605,12 @@ function EntryEditor({
 function EditorSheet({
   search,
   choices,
+  sites,
   onClose,
 }: {
   search: CatalogSearch;
   choices: CatalogChoices;
+  sites: Site[];
   onClose: () => void;
 }) {
   const [domain, setDomain] = useState(search.add && search.add !== "1" ? search.add : "");
@@ -622,7 +655,7 @@ function EditorSheet({
           <FormError error={loaded.error} />
         </form>
       ) : loaded.data ? (
-        <EntryEditor key={path} loaded={loaded.data} choices={choices} onDone={onClose} />
+        <EntryEditor key={path} loaded={loaded.data} choices={choices} sites={sites} onDone={onClose} />
       ) : (
         <Loading error={loaded.error} />
       )}
@@ -752,7 +785,7 @@ export function CatalogPage() {
                       </Td>
                       <Td>{humanize(s.category)}</Td>
                       <Td>
-                        {humanize(s.method)}
+                        {methodLabel(s.method)}
                         {s.searchable ? null : (
                           <span className="ml-1 text-xs text-muted-foreground">(not searched)</span>
                         )}
@@ -783,6 +816,7 @@ export function CatalogPage() {
             key={`${search.site ?? ""}|${search.add ?? ""}`}
             search={search}
             choices={catalog.data.choices}
+            sites={catalog.data.sites}
             onClose={() => open({})}
           />
         </>

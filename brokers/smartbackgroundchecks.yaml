@@ -4,20 +4,21 @@ name: "SmartBackgroundChecks"
 domain: smartbackgroundchecks.com
 category: people_search
 tier: 1
-covers: [peoplefinders.com]
+parent: peoplefinders
 search:
   url: "https://www.smartbackgroundchecks.com/"
   by: [name]
   match_hints: [age, city, relatives]
 opt_out:
-  method: form
+  method: parent
   url: "https://www.smartbackgroundchecks.com/optout"
-  needs: [listing_url]
 recheck_days: 30
 turnaround_days: 3
 sources:
+  - title: "DuckDuckGo Personal Information Removal broker recipes (opt-out routed to PeopleFinders), Dec 9 2026"
+    url: https://github.com/duckduckgo/apple-browsers/tree/main/SharedPackages/DataBrokerProtectionCore/Sources/DataBrokerProtectionCore/BundleResources/JSON
   - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
     url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
   - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
     url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
-notes: "Removing a listing here likely clears it from PeopleFinders as well."
+notes: "Removed through PeopleFinders, whose one opt-out covers this site (DuckDuckGo's broker recipes route it there too). Its own form is at the opt-out URL if a person wants to file it by hand."

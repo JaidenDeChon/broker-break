@@ -1,0 +1,22 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: truepeoplesearch-com
+name: "TruePeopleSearch"
+domain: truepeoplesearch.com
+category: people_search
+tier: 1
+parent: peoplefinders
+search:
+  url: "https://www.truepeoplesearch.com/results?name={full_name}&citystatezip={city},{state}"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: parent
+  honors: privacy_law_states
+recheck_days: 30
+turnaround_days: 3
+sources:
+  - title: "DuckDuckGo Personal Information Removal broker recipe for TruePeopleSearch, Dec 9 2026"
+    url: https://github.com/duckduckgo/apple-browsers/blob/main/SharedPackages/DataBrokerProtectionCore/Sources/DataBrokerProtectionCore/BundleResources/JSON/truepeoplesearch.com.json
+  - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
+    url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
+notes: "Removed through PeopleFinders, whose one opt-out covers this site (DuckDuckGo's broker recipes route it there too). Not the same site as truepeoplesearch.net. BADBOOL (Dec 5 2026) dropped it because it wasn't removing addresses for people in states without a privacy law, which includes Arizona; expect the opt-out to be refused for them."

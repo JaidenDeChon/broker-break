@@ -111,6 +111,26 @@ describe("confirmation links", () => {
     ).toEqual([]);
   });
 
+  test("a link that opens a second form hands the confirm job that form's fields, and nothing more", async () => {
+    writeFileSync(
+      join(catalogDir, "confirmco.yaml"),
+      SPOKEO.replace("needs: [listing_url, optout_email]", "needs: [listing_url, name, optout_email]").replace(
+        "needs_email_confirm: true",
+        "needs_email_confirm: true\n  confirm_form: true",
+      ),
+    );
+    awaiting();
+    await checkMail(ctx, hours(2), async () => [email()]);
+    const job = nextJob(ctx, { kind: "confirm" }, hours(2)).job as ConfirmJob;
+    expect(job.fields).toEqual({ name: "Jane Q Doe", optout_email: "jane.optout@example.com" });
+  });
+
+  test("a plain confirmation link comes without fields", async () => {
+    awaiting();
+    await checkMail(ctx, hours(2), async () => [email()]);
+    expect((nextJob(ctx, { kind: "confirm" }, hours(2)).job as ConfirmJob).fields).toBeUndefined();
+  });
+
   test("a link from the opt-out inbox becomes a confirm job; confirmed schedules the recheck", async () => {
     const { listingId } = awaiting();
     expect(listTasks(ctx)).toHaveLength(0); // a mailbox is set, so no task yet
