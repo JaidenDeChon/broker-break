@@ -11,6 +11,7 @@ export function launchBrowser(): Promise<Browser> {
   return chromium.launch(executablePath ? { executablePath } : {});
 }
 export * from "./camoufox";
+export * from "./engine";
 export * from "./live";
 export * from "./mcp";
 export * from "./person";

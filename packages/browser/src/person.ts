@@ -12,12 +12,11 @@ import {
 import { PdError } from "@broker-break/core/errors";
 import { type BrowserContext, chromium } from "patchright-core";
 import { firefox } from "playwright-core-camoufox";
-import { CAMOUFOX_SCREEN, camoufoxLaunch } from "./camoufox";
-import { freePort, LIVE_BRIDGE, liveToken, registerLive, startVirtualScreen } from "./live";
-import { browserLaunch } from "./mcp";
+import { prepareBrowser } from "./engine";
+import { LIVE_BRIDGE, registerLive } from "./live";
 
 const bridge = require(LIVE_BRIDGE) as {
-  attach: (page: unknown, opts: { port: number; token: string }) => void;
+  attach: (page: unknown, opts: { file: string; token: string }) => void;
 };
 
 /**
@@ -68,42 +67,36 @@ export async function openPersonBrowser(opts: {
     undo.push(() => rmSync(scratch, { recursive: true, force: true }));
     prepareProfile(profile, engine);
     undo.push(() => pruneProfile(profile, engine));
-    const launch = browserLaunch({
-      platform: process.platform,
-      display: Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY),
-      xvfb: Bun.which("Xvfb"),
-      cacheDir: join(scratch, "cache"),
+    const { screen, launchOptions } = await prepareBrowser({
+      engine,
+      dataDir: opts.dataDir,
+      profile,
+      scratch,
       executablePath: process.env.PLAYWRIGHT_CHROMIUM,
     });
-    const screen = launch.virtualScreen
-      ? await startVirtualScreen(engine === "camoufox" ? CAMOUFOX_SCREEN : undefined)
-      : null;
     if (screen) undo.push(() => screen.stop());
-    const env = { ...process.env, ...(screen ? { DISPLAY: screen.display } : {}) } as Record<string, string>;
     // Both Playwright builds take the same calls; only the browser differs.
     const context: BrowserContext =
       engine === "camoufox"
         ? ((await firefox.launchPersistentContext(profile, {
-            ...(await camoufoxLaunch({
-              dataDir: opts.dataDir,
-              profile,
-              headless: launch.launchOptions.headless,
-              cacheDir: join(scratch, "cache"),
-              env,
-            })),
+            ...launchOptions,
             viewport: null,
           })) as unknown as BrowserContext)
-        : await chromium.launchPersistentContext(profile, { ...launch.launchOptions, viewport: null, env });
+        : await chromium.launchPersistentContext(profile, { ...launchOptions, viewport: null });
     undo.push(() => context.close());
     const page = context.pages()[0] ?? (await context.newPage());
     await page.waitForFunction("window.outerWidth > 0", null, { timeout: 5000 }).catch(() => {});
     const id = `person-${Date.now().toString(36)}`;
-    const live = { port: await freePort(), token: liveToken() };
+    const live = registerLive(liveBrowsersDir(opts.dataDir), {
+      id,
+      kind: "person",
+      site: opts.site,
+      task: opts.task,
+      engine,
+    });
+    undo.push(live.unregister);
     for (const p of context.pages()) bridge.attach(p, live);
     context.on("page", (p) => bridge.attach(p, live));
-    undo.push(
-      registerLive(liveBrowsersDir(opts.dataDir), { id, kind: "person", site: opts.site, task: opts.task, ...live }),
-    );
     page.goto(opts.url).catch(() => {});
     return { id, close };
   } catch (e) {

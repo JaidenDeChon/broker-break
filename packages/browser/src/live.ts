@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { join } from "node:path";
-import { processAlive, thisProcess } from "@broker-break/core/browser-profile";
+import { type BrowserEngine, processAlive, thisProcess } from "@broker-break/core/browser-profile";
 import { SCREEN } from "./mcp";
 
 /**
@@ -29,17 +28,24 @@ export interface LiveBrowser {
   task?: string;
   /** Opens its bridge (live-bridge.cjs). */
   token: string;
+  /** chromium or camoufox. */
+  engine: BrowserEngine;
 }
 
 const ID = /^[a-z0-9-]{1,40}$/;
 
-/** Registers a browser; returns the function that removes it. */
-export function registerLive(dir: string, b: Omit<LiveBrowser, "owner" | "startedAt">): () => void {
+/**
+ * Registers a browser, with a new token for its bridge and no port yet (the
+ * bridge writes its port in when it listens). Returns the entry's file, the
+ * token, and the function that removes the entry.
+ */
+export function registerLive(dir: string, b: Omit<LiveBrowser, "owner" | "startedAt" | "port" | "token">) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, `${b.id}.json`);
-  const entry: LiveBrowser = { ...b, owner: thisProcess(), startedAt: new Date().toISOString() };
+  const token = Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
+  const entry: LiveBrowser = { ...b, port: 0, token, owner: thisProcess(), startedAt: new Date().toISOString() };
   writeFileSync(file, JSON.stringify(entry), { mode: 0o600 });
-  return () => rmSync(file, { force: true });
+  return { file, token, unregister: () => rmSync(file, { force: true }) };
 }
 
 /** The browsers open now; files left by processes that are gone are removed. */
@@ -60,18 +66,6 @@ export function listLive(dir: string): LiveBrowser[] {
 }
 
 export const findLive = (dir: string, id: string) => (ID.test(id) ? listLive(dir).find((b) => b.id === id) : undefined);
-
-/** A free port on this machine for DevTools. */
-export function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const s = createServer();
-    s.once("error", reject);
-    s.listen(0, "127.0.0.1", () => {
-      const { port } = s.address() as { port: number };
-      s.close(() => resolve(port));
-    });
-  });
-}
 
 /** Starts Xvfb on a free display and waits until it takes connections. */
 export async function startVirtualScreen(size: { width: number; height: number } = SCREEN) {
@@ -113,9 +107,6 @@ export const KEYS = ["Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDow
 /** The bridge beside a live browser (live-bridge.cjs), loaded into the MCP server and person.ts. */
 export const LIVE_BRIDGE = join(import.meta.dir, "live-bridge.cjs");
 
-/** A new secret for a browser's bridge: only its entry in the data folder holds it. */
-export const liveToken = () => Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
-
 /**
  * Connects to a live browser's bridge: streams the screen of its newest tab
  * to `onFrame` and returns how to send input, and to stop. `onClose` fires
@@ -127,9 +118,12 @@ export async function watchLive(
   onPage: (p: { url: string; title: string }) => void,
   onClose: () => void = () => {},
 ) {
+  // No port yet: the browser hasn't opened a tab. The dashboard tries again.
+  if (!b.port) throw new Error("The browser has no page open.");
   const base = `http://127.0.0.1:${b.port}`;
   const headers = { authorization: `Bearer ${b.token}` };
   const stop = new AbortController();
+  let stopped = false;
   const res = await fetch(`${base}/watch`, { headers, signal: stop.signal });
   if (!res.ok || !res.body) throw new Error("Couldn't connect to the browser.");
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -146,15 +140,16 @@ export async function watchLive(
           buffered = buffered.slice(end + 1);
           if (m.type === "frame") onFrame({ data: m.data, width: m.width, height: m.height });
           else if (m.type === "page") onPage({ url: String(m.url), title: String(m.title ?? "") });
+          else if (m.type === "idle") stop.abort();
           end = buffered.indexOf("\n");
         }
       }
     } catch {
       // Stopped, or the browser went away.
     }
-    // The browser closed (the agent's closes when idle and reopens on its next
-    // step): the dashboard reconnects to whatever is open then.
-    if (!stop.signal.aborted) onClose();
+    // The browser closed, or its last tab did (the agent's closes when idle and
+    // reopens on its next step): the dashboard reconnects to whatever is open then.
+    if (!stopped) onClose();
   })();
   // One at a time, so typed text and the Enter after it arrive in order.
   let sending = Promise.resolve();
@@ -168,6 +163,7 @@ export async function watchLive(
         );
     },
     stop() {
+      stopped = true;
       stop.abort();
     },
   };

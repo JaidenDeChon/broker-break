@@ -5,17 +5,22 @@
 // Playwright, so it works the same for Chromium and Camoufox (Firefox) and
 // the browser needs no DevTools port.
 //
-// It listens on 127.0.0.1 only, on the port in PD_LIVE_PORT, and answers only
-// requests that carry PD_LIVE_TOKEN, which only the registered entry in the
-// data folder holds.
+// It listens on 127.0.0.1 only, on a port the system picks, which it writes
+// into the browser's entry in the data folder (PD_LIVE_FILE), and answers only
+// requests that carry PD_LIVE_TOKEN, which only that entry holds. When it
+// can't listen, there's no live view, and the browser carries on.
 //
 // GET /watch: newline-separated JSON, one message per line: {type:"frame",
 // data, width, height} (a JPEG, base64; width and height are the page's in
-// CSS pixels), {type:"page", url, title}. Ends when the browser closes.
+// CSS pixels), {type:"page", url, title}, {type:"idle"} when no tab is open,
+// after which it ends. Ends too when the browser closes.
 // POST /input: one LiveInput (live.ts), x and y as fractions of the picture.
 "use strict";
+const { readFileSync, writeFileSync } = require("node:fs");
 const http = require("node:http");
+const { timingSafeEqual } = require("node:crypto");
 
+// The same as KEYS in live.ts.
 const KEYS = new Set(["Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 /** The picture's largest size; the screen is 1366×768. */
 const FRAME = { width: 1280, height: 720 };
@@ -23,7 +28,7 @@ const FRAME = { width: 1280, height: 720 };
 /** One bridge per process: the MCP server's browser, or the person's. */
 let bridge = null;
 
-function start(port, token) {
+function start(file, token) {
   const b = { pages: [], current: null, casting: null, clients: new Set(), frame: null, page: null, server: null };
   const send = (msg) => {
     const line = `${JSON.stringify(msg)}\n`;
@@ -31,7 +36,9 @@ function start(port, token) {
   };
   b.send = send;
   b.server = http.createServer((req, res) => {
-    if (req.headers.authorization !== `Bearer ${token}`) {
+    const given = Buffer.from(String(req.headers.authorization ?? ""));
+    const wanted = Buffer.from(`Bearer ${token}`);
+    if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) {
       res.writeHead(403).end();
       return;
     }
@@ -67,7 +74,19 @@ function start(port, token) {
     }
     res.writeHead(404).end();
   });
-  b.server.listen(port, "127.0.0.1");
+  b.server.on("error", (e) => {
+    console.error(`live view: ${e.message}`);
+    close(b);
+  });
+  b.server.listen(0, "127.0.0.1", () => {
+    try {
+      const entry = JSON.parse(readFileSync(file, "utf8"));
+      writeFileSync(file, JSON.stringify({ ...entry, port: b.server.address().port }), { mode: 0o600 });
+    } catch (e) {
+      console.error(`live view: ${e.message}`);
+      close(b);
+    }
+  });
   // Nothing here keeps the browser's process alive.
   b.server.unref();
   return b;
@@ -76,7 +95,7 @@ function start(port, token) {
 function close(b) {
   for (const res of b.clients) res.end();
   b.clients.clear();
-  b.server.close();
+  if (b.server.listening) b.server.close();
   if (bridge === b) bridge = null;
 }
 
@@ -95,13 +114,20 @@ function tell(b, page) {
   );
 }
 
-/** Streams the newest open tab: the one the agent or person opened last. */
+/** Streams the tab used last: the newest one, or the last to load a page. */
 async function follow(b) {
   const page = b.pages[b.pages.length - 1] ?? null;
   if (page === b.current) return;
   const was = b.current;
   b.current = page;
   b.frame = null;
+  if (!page) {
+    // Nothing to show: viewers reconnect, and find the next tab when one opens.
+    b.page = null;
+    b.send({ type: "idle" });
+    for (const res of b.clients) res.end();
+    b.clients.clear();
+  }
   if (was && !was.isClosed()) await was.screencast.stop().catch(() => {});
   if (!page || b.current !== page) return;
   tell(b, page);
@@ -137,14 +163,20 @@ async function apply(b, i) {
 /** Adds a tab to the live view; starts the bridge with the first one. */
 function attach(page, opts) {
   if (!bridge) {
-    bridge = start(opts.port, opts.token);
+    bridge = start(opts.file, opts.token);
     const b = bridge;
     page.context().on("close", () => close(b));
   }
   const b = bridge;
   b.pages.push(page);
   page.on("framenavigated", (frame) => {
-    if (frame === page.mainFrame()) tell(b, page);
+    if (frame !== page.mainFrame()) return;
+    if (b.current === page) tell(b, page);
+    else {
+      // The agent went back to an older tab: show that one.
+      b.pages = [...b.pages.filter((p) => p !== page), page];
+      void follow(b);
+    }
   });
   page.on("close", () => {
     b.pages = b.pages.filter((p) => p !== page);
@@ -157,7 +189,7 @@ module.exports = { attach };
 
 // The MCP server's initPage: every tab the agent opens.
 module.exports.default = async ({ page }) => {
-  const port = Number(process.env.PD_LIVE_PORT);
+  const file = process.env.PD_LIVE_FILE;
   const token = process.env.PD_LIVE_TOKEN;
-  if (port && token) attach(page, { port, token });
+  if (file && token) attach(page, { file, token });
 };

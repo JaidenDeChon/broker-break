@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  agentEngine,
   type CamoufoxProgress,
   camoufoxExecutable,
   camoufoxRelease,
@@ -639,8 +640,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // Camoufox's download: one at a time, and it takes minutes, so the screen asks how it's going.
   let camoufoxJob: { state: "working" | "failed"; progress?: CamoufoxProgress; message?: string } | null = null;
   const camoufoxReady = () => camoufoxExecutable(ctx.paths.dataDir) !== null;
-  /** The browser runs use: the chosen one, if it's there. */
-  const agentBrowserEngine = () => (getBrowserEngine(ctx) === "camoufox" && camoufoxReady() ? "camoufox" : "chromium");
+  const agentBrowserEngine = () => agentEngine(ctx.paths.dataDir);
   api.get("/browser", (c) => {
     const release = camoufoxRelease();
     return c.json({
@@ -671,7 +671,14 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
         if (camoufoxJob === job) camoufoxJob = null;
       },
       (e: Error) => {
-        if (camoufoxJob === job) camoufoxJob = { state: "failed", message: e.message };
+        if (!(e instanceof PdError)) console.error(e);
+        const message =
+          e instanceof PdError
+            ? e.message
+            : (e as NodeJS.ErrnoException).code === "ENOSPC"
+              ? "There isn't enough free space. Camoufox needs about 2 GB while it installs."
+              : "Camoufox couldn't be installed. Try again.";
+        if (camoufoxJob === job) camoufoxJob = { state: "failed", message };
       },
     );
     return c.json({ job }, 202);
@@ -679,7 +686,11 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.delete("/browser/camoufox", (c) => {
     requirePerson(ctx.actor, "remove Camoufox");
     if (camoufoxJob?.state === "working") throw new PdError("busy", "Wait for the download to finish.");
-    if (profileInUse(browserProfileDir(ctx.paths.dataDir, "camoufox"))) {
+    // A run that found the profile taken runs on a throwaway one, so ask the open browsers too.
+    if (
+      profileInUse(browserProfileDir(ctx.paths.dataDir, "camoufox")) ||
+      listLive(liveDir).some((b) => b.engine === "camoufox")
+    ) {
       throw new PdError("browser_busy", "Camoufox is open now. Try again when the run finishes.");
     }
     if (getBrowserEngine(ctx) === "camoufox") setBrowserEngine(ctx, "chromium", true);

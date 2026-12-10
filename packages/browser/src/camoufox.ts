@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -44,6 +45,23 @@ const ARCHES: Partial<Record<string, string>> = { x64: "x86_64", arm64: "arm64" 
 export const CAMOUFOX_SCREEN = { width: 1920, height: 1080 };
 const FINGERPRINT_SCREEN = { minWidth: 1280, maxWidth: 1920, minHeight: 720, maxHeight: 1080 };
 
+/**
+ * The pinned build's checksums, worked out from the downloads when it was
+ * pinned, so a download is checked against what was tested, not only against
+ * what the same server says. A new pin without its sums here falls back to
+ * GitHub's own record of them.
+ */
+const SHA256: Record<string, string> = {
+  "camoufox-152.0.4-beta.30-lin.x86_64.zip": "5720d45b894ce1770543de024c6f10d514b38be560fa2dc3226b3d8586caf672",
+  "camoufox-152.0.4-beta.30-lin.arm64.zip": "60447260af8bebdb0ec3f2aa72f687b879e5598367303de2e3fdbc7a5be8c124",
+  "camoufox-152.0.4-beta.30-mac.arm64.zip": "3b43e766574f286a6a63296cf58b660b7a3120952086c869b4df4c9a71604bc3",
+  "camoufox-152.0.4-beta.30-mac.x86_64.zip": "f12f90a3650478e670064a2f071c13b998fdd1125f79dc9f6cad5a9b9395b4bc",
+  "camoufox-152.0.4-beta.30-win.x86_64.zip": "ea52a02fb1cfb1813ef6a326bea03fb2b650c9774143d953a94a27bfc8f10072",
+};
+
+/** How long the download may go without a byte before it's given up. */
+const STALL_MS = 60_000;
+
 /** The build to install and its download, for this computer; null where Camoufox has none. */
 export function camoufoxRelease() {
   const pin = loadPin();
@@ -77,7 +95,7 @@ export function camoufoxExecutable(dataDir: string): string | null {
 
 export type CamoufoxProgress = { phase: "downloading" | "checking" | "unpacking"; done: number; total: number };
 
-/** The download's checksum, from GitHub's release record; null when GitHub doesn't answer. */
+/** The download's checksum, from GitHub's release record; null when GitHub doesn't answer. For a new pin. */
 async function publishedSha256(r: NonNullable<ReturnType<typeof camoufoxRelease>>): Promise<string | null> {
   try {
     const res = await fetch(`https://api.github.com/repos/${r.pin.repo}/releases/tags/${r.pin.tag}`, {
@@ -99,24 +117,37 @@ async function sha256(file: string) {
   return hash.digest("hex");
 }
 
+const COULDNT = "Couldn't download Camoufox. Check that this computer is online, then try again.";
+
 /**
  * Downloads and unpacks Camoufox into the data folder, telling `progress` how
- * it's going. Checked against the checksum GitHub publishes for it, when
- * GitHub gives one. Safe to call again: a finished install is kept.
+ * it's going, and removes any other version. Checked against its checksum.
+ * One at a time (the caller sees to it). Safe to call again: a finished
+ * install is kept.
  */
 export async function installCamoufox(dataDir: string, progress: (p: CamoufoxProgress) => void = () => {}) {
   const p = installPath(dataDir);
   if (!p) throw new PdError("camoufox_unsupported", "Camoufox has no version for this computer.");
   if (camoufoxExecutable(dataDir)) return;
   const root = camoufoxDir(dataDir);
-  mkdirSync(join(root, "browsers"), { recursive: true, mode: 0o755 });
-  const work = mkdtempSync(join(root, "browsers", ".staging-"));
+  const browsers = join(root, "browsers");
+  mkdirSync(browsers, { recursive: true, mode: 0o755 });
+  // Left by a download that was cut off.
+  for (const name of readdirSync(browsers)) {
+    if (name.startsWith(".staging-")) rmSync(join(browsers, name), { recursive: true, force: true });
+  }
+  const work = mkdtempSync(join(browsers, ".staging-"));
   try {
     const zip = join(work, p.release.file);
-    const expected = await publishedSha256(p.release);
-    const res = await fetch(p.release.url);
-    if (!res.ok || !res.body) {
-      throw new PdError("camoufox_download", `Couldn't download Camoufox (GitHub answered ${res.status}).`);
+    const expected = SHA256[p.release.file] ?? (await publishedSha256(p.release));
+    if (!expected) throw new PdError("camoufox_download", COULDNT);
+    // Given up when no byte arrives for a while, so a stalled download doesn't hang forever.
+    const stalled = new AbortController();
+    let timer = setTimeout(() => stalled.abort(), STALL_MS);
+    const res = await fetch(p.release.url, { signal: stalled.signal }).catch(() => null);
+    if (!res?.ok || !res.body) {
+      clearTimeout(timer);
+      throw new PdError("camoufox_download", COULDNT);
     }
     const total = Number(res.headers.get("content-length")) || 0;
     let done = 0;
@@ -126,6 +157,8 @@ export async function installCamoufox(dataDir: string, progress: (p: CamoufoxPro
       .pipeThrough(
         new TransformStream<Uint8Array, Uint8Array>({
           transform(chunk, c) {
+            clearTimeout(timer);
+            timer = setTimeout(() => stalled.abort(), STALL_MS);
             done += chunk.byteLength;
             if (done - told > 4_000_000) {
               told = done;
@@ -135,16 +168,21 @@ export async function installCamoufox(dataDir: string, progress: (p: CamoufoxPro
           },
         }),
       )
-      .pipeTo(Writable.toWeb(out));
+      .pipeTo(Writable.toWeb(out))
+      .catch(() => {
+        throw new PdError("camoufox_download", COULDNT);
+      })
+      .finally(() => clearTimeout(timer));
     progress({ phase: "checking", done, total });
-    if (expected && (await sha256(zip)) !== expected) {
+    if ((await sha256(zip)) !== expected) {
       throw new PdError("camoufox_download", "The download didn't match its checksum. Try again.");
     }
     const unpacked = join(work, "camoufox");
     const archive = new AdmZip(zip);
     const entries = archive.getEntries();
     for (const [n, entry] of entries.entries()) {
-      archive.extractEntryTo(entry, unpacked, true, true);
+      // A folder's entry would unpack everything under it again.
+      if (!entry.isDirectory) archive.extractEntryTo(entry, unpacked, true, true);
       if (n % 200 === 0) {
         progress({ phase: "unpacking", done: n, total: entries.length });
         // Lets the dashboard answer between batches.
@@ -167,6 +205,14 @@ export async function installCamoufox(dataDir: string, progress: (p: CamoufoxPro
     rmSync(p.dir, { recursive: true, force: true });
     mkdirSync(join(p.dir, ".."), { recursive: true });
     renameSync(unpacked, p.dir);
+    // Older versions, left from before an update.
+    for (const repo of readdirSync(browsers, { withFileTypes: true })) {
+      if (!repo.isDirectory() || repo.name.startsWith(".")) continue;
+      for (const v of readdirSync(join(browsers, repo.name))) {
+        const dir = join(browsers, repo.name, v);
+        if (dir !== p.dir) rmSync(dir, { recursive: true, force: true });
+      }
+    }
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
