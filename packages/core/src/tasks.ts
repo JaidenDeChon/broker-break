@@ -2,6 +2,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { audit, requirePerson } from "./audit";
 import { blockedBy, blockLadder, publicCaptcha } from "./captcha";
 import { requestDraftTx } from "./catalog/manage";
+import { resumeAfterNotice } from "./connection-block";
 import type { Context } from "./context";
 import { listing, type TaskKind, task } from "./db/schema";
 import { answerDraft } from "./drafts";
@@ -165,7 +166,8 @@ export function completeTask(
         setListingStatus(tx, t.listingId, "submitted", stamp);
         setListingStatus(tx, t.listingId, "removed", stamp);
       }
-    } else if (t.requestId && decision === "done") markSent(tx, t.requestId, now);
+    } else if (t.kind === "notice") resumeAfterNotice(ctx, tx, t.id, stamp);
+    else if (t.requestId && decision === "done") markSent(tx, t.requestId, now);
     else if (t.requestId && decision === "skip") markSkippedByPerson(tx, t.requestId, now);
     tx.update(task).set({ doneAt: stamp, decision }).where(eq(task.id, id)).run();
   });

@@ -1,6 +1,7 @@
 import { eq, gt } from "drizzle-orm";
 import { captchaPolicy } from "./captcha";
 import { syncCatalogIfChanged } from "./catalog/sync";
+import { connectionPause, markTested } from "./connection-block";
 import type { Context } from "./context";
 import { emailConfirmation, removalRequest, scan } from "./db/schema";
 import type { DraftReport } from "./drafts";
@@ -135,7 +136,11 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     personId: p.id,
     reason: "no legal name recorded; add one with --legal-name",
   }));
-  const wants = (k: JobKind) => !opts.kind || opts.kind === k;
+  // Sites keep blocking this connection's address: one test job an hour, on a
+  // broker site (only those reports can end the pause), until one lets an agent in.
+  const paused = connectionPause(ctx.db, now);
+  const onSite = (k: JobKind) => !paused || k === "optout" || k === "scan" || k === "recheck";
+  const wants = (k: JobKind) => (!opts.kind || opts.kind === k) && onSite(k);
   const restingSet = opts.pace ? restingSites(ctx, now) : null;
   let rested = false;
   const fresh = (c: { broker: { slug: string } }) => {
@@ -144,12 +149,22 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     return !waits;
   };
   // With a job goes the household's CAPTCHA policy (AGENTS.md rule 3).
-  const issued = (job: Job) => ({ job, captcha: captchaPolicy(ctx), ...extras() });
+  const issued = (job: Job) => {
+    if (paused) markTested(ctx.db, now.toISOString());
+    return { job, captcha: captchaPolicy(ctx), ...extras() };
+  };
   const extras = () => ({
     ...(skipped.length ? { skipped } : {}),
     ...(synced ? { catalogSynced: true } : {}),
   });
 
+  if (paused && !paused.test) {
+    return {
+      job: null,
+      reason: `Several sites in a row blocked this internet connection, so agents are paused until ${paused.nextTestAt}, when one site is tried as a test. The household has been told.`,
+      ...extras(),
+    };
+  }
   if (wants("optout")) {
     const o = dueOptOuts(ctx, opts, now, true);
     skipped.push(...o.skipped);
