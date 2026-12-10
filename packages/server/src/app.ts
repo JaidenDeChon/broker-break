@@ -1,6 +1,16 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { findLive, KEYS, type LiveInput, listLive, openPersonBrowser, watchLive } from "@broker-break/browser";
+import {
+  findHostChrome,
+  findLive,
+  HOST_CHROME_PORT,
+  KEYS,
+  type LiveBrowser,
+  type LiveInput,
+  listLive,
+  openPersonBrowser,
+  watchLive,
+} from "@broker-break/browser";
 import {
   AGENT_PROVIDERS,
   type AgentProviderId,
@@ -554,6 +564,10 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   /* The agent browser's saved profile -------------------------------------- */
 
   api.get("/browser-profile", (c) => c.json(describeBrowserProfile(ctx)));
+  api.get("/browser/host", async (c) => {
+    const chrome = await findHostChrome();
+    return c.json(chrome ? { open: true, browser: chrome.browser } : { open: false, port: HOST_CHROME_PORT });
+  });
 
   /* The agent's browser, live -------------------------------------------- */
 
@@ -578,7 +592,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // goes in first, so viewers arriving together share one connection.
   type Watcher = { live: Awaited<ReturnType<typeof watchLive>>; send: Set<(e: string, d: string) => void> };
   const watchers = new Map<string, Promise<Watcher | null>>();
-  const watcher = (b: { id: string; port: number }) => {
+  const watcher = (b: LiveBrowser) => {
     let w = watchers.get(b.id);
     if (w) return w;
     const send = new Set<(e: string, d: string) => void>();
@@ -586,7 +600,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
       for (const s of send) s(e, d);
     };
     w = watchLive(
-      b.port,
+      b,
       (f) => tell("frame", JSON.stringify(f)),
       (p) => tell("page", JSON.stringify({ url: p.url })),
       () => {
@@ -611,7 +625,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
 
   api.get("/live", (c) => {
     requirePerson(ctx.actor, "see the agent's browser");
-    return c.json(listLive(liveDir).map(({ owner: _o, port: _p, ...b }) => b));
+    return c.json(listLive(liveDir).map(({ owner: _o, port: _p, host: _h, target: _t, ...b }) => b));
   });
   api.post("/live/open", async (c) => {
     const { task: taskId } = await body(c, LiveOpenBody);

@@ -10,6 +10,7 @@ import {
 } from "@broker-break/core/browser-profile";
 import { PdError } from "@broker-break/core/errors";
 import { type BrowserContext, chromium } from "playwright";
+import { findHostChrome, openHostTab } from "./host";
 import { freePort, registerLive, startVirtualScreen } from "./live";
 import { browserLaunch } from "./mcp";
 
@@ -17,9 +18,36 @@ import { browserLaunch } from "./mcp";
  * The agent's browser, opened for a person from the dashboard: same Chromium,
  * same saved profile, shown in the live pane. A person passes a site's bot
  * check here once, and the cookie it leaves lets the agent in on later runs.
- * Only one at a time, and not while a run has the profile.
+ * Only one at a time, and not while a run has the profile. With Chrome open
+ * on the person's computer (host.ts), a tab there instead.
  */
 export async function openPersonBrowser(opts: { dataDir: string; url: string; site: string; task: string }) {
+  // Chrome on the person's computer: the page opens there, in its own profile,
+  // where a check they pass leaves its cookie for the agent's next run.
+  const chrome = await findHostChrome();
+  if (chrome) {
+    const tab = await openHostTab(chrome, opts.url);
+    const id = `person-${Date.now().toString(36)}`;
+    const unregister = registerLive(liveBrowsersDir(opts.dataDir), {
+      id,
+      host: chrome.host,
+      port: chrome.port,
+      target: tab.target,
+      kind: "person",
+      site: opts.site,
+      task: opts.task,
+    });
+    let closed = false;
+    return {
+      id,
+      close: async () => {
+        if (closed) return;
+        closed = true;
+        unregister();
+        await tab.close();
+      },
+    };
+  }
   const profile = browserProfileDir(opts.dataDir);
   const release = lockProfile(profile);
   if (!release) {

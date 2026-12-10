@@ -35,6 +35,7 @@ export function CaptchaSettings() {
       </p>
       {tries ? <SettingRow s={tries} /> : null}
       <LocalModel info={info.data} />
+      <HostChrome />
       <SavedProfile />
     </div>
   );
@@ -177,6 +178,35 @@ function SavedProfile() {
         <Loading error={info.error} />
       )}
       <FormError error={forget.error} />
+    </section>
+  );
+}
+
+type HostChromeInfo = { open: true; browser: string } | { open: false; port: number };
+
+function HostChrome() {
+  const uid = useId();
+  const info = useApi<HostChromeInfo>("/browser/host", { refetchInterval: 10_000 });
+  return (
+    <section aria-labelledby={`${uid}-h`} className="flex flex-col gap-3">
+      <h3 id={`${uid}-h`} className="font-medium">
+        Chrome on this computer
+      </h3>
+      <p className="text-sm text-muted-foreground">
+        Some sites block the browser inside the app on sight, because to them it looks like a Linux server. Run{" "}
+        <code>scripts/host-chrome.sh</code> (or <code>host-chrome.ps1</code> on Windows) from the Broker Break folder
+        and leave the window open: agent runs browse in it instead, so sites see your computer. It has its own profile,
+        separate from your everyday Chrome. When a card asks you to pass a check, the page opens there too.
+      </p>
+      {info.data ? (
+        <p className="text-sm" role="status">
+          {info.data.open
+            ? `Open (${info.data.browser}). Agent runs use it.`
+            : "Not open. Agent runs use the browser inside the app."}
+        </p>
+      ) : (
+        <Loading error={info.error} />
+      )}
     </section>
   );
 }

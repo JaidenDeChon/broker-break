@@ -42,6 +42,8 @@ services:
       PD_AGENT_MODEL: ${PD_AGENT_MODEL:-}
       PD_PHONE_HOST: ${PD_PHONE_HOST:-}
       PD_PHONE_PORT: ${PD_PHONE_PORT:-4322}
+      # Chrome on this computer for agents to browse with (scripts/host-chrome.sh).
+      PD_HOST_CHROME_PORT: ${PD_HOST_CHROME_PORT:-9339}
     # Lets the container reach Ollama on this computer on Linux too.
     extra_hosts:
       - "host.docker.internal:host-gateway"
