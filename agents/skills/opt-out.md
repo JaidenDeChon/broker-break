@@ -1,6 +1,6 @@
 # Opt-out playbook
 
-An opt-out job asks a broker to remove one listing, or, for brokers nobody can search (marketing data), to suppress one person's records. Read [AGENTS.md](../../AGENTS.md) first; its rules apply here.
+An opt-out job asks a broker to remove one listing, or to suppress one person's records: for brokers nobody can search (marketing data), and for a parent company whose one opt-out covers its brand sites (like PeopleFinders for FastPeopleSearch and TruePeopleSearch). A job with no `listingId` is the second kind; its form finds the person's records itself from `fields`. Read [AGENTS.md](../../AGENTS.md) first; its rules apply here.
 
 ## 1. Get a job
 

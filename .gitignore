@@ -7,3 +7,4 @@ secrets/*
 .DS_Store
 packages/web/dist
 .env
+.version

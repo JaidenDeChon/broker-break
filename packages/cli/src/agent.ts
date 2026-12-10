@@ -32,6 +32,7 @@ import {
   queueHumanSteps,
   RunLog,
   type RunOutcome,
+  requestHostAgentRun,
   resolvePaths,
   resolveSetting,
   startAgentRun,
@@ -372,7 +373,17 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
   const due = countDue(ctx);
   if (due === 0) return { ran: false, reason: "Nothing is due.", due, ...(mail ? { mail } : {}) };
   if (resolveSetting(ctx, "agent.on_host")) {
-    return { ran: false, reason: "The agent runs on your computer (agent.on_host), not in the container.", due };
+    // The helper on the computer runs scripts/host-agent.sh, which asks pd for this same work.
+    if (opts.dryRun) return { ran: false, reason: "The agent runs on your computer, through the helper.", due };
+    const job = requestHostAgentRun(ctx);
+    return job
+      ? { ran: false, reason: "Asked the helper on your computer to run Claude Code.", due, helperJob: job.id }
+      : {
+          ran: false,
+          reason:
+            "The agent runs on your computer, but the helper there isn't running or is busy. It's asked again next hour.",
+          due,
+        };
   }
   const cfg = getAgentConfig(ctx);
   const engine = agentProvider(cfg.provider).engine;

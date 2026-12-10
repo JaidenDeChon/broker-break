@@ -14,10 +14,11 @@ search:
   match_hints: [age, city, relatives]
   requires_account: false
 opt_out:
-  method: form # form | email | mail | phone | drop | account
+  method: form # form | email | mail | phone | drop | account | parent (the parent's opt-out removes it; needs `parent`)
   url: https://examplebroker.com/optout
   needs: [listing_url, optout_email] # only these are handed to the agent
   needs_email_confirm: true
+  confirm_form: false # the emailed link opens a second form that finishes the opt-out
   needs_id: false
   one_per_email: false
   captcha: false

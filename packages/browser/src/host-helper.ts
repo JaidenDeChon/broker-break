@@ -9,8 +9,8 @@ import { HOST_CHROME_PORT } from "./host";
  * helper again on a Mac offers to stop that.
  */
 
-export type HelperOs = "mac" | "windows";
-export const HELPER_OS: readonly HelperOs[] = ["mac", "windows"];
+export type BrowserHelperOs = "mac" | "windows";
+export const BROWSER_HELPER_OS: readonly BrowserHelperOs[] = ["mac", "windows"];
 
 const LABEL = "org.brokerbreak.chrome";
 const APP = "Broker Break Chrome";
@@ -127,7 +127,7 @@ function windowsLauncher(port: number) {
 }
 
 /** The download for one OS: its file name, type and bytes. */
-export function hostHelper(os: HelperOs, port = HOST_CHROME_PORT) {
+export function hostHelper(os: BrowserHelperOs, port = HOST_CHROME_PORT) {
   if (os === "windows") {
     return {
       name: "Broker Break Chrome.bat",

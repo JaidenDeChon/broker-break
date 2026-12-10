@@ -18,13 +18,14 @@ pd --actor <your-agent-name> next --kind confirm
 }
 ```
 
-The link comes from an email signed by the broker's own domain and points at that domain; anything else is dropped before you see it. If the page sends you to a different site, stop and report `error`. Never type personal details here, even if the page asks.
+The link comes from an email signed by the broker's own domain and points at that domain; anything else is dropped before you see it. If the page sends you to a different site, stop and report `error`. Never type personal details here unless the job has `fields`, and then only those.
 
 ## 2. Open the link
 
 1. Open `link`.
-2. If the page asks you to press a button to finish ("Confirm removal", "Yes, remove"), press it. Don't fill in anything else: you have no `fields` here.
-3. Take a screenshot of the result if you like; it isn't required.
+2. If the page asks you to press a button to finish ("Confirm removal", "Yes, remove"), press it.
+3. Some sites (`fields` in the job, like PeopleFinders) open a second form behind the link: a record suppression form that asks for a birth year, street address, city and state, then lists records to tick. Fill only what it requires from `fields`, tick only the records that match the person (rule 7: leave a record you're unsure about), and submit. A record list that matches nobody, or a field you don't have, is `blocked` (the person finishes it). Without `fields`, don't fill anything in.
+4. Take a screenshot of the result if you like; it isn't required.
 
 ## 3. Report
 

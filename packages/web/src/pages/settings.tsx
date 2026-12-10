@@ -1,9 +1,11 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { BookOpen, Download, LogOut, Wand2 } from "lucide-react";
+import { BookOpen, LogOut, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { AgentSetup } from "../components/agent-setup";
+import { Backups } from "../components/backups";
 import { CaptchaSettings } from "../components/captcha-settings";
+import { ComputerSettings } from "../components/computer-settings";
 import { FirstRunNotice } from "../components/first-run-notice";
 import { HostChromeSettings } from "../components/host-chrome";
 import { BreachWatchSetup, DiscordSetup, SmsSetup } from "../components/integrations";
@@ -12,6 +14,7 @@ import { PasskeysCard } from "../components/passkeys-card";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
+import { UpdatesSettings } from "../components/updates";
 import { api, type SetupProgress, type Status, useApi } from "../lib/api";
 import { endSession } from "../lib/query";
 import { useSetupWizard } from "../lib/setup";
@@ -159,20 +162,30 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="updates" className="scroll-mt-8">
         <CardHeader>
-          <CardTitle>Export a backup</CardTitle>
-          <CardDescription>
-            One encrypted file with everything: people, listings, history and screenshots. Restoring it needs this
-            install's key file or its recovery code, so keep those somewhere separate from the backup.
-          </CardDescription>
+          <CardTitle>Updates</CardTitle>
         </CardHeader>
         <CardContent>
-          <Button asChild>
-            <a href="/api/backup" download>
-              <Download aria-hidden /> Download backup
-            </a>
-          </Button>
+          <UpdatesSettings />
+        </CardContent>
+      </Card>
+
+      <Card id="computer" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>This computer</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ComputerSettings />
+        </CardContent>
+      </Card>
+
+      <Card id="backups" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>Backups</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Backups />
         </CardContent>
       </Card>
 

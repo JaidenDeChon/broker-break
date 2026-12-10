@@ -404,7 +404,7 @@ export async function captchaModelStatus(ctx: Context, fetchImpl: typeof fetch =
     return {
       reachable: false,
       installed: false,
-      message: `Can't reach Ollama at ${m.baseUrl}. Start it with: docker compose --profile captcha-model up -d`,
+      message: `Can't reach Ollama at ${m.baseUrl}. Turn on "Run Broker Break's own Ollama" above, or start your own.`,
     };
   }
 }

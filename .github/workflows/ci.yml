@@ -24,8 +24,8 @@ jobs:
       - run: bun run web:build
       - name: Lint the install scripts
         run: |
-          shellcheck install.sh bin/pd
-          pwsh -NoProfile -Command '$errors = $null; foreach ($f in "install.ps1", "bin/pd.ps1") { [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errors) | Out-Null; if ($errors) { $errors; exit 1 } }'
+          shellcheck install.sh bin/pd scripts/helper.sh scripts/host-agent.sh "Install Broker Break.command"
+          pwsh -NoProfile -Command '$errors = $null; foreach ($f in "install.ps1", "bin/pd.ps1", "scripts/helper.ps1") { [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errors) | Out-Null; if ($errors) { $errors; exit 1 } }'
 
   docker:
     runs-on: ubuntu-latest

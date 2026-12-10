@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { CheckCircle2, Smartphone } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { type ApiError, api, type PhoneLink, type PhoneUploadInfo, useApi, useChange } from "../../lib/api";
@@ -241,9 +242,11 @@ function TurnOn() {
     <div className="flex flex-col gap-2 text-sm">
       <p>Adding an ID from a phone is turned off on this computer.</p>
       <p>
-        To turn it on, run the installer again (<code className="font-mono">./install.sh</code> or{" "}
-        <code className="font-mono">.\install.ps1</code>) and answer yes when it asks about your phone. It's safe to run
-        again and keeps your data.
+        Turn it on under{" "}
+        <Link to="/settings" hash="computer" className="text-primary underline">
+          Settings &gt; This computer
+        </Link>
+        . It takes a moment and keeps your data.
       </p>
       <p className="text-muted-foreground">
         Until then, send the photo to this computer another way (AirDrop, email to yourself, a cable) and choose it with

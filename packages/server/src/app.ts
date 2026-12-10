@@ -1,10 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  BROWSER_HELPER_OS,
+  type BrowserHelperOs,
   findHostChrome,
   findLive,
-  HELPER_OS,
-  type HelperOs,
   HOST_CHROME_PORT,
   hostHelper,
   hostTabOpen,
@@ -20,6 +20,7 @@ import {
   type AgentProviderId,
   addIdentifier,
   addPerson,
+  applyHostSettings,
   audit,
   auditRunReveal,
   breachStatus,
@@ -29,11 +30,13 @@ import {
   catalogEntry,
   catalogList,
   catalogNewSite,
+  checkForUpdate,
   checkOptOutEmail,
   clearCaptchaModel,
   clearPersonSetting,
   completeTask,
   createBackup,
+  currentHostSettings,
   currentRun,
   dashboardStats,
   describeAgent,
@@ -54,7 +57,16 @@ import {
   getPerson,
   getRun,
   getSmsSetup,
+  HELPER_OS,
+  type HelperOs,
+  helperCheckIn,
+  helperProgress,
+  helperSetupDownload,
+  helperStatus,
+  helperTokenHash,
   householdOverview,
+  installedVersion,
+  isHelperToken,
   listBreaches,
   listBrokers,
   listingDetail,
@@ -80,7 +92,9 @@ import {
   removeIdentifier,
   removeMailbox,
   removePerson,
+  replaceWithBackup,
   requestCatalogDraft,
+  requestHelperJob,
   requirePerson,
   resendTaskMessage,
   resetCatalogEntry,
@@ -98,6 +112,7 @@ import {
   setSmsSetup,
   setUserSetting,
   setupProgress,
+  showRecoveryCode,
   smsNumbers,
   status,
   stopRun,
@@ -106,6 +121,7 @@ import {
   testAgent,
   testDiscord,
   tokenReport,
+  type UpdateInfo,
   USAGE_RANGES,
   type UsageRange,
   useSavedAgent,
@@ -149,6 +165,15 @@ export interface AppOptions {
   secureCookies?: boolean;
   /** One-time links for adding a redacted ID from a phone. Off when not given. */
   phone?: PhoneUploads;
+  /** The SHA-256 of the helper's token; read from its Compose secret when not given. */
+  helperTokenHash?: string;
+  /**
+   * After a restore closed the database: stop, so the app starts again on the
+   * restored data (Docker restarts it). Without it the restore is refused.
+   */
+  restartAfterRestore?: () => void;
+  /** Asks GitHub for the newest version; tests pass a stand-in. */
+  checkForUpdate?: () => Promise<UpdateInfo>;
 }
 
 /** API paths open without a session. */
@@ -228,6 +253,17 @@ const LiveInputBody: z.ZodType<LiveInput> = z.discriminatedUnion("type", [
   z.object({ type: z.literal("key"), key: z.enum(KEYS) }),
 ]);
 const LiveOpenBody = z.object({ task: z.string().max(64) });
+const HelperJobBody = z.object({ action: z.enum(["update", "restart", "logs"]) });
+const HostSettingsBody = z
+  .object({
+    captchaModel: z.boolean(),
+    phone: z.boolean(),
+    dashboardPort: z.number().int(),
+    phonePort: z.number().int(),
+  })
+  .partial();
+const HelperCheckInBody = z.object({ os: z.enum(HELPER_OS), version: z.string().max(20) });
+const HelperProgressState = z.enum(["running", "done", "failed"]);
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
 /** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
@@ -400,6 +436,32 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.post("/scheduler/run", async (c) => {
     if (!opts.runNow) throw new PdError("no_scheduler", "The scheduler isn't running in this process.");
     return c.json(await opts.runNow());
+  });
+  api.post(
+    "/backup/restore",
+    bodyLimit({
+      maxSize: 2 * 1024 ** 3,
+      onError: () => {
+        throw new PdError("backup_too_large", "That file is over 2 GB, so it isn't a backup from this app.");
+      },
+    }),
+    async (c) => {
+      const restart = opts.restartAfterRestore;
+      if (!restart) throw new PdError("no_restart", "This dashboard can't restart itself, so restore with pd restore.");
+      const archive = new Uint8Array(await c.req.arrayBuffer());
+      try {
+        return c.json(replaceWithBackup(ctx, archive));
+      } finally {
+        // Once the database is closed, restored or not, only a restart opens it again.
+        if (!ctx.db.$client.open) restart();
+      }
+    },
+  );
+  // Shown again only after the password is typed again: it opens everything.
+  api.post("/recovery-code", async (c) => {
+    const { password } = await body(c, PasswordBody);
+    await sessions.checkPassword(password);
+    return c.json(showRecoveryCode(ctx));
   });
   api.get("/backup", (c) => {
     const data = createBackup(ctx);
@@ -575,8 +637,9 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // The helper a person double-clicks once (host-helper.ts).
   api.get("/browser/host/helper/:os", (c) => {
     const os = c.req.param("os");
-    if (!(HELPER_OS as readonly string[]).includes(os)) throw new PdError("not_found", "No helper for that system.");
-    const h = hostHelper(os as HelperOs);
+    if (!(BROWSER_HELPER_OS as readonly string[]).includes(os))
+      throw new PdError("not_found", "No helper for that system.");
+    const h = hostHelper(os as BrowserHelperOs);
     return c.body(new Uint8Array(h.bytes), 200, {
       "Content-Type": h.type,
       "Content-Disposition": `attachment; filename="${h.name}"`,
@@ -766,6 +829,71 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.post("/agent/test", async (c) => c.json(await testAgent(ctx)));
   api.post("/agent/saved/:id/use", (c) => c.json(useSavedAgent(ctx, c.req.param("id"))));
   api.delete("/agent/saved/:id", (c) => c.json(forgetSavedAgent(ctx, c.req.param("id"))));
+
+  /* Updates and the helper on this computer ------------------------------ */
+
+  // GitHub is asked at most once an hour, unless a person clicks "Check again".
+  let updates: { at: number; info: Promise<UpdateInfo> } | null = null;
+  const findUpdate = opts.checkForUpdate ?? (() => checkForUpdate());
+  api.get("/updates", async (c) => {
+    if (!updates || Date.now() - updates.at > 3_600_000 || c.req.query("refresh") === "1") {
+      const info = findUpdate();
+      updates = { at: Date.now(), info };
+      // A failed check is asked again next time, not kept for an hour.
+      info.catch(() => {
+        if (updates?.info === info) updates = null;
+      });
+    }
+    try {
+      return c.json({ installed: installedVersion(), update: await updates.info, error: null });
+    } catch (e) {
+      return c.json({ installed: installedVersion(), update: null, error: (e as Error).message });
+    }
+  });
+  api.get("/helper", (c) => c.json(helperStatus(ctx)));
+  api.post("/helper/jobs", async (c) => {
+    const { action } = await body(c, HelperJobBody);
+    return c.json(requestHelperJob(ctx, action));
+  });
+  api.get("/host-settings", (c) => c.json(currentHostSettings()));
+  api.put("/host-settings", async (c) => c.json(applyHostSettings(ctx, await body(c, HostSettingsBody))));
+  api.get("/helper/setup/:os", (c) => {
+    const os = HELPER_OS.find((o) => o === c.req.param("os"));
+    if (!os) throw new PdError("not_found", "No helper for that computer.");
+    const file = helperSetupDownload(os as HelperOs);
+    return c.body(new Uint8Array(file.bytes), 200, {
+      "Content-Type": file.type,
+      "Content-Disposition": `attachment; filename="${file.name}"`,
+    });
+  });
+
+  // The helper itself: no session, its token instead. Not under /api, so the
+  // dashboard's session rules don't apply, and nothing here gives out data.
+  const helper = new Hono();
+  const tokenHash = opts.helperTokenHash ?? helperTokenHash();
+  helper.use("*", async (c, next) => {
+    const given = c.req.header("authorization")?.replace(/^Bearer /, "");
+    if (!isHelperToken(given, tokenHash)) {
+      return c.json({ error: { code: "unauthorized", message: "Not the helper." } }, 401);
+    }
+    await next();
+    c.header("Cache-Control", "no-store");
+  });
+  helper.post("/check-in", async (c) => c.json(helperCheckIn(ctx, await body(c, HelperCheckInBody))));
+  // What an apply job writes, as lines the helper checks one by one.
+  helper.post("/jobs/:id/plan", (c) => {
+    const job = helperStatus(ctx).job;
+    if (!job || job.id !== c.req.param("id") || job.state !== "running" || !job.plan) {
+      throw new PdError("not_found", "No plan for that job.");
+    }
+    return c.text(job.plan);
+  });
+  helper.post("/jobs/:id", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
+    const state = HelperProgressState.safeParse(c.req.query("state"));
+    if (!state.success) throw new PdError("bad_request", "state must be running, done or failed.");
+    return c.json(helperProgress(ctx, c.req.param("id"), { state: state.data, log: await c.req.text() }));
+  });
+  app.route("/helper", helper);
 
   app.route("/api", api);
 

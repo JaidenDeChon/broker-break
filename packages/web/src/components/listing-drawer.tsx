@@ -3,7 +3,7 @@ import { ExternalLink } from "lucide-react";
 import { type ListingDetail, type Task, useApi, useReveal } from "../lib/api";
 import { laneOf, STATUS_LABEL } from "../lib/lanes";
 import { useNames } from "../lib/people";
-import { dateTime, humanize, shortDate } from "../lib/utils";
+import { dateTime, humanize, methodLabel, shortDate } from "../lib/utils";
 import { Loading } from "./page";
 import { TaskCard } from "./task-card";
 import { Badge } from "./ui/badge";
@@ -115,7 +115,7 @@ export function ListingDrawer() {
                   {d.requests.map((r) => (
                     <tr key={r.id}>
                       <Td>{shortDate(r.submittedAt ?? r.issuedAt)}</Td>
-                      <Td>{humanize(r.method)}</Td>
+                      <Td>{methodLabel(r.method)}</Td>
                       <Td>{r.result ? humanize(r.result) : "In progress"}</Td>
                       <Td className="font-mono text-xs">{r.confirmationRef ?? "—"}</Td>
                       <Td>

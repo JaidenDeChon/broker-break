@@ -58,6 +58,9 @@ CMD ["pd", "serve"]
 
 FROM base AS app
 USER bun
+# Last, so a new version doesn't rebuild the layers above.
+ARG PD_VERSION=""
+ENV PD_VERSION=$PD_VERSION
 
 FROM base AS app-browser
 ARG CLAUDE_CODE_VERSION=2.1.337
@@ -79,3 +82,6 @@ USER bun
 # Claude Code, pinned, from Anthropic's official installer.
 RUN curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_CODE_VERSION" \
  && claude --version
+# Last, so a new version doesn't rebuild the layers above.
+ARG PD_VERSION=""
+ENV PD_VERSION=$PD_VERSION

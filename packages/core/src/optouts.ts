@@ -182,7 +182,8 @@ export function dueOptOuts(
   const stamp = now.toISOString();
 
   for (const p of people) {
-    const targets: { broker: BrokerRow; listing?: typeof listing.$inferSelect }[] = [];
+    /** `viaChild`: a parent company's opt-out filed because one of its brands listed the person. */
+    const targets: { broker: BrokerRow; listing?: typeof listing.$inferSelect; viaChild?: boolean }[] = [];
     for (const l of ctx.db
       .select()
       .from(listing)
@@ -205,7 +206,8 @@ export function dueOptOuts(
     const onFile = new Set<string>(identifiersFor(ctx, p.id).map((i) => i.kind));
     if (optOutEmail) onFile.add("optout_email");
 
-    for (const { broker: b, listing: l } of targets) {
+    // New targets are pushed while looping (a parent for its brand's listing), and the loop reaches them too.
+    for (const { broker: b, listing: l, viaChild } of targets) {
       const entry = entryOf(b);
       const target: Target = { personId: p.id, brokerSlug: b.slug, listingId: l?.id ?? null };
       const requests = ctx.db
@@ -235,7 +237,27 @@ export function dueOptOuts(
         // Broker-wide opt-outs are filed again every recheck_days.
         const covering = requests.find((r) => r.result && COVERING.includes(r.result));
         const coveredAt = covering && new Date(covering.submittedAt ?? covering.finishedAt!).getTime();
-        if (coveredAt && coveredAt + b.recheckDays * DAY > now.getTime()) continue;
+        // Filed for a brand's newer listing, the parent's opt-out goes again; viaParent only asks when none is newer.
+        if (!viaChild && coveredAt && coveredAt + b.recheckDays * DAY > now.getTime()) continue;
+      }
+
+      if (entry.opt_out.method === "parent" && l) {
+        const parent = b.parentSlug ? bySlug.get(b.parentSlug) : undefined;
+        if (!parent || entryOf(parent).opt_out.method === "parent") {
+          skipped.push({
+            personId: p.id,
+            broker: b.slug,
+            reason: `opts out through ${b.parentSlug}, which isn't in the catalog or has no opt-out of its own`,
+          });
+          continue;
+        }
+        const via = viaParent(ctx, target, parent, l, now);
+        if (via.state === "done") {
+          if (queue) coverByParent(ctx, target, b, via.request, now);
+        } else if (via.state === "none" && !targets.some((t) => t.broker.slug === parent.slug)) {
+          targets.push({ broker: parent, viaChild: true });
+        }
+        continue;
       }
 
       const human = personOnlyStep(entry);
@@ -296,6 +318,80 @@ export function dueOptOuts(
   return { due, skipped };
 }
 
+/** Results of a parent company's opt-out that settle its brands' listings. */
+const PARENT_SETTLES: RequestResult[] = ["submitted", "refused", "skipped"];
+
+/**
+ * Where a parent company's opt-out stands for a brand's listing. One in flight
+ * (leased, waiting on its email link or on a person) is waited on, whichever
+ * brand asked for it. A finished one settles a first sighting if it's within
+ * the parent's recheck_days, and a listing still up after an earlier one only
+ * if it was filed since.
+ */
+function viaParent(
+  ctx: Context,
+  t: Target,
+  parent: BrokerRow,
+  l: typeof listing.$inferSelect,
+  now: Date,
+): { state: "none" | "pending" } | { state: "done"; request: typeof removalRequest.$inferSelect } {
+  const atParent = ctx.db
+    .select()
+    .from(removalRequest)
+    .where(and(eq(removalRequest.personId, t.personId), eq(removalRequest.brokerSlug, parent.slug)))
+    .orderBy(desc(removalRequest.issuedAt))
+    .all();
+  const latest = atParent[0];
+  if (latest && !latest.finishedAt && latest.issuedAt > leaseCutoff(now)) return { state: "pending" };
+  if (latest?.result === "awaiting_confirmation" || latest?.result === "needs_human") return { state: "pending" };
+  const filedBefore = ctx.db
+    .select({ id: removalRequest.id })
+    .from(removalRequest)
+    .where(and(sameTarget(t), eq(removalRequest.method, "parent")))
+    .get();
+  const since = filedBefore
+    ? (l.statusChangedAt ?? l.firstSeen)
+    : new Date(now.getTime() - parent.recheckDays * DAY).toISOString();
+  const settled = atParent.find((r) => r.result && PARENT_SETTLES.includes(r.result));
+  // An error, a block or a lapsed lease: filed again on the parent's own schedule.
+  return settled && settled.issuedAt >= since ? { state: "done", request: settled } : { state: "none" };
+}
+
+/** A brand's listing settled by its parent's opt-out: sent (with a recheck here), or failed if the parent refused. */
+function coverByParent(
+  ctx: Context,
+  t: Target,
+  b: BrokerRow,
+  parentRequest: typeof removalRequest.$inferSelect,
+  now: Date,
+) {
+  const stamp = now.toISOString();
+  const sent = parentRequest.result === "submitted";
+  ctx.db.transaction((tx) => {
+    const id = newId("opt");
+    tx.insert(removalRequest)
+      .values({
+        id,
+        ...t,
+        method: "parent",
+        agent: ctx.actor,
+        issuedAt: stamp,
+        finishedAt: stamp,
+        result: parentRequest.result,
+        ...(sent ? { submittedAt: stamp, dueBy: recheckDate(b, t.listingId, now) } : {}),
+        legalBasis: parentRequest.legalBasis,
+      })
+      .run();
+    settleStaleBlocks(tx, t, parentRequest.result, stamp);
+    setListingStatus(tx, t.listingId, sent ? "submitted" : "failed", stamp);
+    audit(tx, ctx.actor, "optout.via_parent", "removal_request", id, {
+      broker: b.slug,
+      parentRequest: parentRequest.id,
+      result: parentRequest.result,
+    });
+  });
+}
+
 /** What an opt-out rests on: the person's state privacy law where there is one, else the site's own policy. */
 function legalFor(ctx: Context, personId: string, entry: BrokerEntry): { basis: string; legal?: OptOutJob["legal"] } {
   const p = ctx.db.select({ jurisdiction: person.jurisdiction }).from(person).where(eq(person.id, personId)).get();
@@ -352,7 +448,7 @@ function askToSendId(
 
 /* Issuing ------------------------------------------------------------------ */
 
-function fieldsFor(
+export function fieldsFor(
   ids: Ident[],
   needs: BrokerEntry["opt_out"]["needs"],
   extra: { listingUrl?: string; optOutEmail?: string },

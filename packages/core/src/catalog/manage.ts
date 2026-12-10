@@ -176,6 +176,31 @@ function validate(ctx: Context, raw: Record<string, unknown>, slug: string, doma
         problems: [{ path: "parent", message: "not in the catalog" }],
       });
     }
+    if (entry.opt_out.method === "parent" && parent.optOutMethod === "parent") {
+      throw new PdError(
+        "invalid_entry",
+        `${parent.name} opts out through its own parent; pick the site that has the opt-out.`,
+        {
+          problems: [{ path: "parent", message: "has no opt-out of its own" }],
+        },
+      );
+    }
+  }
+  if (slug && entry.opt_out.method === "parent") {
+    const child = ctx.db
+      .select({ name: broker.name })
+      .from(broker)
+      .where(and(eq(broker.parentSlug, slug), eq(broker.optOutMethod, "parent"), eq(broker.inCatalog, true)))
+      .get();
+    if (child) {
+      throw new PdError(
+        "invalid_entry",
+        `${child.name} opts out through this site, so it needs an opt-out of its own.`,
+        {
+          problems: [{ path: "opt_out.method", message: "other sites opt out through this one" }],
+        },
+      );
+    }
   }
   return entry;
 }
