@@ -1,4 +1,4 @@
-import { audit, type Context, getSetting, PdError, setSetting } from "@broker-break/core";
+import { audit, type Context, checkRecoveryCode, getSetting, PdError, setSetting } from "@broker-break/core";
 import { clearPasskeys, hasPasskey } from "./passkeys";
 
 /**
@@ -38,10 +38,16 @@ async function writePassword(ctx: Context, password: string, still: () => void =
  * Sets or changes the password (pd dashboard password, for a forgotten one).
  * Sessions from the old password stop working, and passkeys are removed (see clearPasskeys).
  */
-export async function setPassword(ctx: Context, password: string) {
-  await writePassword(ctx, password);
-  clearPasskeys(ctx);
-  audit(ctx.db, ctx.actor, "dashboard.password", "settings", HASH_KEY);
+export async function setPassword(
+  ctx: Context,
+  password: string,
+  opts: { actor?: string; from?: string; still?: () => void } = {},
+): Promise<string> {
+  const actor = opts.actor ?? ctx.actor;
+  const hash = await writePassword(ctx, password, opts.still);
+  clearPasskeys(ctx, actor);
+  audit(ctx.db, actor, "dashboard.password", "settings", HASH_KEY, opts.from ? { from: opts.from } : undefined);
+  return hash;
 }
 
 /** First run only, from the dashboard: refused once any password is set. */
@@ -100,7 +106,11 @@ export class Sessions {
   #lockedUntil = 0;
   #queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly ctx: Context) {}
+  constructor(
+    private readonly ctx: Context,
+    /** Tests: the pause after a wrong recovery code. */
+    private readonly wrongCodeDelayMs = 1500,
+  ) {}
 
   /** Signs in with the password. */
   async login(password: string, now = Date.now()): Promise<string> {
@@ -117,6 +127,40 @@ export class Sessions {
     const attempt = this.#queue.then(() => this.#check(password, now));
     this.#queue = attempt.catch(() => undefined);
     return attempt;
+  }
+
+  /**
+   * A forgotten password, from the sign-in page: the install's recovery code
+   * proves it's the household (it opens everything anyway). Sets the new one,
+   * removes every passkey and so signs out every browser, like pd dashboard
+   * password. Answers the new hash, for this browser to sign in with. One try
+   * at a time, with a pause after a wrong code, as on the Unlock page.
+   */
+  resetPassword(recoveryCode: string, password: string): Promise<string> {
+    const attempt = this.#queue.then(() => this.#reset(recoveryCode, password));
+    this.#queue = attempt.catch(() => undefined);
+    return attempt;
+  }
+
+  async #reset(recoveryCode: string, password: string): Promise<string> {
+    try {
+      checkRecoveryCode(recoveryCode, this.ctx.vault.id);
+    } catch (e) {
+      audit(this.ctx.db, "dashboard", "dashboard.password_reset_failed", "settings", HASH_KEY);
+      await Bun.sleep(this.wrongCodeDelayMs);
+      throw e instanceof PdError ? new PdError(e.code, e.message, { field: "recoveryCode" }) : e;
+    }
+    const before = getSetting<string>(this.ctx.db, HASH_KEY);
+    return setPassword(this.ctx, password, {
+      actor: "dashboard",
+      from: "recovery_code",
+      // Another reset that landed while this one hashed wins; this one says so.
+      still: () => {
+        if (getSetting<string>(this.ctx.db, HASH_KEY) !== before) {
+          throw new PdError("password_changed", "The password was just changed somewhere else. Sign in again.");
+        }
+      },
+    });
   }
 
   /** Signs in with a password hash just set by this browser (a change), without checking it again. */

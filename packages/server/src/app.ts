@@ -204,9 +204,17 @@ export interface ExternalAgentConfig {
 }
 
 /** API paths open without a session. */
-const OPEN_PATHS = new Set(["/api/session", "/api/login", "/api/setup", "/api/passkey/options", "/api/passkey/login"]);
+const OPEN_PATHS = new Set([
+  "/api/session",
+  "/api/login",
+  "/api/setup",
+  "/api/password/reset",
+  "/api/passkey/options",
+  "/api/passkey/login",
+]);
 
 const PasswordBody = z.object({ password: z.string() });
+const ResetPasswordBody = z.object({ recoveryCode: z.string().max(200), password: z.string().max(1024) });
 const ChangePasswordBody = z.object({
   current: z.string().max(1024),
   password: z.string().max(1024),
@@ -364,6 +372,12 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     startSession(c, await sessions.login(password));
     return c.json({ signedIn: true });
   });
+  // Forgotten: the recovery code sets a new one. Every other browser and every passkey is signed out.
+  api.post("/password/reset", async (c) => {
+    const { recoveryCode, password } = await body(c, ResetPasswordBody);
+    startSession(c, sessions.loginAfterChange(await sessions.resetPassword(recoveryCode, password)));
+    return c.json({ signedIn: true });
+  });
   // Changing it needs the current one; this browser stays signed in, others are signed out.
   api.post("/password", async (c) => {
     const { current, password, removePasskeys } = await body(c, ChangePasswordBody);
@@ -395,7 +409,8 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.post("/passkeys", async (c) => {
     const { name, response } = await body(c, NewPasskeyBody);
     const reg = response as unknown as RegistrationResponseJSON;
-    return c.json(await passkeys.register(getCookie(c, SESSION_COOKIE)!, rp(c), name, reg));
+    const token = getCookie(c, SESSION_COOKIE)!;
+    return c.json(await passkeys.register(token, rp(c), name, reg, Date.now(), () => sessions.valid(token)));
   });
   api.delete("/passkeys/:id", (c) => {
     removePasskey(ctx, c.req.param("id"));

@@ -12,11 +12,13 @@ import {
   nextJob,
   openContext,
   RunLog,
+  readKey,
   recentActivity,
   reportJob,
   restoreBackup,
   type ScanJob,
   startAgentRun,
+  toRecoveryCode,
 } from "@broker-break/core";
 import { quietMonitoring } from "../../core/test/helpers";
 import { createApp } from "../src/app";
@@ -116,6 +118,33 @@ describe("dashboard API", () => {
     const res = await c.call("POST", "/api/breaches/check");
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: { message: string } }).error.message).toContain("Settings > Breach watch");
+  });
+
+  test("a forgotten password: the recovery code sets a new one and signs in", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const other = client();
+    await other.call("POST", "/api/login", { password: "correct horse battery" });
+    const anon = client();
+    const code = toRecoveryCode(readKey(paths()));
+    const typo = await anon.json("POST", "/api/password/reset", { recoveryCode: "1234", password: "a new password" });
+    expect(typo.error.field).toBe("recoveryCode");
+    const elsewhere = toRecoveryCode(new Uint8Array(32).fill(7));
+    const wrong = await anon.json("POST", "/api/password/reset", {
+      recoveryCode: elsewhere,
+      password: "new password!",
+    });
+    expect(wrong.error.code).toBe("wrong_recovery_code");
+    expect(
+      (await anon.json("POST", "/api/password/reset", { recoveryCode: code, password: "short" })).error.field,
+    ).toBe("password");
+    expect(
+      (await anon.call("POST", "/api/password/reset", { recoveryCode: code, password: "a new password" })).status,
+    ).toBe(200);
+    expect((await anon.call("GET", "/api/people")).status).toBe(200);
+    // Everyone else is signed out, and the old password is gone.
+    expect((await other.call("GET", "/api/people")).status).toBe(401);
+    expect((await other.call("POST", "/api/login", { password: "correct horse battery" })).status).toBe(400);
   });
 
   test("refuses other hosts and changes without the header", async () => {

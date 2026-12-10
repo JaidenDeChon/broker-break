@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Loader2, LockKeyhole } from "lucide-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { type ComponentProps, type FormEvent, useEffect, useState } from "react";
 import { Wordmark } from "../components/brand";
 import { FirstRunNotice } from "../components/first-run-notice";
 import { Button } from "../components/ui/button";
@@ -48,6 +48,11 @@ function PasswordForm({ path, label, minLength }: { path: "/login" | "/setup"; l
   );
 }
 
+/** A recovery code box: 14 groups of 4, typed or pasted, shown as typed. */
+function RecoveryCodeInput(props: ComponentProps<typeof Input>) {
+  return <Input autoComplete="off" spellCheck={false} placeholder="XXXX-XXXX-…" {...props} className="font-mono" />;
+}
+
 function PasskeyButton() {
   const send = useChange(signInWithPasskey);
   return (
@@ -62,6 +67,8 @@ function PasskeyButton() {
 
 export function SignIn({ hasPasskeys }: { hasPasskeys: boolean }) {
   const passkey = hasPasskeys && passkeysWork();
+  const [forgot, setForgot] = useState(false);
+  if (forgot) return <ResetPassword onBack={() => setForgot(false)} />;
   return (
     <Centered>
       <Card className="w-full max-w-sm">
@@ -79,6 +86,68 @@ export function SignIn({ hasPasskeys }: { hasPasskeys: boolean }) {
             </>
           ) : null}
           <PasswordForm path="/login" label="Password" />
+          <Button type="button" variant="ghost" size="sm" onClick={() => setForgot(true)}>
+            Forgot it? Use the recovery code
+          </Button>
+        </CardContent>
+      </Card>
+    </Centered>
+  );
+}
+
+/**
+ * A forgotten password: the recovery code (shown at install, and under
+ * Settings > Backups) sets a new one and signs this browser in.
+ */
+function ResetPassword({ onBack }: { onBack: () => void }) {
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const send = useChange(() => api("/password/reset", { method: "POST", body: { recoveryCode: code, password } }));
+  const { errorId, invalid } = useFieldError(send.error);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    send.mutate(undefined);
+  };
+  return (
+    <Centered>
+      <Card className="w-full max-w-md">
+        <CardHeader>
+          <CardTitle>Set a new password</CardTitle>
+          <CardDescription>
+            Type this install's recovery code (from when Broker Break was installed, or from a password manager you
+            saved it in) and a new dashboard password. Every other browser is signed out and every passkey is removed.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={submit} className="flex flex-col gap-3">
+            <Label htmlFor="recoveryCode">Recovery code</Label>
+            <RecoveryCodeInput
+              id="recoveryCode"
+              {...invalid("recoveryCode")}
+              required
+              autoFocus
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+            <Label htmlFor="password">New password (at least 10 characters)</Label>
+            <Input
+              id="password"
+              {...invalid("password")}
+              type="password"
+              autoComplete="new-password"
+              minLength={10}
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <FormError id={errorId} error={send.error} />
+            <Button type="submit" disabled={send.isPending}>
+              {send.isPending ? "Checking…" : "Set password and sign in"}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+              Back to sign in
+            </Button>
+          </form>
         </CardContent>
       </Card>
     </Centered>
@@ -165,20 +234,29 @@ export function Unlock() {
           {starting ? null : (
             <form onSubmit={submit} className="flex flex-col gap-3">
               <Label htmlFor={field}>{useCode ? "Recovery code" : "Passphrase"}</Label>
-              <Input
-                id={field}
-                key={field}
-                {...invalid(field)}
-                type={useCode ? "text" : "password"}
-                autoComplete={useCode ? "off" : "current-password"}
-                spellCheck={false}
-                className={useCode ? "font-mono" : undefined}
-                placeholder={useCode ? "XXXX-XXXX-…" : undefined}
-                required
-                autoFocus
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-              />
+              {useCode ? (
+                <RecoveryCodeInput
+                  id={field}
+                  key={field}
+                  {...invalid(field)}
+                  required
+                  autoFocus
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                />
+              ) : (
+                <Input
+                  id={field}
+                  key={field}
+                  {...invalid(field)}
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  autoFocus
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                />
+              )}
               <FormError id={errorId} error={send.error} />
               <Button type="submit" disabled={send.isPending}>
                 {send.isPending ? "Checking…" : "Unlock"}
