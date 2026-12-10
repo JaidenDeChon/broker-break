@@ -134,20 +134,39 @@ if ($Update) {
           -Uri "https://api.github.com/repos/$Slug/commits/main").Content.Trim()
     } catch { Fail "Couldn't reach GitHub. Check the internet connection and try again." }
     if ($sha -notmatch '^[0-9a-f]{40}$') { Fail "GitHub didn't say which version is the newest." }
-    $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("broker-break-" + [guid]::NewGuid())
-    New-Item -ItemType Directory -Path $tmp | Out-Null
-    $zip = Join-Path $tmp "new.zip"
-    Invoke-WebRequest -UseBasicParsing -Uri "https://codeload.github.com/$Slug/zip/$sha" -OutFile $zip
-    Expand-Archive -Path $zip -DestinationPath $tmp
-    $new = Get-ChildItem -Directory $tmp | Select-Object -First 1
-    if (-not $new -or -not (IsRepo $new.FullName)) { Fail "The download doesn't look like Broker Break." }
-    foreach ($item in Get-ChildItem -Force $new.FullName) {
-      if (@("secrets", ".env", ".version", ".git") -contains $item.Name) { continue }
-      $target = Join-Path $Repo $item.Name
-      if (Test-Path $target) { Remove-Item -Recurse -Force $target }
-      Move-Item $item.FullName $target
+    # In this folder, so moving files in and out is a rename on the same disk. The old files are put
+    # aside first and put back if anything goes wrong, so a failed download never leaves half an app.
+    $work = Join-Path $Repo (".update." + [guid]::NewGuid().ToString("N").Substring(0, 8))
+    $old = Join-Path $work "old"
+    New-Item -ItemType Directory -Path $old | Out-Null
+    $new = $null
+    try {
+      $zip = Join-Path $work "new.zip"
+      Invoke-WebRequest -UseBasicParsing -Uri "https://codeload.github.com/$Slug/zip/$sha" -OutFile $zip
+      Expand-Archive -Path $zip -DestinationPath (Join-Path $work "new")
+      $new = Get-ChildItem -Directory (Join-Path $work "new") | Select-Object -First 1
+    } catch { }
+    if (-not $new -or -not (IsRepo $new.FullName)) {
+      Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+      Fail "Couldn't download the newest version. Nothing was changed."
     }
-    Remove-Item -Recurse -Force $tmp
+    try {
+      foreach ($item in Get-ChildItem -Force $new.FullName) {
+        if (@("secrets", ".env", ".version", ".git") -contains $item.Name -or $item.Name -like ".update.*") { continue }
+        $target = Join-Path $Repo $item.Name
+        if (Test-Path $target) { Move-Item $target (Join-Path $old $item.Name) }
+        Move-Item $item.FullName $target
+      }
+    } catch {
+      foreach ($item in Get-ChildItem -Force $old) {
+        $target = Join-Path $Repo $item.Name
+        if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+        Move-Item $item.FullName $target
+      }
+      Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+      Fail "Couldn't replace the app's files, so the old version was put back. Is a file in $Repo open somewhere?"
+    }
+    Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
     WriteText (Join-Path $Repo ".version") "$sha`n"
   }
   # Carry on with the installer that just arrived, which may know more.
@@ -231,16 +250,19 @@ foreach ($f in "claude_token", "discord_token", "hibp_key", "twilio") {
   if (-not (Test-Path $p)) { New-Item -ItemType File -Path $p | Out-Null }
 }
 # Lets the helper on this computer, and nothing else, ask the app for work.
+# The app only gets its hash, so nothing in the container can act as the helper.
 $tokenFile = Join-Path $Repo "secrets\helper_token"
 if (-not ((Test-Path $tokenFile) -and (Get-Item $tokenFile).Length -gt 0)) {
   $bytes = New-Object byte[] 32
   [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
   WriteText $tokenFile (($bytes | ForEach-Object { $_.ToString("x2") }) -join "")
 }
+WriteText (Join-Path $Repo "secrets\helper_token.sha256") ((Get-FileHash -Algorithm SHA256 $tokenFile).Hash.ToLower())
 
 # The version this is, so the dashboard can tell when there's a newer one.
 $env:PD_VERSION = ""
-$rev = if (Get-Command git -ErrorAction SilentlyContinue) { Native git rev-parse HEAD } else { $null }
+$rev = $null
+if ((Test-Path (Join-Path $Repo ".git")) -and (Get-Command git -ErrorAction SilentlyContinue)) { $rev = Native git rev-parse HEAD }
 if ($rev -and $rev.Ok) { $env:PD_VERSION = $rev.Out }
 elseif (Test-Path (Join-Path $Repo ".version")) { $env:PD_VERSION = (Get-Content -Raw (Join-Path $Repo ".version")).Trim() }
 
@@ -284,8 +306,10 @@ if (-not $hasKey) {
 Say "Starting Broker Break"
 # --force-recreate picks up a changed key or token file.
 Run docker compose up -d --force-recreate app
-# Optional services that were started before (Discord, SMS, the CAPTCHA model) move to the new version too.
-Run docker compose up -d
+# Optional services that are running (Discord, SMS, the CAPTCHA model) move to the new version too.
+# Naming them starts them even though they're behind a profile.
+$others = @(((Native docker compose ps --services --status running).Out -split "\r?\n") | Where-Object { $_ -and $_ -ne "app" })
+if ($others.Count -gt 0) { Run docker compose up -d @others }
 if (-not $env:PD_FROM_HELPER) {
   Say "Setting up the Broker Break helper"
   try { & (Join-Path $Repo "scripts\helper.ps1") install }

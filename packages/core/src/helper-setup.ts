@@ -11,6 +11,8 @@ import { zip } from "./zip";
  */
 
 export const SETUP_NAME = "Set up Broker Break helper";
+/** Where the Windows file's PowerShell starts. Split on, so it appears exactly twice: here and in the line that splits. */
+const MARKER = "#--- PowerShell ---#";
 const RAW = `https://raw.githubusercontent.com/${SOURCE_REPO}/main`;
 // Compose labels every container with the folder its compose.yaml is in.
 const FILTERS = "--filter label=com.docker.compose.project=broker-break --filter label=com.docker.compose.service=app";
@@ -59,15 +61,20 @@ Finish "Done. Updates are a button in the dashboard now." 0
 /** The download for one computer: its file name, type and bytes. */
 export function helperSetupDownload(os: HelperOs): { name: string; type: string; bytes: Buffer } {
   if (os === "windows") {
-    // The script travels encoded, so cmd.exe doesn't have to quote any of it.
-    const encoded = Buffer.from(windowsScript(), "utf16le").toString("base64");
+    // cmd runs the first lines, which hand the rest of this same file to PowerShell, readable as it is.
     const bat = [
       "@echo off",
       `rem ${SETUP_NAME}: updates Broker Break on this PC and sets up its helper.`,
-      `powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}`,
-      "",
+      `powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ((Get-Content -Raw -LiteralPath '%~f0') -split '${MARKER}')[2]"`,
+      "exit /b",
+      MARKER,
+      windowsScript(),
     ].join("\r\n");
-    return { name: `${SETUP_NAME}.bat`, type: "application/octet-stream", bytes: Buffer.from(bat) };
+    return {
+      name: `${SETUP_NAME}.bat`,
+      type: "application/octet-stream",
+      bytes: Buffer.from(bat.replace(/\r?\n/g, "\r\n")),
+    };
   }
   // A .command opens in Terminal, which shows the progress; the zip keeps it runnable.
   const file = os === "mac" ? `${SETUP_NAME}.command` : `${SETUP_NAME}.sh`;

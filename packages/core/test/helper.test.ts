@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,8 +32,7 @@ describe("helper jobs", () => {
     const job = requestHelperJob(ctx, "update", at(6));
     expect(() => requestHelperJob(ctx, "update", at(7))).toThrow("still busy");
     expect(helperCheckIn(ctx, { os: "mac", version: "1" }, at(8)).job).toEqual({ id: job.id, action: "update" });
-    // Taken once only.
-    expect(helperCheckIn(ctx, { os: "mac", version: "1" }, at(9)).job).toBeNull();
+    expect(helperStatus(ctx, at(9)).job?.state).toBe("running");
 
     helperProgress(ctx, job.id, { state: "running", log: "==> Building" }, at(10));
     expect(helperStatus(ctx, at(11)).job).toMatchObject({ state: "running", log: "==> Building" });
@@ -70,12 +70,30 @@ describe("helper jobs", () => {
     expect(helperStatus(ctx, at(11 * 60)).job?.state).toBe("failed");
   });
 
-  test("the token is compared whole", () => {
-    expect(isHelperToken("abc", "abc")).toBe(true);
-    expect(isHelperToken("abd", "abc")).toBe(false);
-    expect(isHelperToken("ab", "abc")).toBe(false);
+  test("the token is checked against its hash", () => {
+    const hash = createHash("sha256").update("abc").digest("hex");
+    expect(isHelperToken("abc", hash)).toBe(true);
+    expect(isHelperToken("abd", hash)).toBe(false);
+    expect(isHelperToken(hash, hash)).toBe(false);
     expect(isHelperToken("", "")).toBe(false);
-    expect(isHelperToken(undefined, "abc")).toBe(false);
+    expect(isHelperToken("abc", "")).toBe(false);
+    expect(isHelperToken(undefined, hash)).toBe(false);
+  });
+
+  test("a helper that restarts mid-job ends that job", () => {
+    helperCheckIn(ctx, { os: "mac", version: "1" }, t0);
+    const job = requestHelperJob(ctx, "update", at(1));
+    helperCheckIn(ctx, { os: "mac", version: "1" }, at(2));
+    helperProgress(ctx, job.id, { state: "running", log: "==> Building" }, at(3));
+    expect(helperCheckIn(ctx, { os: "mac", version: "1" }, at(20)).job).toBeNull();
+    expect(helperStatus(ctx, at(21)).job).toMatchObject({ state: "failed" });
+    expect(helperStatus(ctx, at(21)).job?.log).toContain("restarted");
+  });
+
+  test("passphrase installs update from the installer, which asks for it", () => {
+    helperCheckIn(ctx, { os: "mac", version: "1" }, t0);
+    writeFileSync(paths.keyFile, "pd-locked-key.v1:abc\n");
+    expect(() => requestHelperJob(ctx, "update", at(1))).toThrow("passphrase");
   });
 });
 
@@ -86,34 +104,31 @@ describe("updates", () => {
     html_url: `https://github.com/x/${s}`,
     commit: { message: `${title}\n\nbody`, committer: { date: "2026-12-09T00:00:00Z" } },
   });
-  const fake = (routes: Record<string, unknown>): typeof fetch =>
-    // biome-ignore lint/suspicious/noExplicitAny: a stand-in for fetch
-    (async (url: any) => {
-      const path = String(url).replace(/^.*\/repos\/[^/]+\/[^/]+\//, "");
-      return path in routes ? Response.json(routes[path]) : new Response("", { status: 404 });
-    }) as typeof fetch;
+  const github = (commits: unknown[]): typeof fetch => (async () => Response.json(commits)) as unknown as typeof fetch;
+  const main = github([
+    commit(sha("c"), "Third (#3)"),
+    commit(sha("b"), "Second (#2)"),
+    commit(sha("a"), "First (#1)"),
+  ]);
 
   test("counts what's missing, newest first", async () => {
-    const info = await checkForUpdate(
-      sha("a"),
-      fake({
-        "commits/main": commit(sha("c"), "Third (#3)"),
-        [`compare/${sha("a")}...main`]: {
-          status: "behind",
-          ahead_by: 2,
-          commits: [commit(sha("b"), "Second (#2)"), commit(sha("c"), "Third (#3)")],
-        },
-      }),
-    );
+    const info = await checkForUpdate(sha("a"), main);
     expect(info.behind).toBe(2);
     expect(info.changes.map((c) => c.title)).toEqual(["Third (#3)", "Second (#2)"]);
+    expect(info.latest.sha).toBe(sha("c"));
   });
 
-  test("up to date, unknown, and a commit GitHub doesn't have", async () => {
-    const latest = { "commits/main": commit(sha("c"), "Third") };
-    expect((await checkForUpdate(sha("c"), fake(latest))).behind).toBe(0);
-    expect((await checkForUpdate(null, fake(latest))).behind).toBeNull();
-    expect((await checkForUpdate(sha("d"), fake(latest))).behind).toBeNull();
+  test("up to date, unknown, and too far back to count", async () => {
+    expect(await checkForUpdate(sha("c"), main)).toMatchObject({ behind: 0, changes: [] });
+    expect(await checkForUpdate(null, main)).toMatchObject({ behind: null, changes: [] });
+    const old = await checkForUpdate(sha("d"), main);
+    expect(old.behind).toBeNull();
+    expect(old.changes).toHaveLength(3);
+  });
+
+  test("GitHub failing is an error", async () => {
+    const down = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
+    await expect(checkForUpdate(sha("a"), down)).rejects.toThrow("503");
   });
 
   test("only a full commit counts as a version", () => {
@@ -145,8 +160,11 @@ describe("downloads", () => {
     expect(mac.bytes.subarray(0, 2).toString()).toBe("PK");
     const win = helperSetupDownload("windows");
     expect(win.name.endsWith(".bat")).toBe(true);
-    const encoded = win.bytes.toString().match(/-EncodedCommand (\S+)/)?.[1] ?? "";
-    expect(Buffer.from(encoded, "base64").toString("utf16le")).toContain("install.ps1");
-    expect(win.bytes.toString()).toContain("\r\n");
+    const text = win.bytes.toString();
+    // What PowerShell gets: the part after the second marker.
+    const script = text.split("#--- PowerShell ---#")[2] ?? "";
+    expect(script).toContain("install.ps1");
+    expect(script).not.toContain("@echo off");
+    expect(text.replace(/\r\n/g, "")).not.toContain("\n");
   });
 });

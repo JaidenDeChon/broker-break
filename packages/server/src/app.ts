@@ -49,7 +49,7 @@ import {
   helperProgress,
   helperSetupDownload,
   helperStatus,
-  helperToken,
+  helperTokenHash,
   householdOverview,
   installedVersion,
   isHelperToken,
@@ -149,8 +149,8 @@ export interface AppOptions {
   secureCookies?: boolean;
   /** One-time links for adding a redacted ID from a phone. Off when not given. */
   phone?: PhoneUploads;
-  /** The helper's token; read from its Compose secret when not given. */
-  helperToken?: string;
+  /** The SHA-256 of the helper's token; read from its Compose secret when not given. */
+  helperTokenHash?: string;
   /** Asks GitHub for the newest version; tests pass a stand-in. */
   checkForUpdate?: () => Promise<UpdateInfo>;
 }
@@ -784,10 +784,10 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // The helper itself: no session, its token instead. Not under /api, so the
   // dashboard's session rules don't apply, and nothing here gives out data.
   const helper = new Hono();
-  const token = opts.helperToken ?? helperToken();
+  const tokenHash = opts.helperTokenHash ?? helperTokenHash();
   helper.use("*", async (c, next) => {
     const given = c.req.header("authorization")?.replace(/^Bearer /, "");
-    if (!isHelperToken(given, token)) {
+    if (!isHelperToken(given, tokenHash)) {
       return c.json({ error: { code: "unauthorized", message: "Not the helper." } }, 401);
     }
     await next();

@@ -1,9 +1,11 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import { PdError } from "./errors";
 import { readSecret } from "./secrets";
 import { getSetting, setSetting } from "./settings";
+import { isLockedKeyText } from "./vault";
 
 /**
  * The Broker Break helper: a small program on the person's own computer,
@@ -13,9 +15,10 @@ import { getSetting, setSetting } from "./settings";
  * one of those, runs it and sends back what it printed. It only knows a fixed
  * list of actions, and only a person signed in to the dashboard can ask.
  *
- * Its token is made by the installer in secrets/helper_token and reaches the
- * app as a Compose secret, so only the helper (and whoever can read that
- * folder) can talk to it.
+ * Its token is made by the installer in secrets/helper_token, which only
+ * this computer's user can read. The app gets only its SHA-256 (the
+ * helper_token_hash Compose secret), so nothing in the container, the agent
+ * included, can act as the helper.
  */
 
 export const HELPER_ACTIONS = ["update"] as const;
@@ -52,20 +55,25 @@ const QUIET_MS = 30 * 60_000;
 /** A queued job nobody picked up. */
 const UNCLAIMED_MS = 10 * 60_000;
 const MAX_LOG = 16_000;
-/** How often "the helper is here" is written down, so polling doesn't write every 5 seconds. */
-const SEEN_WRITE_MS = 20_000;
 
-/** The token the installer made, or "" before an install that makes one. */
-export function helperToken(env: Record<string, string | undefined> = process.env): string {
-  return readSecret("helper_token", { fileVar: "PD_HELPER_TOKEN_FILE" }, env);
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+/** The SHA-256 of the installer's token, in hex, or "" before an install that makes one. */
+export function helperTokenHash(env: Record<string, string | undefined> = process.env): string {
+  return readSecret("helper_token_hash", { fileVar: "PD_HELPER_TOKEN_HASH_FILE" }, env).toLowerCase();
 }
 
 /** Whether a request carries the helper's token. Constant time; no token set up means no. */
-export function isHelperToken(given: string | undefined, token = helperToken()): boolean {
-  if (!token || !given) return false;
-  const a = Buffer.from(given);
-  const b = Buffer.from(token);
+export function isHelperToken(given: string | undefined, hash = helperTokenHash()): boolean {
+  if (!hash || !given) return false;
+  const a = Buffer.from(sha256(given));
+  const b = Buffer.from(hash);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Passphrase mode: after a restart nothing opens until someone types the passphrase. */
+function passphraseMode(ctx: Context) {
+  return existsSync(ctx.paths.keyFile) && isLockedKeyText(readFileSync(ctx.paths.keyFile, "utf8"));
 }
 
 /** A job that stopped being heard from ends as failed, so a new one can be asked for. */
@@ -127,30 +135,35 @@ export function requestHelperJob(ctx: Context, action: HelperAction, now = new D
   if (status.job && (status.job.state === "queued" || status.job.state === "running")) {
     throw new PdError("helper_busy", "The helper is still busy with the last thing you asked.");
   }
+  if (action === "update" && passphraseMode(ctx)) {
+    throw new PdError(
+      "vault_passphrase",
+      "This install has a vault passphrase, and an update restarts the app, which then waits for it. Update from the installer on that computer, which asks for the passphrase.",
+    );
+  }
   const job: HelperJob = { id: crypto.randomUUID(), action, state: "queued", requestedAt: now.toISOString(), log: "" };
   setSetting(ctx.db, JOB, job);
   audit(ctx.db, ctx.actor, "helper.requested", "helper", job.id, { action });
   return job;
 }
 
-let lastSeenWrite = 0;
-
 /**
  * The helper checks in. Notes that it's there and hands it the queued job,
- * if any, marking it running.
+ * if any, marking it running. It only checks in between jobs, so a job
+ * still running means the helper restarted partway through.
  */
 export function helperCheckIn(
   ctx: Context,
   seen: { os: HelperOs; version: string },
   now = new Date(),
 ): { job: Pick<HelperJob, "id" | "action"> | null } {
-  const before = getSetting<HelperSeen>(ctx.db, SEEN);
-  const changed = !before || before.os !== seen.os || before.version !== seen.version;
-  if (changed || now.getTime() - lastSeenWrite > SEEN_WRITE_MS) {
-    setSetting(ctx.db, SEEN, { at: now.toISOString(), ...seen } satisfies HelperSeen);
-    lastSeenWrite = now.getTime();
-  }
+  setSetting(ctx.db, SEEN, { at: now.toISOString(), ...seen } satisfies HelperSeen);
   const job = current(ctx, now);
+  if (job?.state === "running") {
+    const log = `${job.log}\nThe helper restarted before it finished (the computer may have restarted or slept).`;
+    setSetting(ctx.db, JOB, { ...job, state: "failed", finishedAt: now.toISOString(), log: log.trim() });
+    return { job: null };
+  }
   if (job?.state !== "queued") return { job: null };
   setSetting(ctx.db, JOB, { ...job, state: "running", startedAt: now.toISOString(), heardAt: now.toISOString() });
   audit(ctx.db, "helper", "helper.started", "helper", job.id, { action: job.action });

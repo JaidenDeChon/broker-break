@@ -10,14 +10,16 @@
 #
 #   helper.ps1 install    start it now and at every sign-in
 #   helper.ps1 uninstall  stop it and don't start it at sign-in
-#   helper.ps1 run        what the sign-in shortcut runs, hidden
+#   helper.ps1 run        what the sign-in task runs, hidden
 param([string]$Command = "")
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 # Raise when the helper's behaviour changes, so the dashboard can tell an old one.
 $HelperVersion = "1"
 $Url = "http://127.0.0.1:4321"
-$Startup = Join-Path ([Environment]::GetFolderPath("Startup")) "Broker Break helper.vbs"
+$Task = "Broker Break helper"
+$Script = Join-Path $Repo "scripts\helper.ps1"
+$RunArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Script`" run"
 $State = Join-Path $env:LOCALAPPDATA "Broker Break"
 $Mutex = "Local\BrokerBreakHelper"
 
@@ -30,7 +32,8 @@ function Call($path, $body, $type) {
 
 # What the job printed so far, and whether it's finished.
 function Send($id, $log, $state) {
-  $text = if (Test-Path $log) { Get-Content -Raw $log } else { "" }
+  $text = ""
+  try { if (Test-Path $log) { $text = Get-Content -Raw $log } } catch { }
   if ($null -eq $text) { $text = "" }
   if ($text.Length -gt 16000) { $text = $text.Substring($text.Length - 16000) }
   try {
@@ -44,26 +47,26 @@ function RunJob($id, $action) {
   $log = Join-Path $State "job.log"
   switch ($action) {
     # Fetch the newest version, rebuild and restart. The installer keeps the key, data and settings.
-    "update" { $arguments = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", (Join-Path $Repo "install.ps1"), "-Update", "-NoOpen") }
+    "update" { $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Repo "install.ps1")`" -Update -NoOpen" }
     default {
       Set-Content -Path $log -Value "This helper doesn't know how to do `"$action`". Update Broker Break."
       Send $id $log "failed" | Out-Null
       return
     }
   }
-  $env:PD_FROM_HELPER = "1"
-  # Shares this hidden window.
-  $p = Start-Process powershell -ArgumentList $arguments -NoNewWindow -PassThru `
-    -RedirectStandardOutput $log -RedirectStandardError "$log.err"
-  while (-not $p.HasExited) {
-    Send $id $log "running" | Out-Null
-    Start-Sleep -Seconds 3
-  }
-  if (Test-Path "$log.err") { Get-Content "$log.err" | Add-Content $log }
+  # cmd joins the output and errors into one file as they come; the quoted path survives spaces.
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = "cmd.exe"
+  $psi.Arguments = "/d /s /c `"powershell $arguments > `"$log`" 2>&1`""
+  $psi.UseShellExecute = $false
+  $psi.CreateNoWindow = $true
+  $psi.EnvironmentVariables["PD_FROM_HELPER"] = "1"
+  $p = [System.Diagnostics.Process]::Start($psi)
+  while (-not $p.WaitForExit(3000)) { Send $id $log "running" | Out-Null }
   $state = if ($p.ExitCode -eq 0) { "done" } else { "failed" }
   # The app may be restarting: keep trying for two minutes.
   for ($i = 0; $i -lt 40 -and -not (Send $id $log $state); $i++) { Start-Sleep -Seconds 3 }
-  Remove-Item -Force $log, "$log.err" -ErrorAction SilentlyContinue
+  Remove-Item -Force $log -ErrorAction SilentlyContinue
 }
 
 function Run {
@@ -79,7 +82,7 @@ function Run {
       if ($answer.job.action -eq "update") {
         # An update may have brought a new helper: start it, and stop this one.
         $m.ReleaseMutex()
-        Start-Process wscript.exe -ArgumentList "`"$Startup`""
+        Start-Process powershell -ArgumentList $RunArgs -WindowStyle Hidden
         return
       }
     }
@@ -94,18 +97,20 @@ function StopRunning {
 }
 
 function Install {
-  $script = Join-Path $Repo "scripts\helper.ps1"
-  # A small shortcut in the Startup folder runs the helper hidden at every sign-in (no admin needed).
-  $line = "CreateObject(`"Wscript.Shell`").Run `"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"`"$script`"`" run`", 0, False"
-  [System.IO.File]::WriteAllText($Startup, "$line`r`n", (New-Object System.Text.UTF8Encoding $false))
+  # A scheduled task for this user starts it hidden at every sign-in (no admin needed), with no time limit.
+  $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $RunArgs
+  $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+  $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+  Register-ScheduledTask -TaskName $Task -Action $action -Trigger $trigger -Settings $settings `
+    -Description "Does what the Broker Break dashboard's Update button asks." -Force | Out-Null
   StopRunning
-  Start-Process wscript.exe -ArgumentList "`"$Startup`""
+  Start-ScheduledTask -TaskName $Task
 }
 
 switch ($Command) {
   "install" { Install }
   "uninstall" {
-    Remove-Item -Force $Startup -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName $Task -Confirm:$false -ErrorAction SilentlyContinue
     StopRunning
   }
   "run" { Run }

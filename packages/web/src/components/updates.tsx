@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   CheckCircle2,
   Download,
@@ -8,8 +9,8 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { useRef, useState } from "react";
-import { api, useApi, useChange } from "../lib/api";
+import { useState } from "react";
+import { api, type HelperJob, type HelperStatus, type Updates, useApi, useChange } from "../lib/api";
 import { guessOs, HostStep, MacOpenAnyway, OS_NAMES, type Os, WindowsRunAnyway } from "./host-steps";
 import { Out } from "./integrations";
 import { Loading } from "./page";
@@ -17,28 +18,7 @@ import { Button } from "./ui/button";
 import { FormError } from "./ui/form";
 import { Segmented } from "./ui/segmented";
 
-type Change = { title: string; date: string; url: string };
-type Updates = {
-  installed: string | null;
-  update: { current: string | null; latest: Change & { sha: string }; behind: number | null; changes: Change[] } | null;
-  error: string | null;
-};
-export type HelperJob = {
-  id: string;
-  action: string;
-  state: "queued" | "running" | "done" | "failed";
-  requestedAt: string;
-  finishedAt?: string;
-  log: string;
-};
-export type HelperStatus = {
-  connected: boolean;
-  setUp: boolean;
-  seenAt: string | null;
-  os: Os | null;
-  job: HelperJob | null;
-};
-
+/** The same as core's SETUP_NAME: the file the server sends. */
 const SETUP_NAME = "Set up Broker Break helper";
 const day = (iso: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : "");
 const busy = (job: HelperJob | null | undefined) => job?.state === "queued" || job?.state === "running";
@@ -63,28 +43,24 @@ export function UpdatesSettings() {
 }
 
 function Version() {
-  const [refresh, setRefresh] = useState(false);
-  const updates = useApi<Updates>(refresh ? "/updates?refresh=1" : "/updates");
-  // The version this page was loaded with: a different one later means it was updated underneath.
-  const loaded = useRef<string | null | undefined>(undefined);
+  const client = useQueryClient();
+  const updates = useApi<Updates>("/updates");
+  // "Check again" asks GitHub now, once; everything else uses the server's hourly answer.
+  const [checking, setChecking] = useState(false);
+  const checkAgain = async () => {
+    setChecking(true);
+    try {
+      client.setQueryData(["api", "/updates"], await api<Updates>("/updates?refresh=1"));
+    } finally {
+      setChecking(false);
+    }
+  };
   if (!updates.data) return <Loading error={updates.error} />;
   const { installed, update, error } = updates.data;
-  if (loaded.current === undefined) loaded.current = installed;
   const behind = update?.behind;
+  const newer = Boolean(update && installed && update.latest.sha !== installed);
   return (
     <section className="flex flex-col gap-3" aria-label="Version">
-      {loaded.current !== installed ? (
-        <div
-          className="flex flex-wrap items-center gap-3 rounded-lg border border-lane-removed p-3 text-sm"
-          role="status"
-        >
-          <CheckCircle2 aria-hidden className="size-5 text-lane-removed" />
-          Broker Break was updated. Reload to use the new version.
-          <Button size="sm" onClick={() => window.location.reload()}>
-            Reload
-          </Button>
-        </div>
-      ) : null}
       <p className="flex flex-wrap items-center gap-2 text-sm">
         {behind === 0 ? (
           <>
@@ -95,6 +71,8 @@ function Version() {
           <span className="font-medium">
             A newer version is ready, with {behind} {behind === 1 ? "change" : "changes"}.
           </span>
+        ) : newer ? (
+          <span className="font-medium">A newer version is ready, with many changes.</span>
         ) : update && !installed ? (
           <span className="font-medium">
             This install doesn't know which version it is (it's from before updates were in the dashboard). Updating
@@ -126,17 +104,8 @@ function Version() {
           </ul>
         </details>
       ) : null}
-      <Button
-        variant="ghost"
-        size="sm"
-        className="self-start"
-        disabled={updates.isFetching}
-        onClick={() => {
-          setRefresh(true);
-          void updates.refetch();
-        }}
-      >
-        <RefreshCw aria-hidden className={updates.isFetching ? "animate-spin" : undefined} /> Check again
+      <Button variant="ghost" size="sm" className="self-start" disabled={checking} onClick={() => void checkAgain()}>
+        <RefreshCw aria-hidden className={checking ? "animate-spin" : undefined} /> Check again
       </Button>
     </section>
   );

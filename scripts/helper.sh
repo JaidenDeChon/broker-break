@@ -55,23 +55,21 @@ run_job() {
       return
       ;;
   esac
-  (
-    PD_FROM_HELPER=1 "$@" > "$log" 2>&1 < /dev/null
-    echo "$?" > "$log.status"
-  ) &
-  while [ ! -s "$log.status" ]; do
+  PD_FROM_HELPER=1 "$@" > "$log" 2>&1 < /dev/null &
+  pid=$!
+  while kill -0 "$pid" 2> /dev/null; do
     send "$id" "$log" running
     sleep 3
   done
   state=failed
-  [ "$(cat "$log.status")" = 0 ] && state="done"
+  wait "$pid" && state="done"
   # The app may be restarting: keep trying for two minutes.
   i=0
   until send "$id" "$log" "$state" || [ "$i" -ge 40 ]; do
     i=$((i + 1))
     sleep 3
   done
-  rm -f "$log" "$log.status"
+  rm -f "$log"
 }
 
 run() {
@@ -122,7 +120,13 @@ PLIST
   mv "$agent.tmp" "$agent"
   domain="gui/$(id -u)"
   launchctl bootout "$domain/$LABEL" 2> /dev/null || true
-  launchctl bootstrap "$domain" "$agent"
+  # The old one can take a moment to stop; until it has, bootstrap fails.
+  i=0
+  until launchctl bootstrap "$domain" "$agent" 2> /dev/null; do
+    i=$((i + 1))
+    [ "$i" -lt 10 ] || return 1
+    sleep 1
+  done
 }
 
 install_linux() {
@@ -148,6 +152,10 @@ UNITFILE
   systemctl --user daemon-reload
   systemctl --user enable "$UNIT" > /dev/null 2>&1
   systemctl --user restart "$UNIT"
+  if [ "$(loginctl show-user "$USER" -p Linger --value 2> /dev/null)" != yes ]; then
+    echo "The helper runs while you're logged in. To keep it running on a server nobody logs in to,"
+    echo "run: loginctl enable-linger $USER"
+  fi
 }
 
 xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }

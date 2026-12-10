@@ -9,6 +9,7 @@ import { setPassword } from "../src/auth";
 let root: string;
 let ctx: Context;
 const TOKEN = "f".repeat(64);
+const HASH = new Bun.CryptoHasher("sha256").update(TOKEN).digest("hex");
 
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), "pd-helper-"));
@@ -30,7 +31,7 @@ const update: UpdateInfo = {
 function setup() {
   let checks = 0;
   const app = createApp(ctx, {
-    helperToken: TOKEN,
+    helperTokenHash: HASH,
     checkForUpdate: async () => {
       checks++;
       return update;

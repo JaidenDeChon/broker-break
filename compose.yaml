@@ -27,7 +27,7 @@ services:
       - vault_key
       - claude_token
       - hibp_key
-      - helper_token
+      - helper_token_hash
     # The dashboard, on this computer only: http://localhost:4321
     ports:
       - "127.0.0.1:4321:4321"
@@ -118,10 +118,11 @@ secrets:
     # empty to keep breach watch off.
     file: ./secrets/hibp_key
 
-  helper_token:
-    # Made by the installer. The Broker Break helper on this computer
-    # (scripts/helper.sh or helper.ps1) shows it to the app when it asks for work.
-    file: ./secrets/helper_token
+  helper_token_hash:
+    # Made by the installer: the SHA-256 of secrets/helper_token, which the
+    # Broker Break helper on this computer (scripts/helper.sh or helper.ps1)
+    # shows the app when it asks for work. The token itself stays out of Docker.
+    file: ./secrets/helper_token.sha256
 
 volumes:
   broker-break-data:
