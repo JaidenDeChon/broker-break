@@ -1,4 +1,4 @@
-import { type Browser, chromium } from "patchright-core";
+import type { Browser } from "patchright-core";
 
 /**
  * Launches the Chromium that agents browse with, on Patchright, headless (the MCP server
@@ -6,8 +6,10 @@ import { type Browser, chromium } from "patchright-core";
  * (verified in the Docker image; see docs/spikes.md). PLAYWRIGHT_CHROMIUM
  * overrides the executable, for machines with their own Chromium.
  */
-export function launchBrowser(): Promise<Browser> {
+export async function launchBrowser(): Promise<Browser> {
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM;
+  // Loaded on use: Patchright takes a few hundred ms to import, and every `pd` command imports this package.
+  const { chromium } = await import("patchright-core");
   return chromium.launch(executablePath ? { executablePath } : {});
 }
 export * from "./camoufox";

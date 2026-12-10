@@ -10,8 +10,7 @@ import {
   pruneProfile,
 } from "@broker-break/core/browser-profile";
 import { PdError } from "@broker-break/core/errors";
-import { type BrowserContext, chromium } from "patchright-core";
-import { firefox } from "playwright-core-camoufox";
+import type { BrowserContext } from "patchright-core";
 import { prepareBrowser } from "./engine";
 import { LIVE_BRIDGE, registerLive } from "./live";
 
@@ -75,14 +74,21 @@ export async function openPersonBrowser(opts: {
       executablePath: process.env.PLAYWRIGHT_CHROMIUM,
     });
     if (screen) undo.push(() => screen.stop());
-    // Both Playwright builds take the same calls; only the browser differs.
+    // Both Playwright builds take the same calls; only the browser differs. They load
+    // here, not at the top: each takes a few hundred ms, and every `pd` command imports
+    // this package.
     const context: BrowserContext =
       engine === "camoufox"
-        ? ((await firefox.launchPersistentContext(profile, {
+        ? ((await (
+            await import("playwright-core-camoufox")
+          ).firefox.launchPersistentContext(profile, {
             ...launchOptions,
             viewport: null,
           })) as unknown as BrowserContext)
-        : await chromium.launchPersistentContext(profile, { ...launchOptions, viewport: null });
+        : await (await import("patchright-core")).chromium.launchPersistentContext(profile, {
+            ...launchOptions,
+            viewport: null,
+          });
     undo.push(() => context.close());
     const page = context.pages()[0] ?? (await context.newPage());
     await page.waitForFunction("window.outerWidth > 0", null, { timeout: 5000 }).catch(() => {});
