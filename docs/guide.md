@@ -61,7 +61,7 @@ Run the installer again at any time. It keeps the existing key and data. Options
 - `--recover` (`-Recover`): rebuild a lost `secrets/vault.key` from the recovery code (see [Backups](#backups)).
 - `--no-open` (`-NoOpen`): leave the browser closed.
 
-If the window closed before you saved the recovery code, show it again with `docker compose exec app pd init --show-recovery-code` (this is noted in the activity log).
+If the window closed before you saved the recovery code, show it again under **Settings > Backups > Show recovery code** (this is noted in the activity log).
 
 The dashboard only answers on this computer. It's not reachable from your network.
 
@@ -331,29 +331,25 @@ The app then checks every week (change it under **People and Campaigns > Check f
 
 ## Backups
 
-**Settings > Export a backup** downloads one encrypted file with everything: people, listings, history and screenshots. From the command line:
+**Settings > Backups > Download backup** saves one encrypted file with everything: people, listings, history and screenshots. From the command line:
 
 ```sh
 docker compose exec app pd backup --out /data/backups/today.bbbackup
 docker compose cp app:/data/backups/today.bbbackup .
 ```
 
-A backup can only be restored with the same vault key (or its recovery code). Keep the key and the backups in different places.
+A backup can only be opened with the same vault key, or its recovery code. Keep the code and the backups in different places. **Settings > Backups > Show recovery code** shows the code again after you type the dashboard password (it's noted in the activity log).
 
-**To restore a backup** (on a new computer, or after losing the data):
+**To restore a backup on the same install**, choose the file under **Settings > Backups > Restore a backup**, tick the box and click **Restore**. Everything goes back to how it was when the backup was made, including the dashboard password; what was there is moved to a `before-restore-<date>` folder in the data folder, not deleted. The app restarts on the restored data, and you sign in with the backup's password. A restore is refused while an agent run is going.
 
-1. Put the old `secrets/vault.key` in the `secrets` folder of the clone _before_ running the installer. If you only have the recovery code, run the installer with `--recover` (`-Recover`) instead; it asks for the code.
-2. Run the installer as usual. It starts the app with an empty database.
-3. Replace that empty database with the backup:
+**To restore on a new computer**, install Broker Break there. When the installer asks whether you're moving from another computer, type the old install's recovery code; the new install then uses the same key. Then restore the backup in the dashboard as above. (If you have the old `secrets/vault.key` file instead, put it in the new `secrets` folder before installing.) From a terminal, the old way still works:
 
-   ```sh
-   docker compose down
-   docker volume rm broker-break_broker-break-data
-   docker compose run --rm --no-deps -T app pd restore - < today.bbbackup
-   docker compose up -d
-   ```
-
-   On Windows, run the same commands in PowerShell, but restore with `cmd /c "docker compose run --rm --no-deps -T app pd restore - < today.bbbackup"`, since PowerShell can't pass a file's raw bytes through `<`. If you keep the data in a folder, empty that folder instead of removing the volume.
+```sh
+docker compose down
+docker volume rm broker-break_broker-break-data
+docker compose run --rm --no-deps -T app pd restore - < today.bbbackup
+docker compose up -d
+```
 
 **If `secrets/vault.key` is lost** but the data is still there, run the installer with `--recover` (`-Recover`). It asks for the recovery code, rebuilds the key file, and checks that it opens the data. The installer refuses to make a new key while old data exists, because a new key can't open it.
 

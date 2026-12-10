@@ -1094,6 +1094,8 @@ program
               .filter(Boolean),
           ],
           secureCookies: opts.secureCookies,
+          // In Docker the container restarts and opens the restored data; elsewhere, start pd serve again.
+          restartAfterRestore: () => process.exit(0),
           phoneUpload: opts.phoneUpload && {
             port: Number(opts.phonePort) || 4322,
             advertiseHost: opts.phoneHost || undefined,

@@ -274,16 +274,23 @@ $hasKey = (Test-Path $keyFile) -and (Get-Item $keyFile).Length -gt 0
 if (-not $hasKey) {
   if (Test-Path $keyFile) { Remove-Item $keyFile }
   $hasData = if ($Data) { Test-Path (Join-Path $Data "broker-break.db") } else { $hasVolume }
+  $code = ""
   if ($Recover) {
-    Say "Rebuilding the vault key from its recovery code"
     $code = AskSecret "Recovery code"
     if (-not $code) { Fail "No recovery code given." }
-    $r = PipeTo $code docker run --rm -i $Image pd keygen --stdout --recover
-    if (-not $r.Ok) { Fail "That recovery code didn't work: $($r.Out)" }
-    $out = $r.Out
-    WriteKey $out
   } elseif ($hasData) {
     Fail "secrets\vault.key is missing, but there's Broker Break data already. A new key can't open it. Put the old secrets\vault.key back, or run: .\install.ps1 -Recover (it asks for the recovery code)."
+  } elseif (-not $Yes) {
+    # Moving computers: the old key opens the old backup, which is then restored in the dashboard.
+    Write-Host "`nMoving Broker Break from another computer? Type that install's recovery code, and"
+    Write-Host "restore its backup under Settings > Backups afterwards. For a new install, press Enter."
+    $code = AskSecret "Recovery code (or Enter)"
+  }
+  if ($code) {
+    Say "Rebuilding the vault key from its recovery code"
+    $r = PipeTo $code docker run --rm -i $Image pd keygen --stdout --recover
+    if (-not $r.Ok) { Fail "That recovery code didn't work: $($r.Out)" }
+    WriteKey $r.Out
   } else {
     Say "Creating the vault key"
     $made = Native docker run --rm $Image pd keygen --stdout
@@ -296,7 +303,7 @@ if (-not $hasKey) {
     Write-Host "      $code" -ForegroundColor Yellow
     Write-Host ""
     Write-Host "  Save it in a password manager now. It's the only way back in if"
-    Write-Host "  secrets\vault.key is lost, and it won't be shown again."
+    Write-Host "  secrets\vault.key is lost. (Settings > Backups in the dashboard can show it again.)"
     Ask "Press Enter once it's saved" | Out-Null
   }
 } elseif ($Recover) {

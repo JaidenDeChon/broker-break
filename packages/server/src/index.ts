@@ -33,7 +33,21 @@ export function serve(ctx: Context, opts: ServeOptions = {}) {
   const stopBridges = opts.bridges === false || opts.scheduler === false ? null : startBridges(ctx, opts.bridges ?? {});
   const webDir = opts.webDir ?? DEFAULT_WEB_DIR;
   const phone = opts.phoneUpload === false ? undefined : new PhoneUploads(ctx, { webDir, ...opts.phoneUpload });
-  const app = createApp(ctx, { ...opts, webDir, runNow: scheduler?.runNow, phone });
+  const app = createApp(ctx, {
+    ...opts,
+    webDir,
+    runNow: scheduler?.runNow,
+    phone,
+    // Nothing more may touch the closed database: stop the background work at once, then the process.
+    restartAfterRestore:
+      opts.restartAfterRestore &&
+      (() => {
+        scheduler?.stop();
+        stopBridges?.();
+        phone?.close();
+        setTimeout(() => opts.restartAfterRestore?.(), 500);
+      }),
+  });
   const server = Bun.serve({ port: opts.port ?? 4321, hostname: opts.hostname ?? "127.0.0.1", fetch: app.fetch });
   return {
     url: `http://localhost:${server.port}`,

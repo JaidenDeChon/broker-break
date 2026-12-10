@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { audit } from "./audit";
+import { audit, requirePerson } from "./audit";
 import { dbFile, type Paths } from "./config";
 import type { Context } from "./context";
 import { PdError } from "./errors";
+import { currentRun } from "./run-log";
 import { readKey, sodiumReady, Vault } from "./vault";
 
 /**
@@ -82,6 +83,31 @@ export function writeBackup(ctx: Context, out: string) {
   return { file: resolve(out), bytes: data.length };
 }
 
+/** Opens an archive with this key and checks every path stays inside the data folder. */
+function openArchive(vault: Vault, dataDir: string, archive: Uint8Array) {
+  const raw = Buffer.from(archive);
+  if (!raw.subarray(0, MAGIC.length).equals(MAGIC))
+    throw new PdError("not_a_backup", "That file isn't a Broker Break backup.");
+  let payload: Uint8Array;
+  try {
+    payload = vault.openBytes(raw.subarray(MAGIC.length), CONTEXT);
+  } catch {
+    throw new PdError(
+      "vault_key_mismatch",
+      "This backup was made with a different vault key. On a new computer, install with the old computer's recovery code first.",
+    );
+  }
+  const root = resolve(dataDir) + sep;
+  const entries = unpack(payload).map((e) => ({ ...e, target: resolve(dataDir, e.path) }));
+  if (entries.some((e) => !e.target.startsWith(root))) {
+    throw new PdError("not_a_backup", "The backup has a bad path in it.");
+  }
+  if (!entries.some((e) => e.target === resolve(dataDir, "broker-break.db"))) {
+    throw new PdError("not_a_backup", "The backup has no database in it.");
+  }
+  return entries;
+}
+
 /**
  * Restores an archive into an empty data folder. Run with the key file the
  * backup was made with (restore it from the recovery code first if needed).
@@ -96,33 +122,54 @@ export async function restoreBackup(paths: Paths, archive: string | Uint8Array) 
   ) {
     throw new PdError("data_exists", "The data folder already has a database. Restore into an empty folder.");
   }
-  const raw = Buffer.from(typeof archive === "string" ? readFileSync(archive) : archive);
-  if (!raw.subarray(0, MAGIC.length).equals(MAGIC))
-    throw new PdError("not_a_backup", "That file isn't a Broker Break backup.");
   await sodiumReady;
-  const vault = new Vault(readKey(paths));
-  let payload: Uint8Array;
-  try {
-    payload = vault.openBytes(raw.subarray(MAGIC.length), CONTEXT);
-  } catch {
-    throw new PdError("vault_key_mismatch", "This backup was made with a different vault key.");
-  }
-  const root = resolve(paths.dataDir) + sep;
-  const entries = unpack(payload);
-  for (const e of entries) {
-    const target = resolve(paths.dataDir, e.path);
-    if (!target.startsWith(root)) throw new PdError("not_a_backup", "The backup has a bad path in it.");
-  }
-  if (!entries.some((e) => resolve(paths.dataDir, e.path) === db)) {
-    throw new PdError("not_a_backup", "The backup has no database in it.");
-  }
+  const entries = openArchive(
+    new Vault(readKey(paths)),
+    paths.dataDir,
+    typeof archive === "string" ? readFileSync(archive) : archive,
+  );
   // The database is written under a temporary name and renamed into place last:
   // a restore that stops partway leaves no database, so it can simply be run again.
   for (const e of entries) {
-    const target = resolve(paths.dataDir, e.path);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target === db ? `${db}.restoring` : target, e.data, { mode: 0o600 });
+    mkdirSync(dirname(e.target), { recursive: true });
+    writeFileSync(e.target === db ? `${db}.restoring` : e.target, e.data, { mode: 0o600 });
   }
   renameSync(`${db}.restoring`, db);
   return { restored: entries.length, bytes: entries.reduce((n, e) => n + e.data.length, 0) };
+}
+
+/**
+ * The dashboard's restore: replaces this install's data with a backup made
+ * with the same key. What was here moves to a "before-restore-<time>" folder
+ * in the data folder first, so nothing is deleted. The database is closed
+ * here; the caller restarts the app, which then opens the restored one.
+ */
+export function replaceWithBackup(ctx: Context, archive: Uint8Array, now = new Date()) {
+  requirePerson(ctx.actor, "restore a backup");
+  const running = currentRun(ctx);
+  if (running) throw new PdError("run_in_progress", "An agent run is going. Stop it on the Runs page, then restore.");
+  const dataDir = ctx.paths.dataDir;
+  const entries = openArchive(ctx.vault, dataDir, archive);
+  const stamp = now.toISOString().replace(/[:.]/g, "-");
+  // Written beside the data first, so a full disk fails before anything moves.
+  const staged = join(dataDir, `.restore-${stamp}`);
+  const kept = join(dataDir, `before-restore-${stamp}`);
+  for (const e of entries) {
+    const target = join(staged, relative(dataDir, e.target));
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, e.data, { mode: 0o600 });
+  }
+  audit(ctx.db, ctx.actor, "backup.restore", "backup", null, { files: entries.length, kept: basename(kept) });
+  ctx.db.$client.close();
+  mkdirSync(kept, { recursive: true });
+  const db = dbFile(ctx.paths);
+  for (const f of readdirSync(dataDir)) {
+    if (f.startsWith(basename(db)) || f === "evidence") renameSync(join(dataDir, f), join(kept, f));
+  }
+  // The database goes last, so a restore that stops partway leaves none and the app won't open half of it.
+  const stagedDb = join(staged, basename(db));
+  for (const f of readdirSync(staged)) if (f !== basename(db)) renameSync(join(staged, f), join(dataDir, f));
+  renameSync(stagedDb, db);
+  rmSync(staged, { recursive: true, force: true });
+  return { restored: entries.length, kept: basename(kept) };
 }

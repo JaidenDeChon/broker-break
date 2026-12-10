@@ -1,8 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { BookOpen, Download, LogOut, Wand2 } from "lucide-react";
+import { BookOpen, LogOut, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { AgentSetup } from "../components/agent-setup";
+import { Backups } from "../components/backups";
 import { CaptchaSettings } from "../components/captcha-settings";
 import { FirstRunNotice } from "../components/first-run-notice";
 import { BreachWatchSetup, DiscordSetup, SmsSetup } from "../components/integrations";
@@ -159,20 +160,12 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card id="backups" className="scroll-mt-8">
         <CardHeader>
-          <CardTitle>Export a backup</CardTitle>
-          <CardDescription>
-            One encrypted file with everything: people, listings, history and screenshots. Restoring it needs this
-            install's key file or its recovery code, so keep those somewhere separate from the backup.
-          </CardDescription>
+          <CardTitle>Backups</CardTitle>
         </CardHeader>
         <CardContent>
-          <Button asChild>
-            <a href="/api/backup" download>
-              <Download aria-hidden /> Download backup
-            </a>
-          </Button>
+          <Backups />
         </CardContent>
       </Card>
 

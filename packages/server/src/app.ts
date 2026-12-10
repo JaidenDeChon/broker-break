@@ -78,6 +78,7 @@ import {
   removeIdentifier,
   removeMailbox,
   removePerson,
+  replaceWithBackup,
   requestCatalogDraft,
   requestHelperJob,
   requirePerson,
@@ -97,6 +98,7 @@ import {
   setSmsSetup,
   setUserSetting,
   setupProgress,
+  showRecoveryCode,
   smsNumbers,
   status,
   stopRun,
@@ -151,6 +153,11 @@ export interface AppOptions {
   phone?: PhoneUploads;
   /** The SHA-256 of the helper's token; read from its Compose secret when not given. */
   helperTokenHash?: string;
+  /**
+   * After a restore closed the database: stop, so the app starts again on the
+   * restored data (Docker restarts it). Without it the restore is refused.
+   */
+  restartAfterRestore?: () => void;
   /** Asks GitHub for the newest version; tests pass a stand-in. */
   checkForUpdate?: () => Promise<UpdateInfo>;
 }
@@ -407,6 +414,28 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.post("/scheduler/run", async (c) => {
     if (!opts.runNow) throw new PdError("no_scheduler", "The scheduler isn't running in this process.");
     return c.json(await opts.runNow());
+  });
+  api.post(
+    "/backup/restore",
+    bodyLimit({
+      maxSize: 2 * 1024 ** 3,
+      onError: () => {
+        throw new PdError("backup_too_large", "That file is over 2 GB, so it isn't a backup from this app.");
+      },
+    }),
+    async (c) => {
+      const restart = opts.restartAfterRestore;
+      if (!restart) throw new PdError("no_restart", "This dashboard can't restart itself, so restore with pd restore.");
+      const out = replaceWithBackup(ctx, new Uint8Array(await c.req.arrayBuffer()));
+      restart();
+      return c.json(out);
+    },
+  );
+  // Shown again only after the password is typed again: it opens everything.
+  api.post("/recovery-code", async (c) => {
+    const { password } = await body(c, PasswordBody);
+    await sessions.checkPassword(password);
+    return c.json(showRecoveryCode(ctx));
   });
   api.get("/backup", (c) => {
     const data = createBackup(ctx);

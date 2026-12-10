@@ -237,16 +237,27 @@ main() {
     else
       has_data="$has_volume"
     fi
+    code=""
     if [ "$RECOVER" = 1 ]; then
-      say "Rebuilding the vault key from its recovery code"
       ask_secret "Recovery code:"
       [ -n "$REPLY" ] || fail "No recovery code given."
-      out="$(printf '%s\n' "$REPLY" | docker run --rm -i "$IMAGE" pd keygen --stdout --recover 2>&1)" ||
-        fail "That recovery code didn't work: $out"
-      write_key "$out"
+      code="$REPLY"
     elif [ "$has_data" = 1 ]; then
       fail "secrets/vault.key is missing, but there's Broker Break data already. A new key can't open it.
 Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for the recovery code)."
+    elif has_tty; then
+      # Moving computers: the old key opens the old backup, which is then restored in the dashboard.
+      echo
+      echo "Moving Broker Break from another computer? Type that install's recovery code, and"
+      echo "restore its backup under Settings > Backups afterwards. For a new install, press Enter."
+      ask_secret "Recovery code (or Enter):"
+      code="$REPLY"
+    fi
+    if [ -n "$code" ]; then
+      say "Rebuilding the vault key from its recovery code"
+      out="$(printf '%s\n' "$code" | docker run --rm -i "$IMAGE" pd keygen --stdout --recover 2>&1)" ||
+        fail "That recovery code didn't work: $out"
+      write_key "$out"
     else
       say "Creating the vault key"
       out="$(docker run --rm "$IMAGE" pd keygen --stdout < /dev/null 2>&1)" || fail "Couldn't create the key: $out"
@@ -258,7 +269,7 @@ Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for 
       echo "      $code"
       echo
       echo "  Save it in a password manager now. It's the only way back in if"
-      echo "  secrets/vault.key is lost, and it won't be shown again."
+      echo "  secrets/vault.key is lost. (Settings > Backups in the dashboard can show it again.)"
       ask "Press Enter once it's saved."
     fi
   elif [ "$RECOVER" = 1 ]; then
