@@ -68,10 +68,10 @@ export const listPasskeys = (ctx: Context): PasskeyInfo[] => stored(ctx).map(toI
  * added their own, and a password change is how a household takes the
  * dashboard back.
  */
-export function clearPasskeys(ctx: Context) {
+export function clearPasskeys(ctx: Context, actor = ctx.actor) {
   if (!stored(ctx).length) return;
   save(ctx, []);
-  audit(ctx.db, ctx.actor, "dashboard.passkeys_cleared", "settings", PASSKEYS_KEY);
+  audit(ctx.db, actor, "dashboard.passkeys_cleared", "settings", PASSKEYS_KEY);
 }
 
 /** Needs only a session, like everything else a signed-in browser can do. */
@@ -165,6 +165,8 @@ export class Passkeys {
     name: string,
     response: RegistrationResponseJSON,
     now = Date.now(),
+    /** Asked again after the check: a password reset meanwhile (which removes every passkey) ends it. */
+    stillSignedIn: () => boolean = () => true,
   ): Promise<PasskeyInfo> {
     const pending = this.#registering.get(session);
     this.#registering.delete(session);
@@ -179,6 +181,7 @@ export class Passkeys {
       requireUserVerification: true,
     }).catch(() => ({ verified: false as const }));
     if (!result.verified) throw new PdError("passkey_failed", "That passkey couldn't be checked. Try again.");
+    if (!stillSignedIn()) throw new PdError("unauthorized", "The password was just changed. Sign in again.");
     const { credential } = result.registrationInfo;
     const passkey: StoredPasskey = {
       id: credential.id,

@@ -380,7 +380,18 @@ From a terminal, `./install.sh --update` (`.\install.ps1 -Update`) does the same
 - **"Docker is installed but not running":** start Docker Desktop and wait until it says it's running. On Linux, run `sudo systemctl start docker`, and add yourself to the `docker` group so `docker` works without `sudo`.
 - **Something seems stuck:** **Settings > This computer > Troubleshooting** has **Restart Broker Break** and **Show the recent log** (what the app has been doing, and errors). Every change in that card, and the Ollama switch under CAPTCHAs, restarts Broker Break, so you sign in again; the card shows how it went.
 - **The dashboard doesn't load:** start Docker Desktop if it isn't running, then double-click the installer again (it repairs an install and keeps your data). From a terminal, `docker compose ps` shows whether the app is up, and `docker compose logs app` why not.
-- **Forgot the dashboard password:** on the sign-in page, click **Forgot it? Use the recovery code**, type the recovery code and a new password. This signs out every browser and removes every passkey. From a terminal, `pd dashboard password` (reading the new one from stdin) does the same.
+- **Forgot the dashboard password:** on the sign-in page, click **Forgot it? Use the recovery code**, type the recovery code and a new password. This signs out every browser and removes every passkey. Without the recovery code, set one from a terminal in the Broker Break folder, which does the same:
+
+  ```sh
+  read -rs pw && printf '%s' "$pw" | docker compose exec -T app pd dashboard password
+  ```
+
+  On Windows (PowerShell):
+
+  ```powershell
+  $pw = Read-Host -AsSecureString; [Net.NetworkCredential]::new("", $pw).Password | docker compose exec -T app pd dashboard password
+  ```
+
 - **"Too many tries":** after five wrong passwords, sign-in waits a minute.
 - **Nothing is happening:** open **Settings > AI agent**. It says **Not ready** and why when a key or model is missing, and **Test connection** shows what the provider answers. Then look at **Activity** for the latest checks. "Agent couldn't start" usually means the key is missing, expired or out of credit.
 - **A listing is marked Failed:** that happens when a site refused the opt-out, when you skipped a step, or when the listing was still there after three opt-outs. Open it on the Board to see the screenshots and what the site said. Site errors and timeouts are retried on their own and don't count.

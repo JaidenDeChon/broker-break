@@ -206,16 +206,20 @@ export function unlockVault(paths: Paths, passphrase: string): { unlocked: true;
   return { unlocked: true, keyId: keyId(key) };
 }
 
+/** Whether a recovery code is this install's (by key id); refuses a typo or another install's code. */
+export function checkRecoveryCode(code: string, id: string): Uint8Array {
+  const key = fromRecoveryCode(code);
+  if (keyId(key) !== id) throw new PdError("wrong_recovery_code", "That recovery code is for a different install.");
+  return key;
+}
+
 /** The same, with the recovery code in place of a forgotten passphrase. */
 export function unlockWithRecoveryCode(paths: Paths, code: string): { unlocked: true; keyId: string } {
   const text = readKeyText(paths.keyFile);
   if (!isLockedKeyText(text))
     throw new PdError("not_locked", "The vault key has no passphrase; there's nothing to unlock.");
   if (!paths.unlockedKeyFile) throw new PdError("invalid_args", "PD_UNLOCKED_KEY_FILE isn't set.");
-  const key = fromRecoveryCode(code);
-  if (keyId(key) !== readLocked(text).id) {
-    throw new PdError("wrong_recovery_code", "That recovery code is for a different install.");
-  }
+  const key = checkRecoveryCode(code, readLocked(text).id);
   writePrivate(paths.unlockedKeyFile, keyFileText(key));
   return { unlocked: true, keyId: keyId(key) };
 }

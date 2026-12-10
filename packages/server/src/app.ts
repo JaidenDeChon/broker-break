@@ -120,15 +120,7 @@ import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import {
-  changePassword,
-  hasPassword,
-  resetPassword,
-  SESSION_COOKIE,
-  SESSION_HOURS,
-  Sessions,
-  setFirstPassword,
-} from "./auth";
+import { changePassword, hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
 import {
   dashboardHosts,
   errorReply,
@@ -363,7 +355,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // Forgotten: the recovery code sets a new one. Every other browser and every passkey is signed out.
   api.post("/password/reset", async (c) => {
     const { recoveryCode, password } = await body(c, ResetPasswordBody);
-    startSession(c, sessions.loginAfterChange(await resetPassword(ctx, recoveryCode, password)));
+    startSession(c, sessions.loginAfterChange(await sessions.resetPassword(recoveryCode, password)));
     return c.json({ signedIn: true });
   });
   // Changing it needs the current one; this browser stays signed in, others are signed out.
@@ -397,7 +389,8 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.post("/passkeys", async (c) => {
     const { name, response } = await body(c, NewPasskeyBody);
     const reg = response as unknown as RegistrationResponseJSON;
-    return c.json(await passkeys.register(getCookie(c, SESSION_COOKIE)!, rp(c), name, reg));
+    const token = getCookie(c, SESSION_COOKIE)!;
+    return c.json(await passkeys.register(token, rp(c), name, reg, Date.now(), () => sessions.valid(token)));
   });
   api.delete("/passkeys/:id", (c) => {
     removePasskey(ctx, c.req.param("id"));
