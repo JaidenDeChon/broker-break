@@ -19,8 +19,6 @@ export const SAFE_BROWSER_TOOLS = [
   "browser_type",
   "browser_fill_form",
   "browser_select_option",
-  "browser_check",
-  "browser_uncheck",
   "browser_press_key",
   "browser_hover",
   "browser_wait_for",

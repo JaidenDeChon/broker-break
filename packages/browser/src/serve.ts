@@ -75,7 +75,10 @@ writeFileSync(
   JSON.stringify({
     browser: {
       browserName: "chromium",
-      ...(profile ? { userDataDir: profile } : { isolated: true }),
+      // Never isolated: under Patchright, that mode answers a page's confirm() and
+      // prompt() itself before the agent can. Without the saved profile, a
+      // throwaway one in the scratch folder, deleted when the run ends.
+      userDataDir: profile ?? join(scratch, "profile"),
       launchOptions: launch.launchOptions,
       initPage: [join(import.meta.dir, "settle-window.cjs")],
       // The page fills the window, as in a person's browser, instead of a fixed viewport inside it.
