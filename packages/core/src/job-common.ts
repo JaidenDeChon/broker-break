@@ -177,6 +177,9 @@ export function siteOf(host: string): string | null {
 
 export const onDomain = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 
+/** An email really came from a domain: a DKIM signature from it passed, as the receiving server recorded. */
+export const signedBy = (m: { dkimPass: string[] }, domain: string) => m.dkimPass.some((d) => onDomain(d, domain));
+
 /** Options a job runner passes in: where agents read handed-out files and write evidence. */
 export interface RunnerOptions {
   /**

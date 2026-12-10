@@ -253,6 +253,7 @@ export async function replyToThread(
     );
   }
   const h = replyHeaders(ctx, personId, brokerSlug);
+  if (!h.to) throw new PdError("no_address", "There's no address at this site to answer yet.");
   const mail: OutgoingMail = {
     from,
     to: h.to,

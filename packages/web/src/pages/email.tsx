@@ -39,6 +39,13 @@ const parseThread = (key: string | undefined) => {
 const threadPath = (personId: string, broker: string) =>
   `/mail/threads/${encodeURIComponent(personId)}/${encodeURIComponent(broker)}`;
 
+/** Shown in full, the list and thread are fetched once (each read is logged): after a change, fetch them again. */
+function useRefreshRevealed() {
+  const client = useQueryClient();
+  return () =>
+    client.resetQueries({ queryKey: ["reveal"], predicate: (q) => String(q.queryKey[1]).startsWith("/mail") });
+}
+
 /** "12:28" today, "Dec 9" before. */
 function when(iso: string) {
   const d = new Date(iso);
@@ -75,6 +82,7 @@ function Avatar({ name, site }: { name: string; site: boolean }) {
 
 function InboxStrip({ data }: { data: MailPage }) {
   const { personName } = useNames();
+  const refreshRevealed = useRefreshRevealed();
   const check = useChange((person: string | undefined) =>
     api<{ checked: number; kept: number; failed: string[] }>("/mail/check", { method: "POST", body: { person } }),
   );
@@ -129,7 +137,7 @@ function InboxStrip({ data }: { data: MailPage }) {
                   size="sm"
                   variant="outline"
                   disabled={check.isPending}
-                  onClick={() => check.mutate(m.personId)}
+                  onClick={() => check.mutate(m.personId, { onSuccess: () => void refreshRevealed() })}
                   aria-label={`Check ${personName(m.personId)}'s inbox now`}
                 >
                   <RefreshCw
@@ -216,6 +224,9 @@ function ThreadItem({ t, selected }: { t: MailThreadSummary; selected: boolean }
 
 /* One thread ---------------------------------------------------------------- */
 
+/** A link with a blanked value in it ("[name]") goes somewhere else: shown, but not clickable. */
+const BLANKED = /\[[a-z ]+\]/i;
+
 /** https links in a site's own signed email are clickable; anything else stays plain text. */
 function Body({ text, links }: { text: string; links: boolean }) {
   if (!links) return <>{text}</>;
@@ -223,7 +234,7 @@ function Body({ text, links }: { text: string; links: boolean }) {
   return (
     <>
       {parts.map((p, i) =>
-        i % 2 ? (
+        i % 2 && !BLANKED.test(p) ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: pieces of fixed text
           <a key={i} href={p} target="_blank" rel="noopener noreferrer" className="break-all text-primary underline">
             {p}
@@ -283,6 +294,8 @@ function ReplyBox({ t }: { t: MailThread }) {
   const { personName } = useNames();
   const id = useId();
   const [text, setText] = useState("");
+  const refreshRevealed = useRefreshRevealed();
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const send = useChange(() => api(`${threadPath(t.personId, t.broker)}/reply`, { method: "POST", body: { text } }));
   const { errorId, invalid } = useFieldError(send.error);
   if (!t.canReply) {
@@ -303,18 +316,28 @@ function ReplyBox({ t }: { t: MailThread }) {
       className="flex flex-col gap-2 rounded-xl border bg-card p-3 shadow-xs"
       onSubmit={(e) => {
         e.preventDefault();
-        send.mutate(undefined, { onSuccess: () => setText("") });
+        send.mutate(undefined, {
+          onSuccess: () => {
+            setText("");
+            setSentTo(t.replyTo);
+            void refreshRevealed();
+          },
+        });
       }}
     >
       <Label htmlFor={id} className="flex items-center gap-2 text-muted-foreground">
         <Reply aria-hidden className="size-4" /> Reply to {t.brokerName}
+        {t.replyTo ? <span className="font-normal">({t.replyTo})</span> : null}
       </Label>
       <Textarea
         id={id}
         {...invalid("text")}
         rows={4}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setSentTo(null);
+        }}
         placeholder="Write your reply…"
       />
       <div className="flex flex-wrap items-center gap-2">
@@ -325,6 +348,11 @@ function ReplyBox({ t }: { t: MailThread }) {
           Goes from {personName(t.personId)}'s opt-out inbox. Only write what the site needs.
         </span>
       </div>
+      {sentTo ? (
+        <p className="flex items-center gap-1.5 text-sm text-lane-removed" aria-live="polite">
+          <MailCheck aria-hidden className="size-4" /> Sent to {sentTo}.
+        </p>
+      ) : null}
       <FormError id={errorId} error={send.error} />
     </form>
   );
@@ -339,24 +367,24 @@ function ThreadView({ personId, broker, reveal }: { personId: string; broker: st
   const full = useReveal<MailThread>(reveal ? `${path}?reveal=1` : null);
   const thread = reveal ? full : plain;
   const unread = useChange(() => api(`${path}/unread`, { method: "POST" }));
+  const { mutate: markRead } = useChange(() => api(`${path}/read`, { method: "POST" }));
   const scroller = useRef<HTMLDivElement>(null);
-  const client = useQueryClient();
+  const refreshRevealed = useRefreshRevealed();
   const t = thread.data;
   const count = t?.messages.length;
   // Newest at the bottom, like a chat: open at the end, and again when one arrives. Only this pane scrolls.
   useEffect(() => {
     if (count && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
   }, [count]);
-  // Opening it marked the site's emails read: the list and the menu's count catch up.
-  const hadUnread = Boolean(t?.messages.some((m) => m.unread));
+  // Opened with something unread: marked read once (the list and the menu's count catch up), not on every refresh.
+  const hasUnread = Boolean(t?.messages.some((m) => m.unread));
+  const marked = useRef(false);
   useEffect(() => {
-    if (hadUnread) {
-      void client.invalidateQueries({
-        queryKey: ["api"],
-        predicate: (q) => /^\/mail(\?|\/summary|$)/.test(String(q.queryKey[1])),
-      });
+    if (hasUnread && !marked.current) {
+      marked.current = true;
+      markRead(undefined, { onSuccess: () => void refreshRevealed() });
     }
-  }, [hadUnread, client]);
+  }, [hasUnread, markRead, refreshRevealed]);
   const close = () => navigate({ to: "/email", search: (prev: EmailSearch) => ({ ...prev, thread: undefined }) });
   if (!t) {
     return (
@@ -378,7 +406,12 @@ function ThreadView({ personId, broker, reveal }: { personId: string; broker: st
             {person} · {t.domain} · {t.messages.length} {t.messages.length === 1 ? "email" : "emails"}
           </p>
         </div>
-        <Button size="sm" variant="ghost" disabled={unread.isPending} onClick={() => unread.mutate(undefined)}>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={unread.isPending}
+          onClick={() => unread.mutate(undefined, { onSuccess: close })}
+        >
           <Mail aria-hidden /> Mark unread
         </Button>
         <Button asChild size="sm" variant="ghost">

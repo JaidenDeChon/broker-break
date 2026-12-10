@@ -12,7 +12,7 @@ import {
   listMailThreads,
   mailboxes,
   mailThreadKeys,
-  markThreadUnread,
+  markThread,
   plainText,
   unreadMail,
 } from "../src/email-threads";
@@ -117,7 +117,9 @@ describe("email threads", () => {
     expect(unreadMail(ctx)).toBe(1);
     expect(mailThreadKeys(ctx)).toEqual([{ personId: p.id, broker: "mailco" }]);
 
-    const blank = getMailThread(ctx, p.id, "mailco", { now: day(2) });
+    const blank = getMailThread(ctx, p.id, "mailco");
+    expect(unreadMail(ctx)).toBe(1); // reading changes nothing
+    markThread(ctx, p.id, "mailco", true, day(2));
     expect(blank.messages.map((m) => m.direction)).toEqual(["sent", "received"]);
     expect(blank.messages[0]!.body).not.toContain("Jane Q Doe");
     expect(blank.messages[0]!.from).not.toContain("jane.optout");
@@ -128,7 +130,7 @@ describe("email threads", () => {
     expect(full.messages[0]!.body).toContain("Jane Q Doe");
     expect(full.messages[0]!.to).toBe("privacy@mailco-privacy.com");
 
-    markThreadUnread(ctx, p.id, "mailco");
+    markThread(ctx, p.id, "mailco", false);
     expect(unreadMail(ctx)).toBe(1);
   });
 
@@ -164,6 +166,37 @@ describe("email threads", () => {
       inbound({ from: "help@desk.example", dkimPass: ["desk.example"], references: [reply.messageId] }),
     ]);
     expect(getMailThread(ctx, p.id, "mailco").messages).toHaveLength(4);
+  });
+
+  test("a forged email can't pull more mail into a thread or pick where the reply goes", async () => {
+    const p = jane();
+    const box = outbox();
+    await sendEmailOptOuts(ctx, day(0), box.send);
+    const spoof = inbound({ id: "<x@evil.example>", dkimPass: [] }); // claims mailco, unsigned
+    const follow = inbound({ from: "attacker@evil.example", dkimPass: ["evil.example"], inReplyTo: spoof.id });
+    await checkMail(ctx, day(1), async () => [spoof, follow]);
+    const t = getMailThread(ctx, p.id, "mailco", { reveal: true });
+    expect(t.messages.map((m) => m.from)).toEqual(["jane.optout@example.com", "privacy@mailco.com"]);
+    expect(t.replyTo).toBe("privacy@mailco-privacy.com");
+    await replyToThread(ctx, p.id, "mailco", "Any news?", day(2), box.send);
+    expect(box.sent[1]!.to).toBe("privacy@mailco-privacy.com");
+  });
+
+  test("mail signed by the opt-out address's domain is the site's own", async () => {
+    const p = jane(false);
+    await checkMail(ctx, day(1), async () => [
+      inbound({ from: "noreply@mailco-privacy.com", dkimPass: ["mailco-privacy.com"] }),
+    ]);
+    expect(getMailThread(ctx, p.id, "mailco").messages[0]!.signed).toBe(true);
+  });
+
+  test("a site that leaves the catalog keeps its email, and sync still works", async () => {
+    const p = jane(false);
+    await checkMail(ctx, day(1), async () => [inbound()]);
+    rmSync(join(catalogDir, "mailco.yaml"));
+    writeFileSync(join(catalogDir, "otherco.yaml"), MAILCO.replaceAll("mailco", "otherco"));
+    expect(() => syncCatalogIfChanged(ctx)).not.toThrow();
+    expect(getMailThread(ctx, p.id, "mailco").messages).toHaveLength(1);
   });
 
   test("replies need sending on, and say nothing about why a send failed", async () => {

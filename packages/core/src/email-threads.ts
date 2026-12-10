@@ -2,12 +2,12 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
 import type { Context } from "./context";
 import type { Db, Tx } from "./db";
-import { broker, mailMessage } from "./db/schema";
+import { broker, mailMessage, removalRequest } from "./db/schema";
 import { PdError } from "./errors";
 import { newId } from "./ids";
-import { type BrokerRow, entryOf, onDomain } from "./job-common";
+import { type BrokerRow, entryOf, onDomain, signedBy } from "./job-common";
 import type { InboxMessage } from "./mail";
-import { getMailbox, getOptOutEmail, listPeople, type Mailbox, peopleWithMailbox } from "./people";
+import { canSendMail, getMailbox, getOptOutEmail, listPeople, type Mailbox, peopleWithMailbox } from "./people";
 import { householdRedactor } from "./run-log";
 import { getSetting, setSetting } from "./settings";
 
@@ -47,7 +47,8 @@ export function plainText(m: Pick<InboxMessage, "text" | "html">) {
   const text =
     m.text?.trim() ||
     (m.html ?? "")
-      .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
+      .replace(/<(script|style|title|head)[\s\S]*?<\/\1>/gi, "")
+      .replace(/<!--[\s\S]*?-->/g, "")
       .replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, "\n")
       .replace(/<[^>]+>/g, "")
       .replace(/&nbsp;/g, " ")
@@ -55,7 +56,11 @@ export function plainText(m: Pick<InboxMessage, "text" | "html">) {
       .replace(/&lt;/g, "<")
       .replace(/&gt;/g, ">")
       .replace(/&quot;/g, '"')
-      .replace(/&#39;/g, "'")
+      .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+      .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(Number.parseInt(n, 16)))
+      .replace(/&(rsquo|lsquo);/g, "'")
+      .replace(/&(rdquo|ldquo);/g, '"')
+      .replace(/&(mdash|ndash);/g, "-")
       .replace(/[ \t]+\n/g, "\n")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
@@ -103,61 +108,91 @@ export function keepEmail(ctx: Context, db: Db | Tx, m: Keep) {
   return saved[0]?.id;
 }
 
-/** The domains a broker writes from: its own, and the one its opt-out address is on. Longest first. */
-function brokerDomains(ctx: Context) {
-  const out: { domain: string; slug: string }[] = [];
+/**
+ * The domains each site writes from: its own, and the one its opt-out address
+ * is on. Only catalog sites and sites this person has an opt-out with: a page
+ * the web search found on some other site doesn't make that site's mail kept.
+ */
+function siteDomains(ctx: Context, personId: string) {
+  const asked = new Set(
+    ctx.db
+      .selectDistinct({ s: removalRequest.brokerSlug })
+      .from(removalRequest)
+      .where(eq(removalRequest.personId, personId))
+      .all()
+      .map((r) => r.s),
+  );
+  const out = new Map<string, string[]>();
   for (const b of ctx.db.select().from(broker).all() as BrokerRow[]) {
-    out.push({ domain: b.domain.toLowerCase(), slug: b.slug });
-    const addr = entryOf(b).opt_out?.email;
-    const d = addr?.split("@")[1]?.toLowerCase();
-    if (d && d !== b.domain.toLowerCase()) out.push({ domain: d, slug: b.slug });
+    if (!b.inCatalog && !asked.has(b.slug)) continue;
+    const own = b.domain.toLowerCase();
+    const optOut = entryOf(b).opt_out?.email?.split("@")[1]?.toLowerCase();
+    out.set(b.slug, optOut && optOut !== own ? [own, optOut] : [own]);
   }
-  return out.sort((a, b) => b.domain.length - a.domain.length);
+  return out;
 }
 
+const fromDomainOf = (address: string) => address.split("@")[1]?.toLowerCase() ?? "";
+
+/** The site's mail for a slug: from one of its domains, with that domain's signature. */
+const signedFor = (m: Pick<InboxMessage, "from" | "dkimPass">, domains: string[]) =>
+  domains.some((d) => onDomain(fromDomainOf(m.from), d) && signedBy(m, d));
+
 /**
- * Keeps the emails in a fetch that belong in a thread: answers to an email
- * kept here, then mail from a broker's domain. Returns how many were new.
+ * Keeps the emails in a fetch that belong in a thread: mail from a site's
+ * domain, and answers to an email the app sent (or to a site's signed one),
+ * so a help desk on another domain still finds its thread. A reply to
+ * unverified mail doesn't: a forged email can't pull more mail in after it.
+ * Returns how many were new.
  */
-export function keepReceived(ctx: Context, personId: string, messages: InboxMessage[]) {
-  const domains = brokerDomains(ctx);
+export function keepReceived(ctx: Context, personId: string, messages: InboxMessage[], now = new Date()) {
+  const sites = siteDomains(ctx, personId);
+  const byLength = [...sites.entries()]
+    .flatMap(([slug, ds]) => ds.map((domain) => ({ slug, domain })))
+    .sort((a, b) => b.domain.length - a.domain.length);
   const to = getOptOutEmail(ctx, personId) ?? "";
-  // Threads by the Message-IDs kept for this person, so a reply from a help desk on another domain finds its thread.
-  const known = new Map(
-    ctx.db
-      .select({ hash: mailMessage.messageHash, slug: mailMessage.brokerSlug, requestId: mailMessage.requestId })
-      .from(mailMessage)
-      .where(eq(mailMessage.personId, personId))
-      .all()
-      .map((r) => [r.hash, r] as const),
-  );
+  const rows = ctx.db
+    .select({
+      hash: mailMessage.messageHash,
+      slug: mailMessage.brokerSlug,
+      requestId: mailMessage.requestId,
+      direction: mailMessage.direction,
+      signed: mailMessage.signed,
+    })
+    .from(mailMessage)
+    .where(eq(mailMessage.personId, personId))
+    .all();
+  const seen = new Set(rows.map((r) => r.hash));
+  const parents = new Map(rows.filter((r) => r.direction === "sent" || r.signed).map((r) => [r.hash, r] as const));
   let added = 0;
   for (const m of messages) {
     const hash = hashOf(ctx, personId, m.id);
-    if (known.has(hash)) continue;
+    if (seen.has(hash)) continue;
     const parent = [m.inReplyTo, ...(m.references ?? [])]
       .filter((x): x is string => Boolean(x))
-      .map((x) => known.get(hashOf(ctx, personId, x)))
+      .map((x) => parents.get(hashOf(ctx, personId, x)))
       .find(Boolean);
-    const fromDomain = m.from.split("@")[1]?.toLowerCase() ?? "";
-    const slug = parent?.slug ?? domains.find((d) => onDomain(fromDomain, d.domain))?.slug;
+    const slug = parent?.slug ?? byLength.find((d) => onDomain(fromDomainOf(m.from), d.domain))?.slug;
     if (!slug) continue;
-    const brokerDomain = ctx.db.select({ d: broker.domain }).from(broker).where(eq(broker.slug, slug)).get()?.d ?? "";
+    const signed = signedFor(m, sites.get(slug) ?? []);
+    const requestId = parent?.requestId ?? latestRequest(ctx, personId, slug);
+    const at = Number.isNaN(m.date.getTime()) ? now : m.date;
     const id = keepEmail(ctx, ctx.db, {
       personId,
       brokerSlug: slug,
-      requestId: parent?.requestId ?? latestRequest(ctx, personId, slug),
+      requestId,
       direction: "received",
-      at: m.date.toISOString(),
+      at: at.toISOString(),
       messageId: m.id,
       from: m.from,
       to,
       subject: m.subject ?? "",
       body: plainText(m),
-      signed: m.dkimPass.some((d) => onDomain(d, brokerDomain)),
+      signed,
     });
     if (id) {
-      known.set(hash, { hash, slug, requestId: parent?.requestId ?? null });
+      seen.add(hash);
+      if (signed) parents.set(hash, { hash, slug, requestId, direction: "received", signed });
       added++;
     }
   }
@@ -289,29 +324,29 @@ export function listMailThreads(ctx: Context, opts: { personId?: string; reveal?
   }));
 }
 
-/** One thread, oldest first. Opening it marks the broker's emails read. */
-export function getMailThread(
-  ctx: Context,
-  personId: string,
-  slug: string,
-  opts: { reveal?: boolean; now?: Date } = {},
-) {
-  const where = and(eq(mailMessage.personId, personId), eq(mailMessage.brokerSlug, slug));
-  const rows = ctx.db.select().from(mailMessage).where(where).orderBy(asc(mailMessage.at)).all();
+const threadOf = (personId: string, slug: string) =>
+  and(eq(mailMessage.personId, personId), eq(mailMessage.brokerSlug, slug));
+
+function threadRows(ctx: Context, personId: string, slug: string) {
+  const rows = ctx.db.select().from(mailMessage).where(threadOf(personId, slug)).orderBy(asc(mailMessage.at)).all();
   if (!rows.length) throw new PdError("thread_not_found", "There's no email with that site for this person.");
+  return rows;
+}
+
+/** One thread, oldest first. Reading it changes nothing: the page marks it read when it's opened. */
+export function getMailThread(ctx: Context, personId: string, slug: string, opts: { reveal?: boolean } = {}) {
+  const rows = threadRows(ctx, personId, slug);
   const b = ctx.db.select().from(broker).where(eq(broker.slug, slug)).get();
-  ctx.db
-    .update(mailMessage)
-    .set({ readAt: (opts.now ?? new Date()).toISOString() })
-    .where(and(where, isNull(mailMessage.readAt)))
-    .run();
   const open = opener(ctx, Boolean(opts.reveal));
+  const canReply = canSendMail(ctx, personId);
   return {
     personId,
     broker: slug,
     brokerName: b?.name ?? slug,
     domain: b?.domain ?? "",
-    canReply: Boolean(getMailbox(ctx, personId)?.send),
+    canReply,
+    /** Where a reply goes: the site's own address, never one an unverified email named. */
+    replyTo: canReply ? replyHeaders(ctx, personId, slug, rows).to : null,
     messages: rows.map((r) => ({
       id: r.id,
       direction: r.direction,
@@ -328,39 +363,48 @@ export function getMailThread(
   };
 }
 
-/** How many of the broker's emails nobody has opened yet, for the menu. */
+/** How many of the sites' emails nobody has opened yet, for the menu. */
 export const unreadMail = (ctx: Context) =>
   ctx.db.select({ n: sql<number>`count(*)` }).from(mailMessage).where(isNull(mailMessage.readAt)).get()!.n;
 
-/** Marks a thread unread again, from its newest email from the site. */
-export function markThreadUnread(ctx: Context, personId: string, slug: string) {
+/** Marks a thread read (it was opened) or unread again, from its newest email from the site. */
+export function markThread(ctx: Context, personId: string, slug: string, read: boolean, now = new Date()) {
+  threadRows(ctx, personId, slug);
+  if (read) {
+    ctx.db
+      .update(mailMessage)
+      .set({ readAt: now.toISOString() })
+      .where(and(threadOf(personId, slug), isNull(mailMessage.readAt)))
+      .run();
+    return { unread: false };
+  }
   const newest = ctx.db
     .select({ id: mailMessage.id })
     .from(mailMessage)
-    .where(
-      and(eq(mailMessage.personId, personId), eq(mailMessage.brokerSlug, slug), eq(mailMessage.direction, "received")),
-    )
+    .where(and(threadOf(personId, slug), eq(mailMessage.direction, "received")))
     .orderBy(desc(mailMessage.at))
     .get();
   if (newest) ctx.db.update(mailMessage).set({ readAt: null }).where(eq(mailMessage.id, newest.id)).run();
   return { unread: Boolean(newest) };
 }
 
-/** What a reply carries so the broker's mail program threads it with the rest. */
-export function replyHeaders(ctx: Context, personId: string, slug: string) {
-  const rows = ctx.db
-    .select()
-    .from(mailMessage)
-    .where(and(eq(mailMessage.personId, personId), eq(mailMessage.brokerSlug, slug)))
-    .orderBy(asc(mailMessage.at))
-    .all();
-  if (!rows.length) throw new PdError("thread_not_found", "There's no email with that site for this person.");
-  const lastIn = rows.filter((r) => r.direction === "received").at(-1);
+/** What a reply carries so the site's mail program threads it with the rest. */
+export function replyHeaders(ctx: Context, personId: string, slug: string, rows = threadRows(ctx, personId, slug)) {
+  const b = ctx.db.select().from(broker).where(eq(broker.slug, slug)).get();
+  // Only the site's own signed mail picks who the answer goes to; else where the opt-out went, or the catalog's address.
+  const lastSigned = rows.filter((r) => r.direction === "received" && r.signed).at(-1);
+  const lastSent = rows.filter((r) => r.direction === "sent").at(-1);
+  const to = lastSigned
+    ? ctx.vault.open(lastSigned.fromSealed, SEAL.from)
+    : lastSent
+      ? ctx.vault.open(lastSent.toSealed, SEAL.to)
+      : b
+        ? entryOf(b).opt_out?.email
+        : undefined;
   const last = rows.at(-1)!;
-  const subject = ctx.vault.open((lastIn ?? last).subjectSealed, SEAL.subject);
+  const subject = ctx.vault.open((lastSigned ?? lastSent ?? last).subjectSealed, SEAL.subject);
   return {
-    // Answer whoever wrote last from the site; with no answer yet, write to where the opt-out went.
-    to: lastIn ? ctx.vault.open(lastIn.fromSealed, SEAL.from) : ctx.vault.open(last.toSealed, SEAL.to),
+    to: to ?? null,
     subject: /^re:/i.test(subject) ? subject : `Re: ${subject}`,
     inReplyTo: ctx.vault.open(last.messageIdSealed, SEAL.messageId),
     references: rows.map((r) => ctx.vault.open(r.messageIdSealed, SEAL.messageId)).slice(-20),

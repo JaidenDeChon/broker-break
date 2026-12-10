@@ -16,6 +16,7 @@ import {
   leaseExpiry,
   onDomain,
   RETRY_AFTER_HOURS,
+  signedBy,
 } from "./job-common";
 import { askToClickLink, fieldsFor, markSent } from "./optouts";
 import { getMailbox, getOptOutEmail, hasMailbox, type Mailbox, peopleWithMailbox } from "./people";
@@ -89,8 +90,10 @@ export const imapFetcher: MailFetcher = async (mailbox, since) => {
         for await (const msg of client.fetch(uids, { source: true, internalDate: true }, { uid: true })) {
           if (!msg.source) continue;
           const mail = await simpleParser(msg.source);
+          // Only the topmost one: the receiving server adds its own above the rest, and a sender can write others.
           const auth = mail.headerLines
             .filter((h) => h.key === "authentication-results")
+            .slice(0, 1)
             .map((h) => h.line.replace(/\r?\n\s+/g, " "));
           out.push({
             id: mail.messageId ?? `${msg.uid}@${mailbox.host}`,
@@ -148,9 +151,6 @@ export function extractConfirmLinks(msg: Pick<InboxMessage, "html" | "text">, do
   return [...scored.entries()].sort((a, b) => b[1] - a[1]).map(([l]) => l);
 }
 
-/** The email really came from the broker: a DKIM signature from its domain passed. */
-const signedBy = (m: InboxMessage, domain: string) => m.dkimPass.some((d) => onDomain(d, domain));
-
 /** Requests waiting on a confirmation email that has no link yet. */
 function waitingForLink(ctx: Context) {
   const linked = new Set(
@@ -184,12 +184,20 @@ const hasOpenTask = (ctx: Context, requestId: string) =>
  * opt-outs waiting on one. Returns counts only. A mailbox that fails is
  * reported by person id, without the error text (it can hold the address).
  */
-export async function checkMail(
+export function checkMail(
   ctx: Context,
   now = new Date(),
   fetch: MailFetcher = imapFetcher,
   opts: { personId?: string } = {},
 ) {
+  // One check at a time in this process ("Check now" during the scheduler's), so two can't record the same link.
+  const run = checking.then(() => checkMailNow(ctx, now, fetch, opts));
+  checking = run.catch(() => {});
+  return run;
+}
+let checking: Promise<unknown> = Promise.resolve();
+
+async function checkMailNow(ctx: Context, now: Date, fetch: MailFetcher, opts: { personId?: string }) {
   const waiting = waitingForLink(ctx);
   const byPerson = new Map<string, typeof waiting>();
   for (const w of waiting) byPerson.set(w.request.personId, [...(byPerson.get(w.request.personId) ?? []), w]);
@@ -215,8 +223,13 @@ export async function checkMail(
       continue;
     }
     result.checked++;
-    result.kept += keepReceived(ctx, personId, messages);
     recordMailCheck(ctx, personId, now, true);
+    try {
+      result.kept += keepReceived(ctx, personId, messages, now);
+    } catch (e) {
+      // Keeping mail for the Email page never stops confirmation links. The name only: the message can hold an address.
+      console.error(`mail: couldn't keep emails for ${personId} (${(e as Error).name})`);
+    }
     // Oldest request first: with two listings on one broker, each email confirms one of them,
     // and an email that already gave a link (this run or an earlier one) is never used again.
     const used = new Set(

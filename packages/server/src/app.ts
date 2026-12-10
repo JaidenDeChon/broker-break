@@ -91,7 +91,7 @@ import {
   type MailSender,
   mailboxes,
   mailThreadKeys,
-  markThreadUnread,
+  markThread,
   PdError,
   parseCredentialName,
   parseIdentifierKind,
@@ -677,8 +677,12 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     if (reveal) audit(ctx.db, ctx.actor, "mail.reveal", "person", t.personId, { broker: t.broker });
     return c.json(t);
   });
+  // Opening a thread marks it read; "Mark unread" undoes that.
+  api.post("/mail/threads/:person/:broker/read", (c) =>
+    c.json(markThread(ctx, c.req.param("person"), c.req.param("broker"), true)),
+  );
   api.post("/mail/threads/:person/:broker/unread", (c) =>
-    c.json(markThreadUnread(ctx, c.req.param("person"), c.req.param("broker"))),
+    c.json(markThread(ctx, c.req.param("person"), c.req.param("broker"), false)),
   );
   api.post("/mail/threads/:person/:broker/reply", async (c) => {
     const { text } = await body(c, ReplyBody);
