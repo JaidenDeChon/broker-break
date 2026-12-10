@@ -163,20 +163,15 @@ Broker Break can't limit an agent it doesn't start. Before you use one:
 
 ### Run Claude Code on your computer instead
 
-This is for Claude. If you'd rather Claude Code ran on your own computer, signed in as you (no token saved in the app), turn on **Settings > Run the agent on my computer**. The app then stops starting agent runs, and you run `scripts/host-agent.sh` (`scripts\host-agent.ps1` on Windows) from the Broker Break folder whenever you like. It asks the app what's due, starts Claude Code with the same limits as the built-in agent, and points both of its tools into the container, so your data, the key and the browser stay there. Claude Code runs in an empty folder with only those tools: your own Claude Code settings, hooks and plugins aren't loaded, and it keeps no transcript, since one would hold personal details. One run goes at a time; a run that died is cleaned up after an hour. It needs Claude Code installed and the app running.
+This is for Claude. If you'd rather Claude Code ran on your own computer, signed in as you (no token saved in the app), turn on **Settings > Run the agent on my computer**. When work is due, the app then asks the Broker Break helper on your computer (see [Updating](#updating)) to run Claude Code there, instead of starting a run itself. It asks the app what's due, starts Claude Code with the same limits as the built-in agent, and points both of its tools into the container, so your data, the key and the browser stay there. Claude Code runs in an empty folder with only those tools: your own Claude Code settings, hooks and plugins aren't loaded, and it keeps no transcript, since one would hold personal details. One run goes at a time. It needs Claude Code installed and signed in on that computer, and the computer awake; a run the helper can't take (it's off or busy) is asked for again the next hour.
 
-To run it on a schedule:
-
-- **macOS or Linux (cron):** `crontab -e`, then add a line such as `0 * * * * PATH=/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin:/usr/bin:/bin /path/to/broker-break/scripts/host-agent.sh >> /path/to/broker-break/host-agent.log 2>&1`. Cron starts with a short `PATH`, so include the folders `docker` and `claude` are in (`command -v docker claude` shows them). On macOS, Claude Code's login lives in the Keychain, which cron jobs may not reach; a launchd agent in your login session avoids that.
-- **Windows:** in Task Scheduler, create a task that runs `powershell -NoProfile -ExecutionPolicy Bypass -File C:\path\to\broker-break\scripts\host-agent.ps1` every hour.
-
-`MAX_JOBS` (`-MaxJobs`) sets jobs per run (10 by default). Your computer has to be awake for a scheduled run, which is why the container is the default.
+The helper runs `scripts/host-agent.sh` (`scripts\host-agent.ps1` on Windows), which you can also run yourself from the Broker Break folder. `MAX_JOBS` (`-MaxJobs`) sets jobs per run (10 by default).
 
 With Ollama chosen in the app, the script needs Ollama's address on your computer, and stops without it rather than using Claude instead: with Ollama's local address: `PD_OLLAMA_URL=http://localhost:11434 PD_AGENT_MODEL=qwen3.5 ./scripts/host-agent.sh` (`-OllamaUrl` and `-Model` on Windows).
 
 ## What needs you
 
-Some steps need a person: a listing the agent isn't sure is them, a CAPTCHA, a phone call, a site that wants an ID, or a confirmation link the app couldn't click. These appear under **Waiting on you** on the Overview page. For a simple picture CAPTCHA, the agent tries twice first; if both fail, the card shows a picture of the first puzzle and what the agent answered. Turn that off, or add a local model so those pictures stay on this computer, under **Settings > CAPTCHAs**. When an update brings a better way past blocks, searches and opt-outs that were blocked are tried again on their own, and their cards are updated or closed. Each card has buttons for the exact pages to open (the search, the opt-out form, the listing, a confirmation link), the steps, and the possible answers. They can also come to Discord, where you answer by replying; the links stay in the dashboard, since they hold names.
+Some steps need a person: a listing the agent isn't sure is them, a CAPTCHA, a phone call, a site that wants an ID, or a confirmation link the app couldn't click. These appear under **Waiting on you** on the Overview page. For a simple picture CAPTCHA, the agent tries twice first; if both fail, the card shows a picture of the first puzzle and what the agent answered. Turn that off, or add a local model so those pictures stay on this computer, under **Settings > CAPTCHAs**: **Run Broker Break's own Ollama** starts one on this computer (through the helper), and **Download** fetches the model. When an update brings a better way past blocks, searches and opt-outs that were blocked are tried again on their own, and their cards are updated or closed. Each card has buttons for the exact pages to open (the search, the opt-out form, the listing, a confirmation link), the steps, and the possible answers. They can also come to Discord, where you answer by replying; the links stay in the dashboard, since they hold names.
 
 Many people-search sites turn automated browsers away with a bot check. When that happens you get a **Search by hand** card with the site's search for that person. Open it, pass the check yourself, and paste the address of each result that's them (one per line), then **Save listings**: they land on the Board as found and are queued for opt-out like anything the agent finds. Answer **Not listed** if none are them, which counts as that site's search until the next sweep; **Skip** leaves it to the agent's next try a day later. From the command line: `pd task list --links` and `pd task done <id> --decision found --url <address>`.
 
@@ -298,7 +293,7 @@ The boxes are burned into the picture in your browser, and redrawing it drops th
 
 How the phone link stays safe: the dashboard itself only listens on this computer. When you press **Use my phone**, a second, tiny server starts on your network that accepts one photo for that one person and nothing else. The link carries a long random code, works once, and closes after ten minutes, when you close the dialog, or after ten wrong codes. It's plain HTTP on your own network, so use it at home, not on public Wi-Fi.
 
-With Docker, the installer asks once whether to allow this and saves your computer's network address in `.env` (`PD_PHONE_BIND` and `PD_PHONE_HOST`); run it again if the address changes. If port 4322 is taken, set `PD_PHONE_PORT` in `.env` to another one. If the phone can't open the link, check the address shown under the QR code (your network settings show the right one) and, on Windows or macOS, allow Docker through the firewall. Without Docker, `pd serve` finds the address itself; `--phone-host` sets it, `--phone-port` changes the port (4322) and `--no-phone-upload` turns it off.
+With Docker, turn it on or off under **Settings > This computer > Add an ID from a phone** (the installer also asks once). The helper saves your computer's network address in `.env` (`PD_PHONE_BIND` and `PD_PHONE_HOST`); if the address changes, turn it off and on again. If port 4322 is taken, change **Phone link** under **Ports** in the same card. If the phone can't open the link, check the address shown under the QR code (your network settings show the right one) and, on Windows or macOS, allow Docker through the firewall. Without Docker, `pd serve` finds the address itself; `--phone-host` sets it, `--phone-port` changes the port (4322) and `--no-phone-upload` turns it off.
 
 From the command line:
 
@@ -394,7 +389,8 @@ From a terminal, `./install.sh --update` (`.\install.ps1 -Update`) does the same
 ## Troubleshooting
 
 - **"Docker is installed but not running":** start Docker Desktop and wait until it says it's running. On Linux, run `sudo systemctl start docker`, and add yourself to the `docker` group so `docker` works without `sudo`.
-- **The dashboard doesn't load:** run `docker compose ps` to see whether the app is up, and `docker compose logs app` to see why not. Before setup is finished, the log says it's waiting for `pd init`. The installer runs it.
+- **Something seems stuck:** **Settings > This computer > Troubleshooting** has **Restart Broker Break** and **Show the recent log** (what the app has been doing, and errors).
+- **The dashboard doesn't load:** start Docker Desktop if it isn't running, then double-click the installer again (it repairs an install and keeps your data). From a terminal, `docker compose ps` shows whether the app is up, and `docker compose logs app` why not.
 - **Forgot the dashboard password:** set a new one. This signs out every browser and removes every passkey:
 
   ```sh
@@ -410,13 +406,5 @@ From a terminal, `./install.sh --update` (`.\install.ps1 -Update`) does the same
 - **"Too many tries":** after five wrong passwords, sign-in waits a minute.
 - **Nothing is happening:** open **Settings > AI agent**. It says **Not ready** and why when a key or model is missing, and **Test connection** shows what the provider answers. Then look at **Activity** for the latest checks. "Agent couldn't start" usually means the key is missing, expired or out of credit.
 - **A listing is marked Failed:** that happens when a site refused the opt-out, when you skipped a step, or when the listing was still there after three opt-outs. Open it on the Board to see the screenshots and what the site said. Site errors and timeouts are retried on their own and don't count.
-- **Port 4321 is taken:** create `compose.override.yaml` next to `compose.yaml` with the port you want, then run `docker compose up -d`. The installer still checks port 4321, so ignore its wait if you changed it.
-
-  ```yaml
-  services:
-    app:
-      ports: !override
-        - "127.0.0.1:4322:4321"
-  ```
-
+- **Port 4321 is taken:** if the dashboard opens, change it under **Settings > This computer > Ports**; the page moves to the new address by itself. If it doesn't open, set `PD_DASHBOARD_PORT=8321` (any free port) in `.env` next to `compose.yaml` and double-click the installer again, then open http://localhost:8321.
 - **Permission denied on Fedora or RHEL:** SELinux blocks Docker from reading `secrets/` and a data folder. Run `chcon -Rt container_file_t secrets` (and the same for a data folder), then run the installer again.

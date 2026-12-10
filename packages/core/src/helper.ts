@@ -21,8 +21,18 @@ import { isLockedKeyText } from "./vault";
  * included, can act as the helper.
  */
 
-export const HELPER_ACTIONS = ["update"] as const;
+/**
+ * What the helper can do. update: fetch the newest version and reinstall.
+ * apply: write the computer settings below to .env and restart what they
+ * change. restart: restart the app. logs: send back the app's recent log.
+ * agent-run: run Claude Code on the computer (scripts/host-agent.sh), for
+ * "Run the agent on my computer"; only the scheduler asks for that one.
+ */
+export const HELPER_ACTIONS = ["update", "apply", "restart", "logs", "agent-run"] as const;
 export type HelperAction = (typeof HELPER_ACTIONS)[number];
+/** The ones a person asks for with a button. */
+export const PERSON_HELPER_ACTIONS = ["update", "apply", "restart", "logs"] as const;
+export type PersonHelperAction = (typeof PERSON_HELPER_ACTIONS)[number];
 export const HELPER_OS = ["mac", "windows", "linux"] as const;
 export type HelperOs = (typeof HELPER_OS)[number];
 
@@ -38,6 +48,10 @@ export interface HelperJob {
   log: string;
   /** When the helper last sent anything for this job. */
   heardAt?: string;
+  /** apply: the lines the helper reads (see hostPlan). */
+  plan?: string;
+  /** Who asked: a person, or the scheduler for agent-run. */
+  by?: string;
 }
 
 interface HelperSeen {
@@ -125,9 +139,31 @@ export function helperStatus(ctx: Context, now = new Date()): HelperStatus {
 }
 
 /** A person asks the helper to do something. One job at a time. */
-export function requestHelperJob(ctx: Context, action: HelperAction, now = new Date()): HelperJob {
+export function requestHelperJob(
+  ctx: Context,
+  action: PersonHelperAction,
+  now = new Date(),
+  extra: { plan?: string } = {},
+): HelperJob {
   requirePerson(ctx.actor, "ask the helper to do something");
-  if (!HELPER_ACTIONS.includes(action)) throw new PdError("bad_request", `Unknown helper action "${action}".`);
+  if (!(PERSON_HELPER_ACTIONS as readonly string[]).includes(action)) {
+    throw new PdError("bad_request", `Unknown helper action "${action}".`);
+  }
+  return queueJob(ctx, action, now, extra);
+}
+
+/**
+ * The scheduler asks the helper to run the agent on the computer. Null when
+ * the helper can't take it now (not running, or busy), so the run waits for
+ * the next tick.
+ */
+export function requestHostAgentRun(ctx: Context, now = new Date()): HelperJob | null {
+  const status = helperStatus(ctx, now);
+  if (!status.connected || status.job?.state === "queued" || status.job?.state === "running") return null;
+  return queueJob(ctx, "agent-run", now, {});
+}
+
+function queueJob(ctx: Context, action: HelperAction, now: Date, extra: { plan?: string }): HelperJob {
   const status = helperStatus(ctx, now);
   if (!status.connected) {
     throw new PdError("helper_offline", "The Broker Break helper isn't running on this computer. Set it up first.");
@@ -141,7 +177,15 @@ export function requestHelperJob(ctx: Context, action: HelperAction, now = new D
       "This install has a vault passphrase, and an update restarts the app, which then waits for it. Update from the installer on that computer, which asks for the passphrase.",
     );
   }
-  const job: HelperJob = { id: crypto.randomUUID(), action, state: "queued", requestedAt: now.toISOString(), log: "" };
+  const job: HelperJob = {
+    id: crypto.randomUUID(),
+    action,
+    state: "queued",
+    requestedAt: now.toISOString(),
+    log: "",
+    by: ctx.actor,
+    ...extra,
+  };
   setSetting(ctx.db, JOB, job);
   audit(ctx.db, ctx.actor, "helper.requested", "helper", job.id, { action });
   return job;

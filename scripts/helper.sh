@@ -16,17 +16,99 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 REPO="$(pwd)"
 # Raise when the helper's behaviour changes, so the dashboard can tell an old one.
-HELPER_VERSION=1
+HELPER_VERSION=2
 LABEL="org.brokerbreak.helper"
 UNIT="broker-break-helper.service"
-URL="http://127.0.0.1:4321"
-# Docker Desktop's command can live in any of these; launchd starts with a bare PATH.
-export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.docker/bin:/Applications/Docker.app/Contents/Resources/bin"
+# Docker Desktop's command, and Claude Code's, can live in any of these; launchd starts with a bare PATH.
+export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.docker/bin:/Applications/Docker.app/Contents/Resources/bin:$HOME/.local/bin:$HOME/.claude/local"
 
 case "$(uname -s)" in
   Darwin) OS=mac ;;
   *) OS=linux ;;
 esac
+
+get_env() { [ -f .env ] && sed -n "s/^$1=//p" .env | head -n 1 | sed "s/^'\(.*\)'$/\1/" || true; }
+# Sets KEY='value' in .env, replacing an earlier line for that key (as install.sh does).
+set_env() {
+  { grep -v "^$1=" .env 2> /dev/null || true; } > .env.tmp
+  printf "%s='%s'\n" "$1" "$2" >> .env.tmp
+  mv .env.tmp .env
+}
+# The dashboard's port can be changed in Settings, so it's read each time.
+url() { printf 'http://127.0.0.1:%s' "$(get_env PD_DASHBOARD_PORT | grep -E '^[0-9]+$' || echo 4321)"; }
+
+# This computer's address on the home network (a private one only), as install.sh finds it.
+lan_address() {
+  a=""
+  if [ "$OS" = mac ]; then
+    for i in en0 en1 en2; do a="$(ipconfig getifaddr "$i" 2> /dev/null)" && [ -n "$a" ] && break; done
+  elif command -v ip > /dev/null 2>&1; then
+    a="$(ip -4 route get 1.1.1.1 2> /dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1)"
+  fi
+  case "$a" in
+    10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) printf '%s' "$a" ;;
+  esac
+}
+
+# Carries out an apply job's plan. Every line is checked here against a fixed
+# list: the app says what's wanted, but only these keys and services can change.
+apply_plan() {
+  checked="$1.checked"
+  : > "$checked"
+  # First check every line (and find the address), so nothing changes unless all of it can.
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      "env "*)
+        kv="${line#env }"
+        key="${kv%%=*}"
+        value="${kv#*=}"
+        case "$key" in
+          COMPOSE_PROFILES | PD_PHONE_BIND | PD_PHONE_HOST | PD_PHONE_ASKED | PD_DASHBOARD_PORT | PD_PHONE_PORT) ;;
+          *) echo "Refused to set $key." && return 1 ;;
+        esac
+        case "$value" in *[!A-Za-z0-9.,_@-]*) echo "Refused the value for $key." && return 1 ;; esac
+        if [ "$value" = "@lan" ]; then
+          value="$(lan_address)"
+          if [ -z "$value" ]; then
+            echo "This computer doesn't seem to be on a home or office network, so a phone can't reach it. Nothing was changed."
+            return 1
+          fi
+        fi
+        printf 'env %s=%s\n' "$key" "$value" >> "$checked"
+        ;;
+      "stop ollama" | "stop discord" | "stop sms") printf '%s\n' "$line" >> "$checked" ;;
+      "") ;;
+      *) echo "Refused: $line" && return 1 ;;
+    esac
+  done < "$1"
+  while IFS= read -r line; do
+    case "$line" in
+      "env "*)
+        kv="${line#env }"
+        key="${kv%%=*}"
+        value="${kv#*=}"
+        set_env "$key" "$value"
+        echo "Set $key${value:+ to $value}"
+        ;;
+      "stop "*) docker compose rm -sf "${line#stop }" < /dev/null ;;
+    esac
+  done < "$checked"
+  rm -f "$checked"
+  echo "==> Restarting what changed"
+  docker compose up -d < /dev/null || return 1
+  echo "==> Waiting for the dashboard"
+  i=0
+  until curl -fsS -m 5 "$(url)/api/session" > /dev/null 2>&1; do
+    i=$((i + 1))
+    if [ "$i" -ge 60 ]; then
+      echo "The dashboard didn't come back. Its log:"
+      docker compose logs --tail 40 --no-color app < /dev/null
+      return 1
+    fi
+    sleep 2
+  done
+  echo "Done."
+}
 
 # Sends a request to the app, with the token only the installer and the app know.
 call() {
@@ -34,7 +116,7 @@ call() {
   shift
   token="$(cat secrets/helper_token 2> /dev/null)" || return 1
   [ -n "$token" ] || return 1
-  curl -fsS -m 20 -X POST -H "Authorization: Bearer $token" -H "X-Broker-Break: 1" "$@" "$URL/helper/$path"
+  curl -fsS -m 20 -X POST -H "Authorization: Bearer $token" -H "X-Broker-Break: 1" "$@" "$(url)/helper/$path"
 }
 
 # What the job printed so far, and whether it's finished.
@@ -48,6 +130,20 @@ run_job() {
   case "$2" in
     # Fetch the newest version, rebuild and restart. The installer keeps the key, data and settings.
     update) set -- sh "$REPO/install.sh" --update --no-open ;;
+    apply)
+      plan="$(mktemp)"
+      call "jobs/$id/plan" > "$plan" 2> /dev/null || {
+        echo "Couldn't get the settings to apply." > "$log"
+        send "$id" "$log" failed
+        rm -f "$log" "$plan"
+        return
+      }
+      set -- apply_plan "$plan"
+      ;;
+    restart) set -- docker compose restart app ;;
+    logs) set -- sh -c 'docker compose ps; echo; docker compose logs --tail 300 --no-color app' ;;
+    # "Run the agent on my computer": Claude Code here, with this computer's own login.
+    agent-run) set -- sh "$REPO/scripts/host-agent.sh" ;;
     *)
       echo "This helper doesn't know how to do \"$2\". Update Broker Break." > "$log"
       send "$id" "$log" failed
@@ -69,7 +165,8 @@ run_job() {
     i=$((i + 1))
     sleep 3
   done
-  rm -f "$log"
+  rm -f "$log" ${plan:+"$plan"}
+  plan=""
 }
 
 run() {

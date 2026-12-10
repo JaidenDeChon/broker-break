@@ -187,6 +187,9 @@ function SetEnv($key, $value) {
   $kept = if (Test-Path $envFile) { @(Get-Content $envFile | Where-Object { $_ -notlike "$key=*" }) } else { @() }
   WriteText $envFile ((($kept + "$key='$value'") -join "`n") + "`n")
 }
+# Settings > This computer can move the dashboard to another port.
+$port = GetEnv "PD_DASHBOARD_PORT"
+if ($port -match '^\d+$') { $Url = "http://localhost:$port" }
 
 # Where the data lives: a Docker volume unless a folder is chosen. A folder is
 # kept in .env; a volume that already exists means the volume was chosen before.

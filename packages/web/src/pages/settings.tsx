@@ -5,6 +5,7 @@ import { useState } from "react";
 import { AgentSetup } from "../components/agent-setup";
 import { Backups } from "../components/backups";
 import { CaptchaSettings } from "../components/captcha-settings";
+import { ComputerSettings } from "../components/computer-settings";
 import { FirstRunNotice } from "../components/first-run-notice";
 import { BreachWatchSetup, DiscordSetup, SmsSetup } from "../components/integrations";
 import { Loading, Page } from "../components/page";
@@ -157,6 +158,15 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent>
           <UpdatesSettings />
+        </CardContent>
+      </Card>
+
+      <Card id="computer" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>This computer</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ComputerSettings />
         </CardContent>
       </Card>
 

@@ -170,6 +170,8 @@ main() {
     exec sh "$REPO/install.sh" "$@"
   fi
   [ "$OS" != Darwin ] || leave_protected_folder
+  # Settings > This computer can move the dashboard to another port.
+  URL="http://localhost:$(get_env PD_DASHBOARD_PORT | grep -E '^[0-9]+$' || echo 4321)"
 
   # Where the data lives: a Docker volume unless a folder is chosen. A folder is
   # kept in .env; a volume that already exists means the volume was chosen before.

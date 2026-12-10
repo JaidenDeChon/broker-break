@@ -15,19 +15,76 @@ param([string]$Command = "")
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 # Raise when the helper's behaviour changes, so the dashboard can tell an old one.
-$HelperVersion = "1"
-$Url = "http://127.0.0.1:4321"
+$HelperVersion = "2"
+$EnvFile = Join-Path $Repo ".env"
 $Task = "Broker Break helper"
 $Script = Join-Path $Repo "scripts\helper.ps1"
 $RunArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Script`" run"
 $State = Join-Path $env:LOCALAPPDATA "Broker Break"
 $Mutex = "Local\BrokerBreakHelper"
 
+function GetEnv($key) {
+  if (-not (Test-Path $EnvFile)) { return "" }
+  $line = @(Get-Content $EnvFile) | Where-Object { $_ -like "$key=*" } | Select-Object -First 1
+  if ($line) { return $line.Substring($key.Length + 1).Trim("'") } else { return "" }
+}
+# As install.ps1 writes it: KEY='value' lines, UTF-8 without a byte-order mark.
+function SetEnv($key, $value) {
+  $kept = if (Test-Path $EnvFile) { @(Get-Content $EnvFile | Where-Object { $_ -notlike "$key=*" }) } else { @() }
+  [System.IO.File]::WriteAllText($EnvFile, ((($kept + "$key='$value'") -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding $false))
+}
+# The dashboard's port can be changed in Settings, so it's read each time.
+function Url { $p = GetEnv "PD_DASHBOARD_PORT"; if ($p -notmatch '^\d+$') { $p = "4321" }; return "http://127.0.0.1:$p" }
+
+function LanAddress {
+  $lan = Get-NetIPConfiguration -ErrorAction SilentlyContinue |
+    Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq "Up" } | Select-Object -First 1
+  $a = if ($lan) { @($lan.IPv4Address)[0].IPAddress } else { "" }
+  if ($a -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)') { return $a } else { return "" }
+}
+
+# Carries out an apply job's plan. Every line is checked here against a fixed
+# list: the app says what's wanted, but only these keys and services can change.
+function ApplyPlan($plan, $log) {
+  $out = New-Object System.Collections.Generic.List[string]
+  $ok = $true
+  foreach ($line in ($plan -split "`n")) {
+    $line = $line.Trim()
+    if (-not $line) { continue }
+    if ($line -match '^env ([A-Z_]+)=(.*)$') {
+      $key = $Matches[1]; $value = $Matches[2]
+      if (@("COMPOSE_PROFILES", "PD_PHONE_BIND", "PD_PHONE_HOST", "PD_PHONE_ASKED", "PD_DASHBOARD_PORT", "PD_PHONE_PORT") -notcontains $key) { $out.Add("Refused to set $key."); $ok = $false; continue }
+      if ($value -notmatch '^[A-Za-z0-9.,_@-]*$') { $out.Add("Refused the value for $key."); $ok = $false; continue }
+      if ($value -eq "@lan") {
+        $value = LanAddress
+        if (-not $value) { $out.Add("This computer doesn't seem to be on a home or office network, so a phone can't reach it."); $ok = $false; break }
+      }
+      SetEnv $key $value
+      $out.Add("Set $key $value")
+    } elseif ($line -match '^stop (ollama|discord|sms)$') {
+      $out.Add((& docker compose rm -sf $Matches[1] 2>&1 | Out-String))
+    } else { $out.Add("Refused: $line"); $ok = $false }
+  }
+  Set-Content -Path $log -Value $out
+  if (-not $ok) { return 1 }
+  Add-Content $log "==> Restarting what changed"
+  Add-Content $log (& docker compose up -d 2>&1 | Out-String)
+  if ($LASTEXITCODE -ne 0) { return 1 }
+  Add-Content $log "==> Waiting for the dashboard"
+  for ($i = 0; $i -lt 60; $i++) {
+    try { Invoke-WebRequest -UseBasicParsing -Uri "$(Url)/api/session" -TimeoutSec 5 | Out-Null; Add-Content $log "Done."; return 0 }
+    catch { Start-Sleep -Seconds 2 }
+  }
+  Add-Content $log "The dashboard didn't come back. Its log:"
+  Add-Content $log (& docker compose logs --tail 40 --no-color app 2>&1 | Out-String)
+  return 1
+}
+
 function Call($path, $body, $type) {
   $token = (Get-Content -Raw (Join-Path $Repo "secrets\helper_token") -ErrorAction Stop).Trim()
   if (-not $token) { throw "No helper token." }
   $headers = @{ Authorization = "Bearer $token"; "X-Broker-Break" = "1" }
-  return Invoke-RestMethod -Method Post -Uri "$Url/helper/$path" -Headers $headers -Body $body -ContentType $type -TimeoutSec 20 -UseBasicParsing
+  return Invoke-RestMethod -Method Post -Uri "$(Url)/helper/$path" -Headers $headers -Body $body -ContentType $type -TimeoutSec 20 -UseBasicParsing
 }
 
 # What the job printed so far, and whether it's finished.
@@ -45,9 +102,23 @@ function Send($id, $log, $state) {
 function RunJob($id, $action) {
   New-Item -ItemType Directory -Force -Path $State | Out-Null
   $log = Join-Path $State "job.log"
+  Set-Location $Repo
   switch ($action) {
     # Fetch the newest version, rebuild and restart. The installer keeps the key, data and settings.
     "update" { $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Repo "install.ps1")`" -Update -NoOpen" }
+    # "Run the agent on my computer": Claude Code here, with this computer's own login.
+    "agent-run" { $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Repo "scripts\host-agent.ps1")`"" }
+    "restart" { $arguments = "-NoProfile -Command docker compose restart app" }
+    "logs" { $arguments = "-NoProfile -Command `"docker compose ps; docker compose logs --tail 300 --no-color app`"" }
+    "apply" {
+      $plan = $null
+      try { $plan = Call "jobs/$id/plan" "" "text/plain" } catch { }
+      if (-not $plan) { Set-Content -Path $log -Value "Couldn't get the settings to apply."; Send $id $log "failed" | Out-Null; return }
+      $code = ApplyPlan ([string]$plan) $log
+      $state = if ($code -eq 0) { "done" } else { "failed" }
+      for ($i = 0; $i -lt 40 -and -not (Send $id $log $state); $i++) { Start-Sleep -Seconds 3 }
+      return
+    }
     default {
       Set-Content -Path $log -Value "This helper doesn't know how to do `"$action`". Update Broker Break."
       Send $id $log "failed" | Out-Null

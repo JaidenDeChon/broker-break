@@ -6,6 +6,7 @@ import {
   type AgentProviderId,
   addIdentifier,
   addPerson,
+  applyHostSettings,
   audit,
   auditRunReveal,
   breachStatus,
@@ -21,6 +22,7 @@ import {
   clearPersonSetting,
   completeTask,
   createBackup,
+  currentHostSettings,
   currentRun,
   dashboardStats,
   describeAgent,
@@ -41,9 +43,7 @@ import {
   getPerson,
   getRun,
   getSmsSetup,
-  HELPER_ACTIONS,
   HELPER_OS,
-  type HelperAction,
   type HelperOs,
   helperCheckIn,
   helperProgress,
@@ -239,7 +239,15 @@ const LiveInputBody: z.ZodType<LiveInput> = z.discriminatedUnion("type", [
   z.object({ type: z.literal("key"), key: z.enum(KEYS) }),
 ]);
 const LiveOpenBody = z.object({ task: z.string().max(64) });
-const HelperJobBody = z.object({ action: z.enum(HELPER_ACTIONS) });
+const HelperJobBody = z.object({ action: z.enum(["update", "restart", "logs"]) });
+const HostSettingsBody = z
+  .object({
+    captchaModel: z.boolean(),
+    phone: z.boolean(),
+    dashboardPort: z.number().int(),
+    phonePort: z.number().int(),
+  })
+  .partial();
 const HelperCheckInBody = z.object({ os: z.enum(HELPER_OS), version: z.string().max(20) });
 const HelperProgressState = z.enum(["running", "done", "failed"]);
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
@@ -798,8 +806,10 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.get("/helper", (c) => c.json(helperStatus(ctx)));
   api.post("/helper/jobs", async (c) => {
     const { action } = await body(c, HelperJobBody);
-    return c.json(requestHelperJob(ctx, action as HelperAction));
+    return c.json(requestHelperJob(ctx, action));
   });
+  api.get("/host-settings", (c) => c.json(currentHostSettings()));
+  api.put("/host-settings", async (c) => c.json(applyHostSettings(ctx, await body(c, HostSettingsBody))));
   api.get("/helper/setup/:os", (c) => {
     const os = HELPER_OS.find((o) => o === c.req.param("os"));
     if (!os) throw new PdError("not_found", "No helper for that computer.");
@@ -823,6 +833,14 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     c.header("Cache-Control", "no-store");
   });
   helper.post("/check-in", async (c) => c.json(helperCheckIn(ctx, await body(c, HelperCheckInBody))));
+  // What an apply job writes, as lines the helper checks one by one.
+  helper.post("/jobs/:id/plan", (c) => {
+    const job = helperStatus(ctx).job;
+    if (!job || job.id !== c.req.param("id") || job.state !== "running" || !job.plan) {
+      throw new PdError("not_found", "No plan for that job.");
+    }
+    return c.text(job.plan);
+  });
   helper.post("/jobs/:id", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
     const state = HelperProgressState.safeParse(c.req.query("state"));
     if (!state.success) throw new PdError("bad_request", "state must be running, done or failed.");

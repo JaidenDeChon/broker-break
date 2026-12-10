@@ -1,7 +1,7 @@
 # Runs the Broker Break agent with Claude Code on this computer, signed in
-# as you, instead of inside the container. Turn on "Run the agent on my
-# computer" in the dashboard first, so the app stops starting its own runs,
-# then run this from Task Scheduler or by hand. See docs/guide.md.
+# as you, instead of inside the container. With "Run the agent on my
+# computer" on in the dashboard, the Broker Break helper runs this when work
+# is due; you can also run it by hand. See docs/guide.md.
 #
 # The data, the vault key and the browser stay in the container: Claude Code
 # here only gets the two tools the container starts for it, and keeps no
