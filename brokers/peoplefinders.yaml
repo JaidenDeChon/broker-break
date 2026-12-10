@@ -4,7 +4,6 @@ name: "PeopleFinders"
 domain: peoplefinders.com
 category: people_search
 tier: 2
-parent: smartbackgroundchecks
 search:
   url: "https://www.peoplefinders.com/"
   by: [name]
@@ -14,13 +13,19 @@ opt_out:
   url: "https://www.peoplefinders.com/opt-out"
   needs: [name, dob, address, optout_email]
   needs_email_confirm: true
+  confirm_form: true
+  captcha: true
   steps:
+    - action: note
+      text: "The first form takes the name and the opt-out email. The emailed link opens a record suppression form: birth year, street address, city and state, then tick each record that is the person."
     - action: wait_for_email
 recheck_days: 30
 turnaround_days: 3
 sources:
+  - title: "DuckDuckGo Personal Information Removal broker recipe for PeopleFinders, Dec 9 2026"
+    url: https://github.com/duckduckgo/apple-browsers/blob/main/SharedPackages/DataBrokerProtectionCore/Sources/DataBrokerProtectionCore/BundleResources/JSON/peoplefinders.com.json
   - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
     url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
   - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
     url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
-notes: "Often cleared by the SmartBackgroundChecks opt-out; check before filing here. Suppressed rather than deleted."
+notes: "One opt-out here also covers FastPeopleSearch, TruePeopleSearch, SmartBackgroundChecks and other sister sites, which name it as their parent. Suppressed rather than deleted. Both forms carry a Cloudflare Turnstile check."

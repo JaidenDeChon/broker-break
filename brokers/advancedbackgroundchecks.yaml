@@ -1,0 +1,19 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: advancedbackgroundchecks
+name: "AdvancedBackgroundChecks"
+domain: advancedbackgroundchecks.com
+category: people_search
+tier: 3
+parent: peoplefinders
+search:
+  url: "https://www.advancedbackgroundchecks.com/"
+  by: [name]
+  match_hints: [age, city, relatives]
+opt_out:
+  method: parent
+recheck_days: 30
+turnaround_days: 3
+sources:
+  - title: "DuckDuckGo Personal Information Removal broker recipe for AdvancedBackgroundChecks, Dec 9 2026"
+    url: https://github.com/duckduckgo/apple-browsers/blob/main/SharedPackages/DataBrokerProtectionCore/Sources/DataBrokerProtectionCore/BundleResources/JSON/advancedbackgroundchecks.com.json
+notes: "Removed through PeopleFinders, whose one opt-out covers this site (DuckDuckGo's broker recipes route it there too)."

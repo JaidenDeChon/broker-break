@@ -30,3 +30,16 @@ export const humanize = (s: string) => {
     .toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
+
+const METHOD_LABELS: Record<string, string> = {
+  form: "A form on the site",
+  email: "By email",
+  mail: "By letter",
+  phone: "By phone",
+  drop: "California's DROP",
+  account: "In the person's own account",
+  parent: "Through its parent site",
+};
+
+/** Plain words for how an opt-out is filed. */
+export const methodLabel = (m: string) => METHOD_LABELS[m] ?? humanize(m);

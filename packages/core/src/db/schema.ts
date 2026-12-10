@@ -47,7 +47,8 @@ export const identifier = sqliteTable(
   (t) => [index("identifier_person_idx").on(t.personId)],
 );
 
-export const OPT_OUT_METHODS = ["form", "email", "mail", "phone", "drop", "account"] as const;
+/** "parent": the site has no opt-out of its own that works; its parent company's opt-out (`parent` in the catalog) removes it. */
+export const OPT_OUT_METHODS = ["form", "email", "mail", "phone", "drop", "account", "parent"] as const;
 
 export const broker = sqliteTable("broker", {
   slug: text("slug").primaryKey(),

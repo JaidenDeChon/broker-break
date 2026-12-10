@@ -6,9 +6,18 @@ import type { Context } from "./context";
 import { broker, emailConfirmation, removalRequest, task } from "./db/schema";
 import { PdError } from "./errors";
 import { newId } from "./ids";
-import { type BrokerRow, HOUR, leaseCutoff, leaseExpiry, onDomain, RETRY_AFTER_HOURS } from "./job-common";
-import { askToClickLink, markSent } from "./optouts";
-import { getMailbox, hasMailbox, type Mailbox } from "./people";
+import {
+  type BrokerRow,
+  entryOf,
+  HOUR,
+  identifiersFor,
+  leaseCutoff,
+  leaseExpiry,
+  onDomain,
+  RETRY_AFTER_HOURS,
+} from "./job-common";
+import { askToClickLink, fieldsFor, markSent } from "./optouts";
+import { getMailbox, getOptOutEmail, hasMailbox, type Mailbox } from "./people";
 
 /**
  * Email confirmations. Some brokers only act once a link they email is
@@ -250,6 +259,8 @@ export interface ConfirmJob {
   broker: { slug: string; name: string; domain: string };
   /** The link from the confirmation email. Open it and finish whatever it asks. */
   link: string;
+  /** When the link opens a second form that finishes the opt-out: only what that form may be given. */
+  fields?: Record<string, string | string[]>;
   playbook: string;
   report: string;
 }
@@ -328,6 +339,14 @@ export function issueConfirm(ctx: Context, c: ConfirmCandidate, now: Date): Conf
       broker: c.broker.slug,
     });
   });
+  const entry = entryOf(c.broker);
+  const fields = entry.opt_out.confirm_form
+    ? fieldsFor(
+        identifiersFor(ctx, c.request.personId),
+        entry.opt_out.needs.filter((n) => n !== "listing_url"),
+        { optOutEmail: getOptOutEmail(ctx, c.request.personId) },
+      )
+    : undefined;
   return {
     id,
     kind: "confirm",
@@ -336,6 +355,7 @@ export function issueConfirm(ctx: Context, c: ConfirmCandidate, now: Date): Conf
     leaseExpiresAt: leaseExpiry(now),
     broker: { slug: c.broker.slug, name: c.broker.name, domain: c.broker.domain },
     link: ctx.vault.open(c.row.linkSealed, "confirmation.link"),
+    ...(fields ? { fields } : {}),
     playbook: "agents/skills/confirm-email.md",
     report: `pd report ${id} --result confirmed`,
   };

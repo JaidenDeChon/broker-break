@@ -5,7 +5,7 @@ import { Button } from "../components/ui/button";
 import { Table, Td, Th } from "../components/ui/table";
 import { type PersonReport, useReveal } from "../lib/api";
 import { STATUS_LABEL } from "../lib/lanes";
-import { dateTime, humanize, shortDate } from "../lib/utils";
+import { dateTime, humanize, methodLabel, shortDate } from "../lib/utils";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -53,7 +53,7 @@ function Report({ personId }: { personId: string }) {
                     {q.broker}
                     {q.domain ? <span className="block text-xs text-muted-foreground">{q.domain}</span> : null}
                   </Td>
-                  <Td>{humanize(q.method)}</Td>
+                  <Td>{methodLabel(q.method)}</Td>
                   <Td>{q.result ? humanize(q.result) : "In progress"}</Td>
                   <Td className="font-mono text-xs">{q.confirmationRef ?? ""}</Td>
                   <Td>
