@@ -160,15 +160,20 @@ function RunView({ run }: { run: RunDetail }) {
         : log.steps.filter((s) => jobOf(s) === selected.id);
   const stop = useChange(() => api(`/runs/${encodeURIComponent(run.id)}/stop`, { method: "POST" }));
   const tasks = useApi<Task[]>(running ? null : "/tasks?links=1");
-  // Each job's last words from the AI: the playbooks ask for a one-line result before each report.
+  // Each job's one-line result: the AI's last words before it reported the job, as the playbooks ask.
+  // Only from the blanked log: "Show details" opens the log, not the results above it.
   const lastWords = useMemo(() => {
     const m = new Map<string, string>();
+    if (reveal) return m;
+    const reported = new Set<string>();
     for (const s of log.steps) {
       const job = jobOf(s);
-      if (job && s.kind === "message" && s.body?.trim()) m.set(job, s.body.trim());
+      if (!job || reported.has(job)) continue;
+      if (s.kind === "tool_call" && s.tool === "report_job") reported.add(job);
+      else if (s.kind === "message" && s.body?.trim()) m.set(job, s.body.trim());
     }
     return m;
-  }, [log.steps, jobOf]);
+  }, [log.steps, jobOf, reveal]);
   const logRef = useRef<HTMLDivElement>(null);
   const showLog = (id: string) => {
     setPicked(id);

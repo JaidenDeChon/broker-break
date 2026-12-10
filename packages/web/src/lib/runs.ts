@@ -82,6 +82,14 @@ export function useRunSteps(runId: string, running: boolean, reveal: boolean) {
   return state.key === key ? state : { key, steps: [] as RunStep[], error: null, loaded: false };
 }
 
+type RunJob = RunDetail["jobs"][number];
+/** A job's name in the pipeline and its results: the site, or what it searched. */
+export const jobTitle = (j: RunJob) =>
+  j.siteName ?? (j.kind === "watch" ? "New brokers" : j.kind === "discover" ? "The web" : "A site");
+/** "Scan · Jane". */
+export const jobSubtitle = (j: RunJob) =>
+  [j.kindLabel.charAt(0).toUpperCase() + j.kindLabel.slice(1), j.personName].filter(Boolean).join(" · ");
+
 export type Node = {
   /** A job's id, or "setup" / "wrapup" for what the agent did before its first job and after its last. */
   id: string;
@@ -136,8 +144,8 @@ export function pipeline(run: RunDetail, steps: RunStep[]) {
     }
     stage.nodes.push({
       id: j.id ?? `job-${stage.nodes.length}`,
-      title: j.siteName ?? (j.kind === "watch" ? "New brokers" : j.kind === "discover" ? "The web" : "A site"),
-      subtitle: [j.kindLabel.charAt(0).toUpperCase() + j.kindLabel.slice(1), j.personName].filter(Boolean).join(" · "),
+      title: jobTitle(j),
+      subtitle: jobSubtitle(j),
       stage: name,
       status: j.status,
       startedAt: j.startedAt,

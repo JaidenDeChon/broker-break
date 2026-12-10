@@ -434,6 +434,7 @@ export function reportWatch(ctx: Context, jobId: string, report: WatchReport, no
       result: report.result,
       reported: reported.length,
       new: fresh.map((b) => b.domain),
+      tasks: tasks.length,
     });
   });
   return {

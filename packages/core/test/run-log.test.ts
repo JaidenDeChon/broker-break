@@ -218,6 +218,7 @@ describe("run log", () => {
       ["scn_error", "scan", "error", { listings: [], rechecked: [], tasks: 0 }],
       ["req_sent", "removal_request", "submitted", { hasRef: true, tasks: 0 }],
       ["req_blocked", "removal_request", "blocked", { tasks: 1 }],
+      ["eml_given_up", "email_confirmation", "error", { tasks: 1 }],
       ["web_watch", "web_job", "found", { kind: "watch", reported: 2, new: ["a.test", "b.test"] }],
     ] as const;
     for (const [id, entity, result, details] of jobs) {
@@ -248,6 +249,8 @@ describe("run log", () => {
     // A blocked opt-out waits on its task; it isn't retried on a timer.
     expect(by.get("req_blocked")).toMatchObject({ tasks: 1, retryAt: null });
     expect(by.get("web_watch")!.newBrokers).toBe(2);
+    // An error that handed the job to a person (a link that failed too often) isn't retried.
+    expect(by.get("eml_given_up")).toMatchObject({ tasks: 1, retryAt: null });
   });
 
   test("a run left running by a restart shows as cut off", () => {

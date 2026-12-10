@@ -30,7 +30,7 @@ import {
   tally,
   verdict,
 } from "../lib/run-results";
-import { STATUS } from "../lib/runs";
+import { jobSubtitle, jobTitle, STATUS } from "../lib/runs";
 import { cn } from "../lib/utils";
 import { StatusIcon } from "./live-run";
 import { TASK_KIND_LABEL, TaskCard } from "./task-card";
@@ -67,6 +67,13 @@ const CHIP_ICON: Record<ChipKind, LucideIcon> = {
   unfinished: CircleX,
 };
 
+const BAR = {
+  passed: "var(--lane-removed)",
+  attention: "var(--lane-needs)",
+  failed: "var(--lane-failed)",
+  unfinished: "var(--muted-foreground)",
+};
+
 /** The verdict's tinted ring, in the run's color. */
 const RING: Partial<Record<RunDetail["status"], string>> = {
   passed: "bg-lane-removed/10 ring-lane-removed/30",
@@ -95,6 +102,9 @@ export function RunResults({
   const n = tally(run);
   const t = runTotals(run);
   const open = runTasks(run, tasks);
+  const parts = (["passed", "attention", "failed", "unfinished"] as const)
+    .filter((s) => s !== "unfinished" || n.unfinished)
+    .map((s) => ({ id: s, label: STATUS[s].label, value: n[s], color: BAR[s] }));
   return (
     <section aria-labelledby="run-results" className="flex flex-col gap-4">
       <h2 id="run-results" className="sr-only">
@@ -121,22 +131,8 @@ export function RunResults({
           </div>
           {run.jobs.length ? (
             <SegmentedBar
-              label={`${run.jobs.length} jobs: ${n.passed} done, ${n.attention} need a look, ${n.failed} failed, ${n.unfinished} didn't finish.`}
-              parts={[
-                { id: "passed", label: "Done", value: n.passed, color: "var(--lane-removed)" },
-                { id: "attention", label: "Needs a look", value: n.attention, color: "var(--lane-needs)" },
-                { id: "failed", label: "Error", value: n.failed, color: "var(--lane-failed)" },
-                ...(n.unfinished
-                  ? [
-                      {
-                        id: "unfinished",
-                        label: "Didn't finish",
-                        value: n.unfinished,
-                        color: "var(--muted-foreground)",
-                      },
-                    ]
-                  : []),
-              ]}
+              label={`How the jobs ended: ${parts.map((p) => `${p.value} ${p.label.toLowerCase()}`).join(", ")}.`}
+              parts={parts}
             />
           ) : null}
         </Card>
@@ -206,12 +202,8 @@ function JobResult({ job, words, onShowLog }: { job: Job; words?: string; onShow
       <div className="flex items-start gap-2.5">
         <StatusIcon status={job.status} className="mt-0.5" />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium">{job.siteName ?? (job.kind === "watch" ? "New brokers" : "The web")}</p>
-          <p className="truncate text-xs text-muted-foreground">
-            {[job.kindLabel.charAt(0).toUpperCase() + job.kindLabel.slice(1), job.personName]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
+          <p className="truncate font-medium">{jobTitle(job)}</p>
+          <p className="truncate text-xs text-muted-foreground">{jobSubtitle(job)}</p>
         </div>
       </div>
       {chips.length ? (
@@ -234,7 +226,7 @@ function JobResult({ job, words, onShowLog }: { job: Job; words?: string; onShow
         </ul>
       ) : null}
       {words ? (
-        <blockquote className="line-clamp-2 border-l-2 pl-2 text-xs text-muted-foreground italic" title={words}>
+        <blockquote className="line-clamp-2 border-l-2 pl-2 text-xs text-muted-foreground italic">
           <span className="sr-only">The agent said: </span>
           {words}
         </blockquote>
@@ -251,7 +243,9 @@ function JobResult({ job, words, onShowLog }: { job: Job; words?: string; onShow
 
 /** The steps this run left for a person, each opening its card in place. */
 function NeedsYou({ tasks }: { tasks: Task[] }) {
-  const [opened, setOpened] = useState<string | null>(tasks.length === 1 ? tasks[0]!.id : null);
+  const [picked, setPicked] = useState<string | null>(null);
+  // A single step left opens by itself.
+  const opened = picked ?? (tasks.length === 1 ? tasks[0]!.id : null);
   return (
     <Card className="overflow-hidden border-lane-needs/40">
       <h3 className="flex items-center gap-2 border-b bg-lane-needs/5 px-4 py-3 font-semibold">
@@ -266,7 +260,7 @@ function NeedsYou({ tasks }: { tasks: Task[] }) {
                 <TaskCard task={t} showBrowser={false} />
               </div>
             ) : (
-              <TaskRow task={t} onOpen={() => setOpened(t.id)} />
+              <TaskRow task={t} onOpen={() => setPicked(t.id)} />
             )}
           </li>
         ))}

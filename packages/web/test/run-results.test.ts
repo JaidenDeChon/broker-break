@@ -48,6 +48,7 @@ const run = (jobs: Job[], r: Partial<RunDetail> = {}): RunDetail =>
   }) as RunDetail;
 
 const retryAt = "2026-12-11T10:05:00.000Z";
+const now = Date.parse("2026-12-10T12:00:00.000Z");
 
 describe("run results", () => {
   test("a run with one error says which job and that it retries on its own", () => {
@@ -59,7 +60,7 @@ describe("run results", () => {
       ],
       { status: "failed" },
     );
-    const v = verdict(r);
+    const v = verdict(r, now);
     expect(v.title).toBe("1 scan hit an error");
     expect(v.why).toContain("Any error marks the whole run Failed.");
     expect(v.why).toContain("retries on its own");
@@ -82,7 +83,18 @@ describe("run results", () => {
       status: "attention",
       outcome: outcome({ blockedBy: { who: "Cloudflare", what: "a checkbox" }, retryAt }),
     });
-    expect(jobChips(blocked).map((c) => c.kind)).toEqual(["blocked", "retry"]);
+    expect(jobChips(blocked, now).map((c) => c.kind)).toEqual(["blocked", "retry"]);
+    // Once the date has passed, an old run doesn't promise it.
+    expect(jobChips(blocked, Date.parse(retryAt) + 1).map((c) => c.kind)).toEqual(["blocked"]);
+    expect(
+      verdict(
+        run([job({ result: "error", status: "failed", outcome: outcome({ retryAt }) })], { status: "failed" }),
+        Date.parse(retryAt) + 1,
+      ).why,
+    ).toBe("Any error marks the whole run Failed.");
+    expect(jobChips(job({ kind: "watch", result: "found", outcome: outcome({ newBrokers: 0 }) }))[0]!.text).toBe(
+      "No new sites",
+    );
     expect(jobChips(blocked)[0]!.text).toBe("Blocked: Cloudflare");
     const sent = job({ kind: "opt_out", result: "submitted", outcome: outcome({ confirmationRef: true }) });
     expect(jobChips(sent).map((c) => c.kind)).toEqual(["sent", "ref"]);
@@ -118,7 +130,14 @@ describe("run results", () => {
       t({ id: "older", createdAt: "2026-12-01T10:00:00.000Z" }),
       t({ id: "other", brokerSlug: "whitepages" }),
       t({ id: "by_job", brokerSlug: null, personId: null, jobId: "scn_x" }),
+      t({ id: "household", kind: "setup", brokerSlug: null, personId: null }),
+      t({ id: "new_site", kind: "new_broker", brokerSlug: "fresh-lookup", personId: null }),
     ];
     expect(runTasks(r, tasks).map((x) => x.id)).toEqual(["mine", "by_job"]);
+    // A watch without a person or a site: only the new sites it found are its own.
+    const watch = run([
+      job({ kind: "watch", site: null, personId: null, result: "found", outcome: outcome({ newBrokers: 1 }) }),
+    ]);
+    expect(runTasks(watch, tasks).map((x) => x.id)).toEqual(["new_site"]);
   });
 });

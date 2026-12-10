@@ -385,7 +385,7 @@ export type JobOutcome = {
   newBrokers: number;
   /** When the agent tries again by itself, for a job that was turned away or hit an error. */
   retryAt: string | null;
-  /** When the agent checks an opt-out took the listing down. */
+  /** When the agent checks an opt-out took the listing down; null once it has. */
   recheckAt: string | null;
 };
 
@@ -401,9 +401,17 @@ function readCheck(v: unknown): BotCheck | null {
     : null;
 }
 
-/** Results the agent tries again by itself after RETRY_AFTER_HOURS. A blocked opt-out waits on its task instead. */
-const retries = (kind: string, result: string) =>
-  result === "error" || (result === "blocked" && kind !== "opt_out" && kind !== "confirm" && kind !== "confirm_email");
+/**
+ * Results the agent tries again by itself after RETRY_AFTER_HOURS: errors and
+ * blocked searches. A report that handed the job to a person instead (a
+ * blocked opt-out, a link that failed too often) waits on that task; a blocked
+ * search is retried even with its "Search by hand" task open.
+ */
+const retries = (kind: string, result: string, tasks: number) =>
+  result === "error"
+    ? tasks === 0
+    : result === "blocked" &&
+      (kind === "scan" || kind === "recheck" || kind === "discover" || kind === "watch" || kind === "draft");
 
 function jobOutcome(kind: string, e: JobEvents, recheckAt: string | null): JobOutcome | null {
   if (!e.result || !e.reportedAt) return null;
@@ -426,7 +434,7 @@ function jobOutcome(kind: string, e: JobEvents, recheckAt: string | null): JobOu
     blockedBy: check ? botCheckWords(check) : null,
     confirmationRef: d.hasRef === true,
     newBrokers: Array.isArray(d.new) ? d.new.length : 0,
-    retryAt: retries(kind, e.result)
+    retryAt: retries(kind, e.result, num(d.tasks))
       ? new Date(Date.parse(e.reportedAt) + RETRY_AFTER_HOURS * HOUR).toISOString()
       : null,
     recheckAt: e.result === "submitted" ? recheckAt : null,
@@ -466,12 +474,12 @@ function describeRuns(ctx: Context, rows: RunRow[], now = Date.now()) {
   const recheckAt = new Map(
     (optOuts.length
       ? ctx.db
-          .select({ id: removalRequest.id, dueBy: removalRequest.dueBy })
+          .select({ id: removalRequest.id, dueBy: removalRequest.dueBy, outcome: removalRequest.outcome })
           .from(removalRequest)
           .where(inArray(removalRequest.id, optOuts))
           .all()
       : []
-    ).map((q) => [q.id, q.dueBy]),
+    ).map((q) => [q.id, q.outcome ? null : q.dueBy]),
   );
   return rows.map((r) => {
     const started = Date.parse(r.startedAt);
