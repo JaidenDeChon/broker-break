@@ -5,7 +5,7 @@ import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import { audit } from "../audit";
 import type { Context } from "../context";
 import type { Tx } from "../db";
-import { broker, listing, removalRequest, scan, task, webJob } from "../db/schema";
+import { broker, listing, mailMessage, removalRequest, scan, task, webJob } from "../db/schema";
 import { PdError } from "../errors";
 import { addTask, onDomain } from "../job-common";
 import { getSetting, setSetting } from "../settings";
@@ -187,7 +187,7 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
           notes: `${home.name} is in the shipped catalog now, so its entry replaced the one this install had for ${ph.domain}. Agents use the shipped one from now on; edit it under Broker catalog if something in yours was better.`,
         });
       }
-      for (const t of [listing, task, removalRequest, scan, webJob]) {
+      for (const t of [listing, task, removalRequest, scan, webJob, mailMessage]) {
         tx.update(t).set({ brokerSlug: home.slug }).where(eq(t.brokerSlug, ph.slug)).run();
       }
       tx.delete(broker).where(eq(broker.slug, ph.slug)).run();
@@ -217,7 +217,14 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
       }
       const used =
         tx.select({ id: scan.id }).from(scan).where(eq(scan.brokerSlug, slug)).limit(1).get() ??
-        tx.select({ id: listing.id }).from(listing).where(eq(listing.brokerSlug, slug)).limit(1).get();
+        tx.select({ id: listing.id }).from(listing).where(eq(listing.brokerSlug, slug)).limit(1).get() ??
+        tx
+          .select({ id: removalRequest.id })
+          .from(removalRequest)
+          .where(eq(removalRequest.brokerSlug, slug))
+          .limit(1)
+          .get() ??
+        tx.select({ id: mailMessage.id }).from(mailMessage).where(eq(mailMessage.brokerSlug, slug)).limit(1).get();
       if (used) {
         tx.update(broker).set({ inCatalog: false }).where(eq(broker.slug, slug)).run();
         result.kept.push(slug);

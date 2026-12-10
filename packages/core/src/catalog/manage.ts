@@ -3,7 +3,7 @@ import { parse as parseYaml, stringify } from "yaml";
 import { audit, requirePerson } from "../audit";
 import type { Context } from "../context";
 import type { Tx } from "../db";
-import { broker, listing, OPT_OUT_METHODS, removalRequest, scan, task } from "../db/schema";
+import { broker, listing, mailMessage, OPT_OUT_METHODS, removalRequest, scan, task } from "../db/schema";
 import { PdError } from "../errors";
 import { type BrokerRow, entryOf, onDomain, siteOf } from "../job-common";
 import { loadCatalog } from "./load";
@@ -364,7 +364,7 @@ export function removeCatalogEntry(ctx: Context, slug: string, now = new Date())
     throw new PdError("has_children", `${child.name} names this site as its parent. Change that entry first.`);
   }
   // Web jobs let go of a deleted site on their own (set null).
-  const used = [listing, scan, removalRequest, task].some(
+  const used = [listing, scan, removalRequest, task, mailMessage].some(
     (t) => ctx.db.select({ s: t.brokerSlug }).from(t).where(eq(t.brokerSlug, slug)).limit(1).get() !== undefined,
   );
   ctx.db.transaction((tx) => {

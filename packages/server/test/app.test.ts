@@ -17,7 +17,11 @@ import {
   reportJob,
   restoreBackup,
   type ScanJob,
+  schema,
+  setMailbox,
+  setOptOutEmail,
   startAgentRun,
+  syncCatalogIfChanged,
   toRecoveryCode,
 } from "@broker-break/core";
 import { quietMonitoring } from "../../core/test/helpers";
@@ -933,5 +937,67 @@ describe("redacted ID", () => {
     expect(phone.info()).toMatchObject({ host: null, container: true });
     const p = addPerson(ctx, { displayName: "Jane", jurisdiction: "AZ", consent: true });
     expect(() => phone.open(p.id)).toThrow("Enter this computer's address");
+  });
+});
+
+describe("email page", () => {
+  test("threads come blanked, a reveal is logged, and a reply goes through the stand-in sender", async () => {
+    syncCatalogIfChanged(ctx);
+    const p = addPerson(ctx, {
+      displayName: "Jane",
+      jurisdiction: "AZ",
+      consent: true,
+      identifiers: [{ kind: "name", value: "Jane Q Doe" }],
+    });
+    setOptOutEmail(ctx, p.id, "jane.optout@example.com");
+    setMailbox(ctx, p.id, {
+      host: "imap.gmail.com",
+      port: 993,
+      user: "jane",
+      password: "pw",
+      secure: true,
+      send: { host: "smtp.gmail.com", port: 465, secure: true },
+    });
+    const sent: { to: string; text: string }[] = [];
+    const c = client(
+      createApp(ctx, {
+        mail: {
+          fetch: async () => [
+            {
+              id: "<1@testco.com>",
+              from: "privacy@testco.com",
+              date: new Date(),
+              subject: "About Jane Q Doe",
+              text: "Is this Jane Q Doe?",
+              dkimPass: ["testco.com"],
+            },
+          ],
+          send: async (_box, mail) => void sent.push(mail),
+        },
+      }),
+    );
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    expect(await c.json("POST", "/api/mail/check", {})).toMatchObject({ checked: 1, kept: 1, failed: [] });
+    expect(await c.json("GET", "/api/mail/summary")).toEqual({
+      threads: [{ personId: p.id, broker: "testco" }],
+      unread: 1,
+    });
+    const page = await c.json("GET", "/api/mail");
+    expect(page.threads[0].subject).not.toContain("Jane");
+    expect(page.mailboxes[0]).toMatchObject({ personId: p.id, connected: true, sending: true });
+
+    const before = ctx.db.select().from(schema.event).all().length;
+    const full = await c.json("GET", `/api/mail/threads/${p.id}/testco?reveal=1`);
+    expect(full.messages[0].body).toBe("Is this Jane Q Doe?");
+    const logged = ctx.db.select().from(schema.event).all().slice(before);
+    expect(logged.map((e) => e.action)).toContain("mail.reveal");
+
+    expect(
+      await c.json("POST", `/api/mail/threads/${p.id}/testco/reply`, { text: "Yes, please remove it." }),
+    ).toMatchObject({
+      sent: true,
+    });
+    expect(sent).toMatchObject([{ to: "privacy@testco.com", text: "Yes, please remove it." }]);
+    expect((await c.call("GET", `/api/mail/threads/${p.id}/nosuch`)).status).toBe(404);
   });
 });

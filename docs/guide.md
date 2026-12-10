@@ -246,7 +246,11 @@ Get-Content app-password.txt | docker compose exec -T app pd person mailbox set 
 
 Then delete `app-password.txt`.
 
-The app reads only that inbox. It trusts only emails signed (DKIM) by the broker's own domain, and it keeps only the link. If a link can't be clicked within two days, it becomes a step for you instead.
+The app reads only that inbox, about once an hour. It opens confirmation links only from emails signed (DKIM) by the broker's own domain. If a link can't be clicked within two days, it becomes a step for you instead.
+
+### The Email page
+
+**Email** in the menu shows each person's inbox like a mail program: whether it's connected and when it was last checked (**Check** reads it now), then one thread per site with the opt-out emails the app sent and what the site wrote back. Only mail to and from broker sites is kept, encrypted; the rest of the inbox is skipped. Names and other details are blanked until you press **Show details**, which is noted in the activity log. A site's email whose signature checked out says **From** the site and its links can be clicked; one that didn't is marked **Sender not verified**. With sending turned on for that inbox, you can answer a site from the thread. Listing cards, steps, run results and Discord or text messages about a site link to its thread with **Emails**.
 
 ## Discord messages
 

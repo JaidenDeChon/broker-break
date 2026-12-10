@@ -17,6 +17,7 @@ export { type Db, openDb, schema } from "./db";
 export * from "./discord";
 export * from "./drafts";
 export * from "./email-optouts";
+export * from "./email-threads";
 export * from "./errors";
 export * from "./evidence";
 export * from "./freeze";

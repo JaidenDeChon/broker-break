@@ -426,6 +426,15 @@ export function getMailbox(ctx: Context, personId: string): Mailbox | undefined 
 
 export const hasMailbox = (ctx: Context, personId: string) => Boolean(getSetting(ctx.db, MAILBOX_KEY, personId));
 
+/** Everyone whose opt-out inbox is connected. */
+export const peopleWithMailbox = (ctx: Context): string[] =>
+  ctx.db
+    .select({ id: settings.personId })
+    .from(settings)
+    .where(eq(settings.key, MAILBOX_KEY))
+    .all()
+    .map((r) => r.id);
+
 /** Whether the app sends this person's email opt-outs itself. */
 export const canSendMail = (ctx: Context, personId: string) => Boolean(getMailbox(ctx, personId)?.send);
 

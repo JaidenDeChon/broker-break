@@ -5,6 +5,7 @@ import { api, type Task, useChange } from "../lib/api";
 import { useNames } from "../lib/people";
 import { humanize, shortDate } from "../lib/utils";
 import { BlockLadder } from "./block-ladder";
+import { EmailThreadLink } from "./email-link";
 import { LiveBrowser, useLiveBrowsers } from "./live-browser";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -210,6 +211,7 @@ export function TaskCard({
                 </Link>
               </Button>
             ) : null}
+            <EmailThreadLink personId={task.personId} broker={task.brokerSlug} />
             {task.listingId && onOpenListing ? (
               <Button size="sm" variant="ghost" onClick={() => onOpenListing(task.listingId!)}>
                 Listing details

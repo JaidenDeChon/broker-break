@@ -4,6 +4,8 @@ import { audit } from "./audit";
 import { syncCatalogIfChanged } from "./catalog/sync";
 import type { Context } from "./context";
 import { listing, removalRequest, task } from "./db/schema";
+import { keepEmail, MAX_REPLY, newMessageId, replyHeaders } from "./email-threads";
+import { PdError } from "./errors";
 import { newId } from "./ids";
 import { entryOf, identifiersFor, setListingStatus } from "./job-common";
 import { canTransition } from "./listing-status";
@@ -24,6 +26,10 @@ export interface OutgoingMail {
   replyTo: string;
   subject: string;
   text: string;
+  /** Set by the app, so the email can be kept and replies to it threaded. */
+  messageId: string;
+  inReplyTo?: string;
+  references?: string[];
 }
 export type MailSender = (box: Mailbox, mail: OutgoingMail) => Promise<void>;
 
@@ -116,16 +122,23 @@ export async function sendEmailOptOuts(
     // Recorded before it goes, unfinished, so nothing else takes this opt-out meanwhile (it's leased),
     // and a send can't go out twice if saving the result fails.
     const id = begin(ctx, c, legal.basis, now);
+    const mail: OutgoingMail = {
+      from,
+      to: entry.opt_out.email!,
+      replyTo: from,
+      ...letter,
+      messageId: newMessageId(from),
+    };
     let error = false;
     try {
-      await send(box, { from, to: entry.opt_out.email!, replyTo: from, ...letter });
+      await send(box, mail);
     } catch {
       // The error text can echo an address or a name back, so only that it failed is kept.
       error = true;
       console.error(`email opt-out to ${c.broker.slug} failed`);
     }
     try {
-      finish(ctx, c, id, error, now);
+      finish(ctx, c, id, error, now, mail);
     } catch (e) {
       console.error(`email opt-out to ${c.broker.slug}: couldn't save the result (${(e as Error).name})`);
     }
@@ -153,7 +166,7 @@ function begin(ctx: Context, c: EmailCandidate, legalBasis: string, now: Date): 
   return id;
 }
 
-function finish(ctx: Context, c: EmailCandidate, id: string, error: boolean, now: Date) {
+function finish(ctx: Context, c: EmailCandidate, id: string, error: boolean, now: Date, mail: OutgoingMail) {
   const entry = entryOf(c.broker);
   const stamp = now.toISOString();
   // A confirmation link comes back only for the site's own opt-out address, not a privacy inbox written to instead.
@@ -174,6 +187,19 @@ function finish(ctx: Context, c: EmailCandidate, id: string, error: boolean, now
       .where(eq(removalRequest.id, id))
       .run();
     if (!error) {
+      // A copy for the Email page, where the site's answers thread under it.
+      keepEmail(ctx, tx, {
+        personId: c.personId,
+        brokerSlug: c.broker.slug,
+        requestId: id,
+        direction: "sent",
+        at: stamp,
+        messageId: mail.messageId,
+        from: mail.from,
+        to: mail.to,
+        subject: mail.subject,
+        body: mail.text,
+      });
       // The person may have dismissed the listing while it went; that stands.
       const l = listingId
         ? tx.select({ status: listing.status }).from(listing).where(eq(listing.id, listingId)).get()
@@ -200,4 +226,65 @@ function finish(ctx: Context, c: EmailCandidate, id: string, error: boolean, now
       fallback: c.fallback,
     });
   });
+}
+
+/**
+ * A reply typed on the Email page, sent from the person's opt-out inbox to
+ * whoever at the site wrote last, threaded under the rest. Kept like the
+ * opt-out emails. Needs sending turned on for that inbox.
+ */
+export async function replyToThread(
+  ctx: Context,
+  personId: string,
+  brokerSlug: string,
+  text: string,
+  now = new Date(),
+  send: MailSender = smtpSender,
+) {
+  const body = text.trim();
+  if (!body) throw new PdError("invalid_reply", "Write something to send.", { field: "text" });
+  if (body.length > MAX_REPLY) throw new PdError("invalid_reply", "That reply is too long.", { field: "text" });
+  const box = getMailbox(ctx, personId);
+  const from = getOptOutEmail(ctx, personId);
+  if (!box?.send || !from) {
+    throw new PdError(
+      "sending_off",
+      'Sending is off for this inbox. Turn on "Send opt-out emails from this inbox" on the person\'s page first.',
+    );
+  }
+  const h = replyHeaders(ctx, personId, brokerSlug);
+  if (!h.to) throw new PdError("no_address", "There's no address at this site to answer yet.");
+  const mail: OutgoingMail = {
+    from,
+    to: h.to,
+    replyTo: from,
+    subject: h.subject,
+    text: body,
+    messageId: newMessageId(from),
+    inReplyTo: h.inReplyTo,
+    references: h.references,
+  };
+  try {
+    await send(box, mail);
+  } catch {
+    // The error text can echo an address back, so only that it failed is said.
+    throw new PdError(
+      "send_failed",
+      "The email didn't go. Check the inbox's settings on the person's page, then try again.",
+    );
+  }
+  const id = keepEmail(ctx, ctx.db, {
+    personId,
+    brokerSlug,
+    requestId: h.requestId,
+    direction: "sent",
+    at: now.toISOString(),
+    messageId: mail.messageId,
+    from,
+    to: mail.to,
+    subject: mail.subject,
+    body,
+  });
+  audit(ctx.db, ctx.actor, "mail.reply", "person", personId, { broker: brokerSlug });
+  return { sent: true, id };
 }

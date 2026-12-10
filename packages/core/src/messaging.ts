@@ -196,6 +196,7 @@ export function listMessages(ctx: Context, limit = 200) {
       taskKind: t?.kind ?? null,
       taskDone: Boolean(t?.doneAt),
       personId: t?.personId ?? null,
+      brokerSlug: t?.brokerSlug ?? null,
       sentAt: m.sentAt,
       body: m.bodySealed ? ctx.vault.open(m.bodySealed, "message.body") : null,
       reply: m.replyTextSealed ? ctx.vault.open(m.replyTextSealed, "message.reply") : null,

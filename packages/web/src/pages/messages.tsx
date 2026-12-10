@@ -1,4 +1,5 @@
 import { RotateCw } from "lucide-react";
+import { EmailThreadLink } from "../components/email-link";
 import { Loading, Page } from "../components/page";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -30,6 +31,9 @@ function MessageCard({ m }: { m: Message }) {
               {m.reply}
             </blockquote>
           ) : null}
+          <div className="flex flex-wrap gap-2 empty:hidden">
+            <EmailThreadLink personId={m.personId} broker={m.brokerSlug} label="Emails with this site" />
+          </div>
           {canResend ? (
             <div>
               <Button size="sm" variant="outline" disabled={resend.isPending} onClick={() => resend.mutate(m.taskId!)}>
