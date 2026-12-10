@@ -13,7 +13,7 @@ import {
   Timer,
   Wrench,
 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { LiveBrowser, useLiveBrowsers } from "../components/live-browser";
 import { StatusIcon } from "../components/live-run";
 import { Loading, Page } from "../components/page";
@@ -31,6 +31,7 @@ import {
   useChange,
 } from "../lib/api";
 import { type LogEntry, logEntries, type Node, pipeline, STATUS, span, useNow, useRunSteps } from "../lib/runs";
+import { useStickToBottom } from "../lib/stick-to-bottom";
 import { compact } from "../lib/tokens";
 import { cn, dateTime } from "../lib/utils";
 
@@ -327,17 +328,8 @@ function LogPanel({
   now: number;
 }) {
   const entries = useMemo(() => logEntries(steps), [steps]);
-  const box = useRef<HTMLDivElement>(null);
-  const [follow, setFollow] = useState(true);
   // While the job runs, keep the newest step in view inside the log, without moving the page.
-  useEffect(() => {
-    if (live && follow && entries.length && box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [live, follow, entries.length]);
-  // Scrolling up to read stops following; scrolling back to the bottom starts it again.
-  const onScroll = () => {
-    const b = box.current;
-    if (live && b) setFollow(b.scrollHeight - b.scrollTop - b.clientHeight < 24);
-  };
+  const { ref: box, follow, setFollow, onScroll } = useStickToBottom<HTMLDivElement>(entries, live);
   const start = steps[0] ? Date.parse(steps[0].at) : 0;
   return (
     <Card className="overflow-hidden">

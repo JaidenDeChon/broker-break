@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { type HelperJob, type HelperStatus, useApi, useChange } from "../lib/api";
+import { useStickToBottom } from "../lib/stick-to-bottom";
 
 /**
  * Shared pieces for buttons that need the Broker Break helper on the
@@ -110,6 +111,9 @@ export function HelperJobView({
     .reverse()
     .find((l) => l.startsWith("==> "))
     ?.slice(4);
+  const shown = lines.slice(-300).join("\n");
+  // Opens at the newest output and keeps it in view, unless you've scrolled up to read.
+  const log = useStickToBottom<HTMLPreElement>(shown);
   return (
     // Polite, so each new step is read out without interrupting.
     <section aria-live="polite" className="flex flex-col gap-2 rounded-lg border p-3">
@@ -131,10 +135,14 @@ export function HelperJobView({
         </p>
       )}
       {job.log.trim() ? (
-        <details open={showLog || job.state === "failed"}>
+        <details open={showLog || job.state === "failed"} onToggle={(e) => e.currentTarget.open && log.resume()}>
           <summary className="cursor-pointer text-sm text-muted-foreground">Details</summary>
-          <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-xs">
-            {lines.slice(-300).join("\n")}
+          <pre
+            ref={log.ref}
+            onScroll={log.onScroll}
+            className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-xs"
+          >
+            {shown}
           </pre>
         </details>
       ) : null}
