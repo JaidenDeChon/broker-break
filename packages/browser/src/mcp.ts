@@ -88,9 +88,14 @@ export function playwrightMcpServer(opts: {
   executablePath?: string;
 }) {
   const executablePath = opts.executablePath ?? process.env.PLAYWRIGHT_CHROMIUM;
-  const keep = ["PATH", "PLAYWRIGHT_BROWSERS_PATH", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"].flatMap((k) =>
-    process.env[k] ? [`${k}=${process.env[k]}`] : [],
-  );
+  const keep = [
+    "PATH",
+    "PLAYWRIGHT_BROWSERS_PATH",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XDG_RUNTIME_DIR",
+    "PD_HOST_CHROME_PORT",
+  ].flatMap((k) => (process.env[k] ? [`${k}=${process.env[k]}`] : []));
   return {
     command: "env",
     args: [

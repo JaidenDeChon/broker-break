@@ -10,6 +10,7 @@ import {
 } from "@broker-break/core/browser-profile";
 import { PdError } from "@broker-break/core/errors";
 import { type BrowserContext, chromium } from "playwright";
+import { findHostChrome, openHostTab } from "./host";
 import { freePort, registerLive, startVirtualScreen } from "./live";
 import { browserLaunch } from "./mcp";
 
@@ -17,7 +18,8 @@ import { browserLaunch } from "./mcp";
  * The agent's browser, opened for a person from the dashboard: same Chromium,
  * same saved profile, shown in the live pane. A person passes a site's bot
  * check here once, and the cookie it leaves lets the agent in on later runs.
- * Only one at a time, and not while a run has the profile.
+ * Only one at a time, and not while a run has the profile. With Chrome open
+ * on the person's computer (host.ts), a tab there instead.
  */
 export async function openPersonBrowser(opts: { dataDir: string; url: string; site: string; task: string }) {
   const profile = browserProfileDir(opts.dataDir);
@@ -50,6 +52,26 @@ export async function openPersonBrowser(opts: { dataDir: string; url: string; si
   process.once("SIGINT", onSignal);
 
   try {
+    const id = `person-${Date.now().toString(36)}`;
+    // Chrome on the person's computer: the page opens there, in its own profile,
+    // where a check they pass leaves its cookie for the agent's next run.
+    const chrome = await findHostChrome();
+    if (chrome) {
+      const tab = await openHostTab(chrome, opts.url);
+      undo.push(tab.close);
+      undo.push(
+        registerLive(liveBrowsersDir(opts.dataDir), {
+          id,
+          host: chrome.host,
+          port: chrome.port,
+          target: tab.target,
+          kind: "person",
+          site: opts.site,
+          task: opts.task,
+        }),
+      );
+      return { id, close };
+    }
     const scratch = mkdtempSync(join(tmpdir(), "pd-person-browser-"));
     undo.push(() => rmSync(scratch, { recursive: true, force: true }));
     prepareProfile(profile);
@@ -73,7 +95,6 @@ export async function openPersonBrowser(opts: { dataDir: string; url: string; si
     undo.push(() => context.close());
     const page = context.pages()[0] ?? (await context.newPage());
     await page.waitForFunction("window.outerWidth > 0", null, { timeout: 5000 }).catch(() => {});
-    const id = `person-${Date.now().toString(36)}`;
     undo.push(
       registerLive(liveBrowsersDir(opts.dataDir), { id, port, kind: "person", site: opts.site, task: opts.task }),
     );

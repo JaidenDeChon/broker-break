@@ -50,6 +50,8 @@ services:
       # So Settings can show what's set on this computer (it changes them through the helper).
       PD_DASHBOARD_PORT: ${PD_DASHBOARD_PORT:-4321}
       PD_COMPOSE_PROFILES: ${COMPOSE_PROFILES:-}
+      # Chrome on this computer for agents to browse with (the helper from Settings > Chrome on this computer).
+      PD_HOST_CHROME_PORT: ${PD_HOST_CHROME_PORT:-9339}
     # Lets the container reach Ollama on this computer on Linux too.
     extra_hosts:
       - "host.docker.internal:host-gateway"

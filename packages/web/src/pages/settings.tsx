@@ -7,6 +7,7 @@ import { Backups } from "../components/backups";
 import { CaptchaSettings } from "../components/captcha-settings";
 import { ComputerSettings } from "../components/computer-settings";
 import { FirstRunNotice } from "../components/first-run-notice";
+import { HostChromeSettings } from "../components/host-chrome";
 import { BreachWatchSetup, DiscordSetup, SmsSetup } from "../components/integrations";
 import { Loading, Page } from "../components/page";
 import { PasskeysCard } from "../components/passkeys-card";
@@ -128,6 +129,15 @@ export function SettingsPage() {
               <BookOpen aria-hidden /> Open the catalog
             </Link>
           </Button>
+        </CardContent>
+      </Card>
+
+      <Card id="host-chrome" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>Chrome on this computer</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <HostChromeSettings />
         </CardContent>
       </Card>
 

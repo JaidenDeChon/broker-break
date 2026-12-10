@@ -1,6 +1,20 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { findLive, KEYS, type LiveInput, listLive, openPersonBrowser, watchLive } from "@broker-break/browser";
+import {
+  BROWSER_HELPER_OS,
+  type BrowserHelperOs,
+  findHostChrome,
+  findLive,
+  HOST_CHROME_PORT,
+  hostHelper,
+  hostTabOpen,
+  KEYS,
+  type LiveBrowser,
+  type LiveInput,
+  listLive,
+  openPersonBrowser,
+  watchLive,
+} from "@broker-break/browser";
 import {
   AGENT_PROVIDERS,
   type AgentProviderId,
@@ -616,6 +630,21 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   /* The agent browser's saved profile -------------------------------------- */
 
   api.get("/browser-profile", (c) => c.json(describeBrowserProfile(ctx)));
+  api.get("/browser/host", async (c) => {
+    const chrome = await findHostChrome();
+    return c.json(chrome ? { open: true, browser: chrome.browser } : { open: false, port: HOST_CHROME_PORT });
+  });
+  // The helper a person double-clicks once (host-helper.ts).
+  api.get("/browser/host/helper/:os", (c) => {
+    const os = c.req.param("os");
+    if (!(BROWSER_HELPER_OS as readonly string[]).includes(os))
+      throw new PdError("not_found", "No helper for that system.");
+    const h = hostHelper(os as BrowserHelperOs);
+    return c.body(new Uint8Array(h.bytes), 200, {
+      "Content-Type": h.type,
+      "Content-Disposition": `attachment; filename="${h.name}"`,
+    });
+  });
 
   /* The agent's browser, live -------------------------------------------- */
 
@@ -640,7 +669,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // goes in first, so viewers arriving together share one connection.
   type Watcher = { live: Awaited<ReturnType<typeof watchLive>>; send: Set<(e: string, d: string) => void> };
   const watchers = new Map<string, Promise<Watcher | null>>();
-  const watcher = (b: { id: string; port: number }) => {
+  const watcher = (b: LiveBrowser) => {
     let w = watchers.get(b.id);
     if (w) return w;
     const send = new Set<(e: string, d: string) => void>();
@@ -648,7 +677,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
       for (const s of send) s(e, d);
     };
     w = watchLive(
-      b.port,
+      b,
       (f) => tell("frame", JSON.stringify(f)),
       (p) => tell("page", JSON.stringify({ url: p.url })),
       () => {
@@ -665,6 +694,18 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     watchers.set(b.id, w);
     return w;
   };
+  // The person closed the tab in their own Chrome (host.ts): they're done with it.
+  const closeIfTabGone = async (b: LiveBrowser) => {
+    if (
+      b.kind === "person" &&
+      b.target &&
+      b.host &&
+      personBrowser?.id === b.id &&
+      !(await hostTabOpen({ host: b.host, port: b.port }, b.target))
+    ) {
+      await closePerson();
+    }
+  };
   const liveOr404 = (id: string) => {
     const b = findLive(liveDir, id);
     if (!b) throw new PdError("not_found", "That browser isn't open any more.");
@@ -673,7 +714,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
 
   api.get("/live", (c) => {
     requirePerson(ctx.actor, "see the agent's browser");
-    return c.json(listLive(liveDir).map(({ owner: _o, port: _p, ...b }) => b));
+    return c.json(listLive(liveDir).map(({ owner: _o, port: _p, host: _h, target: _t, ...b }) => b));
   });
   api.post("/live/open", async (c) => {
     const { task: taskId } = await body(c, LiveOpenBody);
@@ -713,6 +754,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
       const push = (event: string, data: string) => void stream.writeSSE({ event, data });
       const w = await watcher(b);
       if (!w) {
+        await closeIfTabGone(b);
         await stream.writeSSE({ event: findLive(liveDir, b.id) ? "retry" : "gone", data: "{}" });
         return;
       }
@@ -734,6 +776,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
         w.live.stop();
         watchers.delete(b.id);
       }
+      if (closed) await closeIfTabGone(b);
       // Awaited: the stream ends when this returns, and must carry the last word.
       if (!stream.aborted) await stream.writeSSE({ event: findLive(liveDir, b.id) ? "retry" : "gone", data: "{}" });
     });

@@ -26,8 +26,10 @@ import { resolveSetting } from "./settings-keys";
  * 1: two tries at simple picture CAPTCHAs, with the local vision model.
  * 2: full Chromium, headed on a virtual screen, without the automation flag;
  *    cookies kept between runs; jobs paced.
+ * 3: Chrome on the person's own computer when its helper is open
+ *    (the helper from Settings > Chrome on this computer).
  */
-export const UNBLOCK_PIPELINE = 2;
+export const UNBLOCK_PIPELINE = 3;
 
 /** How many answers an agent may try on simple picture CAPTCHAs. */
 export const CAPTCHA_TRIES = 2;

@@ -17,7 +17,11 @@ export interface LiveBrowser {
   id: string;
   /** "<pid> <start time>" of the process that owns the browser. */
   owner: string;
+  /** Chrome on the person's computer (host.ts): its IP address. Otherwise it's on 127.0.0.1. */
+  host?: string;
   port: number;
+  /** The tab to show, when the browser has others (a person's tab in the host's Chrome). */
+  target?: string;
   startedAt: string;
   /** run: an agent run's browser. person: one a person opened from the dashboard. */
   kind: "run" | "person";
@@ -119,26 +123,30 @@ const KEY_CODES: Record<(typeof KEYS)[number], number> = {
 
 /**
  * Connects to a live browser's page over DevTools: streams its screen to
- * `onFrame` and returns how to send input, and to stop. Watches the first tab;
- * the agent works in one. `onClose` fires when that tab or the browser closes.
+ * `onFrame` and returns how to send input, and to stop. Watches `target`, or
+ * else the first tab (Chrome lists the most recently used first). `onClose` fires when that tab or the browser closes.
  */
 export async function watchLive(
-  port: number,
+  b: Pick<LiveBrowser, "host" | "port" | "target">,
   onFrame: (f: Frame) => void,
   onPage: (p: { url: string; title: string }) => void,
   onClose: () => void = () => {},
 ) {
-  const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as {
+  const address = `${b.host ?? "127.0.0.1"}:${b.port}`;
+  const targets = (await (
+    await fetch(`http://${address}/json/list`, { signal: AbortSignal.timeout(5000) })
+  ).json()) as {
+    id: string;
     type: string;
     url: string;
     title: string;
     webSocketDebuggerUrl?: string;
   }[];
-  const page = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
+  const page = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl && (!b.target || t.id === b.target));
   if (!page?.webSocketDebuggerUrl) throw new Error("The browser has no page open.");
-  // Only ever this machine's browser on the port it registered, whatever answered.
+  // Only ever the browser at the address it registered, whatever answered.
   const target = new URL(page.webSocketDebuggerUrl);
-  if (target.protocol !== "ws:" || target.host !== `127.0.0.1:${port}`) {
+  if (target.protocol !== "ws:" || target.host !== address) {
     throw new Error("The browser answered with an unexpected address.");
   }
   onPage({ url: page.url, title: page.title });
@@ -148,8 +156,18 @@ export async function watchLive(
   const send = (method: string, params: Record<string, unknown> = {}) =>
     ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ id: next++, method, params }));
   await new Promise<void>((resolve, reject) => {
-    ws.onopen = () => resolve();
-    ws.onerror = () => reject(new Error("Couldn't connect to the browser."));
+    const slow = setTimeout(() => {
+      ws.close();
+      reject(new Error("The browser didn't answer."));
+    }, 5000);
+    ws.onopen = () => {
+      clearTimeout(slow);
+      resolve();
+    };
+    ws.onerror = () => {
+      clearTimeout(slow);
+      reject(new Error("Couldn't connect to the browser."));
+    };
   });
   // The tab or the browser closed (the agent's browser closes when idle and
   // reopens on its next step): the dashboard reconnects to whatever is open then.
