@@ -120,7 +120,15 @@ import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { changePassword, hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
+import {
+  changePassword,
+  hasPassword,
+  resetPassword,
+  SESSION_COOKIE,
+  SESSION_HOURS,
+  Sessions,
+  setFirstPassword,
+} from "./auth";
 import {
   dashboardHosts,
   errorReply,
@@ -185,9 +193,17 @@ export interface ExternalAgentConfig {
 }
 
 /** API paths open without a session. */
-const OPEN_PATHS = new Set(["/api/session", "/api/login", "/api/setup", "/api/passkey/options", "/api/passkey/login"]);
+const OPEN_PATHS = new Set([
+  "/api/session",
+  "/api/login",
+  "/api/setup",
+  "/api/password/reset",
+  "/api/passkey/options",
+  "/api/passkey/login",
+]);
 
 const PasswordBody = z.object({ password: z.string() });
+const ResetPasswordBody = z.object({ recoveryCode: z.string().max(200), password: z.string().max(1024) });
 const ChangePasswordBody = z.object({
   current: z.string().max(1024),
   password: z.string().max(1024),
@@ -342,6 +358,12 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.post("/login", async (c) => {
     const { password } = await body(c, PasswordBody);
     startSession(c, await sessions.login(password));
+    return c.json({ signedIn: true });
+  });
+  // Forgotten: the recovery code sets a new one. Every other browser and every passkey is signed out.
+  api.post("/password/reset", async (c) => {
+    const { recoveryCode, password } = await body(c, ResetPasswordBody);
+    startSession(c, sessions.loginAfterChange(await resetPassword(ctx, recoveryCode, password)));
     return c.json({ signedIn: true });
   });
   // Changing it needs the current one; this browser stays signed in, others are signed out.

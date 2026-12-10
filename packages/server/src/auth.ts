@@ -1,4 +1,4 @@
-import { audit, type Context, getSetting, PdError, setSetting } from "@broker-break/core";
+import { audit, type Context, fromRecoveryCode, getSetting, keyId, PdError, setSetting } from "@broker-break/core";
 import { clearPasskeys, hasPasskey } from "./passkeys";
 
 /**
@@ -42,6 +42,32 @@ export async function setPassword(ctx: Context, password: string) {
   await writePassword(ctx, password);
   clearPasskeys(ctx);
   audit(ctx.db, ctx.actor, "dashboard.password", "settings", HASH_KEY);
+}
+
+/**
+ * A forgotten password, from the sign-in page: the install's recovery code
+ * proves it's the household (it opens everything anyway). Sets the new one,
+ * removes every passkey and signs out every browser, like pd dashboard
+ * password. Answers the new hash, for this browser to sign in with. A
+ * recovery code is a 256-bit key with a checksum, so it can't be guessed.
+ */
+export async function resetPassword(ctx: Context, recoveryCode: string, password: string): Promise<string> {
+  let matches = false;
+  try {
+    matches = keyId(fromRecoveryCode(recoveryCode)) === ctx.vault.id;
+  } catch (e) {
+    throw e instanceof PdError ? new PdError(e.code, e.message, { field: "recoveryCode" }) : e;
+  }
+  if (!matches) {
+    audit(ctx.db, "dashboard", "dashboard.password_reset_failed", "settings", HASH_KEY);
+    throw new PdError("wrong_recovery_code", "That recovery code is for a different install.", {
+      field: "recoveryCode",
+    });
+  }
+  const hash = await writePassword(ctx, password);
+  clearPasskeys(ctx);
+  audit(ctx.db, "dashboard", "dashboard.password", "settings", HASH_KEY, { from: "recovery_code" });
+  return hash;
 }
 
 /** First run only, from the dashboard: refused once any password is set. */

@@ -69,7 +69,7 @@ The dashboard only answers on this computer. It's not reachable from your networ
 
 The first visit to http://localhost:4321 shows a short notice about what the app does and what it holds. Then it asks you to choose a dashboard password of at least 10 characters. The password protects the dashboard. It isn't the vault key, so changing it doesn't touch your data.
 
-Once the password is set, you can also sign in with a passkey (your fingerprint, face or device PIN). Add one under **Settings > Signing in**; it asks for the password again first. The password keeps working beside any passkeys, and removing a passkey there signs out the browsers that used it. Change the password under **Settings > Signing in** with the current one: other browsers are signed out, and you can tick **Remove every passkey too** if someone else may have learned it, which takes the dashboard back. If it's forgotten, `pd dashboard password` (below) sets a new one and removes every passkey. Passkeys work at `localhost`, not at `127.0.0.1`, and a passkey made at one address only works at that address.
+Once the password is set, you can also sign in with a passkey (your fingerprint, face or device PIN). Add one under **Settings > Signing in**; it asks for the password again first. The password keeps working beside any passkeys, and removing a passkey there signs out the browsers that used it. Change the password under **Settings > Signing in** with the current one: other browsers are signed out, and you can tick **Remove every passkey too** if someone else may have learned it, which takes the dashboard back. If it's forgotten, **Forgot it? Use the recovery code** on the sign-in page sets a new one and removes every passkey. Passkeys work at `localhost`, not at `127.0.0.1`, and a passkey made at one address only works at that address.
 
 Until someone is added, the **Overview** is empty except for **Start setup**, which opens the setup guide: the AI agent, the people you're protecting, their opt-out email and inbox, Discord, text messages, breach watch and how often to check, one step at a time. Steps that are already done (the installer sets up the AI, for example) are dimmed and skipped, and you can open any of them again. Each step saves as you go. The guide is under **Settings > Setup guide** too, and everything in it also has its own place in the app.
 
@@ -380,18 +380,7 @@ From a terminal, `./install.sh --update` (`.\install.ps1 -Update`) does the same
 - **"Docker is installed but not running":** start Docker Desktop and wait until it says it's running. On Linux, run `sudo systemctl start docker`, and add yourself to the `docker` group so `docker` works without `sudo`.
 - **Something seems stuck:** **Settings > This computer > Troubleshooting** has **Restart Broker Break** and **Show the recent log** (what the app has been doing, and errors). Every change in that card, and the Ollama switch under CAPTCHAs, restarts Broker Break, so you sign in again; the card shows how it went.
 - **The dashboard doesn't load:** start Docker Desktop if it isn't running, then double-click the installer again (it repairs an install and keeps your data). From a terminal, `docker compose ps` shows whether the app is up, and `docker compose logs app` why not.
-- **Forgot the dashboard password:** set a new one. This signs out every browser and removes every passkey:
-
-  ```sh
-  read -rs pw && printf '%s' "$pw" | docker compose exec -T app pd dashboard password
-  ```
-
-  On Windows (PowerShell):
-
-  ```powershell
-  $pw = Read-Host -AsSecureString; [Net.NetworkCredential]::new("", $pw).Password | docker compose exec -T app pd dashboard password
-  ```
-
+- **Forgot the dashboard password:** on the sign-in page, click **Forgot it? Use the recovery code**, type the recovery code and a new password. This signs out every browser and removes every passkey. From a terminal, `pd dashboard password` (reading the new one from stdin) does the same.
 - **"Too many tries":** after five wrong passwords, sign-in waits a minute.
 - **Nothing is happening:** open **Settings > AI agent**. It says **Not ready** and why when a key or model is missing, and **Test connection** shows what the provider answers. Then look at **Activity** for the latest checks. "Agent couldn't start" usually means the key is missing, expired or out of credit.
 - **A listing is marked Failed:** that happens when a site refused the opt-out, when you skipped a step, or when the listing was still there after three opt-outs. Open it on the Board to see the screenshots and what the site said. Site errors and timeouts are retried on their own and don't count.
