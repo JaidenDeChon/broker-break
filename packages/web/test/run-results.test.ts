@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { RunDetail, Task } from "../src/lib/api";
-import { byUrgency, jobChips, runTasks, runTotals, tally, verdict } from "../src/lib/run-results";
+import { byUrgency, jobChips, runTasks, runTotals, tally, verdict, when } from "../src/lib/run-results";
 
 type Job = RunDetail["jobs"][number];
 const outcome = (o: Partial<NonNullable<Job["outcome"]>> = {}): NonNullable<Job["outcome"]> => ({
@@ -51,19 +51,18 @@ const retryAt = "2026-12-11T10:05:00.000Z";
 const now = Date.parse("2026-12-10T12:00:00.000Z");
 
 describe("run results", () => {
-  test("a run with one error says which job and that it retries on its own", () => {
+  test("a run with an error among other results is mixed: which job, and that it retries on its own", () => {
     const r = run(
       [
         job({}),
         job({ result: "blocked", status: "attention", outcome: outcome({ tasks: 1, retryAt }) }),
         job({ result: "error", status: "failed", outcome: outcome({ retryAt }) }),
       ],
-      { status: "failed" },
+      { status: "mixed" },
     );
     const v = verdict(r, now);
-    expect(v.title).toBe("1 scan hit an error");
-    expect(v.why).toContain("Any error marks the whole run Failed.");
-    expect(v.why).toContain("retries on its own");
+    expect(v.title).toBe("1 of 3 jobs went through");
+    expect(v.why).toBe(`1 scan hit an error. It retries on its own ${when(retryAt)}. 1 scan needs a look.`);
     expect(tally(r)).toEqual({ passed: 1, attention: 1, failed: 1, unfinished: 0 });
     expect(byUrgency(r.jobs).map((j) => j.status)).toEqual(["failed", "attention", "passed"]);
   });
@@ -91,7 +90,7 @@ describe("run results", () => {
         run([job({ result: "error", status: "failed", outcome: outcome({ retryAt }) })], { status: "failed" }),
         Date.parse(retryAt) + 1,
       ).why,
-    ).toBe("Any error marks the whole run Failed.");
+    ).toBe("Nothing went through this run.");
     expect(jobChips(job({ kind: "watch", result: "found", outcome: outcome({ newBrokers: 0 }) }))[0]!.text).toBe(
       "No new sites",
     );

@@ -1,4 +1,4 @@
-import { CircleCheck, CircleDashed, CircleStop, CircleX, LoaderCircle, TriangleAlert } from "lucide-react";
+import { CircleCheck, CircleDashed, CircleStop, CircleX, Contrast, LoaderCircle, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type JobStatus, type RunDetail, type RunStatus, type RunStep } from "./api";
 import { JOB_KINDS } from "./tokens";
@@ -8,6 +8,7 @@ export const STATUS: Record<RunStatus | JobStatus, { label: string; icon: typeof
   running: { label: "Running", icon: LoaderCircle, tone: "text-primary" },
   passed: { label: "Done", icon: CircleCheck, tone: "text-lane-removed" },
   attention: { label: "Needs a look", icon: TriangleAlert, tone: "text-lane-needs" },
+  mixed: { label: "Mixed results", icon: Contrast, tone: "text-lane-needs" },
   failed: { label: "Failed", icon: CircleX, tone: "text-lane-failed" },
   stopped: { label: "Stopped", icon: CircleStop, tone: "text-muted-foreground" },
   interrupted: { label: "Cut off", icon: CircleStop, tone: "text-muted-foreground" },

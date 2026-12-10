@@ -309,7 +309,12 @@ export function pruneRunLogs(ctx: Context, now = new Date()) {
 
 /* Reading runs ------------------------------------------------------------ */
 
-export type RunStatus = "running" | "passed" | "attention" | "failed" | "stopped" | "interrupted";
+/**
+ * failed: the run itself failed (the agent stopped with an error), or every
+ * job it did hit one. mixed: some jobs hit an error and others didn't; the
+ * errors are retried, so the run as a whole didn't fail.
+ */
+export type RunStatus = "running" | "passed" | "attention" | "mixed" | "failed" | "stopped" | "interrupted";
 /** untracked: a job from before run logs, whose id wasn't kept, so how it went isn't known here. */
 export type JobStatus = "running" | "passed" | "attention" | "failed" | "unfinished" | "untracked";
 
@@ -326,7 +331,8 @@ function runStatus(r: RunRow, live: boolean, jobs: { status: JobStatus }[]): Run
   if (r.outcome === "running") return live ? "running" : "interrupted";
   if (r.outcome === "stopped") return "stopped";
   if (r.outcome === "error") return "failed";
-  if (jobs.some((j) => j.status === "failed")) return "failed";
+  const errors = jobs.filter((j) => j.status === "failed").length;
+  if (errors) return errors === jobs.filter((j) => j.status !== "untracked").length ? "failed" : "mixed";
   if (r.outcome === "timeout" || jobs.some((j) => j.status === "attention" || j.status === "unfinished")) {
     return "attention";
   }

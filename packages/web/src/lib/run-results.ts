@@ -127,6 +127,9 @@ export function tally(run: RunDetail) {
 /** A run whose results can be shown: one with no jobs, or with a job tracked from start to report. */
 export const hasResults = (run: RunDetail) => run.jobs.length === 0 || run.jobs.some((j) => j.status !== "untracked");
 
+const retries = (n: number, at: string) =>
+  `${n === 1 ? "It retries" : "They retry"} on ${n === 1 ? "its" : "their"} own ${when(at)}.`;
+
 /** The run's verdict: a headline of a few words and, where it helps, why. */
 export function verdict(run: RunDetail, now = Date.now()): { title: string; why: string | null } {
   const n = tally(run);
@@ -142,15 +145,22 @@ export function verdict(run: RunDetail, now = Date.now()): { title: string; why:
   };
   switch (run.status) {
     case "failed":
-      if (!n.failed)
+      if (run.outcome === "error" || !n.failed)
         return {
           title: "The agent stopped with an error",
           why: "It couldn't keep going. The next run picks up what's left.",
         };
       return {
-        title: `${kinds("failed")} hit an error`,
-        why: `Any error marks the whole run Failed.${retry ? ` It retries on its own ${when(retry)}.` : ""}`,
+        title: `Every job hit an error`,
+        why: `Nothing went through this run.${retry ? ` ${retries(n.failed, retry)}` : ""}`,
       };
+    case "mixed": {
+      const look = n.attention ? ` ${kinds("attention")} need${n.attention === 1 ? "s" : ""} a look.` : "";
+      return {
+        title: `${n.passed} of ${plural(n.passed + n.attention + n.failed + n.unfinished, "job")} went through`,
+        why: `${kinds("failed")} hit an error.${retry ? ` ${retries(n.failed, retry)}` : ""}${look}`,
+      };
+    }
     case "attention":
       if (run.outcome === "timeout") return { title: "Ran out of time", why: "What's left goes in the next run." };
       if (n.attention)
