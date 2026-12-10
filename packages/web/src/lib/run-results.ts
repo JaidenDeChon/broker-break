@@ -143,6 +143,10 @@ export function verdict(run: RunDetail, now = Date.now()): { title: string; why:
     const labels = [...new Set(js.map((j) => j.kindLabel))];
     return labels.length === 1 ? plural(js.length, labels[0]!) : plural(js.length, "job");
   };
+  // Each a sentence, or nothing when it doesn't apply.
+  const needLook = n.attention ? ` ${kinds("attention")} need${n.attention === 1 ? "s" : ""} a look.` : "";
+  const unfinished = n.unfinished ? ` ${plural(n.unfinished, "job")} didn't finish and go in the next run.` : "";
+  const outOfTime = run.outcome === "timeout" ? "Ran out of time. " : "";
   switch (run.status) {
     case "failed":
       if (run.outcome === "error" || !n.failed)
@@ -154,19 +158,17 @@ export function verdict(run: RunDetail, now = Date.now()): { title: string; why:
         title: `Every job hit an error`,
         why: `Nothing went through this run.${retry ? ` ${retries(n.failed, retry)}` : ""}`,
       };
-    case "mixed": {
-      const look = n.attention ? ` ${kinds("attention")} need${n.attention === 1 ? "s" : ""} a look.` : "";
+    case "mixed":
       return {
         title: `${n.passed} of ${plural(n.passed + n.attention + n.failed + n.unfinished, "job")} went through`,
-        why: `${kinds("failed")} hit an error.${retry ? ` ${retries(n.failed, retry)}` : ""}${look}`,
+        why: `${outOfTime}${kinds("failed")} hit an error.${retry ? ` ${retries(n.failed, retry)}` : ""}${needLook}${unfinished}`,
       };
-    }
     case "attention":
       if (run.outcome === "timeout") return { title: "Ran out of time", why: "What's left goes in the next run." };
       if (n.attention)
         return {
           title: `${kinds("attention")} need${n.attention === 1 ? "s" : ""} a look`,
-          why: `A site stopped the agent or asked for a person.${n.unfinished ? ` ${plural(n.unfinished, "job")} didn't finish and go in the next run.` : ""}`,
+          why: `A site stopped the agent or asked for a person.${unfinished}`,
         };
       return { title: `${kinds("unfinished")} didn't finish`, why: "They go in the next run." };
     case "stopped":

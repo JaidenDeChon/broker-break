@@ -126,7 +126,7 @@ export function pipeline(run: RunDetail, steps: RunStep[]) {
           stage: "Set up",
           status:
             run.jobs.length || !running
-              ? run.status === "failed" && !run.jobs.length
+              ? run.outcome === "error" && !run.jobs.length
                 ? "failed"
                 : "passed"
               : "running",
@@ -164,7 +164,7 @@ export function pipeline(run: RunDetail, steps: RunStep[]) {
           subtitle: "Summary",
           stage: "Wrap up",
           status: ended
-            ? run.status === "failed"
+            ? run.outcome === "error"
               ? "failed"
               : run.status === "stopped"
                 ? "unfinished"
