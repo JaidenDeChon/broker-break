@@ -36,7 +36,6 @@ export function CaptchaSettings() {
       </p>
       {tries ? <SettingRow s={tries} /> : null}
       <LocalModel info={info.data} />
-      <SavedProfile />
     </div>
   );
 }
@@ -140,15 +139,15 @@ function LocalModel({ info }: { info: CaptchaInfo }) {
 
 type ProfileInfo = { saved: boolean; bytes: number; inUse: boolean };
 
-/** The agent browser's saved cookies, and a way to clear them. */
-function SavedProfile() {
+/** The agent browser's saved cookies, and a way to clear them (Settings > The agent's browser). */
+export function SavedProfile() {
   const uid = useId();
   const info = useApi<ProfileInfo>("/browser-profile");
   const forget = useChange(() => api("/browser-profile", { method: "DELETE" }));
   return (
     <section aria-labelledby={`${uid}-h`} className="flex flex-col gap-3">
       <h3 id={`${uid}-h`} className="font-medium">
-        The agent's browser
+        Saved cookies
       </h3>
       <p className="text-sm text-muted-foreground">
         The agent's browser keeps sites' cookies between runs, like your own browser does, so a site that let it past a

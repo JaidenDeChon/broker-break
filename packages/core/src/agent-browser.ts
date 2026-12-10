@@ -1,9 +1,43 @@
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { and, eq, isNull } from "drizzle-orm";
 import { audit, requirePerson } from "./audit";
-import { browserProfileDir, lockProfile, profileInUse } from "./browser-profile";
+import {
+  BROWSER_ENGINES,
+  type BrowserEngine,
+  browserProfileDir,
+  lockProfile,
+  profileInUse,
+  readBrowserEngine,
+  writeBrowserEngine,
+} from "./browser-profile";
 import type { Context } from "./context";
+import { task } from "./db/schema";
 import { PdError } from "./errors";
+
+/** The browser the agent uses: Chromium unless a person chose Camoufox in Settings. */
+export const getBrowserEngine = (ctx: Pick<Context, "paths">) => readBrowserEngine(ctx.paths.dataDir);
+
+/**
+ * A person chooses the agent's browser. `ready` says whether it's there to
+ * use (Camoufox is downloaded first). Sites that blocked the old browser are
+ * searched again on the next run, since the new one may get in.
+ */
+export function setBrowserEngine(ctx: Context, engine: BrowserEngine, ready: boolean) {
+  requirePerson(ctx.actor, "choose the agent's browser");
+  if (!ready) throw new PdError("browser_missing", "Download it first.", { field: "engine" });
+  const was = getBrowserEngine(ctx);
+  if (was === engine) return { engine };
+  writeBrowserEngine(ctx.paths.dataDir, engine);
+  ctx.db.transaction((tx) => {
+    tx.update(task)
+      .set({ retrySoon: true })
+      .where(and(eq(task.kind, "search"), isNull(task.doneAt)))
+      .run();
+    audit(tx, ctx.actor, "browser.engine", "setting", null, { from: was, to: engine });
+  });
+  return { engine };
+}
 
 /** Bytes in a folder, counted without following links. */
 function folderBytes(dir: string): number {
@@ -16,11 +50,14 @@ function folderBytes(dir: string): number {
   return total;
 }
 
-/** What Settings shows about the agent browser's saved profile. */
+/** What Settings shows about the agent browser's saved profiles, together. */
 export function describeBrowserProfile(ctx: Context) {
-  const dir = browserProfileDir(ctx.paths.dataDir);
-  const exists = existsSync(dir);
-  return { saved: exists, bytes: exists ? folderBytes(dir) : 0, inUse: exists && profileInUse(dir) };
+  const dirs = BROWSER_ENGINES.map((e) => browserProfileDir(ctx.paths.dataDir, e)).filter((d) => existsSync(d));
+  return {
+    saved: dirs.length > 0,
+    bytes: dirs.reduce((n, d) => n + folderBytes(d), 0),
+    inUse: dirs.some((d) => profileInUse(d)),
+  };
 }
 
 /**
@@ -30,13 +67,18 @@ export function describeBrowserProfile(ctx: Context) {
  */
 export function forgetBrowserProfile(ctx: Context) {
   requirePerson(ctx.actor, "clear the agent browser's cookies");
-  const dir = browserProfileDir(ctx.paths.dataDir);
-  const release = lockProfile(dir);
-  if (!release) throw new PdError("browser_busy", "A run has the agent's browser open. Try again when it finishes.");
+  const dirs = BROWSER_ENGINES.map((e) => browserProfileDir(ctx.paths.dataDir, e));
+  const releases: (() => void)[] = [];
   try {
-    rmSync(dir, { recursive: true, force: true });
+    for (const dir of dirs) {
+      const release = lockProfile(dir);
+      if (!release)
+        throw new PdError("browser_busy", "A run has the agent's browser open. Try again when it finishes.");
+      releases.push(release);
+    }
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
   } finally {
-    release();
+    for (const r of releases) r();
   }
   audit(ctx.db, ctx.actor, "browser.profile.forget", "setting", null);
   return { forgotten: true };

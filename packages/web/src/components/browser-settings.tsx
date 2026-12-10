@@ -1,0 +1,183 @@
+import { Download, Trash2 } from "lucide-react";
+import { useId } from "react";
+import { api, useApi, useChange } from "../lib/api";
+import { cn } from "../lib/utils";
+import { SavedProfile } from "./captcha-settings";
+import { Loading } from "./page";
+import { Button } from "./ui/button";
+import { FormError } from "./ui/form";
+
+type Engine = "chromium" | "camoufox";
+type BrowserInfo = {
+  engine: Engine;
+  using: Engine;
+  camoufox: {
+    available: boolean;
+    version: string | null;
+    installed: boolean;
+    job: {
+      state: "working" | "failed";
+      progress?: { phase: "downloading" | "checking" | "unpacking"; done: number; total: number };
+      message?: string;
+    } | null;
+  };
+};
+
+const CHOICES: { id: Engine; name: string; note: string }[] = [
+  {
+    id: "chromium",
+    name: "Chromium",
+    note: "Comes with Broker Break. In our tests on people-search sites it got the real page on 41 of 44 visits.",
+  },
+  {
+    id: "camoufox",
+    name: "Camoufox",
+    note: "A version of Firefox made to get past bot checks. It got the real page on 38 of 44 visits, and some sites that turn Chromium away let it in. It's a separate download of about 650 MB.",
+  },
+];
+
+/**
+ * Settings > The agent's browser: which browser runs use, Camoufox's
+ * download, and the cookies the browser keeps.
+ */
+export function BrowserSettings() {
+  const uid = useId();
+  const working = (d?: BrowserInfo) => d?.camoufox.job?.state === "working";
+  // Often enough for the download's progress bar.
+  const info = useApi<BrowserInfo>("/browser", { refetchInterval: 3_000 });
+  const choose = useChange((engine: Engine) => api("/browser", { method: "PUT", body: { engine } }));
+  const download = useChange(() => api("/browser/camoufox", { method: "POST" }));
+  const remove = useChange(() => api("/browser/camoufox", { method: "DELETE" }));
+  if (!info.data) return <Loading error={info.error} />;
+  const { engine, camoufox } = info.data;
+  const ready = (id: Engine) => id === "chromium" || camoufox.installed;
+  return (
+    <div className="flex flex-col gap-5">
+      <p className="text-sm">
+        Sites that list people try to tell people from programs, and some turn the agent away. Each browser below gets
+        past more of them than an ordinary automated one. If a site keeps blocking one, try the other: when you switch,
+        the sites that blocked the agent are searched again on its next run.
+      </p>
+      <fieldset className="grid gap-2 sm:grid-cols-2">
+        <legend className="sr-only">The agent's browser</legend>
+        {CHOICES.map((c) => (
+          <label
+            key={c.id}
+            className={cn(
+              "flex items-start gap-2 rounded-xl border bg-background p-3 shadow-xs",
+              ready(c.id) ? "cursor-pointer hover:shadow-sm" : "opacity-90",
+              engine === c.id && "outline-2 outline-ring",
+            )}
+          >
+            <input
+              type="radio"
+              name={`${uid}-engine`}
+              value={c.id}
+              checked={engine === c.id}
+              disabled={!ready(c.id) || choose.isPending}
+              onChange={() => choose.mutate(c.id)}
+              className="mt-1 accent-primary"
+            />
+            <span className="flex flex-col gap-2">
+              <span className="font-medium">
+                {c.name}
+                {engine === c.id ? (
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">In use</span>
+                ) : null}
+              </span>
+              <span className="text-sm text-muted-foreground">{c.note}</span>
+              {c.id === "camoufox" ? (
+                <CamoufoxDownload
+                  info={info.data}
+                  busy={download.isPending || remove.isPending || working(info.data)}
+                  onDownload={() => download.mutate(undefined)}
+                  onRemove={() => remove.mutate(undefined)}
+                />
+              ) : null}
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <FormError error={choose.error ?? download.error ?? remove.error} />
+      <SavedProfile />
+    </div>
+  );
+}
+
+const PHASES = { downloading: "Downloading", checking: "Checking the download", unpacking: "Unpacking" } as const;
+
+function CamoufoxDownload(props: { info: BrowserInfo; busy: boolean; onDownload: () => void; onRemove: () => void }) {
+  const { camoufox } = props.info;
+  if (!camoufox.available) {
+    return <span className="text-sm">Camoufox has no version for this computer.</span>;
+  }
+  const job = camoufox.job;
+  if (job?.state === "working") {
+    const p = job.progress;
+    const share = p?.total ? Math.min(p.done / p.total, 1) : 0;
+    const mb = (n: number) => Math.round(n / 1_000_000);
+    return (
+      <span className="flex flex-col gap-1.5" role="status">
+        <span className="text-sm">
+          {p ? PHASES[p.phase] : "Starting the download"}
+          {p?.phase === "downloading" && p.total ? `: ${mb(p.done)} of ${mb(p.total)} MB` : "…"}
+        </span>
+        <span
+          className="block h-2 overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-label="Camoufox download"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(share * 100)}
+        >
+          <span
+            className="block h-full rounded-full bg-brand transition-[width]"
+            style={{ width: `${share * 100}%` }}
+          />
+        </span>
+        <span className="text-sm text-muted-foreground">You can leave this page; it keeps going.</span>
+      </span>
+    );
+  }
+  if (camoufox.installed) {
+    return (
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="text-sm">Downloaded (version {camoufox.version}).</span>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={props.busy}
+          onClick={(e) => {
+            e.preventDefault();
+            props.onRemove();
+          }}
+        >
+          <Trash2 aria-hidden /> Remove
+        </Button>
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-col gap-1.5">
+      {job?.state === "failed" ? (
+        <span className="text-sm text-destructive" role="alert">
+          The download didn't finish: {job.message}
+        </span>
+      ) : null}
+      <span>
+        <Button
+          type="button"
+          size="sm"
+          disabled={props.busy}
+          onClick={(e) => {
+            e.preventDefault();
+            props.onDownload();
+          }}
+        >
+          <Download aria-hidden /> {job?.state === "failed" ? "Try again" : "Download Camoufox"}
+        </Button>
+      </span>
+    </span>
+  );
+}

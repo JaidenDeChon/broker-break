@@ -1,30 +1,83 @@
 #!/usr/bin/env bun
 /**
- * Proves agents can browse through the Playwright MCP server (on Patchright)
- * under Bun: start it, open a local page, take a screenshot, and answer a
- * confirm() dialog. Also checks the page sees an ordinary browser: not
- * HeadlessChrome, and navigator.webdriver false. Runs twice: with a saved
- * profile, and without one (as a run does while another holds the profile).
+ * Proves agents can browse through the Playwright MCP server under Bun: start
+ * it, open a local page, take a screenshot, and answer a confirm() dialog.
+ * Also checks the page sees an ordinary browser (not headless, and
+ * navigator.webdriver false), and that the dashboard's live view streams the
+ * page and its clicks reach it. Runs twice: with the saved profile, and
+ * without one (as a run does while another holds the profile).
+ *
+ * Chromium by default; with --camoufox, downloads Camoufox into a scratch
+ * data folder first (about 650 MB) and runs on it.
  * Prints JSON; exits 1 on failure.
  */
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  type BrowserEngine,
+  browserProfileDir,
+  CAMOUFOX_IDENTITY,
+  liveBrowsersDir,
+  lockProfile,
+  writeBrowserEngine,
+} from "@broker-break/core/browser-profile";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { installCamoufox } from "./camoufox";
+import { type Frame, listLive, watchLive } from "./live";
 import { playwrightMcpServer } from "./mcp";
+
+const engine: BrowserEngine = process.argv.includes("--camoufox") ? "camoufox" : "chromium";
+const dataDir = mkdtempSync(join(tmpdir(), "pd-mcp-smoke-data-"));
+if (engine === "camoufox") {
+  await installCamoufox(dataDir, (p) => console.error(`camoufox: ${p.phase} ${p.done}/${p.total}`));
+  writeBrowserEngine(dataDir, "camoufox");
+}
+
+/** The live view: waits for a picture of the page, then clicks at (x, y) in it. */
+async function viaLiveView(click: { x: number; y: number }) {
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    const b = listLive(liveBrowsersDir(dataDir))[0];
+    if (b) {
+      try {
+        let frame: Frame | null = null;
+        const live = await watchLive(
+          b,
+          (f) => {
+            frame = f;
+          },
+          () => {},
+        );
+        while (!frame && Date.now() < deadline) await Bun.sleep(100);
+        if (frame) live.input({ type: "click", ...click });
+        await Bun.sleep(500);
+        live.stop();
+        return frame !== null;
+      } catch {}
+    }
+    await Bun.sleep(250);
+  }
+  return false;
+}
 
 async function smoke(withProfile: boolean) {
   const outputDir = mkdtempSync(join(tmpdir(), "pd-mcp-smoke-"));
-  const profileDir = join(mkdtempSync(join(tmpdir(), "pd-mcp-smoke-profile-")), "profile");
-  const server = playwrightMcpServer({ outputDir, ...(withProfile ? { profileDir } : {}) });
+  const profile = browserProfileDir(dataDir, engine);
+  // Another run holding the profile: this one starts on a throwaway one.
+  const held = withProfile ? null : lockProfile(profile);
+  const server = playwrightMcpServer({ outputDir, dataDir, liveDir: liveBrowsersDir(dataDir), run: "smoke" });
   const client = new Client({ name: "pd-smoke", version: "0" });
   const started = performance.now();
   await client.connect(new StdioClientTransport({ ...server, env: process.env as Record<string, string> }));
   try {
     const { tools } = await client.listTools();
+    // The top-left quarter is a button the live view clicks.
     const page = `data:text/html,${encodeURIComponent(
-      `<h1>Jane Doe, 36, Tempe AZ</h1><p id="b"></p><button onclick="c.textContent='confirm='+confirm('Remove?')">Remove</button><p id="c"></p>
+      `<button id="live" style="position:fixed;inset:0 50% 50% 0" onclick="this.textContent='live=clicked'">live</button>
+      <div style="margin-top:60vh"><h1>Jane Doe, 36, Tempe AZ</h1><p id="b"></p>
+      <button onclick="c.textContent='confirm='+confirm('Remove?')">Remove</button><p id="c"></p></div>
       <script>b.textContent = "webdriver=" + navigator.webdriver + " headless=" + /Headless/.test(navigator.userAgent)</script>`,
     )}`;
     const nav = await client.callTool({ name: "browser_navigate", arguments: { url: page } });
@@ -32,6 +85,7 @@ async function smoke(withProfile: boolean) {
       name: "browser_take_screenshot",
       arguments: { type: "png", fullPage: true, filename: join(outputDir, "smoke.png") },
     });
+    const streamed = await viaLiveView({ x: 0.25, y: 0.25 });
     // The server writes page snapshots to the output folder and links them.
     const text = (...extra: unknown[]) =>
       JSON.stringify([nav.content, ...extra]) +
@@ -40,37 +94,57 @@ async function smoke(withProfile: boolean) {
         .map((f) => readFileSync(join(outputDir, f), "utf8"))
         .join("");
     // The page's confirm() waits for the agent's answer; nothing answers it first.
-    await client.callTool({ name: "browser_snapshot", arguments: {} });
-    const ref = text().match(/button "Remove" \[ref=(\w+)\]/)?.[1];
+    const before = await client.callTool({ name: "browser_snapshot", arguments: {} });
+    const ref = text(before.content).match(/button "Remove" \[ref=(\w+)\]/)?.[1];
     await client.callTool({ name: "browser_click", arguments: { element: "Remove", target: ref } });
     const dialog = await client.callTool({ name: "browser_handle_dialog", arguments: { accept: true } });
     const after = await client.callTool({ name: "browser_snapshot", arguments: {} });
     const saved = existsSync(join(outputDir, "smoke.png")) || readdirSync(outputDir).some((f) => f.endsWith(".png"));
     const ordinary = text().includes("webdriver=false headless=false");
     const confirmed = !dialog.isError && text(after.content).includes("confirm=true");
-    const prefs = join(profileDir, "Default", "Preferences");
-    const profileSaved =
-      !withProfile || (existsSync(prefs) && JSON.parse(readFileSync(prefs, "utf8")).history?.saving_disabled === true);
+    const liveClicked = streamed && text(after.content).includes("live=clicked");
+    await client.close();
+    // What the profile kept: Chromium's settings that turn history off, or Camoufox's fingerprint.
+    const prefs = join(profile, "Default", "Preferences");
+    const profileSaved = !withProfile
+      ? true
+      : engine === "camoufox"
+        ? existsSync(join(profile, CAMOUFOX_IDENTITY)) && existsSync(join(profile, "cookies.sqlite"))
+        : existsSync(prefs) && JSON.parse(readFileSync(prefs, "utf8")).history?.saving_disabled === true;
     const ok =
-      !nav.isError && !shot.isError && text().includes("Jane Doe") && saved && ordinary && confirmed && profileSaved;
+      !nav.isError &&
+      !shot.isError &&
+      text().includes("Jane Doe") &&
+      saved &&
+      ordinary &&
+      confirmed &&
+      liveClicked &&
+      profileSaved;
     const result = {
       ok,
+      engine,
       withProfile,
       tools: tools.length,
       screenshotSaved: saved,
       ordinaryBrowser: ordinary,
       dialogAnswered: confirmed,
+      liveView: streamed,
+      liveClick: liveClicked,
       profileSaved,
       ms: Math.round(performance.now() - started),
     };
-    if (!ok)
-      console.error(JSON.stringify({ nav: nav.content, shot: shot.content, dialog: dialog.content }).slice(0, 2000));
+    if (!ok) console.error(JSON.stringify({ nav: nav.content, dialog: dialog.content }).slice(0, 2000));
     return result;
   } finally {
     await client.close();
+    held?.();
   }
 }
 
-const results = [await smoke(true), await smoke(false)];
-console.log(JSON.stringify(results));
-if (!results.every((r) => r.ok)) process.exitCode = 1;
+try {
+  const results = [await smoke(true), await smoke(false)];
+  console.log(JSON.stringify(results));
+  if (!results.every((r) => r.ok)) process.exitCode = 1;
+} finally {
+  rmSync(dataDir, { recursive: true, force: true });
+}

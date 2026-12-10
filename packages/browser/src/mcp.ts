@@ -27,7 +27,7 @@ export const SAFE_BROWSER_TOOLS = [
   "browser_close",
 ] as const;
 
-/** The Playwright MCP server's entry point, run on Patchright (see mcp-cli.cjs). */
+/** The Playwright MCP server's entry point, on Patchright or Camoufox's Playwright (see mcp-cli.cjs). */
 export const MCP_CLI = join(import.meta.dir, "mcp-cli.cjs");
 
 /** The launcher that starts it for a run (see serve.ts). */
@@ -74,14 +74,15 @@ export function browserLaunch(env: {
 
 /**
  * How agents get a browser: the Playwright MCP server, run under Bun by
- * serve.ts, with the household's saved profile when `profileDir` is given,
- * pointed at the Chromium in the image. It starts with an empty environment
- * (`env -i`), so a page that tricks the agent still finds no tokens or keys
- * in the server's process.
+ * serve.ts, with the household's saved profiles when `dataDir` is given, on
+ * the browser the household chose there when the run starts: the Chromium in
+ * the image, or Camoufox. It starts with an empty environment (`env -i`), so
+ * a page that tricks the agent still finds no tokens or keys in the server's
+ * process.
  */
 export function playwrightMcpServer(opts: {
   outputDir: string;
-  profileDir?: string;
+  dataDir?: string;
   /** Where to register the browser for the dashboard's live view, and the run it belongs to. */
   liveDir?: string;
   run?: string;
@@ -101,7 +102,7 @@ export function playwrightMcpServer(opts: {
       SERVE,
       "--output-dir",
       opts.outputDir,
-      ...(opts.profileDir ? ["--profile", opts.profileDir] : []),
+      ...(opts.dataDir ? ["--data-dir", opts.dataDir] : []),
       ...(opts.liveDir ? ["--live-dir", opts.liveDir] : []),
       ...(opts.liveDir && opts.run ? ["--run", opts.run] : []),
       ...(executablePath ? ["--executable-path", executablePath] : []),

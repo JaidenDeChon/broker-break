@@ -5,11 +5,11 @@ import { processAlive, thisProcess } from "@broker-break/core/browser-profile";
 import { SCREEN } from "./mcp";
 
 /**
- * The agent's browser, live in the dashboard. Each open browser listens for
- * the DevTools protocol on a port on this machine only, and registers itself
- * in the data folder. The dashboard streams its screen with a screencast and
- * sends the person's clicks and keys back. A web page can't reach the port:
- * Chromium refuses DevTools connections from pages unless told otherwise.
+ * The agent's browser, live in the dashboard. Beside each open browser runs a
+ * small bridge (live-bridge.cjs) on a port on this machine only, which needs
+ * a secret token; the browser registers both in the data folder. The
+ * dashboard streams its screen through the bridge and sends the person's
+ * clicks and keys back, the same way for Chromium and Camoufox.
  */
 
 export interface LiveBrowser {
@@ -27,6 +27,8 @@ export interface LiveBrowser {
   site?: string;
   /** The task a person opened it from. */
   task?: string;
+  /** Opens its bridge (live-bridge.cjs). */
+  token: string;
 }
 
 const ID = /^[a-z0-9-]{1,40}$/;
@@ -72,9 +74,9 @@ export function freePort(): Promise<number> {
 }
 
 /** Starts Xvfb on a free display and waits until it takes connections. */
-export async function startVirtualScreen() {
+export async function startVirtualScreen(size: { width: number; height: number } = SCREEN) {
   const x = Bun.spawn(
-    ["Xvfb", "-displayfd", "1", "-nolisten", "tcp", "-screen", "0", `${SCREEN.width}x${SCREEN.height}x24`],
+    ["Xvfb", "-displayfd", "1", "-nolisten", "tcp", "-screen", "0", `${size.width}x${size.height}x24`],
     { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
   );
   const reader = x.stdout.getReader();
@@ -93,6 +95,7 @@ export async function startVirtualScreen() {
 export interface Frame {
   /** A JPEG, base64. */
   data: string;
+  /** The page's size in CSS pixels. */
   width: number;
   height: number;
 }
@@ -106,97 +109,66 @@ export type LiveInput =
 
 /** The keys the pane sends as keys; everything printable goes as text. */
 export const KEYS = ["Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] as const;
-const KEY_CODES: Record<(typeof KEYS)[number], number> = {
-  Enter: 13,
-  Backspace: 8,
-  Tab: 9,
-  Escape: 27,
-  ArrowUp: 38,
-  ArrowDown: 40,
-  ArrowLeft: 37,
-  ArrowRight: 39,
-};
+
+/** The bridge beside a live browser (live-bridge.cjs), loaded into the MCP server and person.ts. */
+export const LIVE_BRIDGE = join(import.meta.dir, "live-bridge.cjs");
+
+/** A new secret for a browser's bridge: only its entry in the data folder holds it. */
+export const liveToken = () => Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString("base64url");
 
 /**
- * Connects to a live browser's page over DevTools: streams its screen to
- * `onFrame` and returns how to send input, and to stop. Watches the first tab;
- * the agent works in one. `onClose` fires when that tab or the browser closes.
+ * Connects to a live browser's bridge: streams the screen of its newest tab
+ * to `onFrame` and returns how to send input, and to stop. `onClose` fires
+ * when the browser closes.
  */
 export async function watchLive(
-  port: number,
+  b: Pick<LiveBrowser, "port" | "token">,
   onFrame: (f: Frame) => void,
   onPage: (p: { url: string; title: string }) => void,
   onClose: () => void = () => {},
 ) {
-  const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as {
-    type: string;
-    url: string;
-    title: string;
-    webSocketDebuggerUrl?: string;
-  }[];
-  const page = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
-  if (!page?.webSocketDebuggerUrl) throw new Error("The browser has no page open.");
-  // Only ever this machine's browser on the port it registered, whatever answered.
-  const target = new URL(page.webSocketDebuggerUrl);
-  if (target.protocol !== "ws:" || target.host !== `127.0.0.1:${port}`) {
-    throw new Error("The browser answered with an unexpected address.");
-  }
-  onPage({ url: page.url, title: page.title });
-  const ws = new WebSocket(target.href);
-  let next = 1;
-  let size = { width: SCREEN.width, height: SCREEN.height };
-  const send = (method: string, params: Record<string, unknown> = {}) =>
-    ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ id: next++, method, params }));
-  await new Promise<void>((resolve, reject) => {
-    ws.onopen = () => resolve();
-    ws.onerror = () => reject(new Error("Couldn't connect to the browser."));
-  });
-  // The tab or the browser closed (the agent's browser closes when idle and
-  // reopens on its next step): the dashboard reconnects to whatever is open then.
-  ws.onclose = () => onClose();
-  const historyId = 1;
-  ws.onmessage = (e) => {
-    const m = JSON.parse(String(e.data));
-    if (m.id === historyId && m.result?.entries) {
-      const entry = m.result.entries[m.result.currentIndex];
-      if (entry) onPage({ url: entry.url, title: entry.title });
-    } else if (m.method === "Page.screencastFrame") {
-      send("Page.screencastFrameAck", { sessionId: m.params.sessionId });
-      size = { width: m.params.metadata.deviceWidth, height: m.params.metadata.deviceHeight };
-      onFrame({ data: m.params.data, ...size });
-    } else if (m.method === "Page.frameNavigated" && !m.params.frame.parentId) {
-      onPage({ url: m.params.frame.url, title: "" });
+  const base = `http://127.0.0.1:${b.port}`;
+  const headers = { authorization: `Bearer ${b.token}` };
+  const stop = new AbortController();
+  const res = await fetch(`${base}/watch`, { headers, signal: stop.signal });
+  if (!res.ok || !res.body) throw new Error("Couldn't connect to the browser.");
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  void (async () => {
+    let buffered = "";
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffered += value;
+        let end = buffered.indexOf("\n");
+        while (end >= 0) {
+          const m = JSON.parse(buffered.slice(0, end));
+          buffered = buffered.slice(end + 1);
+          if (m.type === "frame") onFrame({ data: m.data, width: m.width, height: m.height });
+          else if (m.type === "page") onPage({ url: String(m.url), title: String(m.title ?? "") });
+          end = buffered.indexOf("\n");
+        }
+      }
+    } catch {
+      // Stopped, or the browser went away.
     }
-  };
-  send("Page.getNavigationHistory"); // id 1: the address the list may not have caught up with
-  send("Page.enable");
-  send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: 1280, maxHeight: 800, everyNthFrame: 1 });
-
-  const at = (i: { x: number; y: number }) => ({
-    x: Math.round(Math.min(Math.max(i.x, 0), 1) * size.width),
-    y: Math.round(Math.min(Math.max(i.y, 0), 1) * size.height),
-  });
+    // The browser closed (the agent's closes when idle and reopens on its next
+    // step): the dashboard reconnects to whatever is open then.
+    if (!stop.signal.aborted) onClose();
+  })();
+  // One at a time, so typed text and the Enter after it arrive in order.
+  let sending = Promise.resolve();
   return {
     input(i: LiveInput) {
-      if (i.type === "click") {
-        for (const type of ["mousePressed", "mouseReleased"]) {
-          send("Input.dispatchMouseEvent", { type, ...at(i), button: "left", clickCount: 1 });
-        }
-      } else if (i.type === "wheel") {
-        send("Input.dispatchMouseEvent", { type: "mouseWheel", ...at(i), deltaX: 0, deltaY: i.deltaY });
-      } else if (i.type === "text") {
-        send("Input.insertText", { text: i.text });
-      } else {
-        const code = KEY_CODES[i.key];
-        send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: i.key, windowsVirtualKeyCode: code });
-        if (i.key === "Enter") send("Input.dispatchKeyEvent", { type: "char", text: "\r" });
-        send("Input.dispatchKeyEvent", { type: "keyUp", key: i.key, windowsVirtualKeyCode: code });
-      }
+      sending = sending
+        .then(() => fetch(`${base}/input`, { method: "POST", headers, body: JSON.stringify(i) }))
+        .then(
+          () => {},
+          () => {},
+        );
     },
     stop() {
-      ws.onclose = null;
-      send("Page.stopScreencast");
-      ws.close();
+      stop.abort();
     },
   };
 }

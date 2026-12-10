@@ -1,6 +1,19 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { findLive, KEYS, type LiveInput, listLive, openPersonBrowser, watchLive } from "@broker-break/browser";
+import {
+  type CamoufoxProgress,
+  camoufoxExecutable,
+  camoufoxRelease,
+  findLive,
+  installCamoufox,
+  KEYS,
+  type LiveBrowser,
+  type LiveInput,
+  listLive,
+  openPersonBrowser,
+  removeCamoufox,
+  watchLive,
+} from "@broker-break/browser";
 import {
   AGENT_PROVIDERS,
   type AgentProviderId,
@@ -9,7 +22,9 @@ import {
   applyHostSettings,
   audit,
   auditRunReveal,
+  BROWSER_ENGINES,
   breachStatus,
+  browserProfileDir,
   CATALOG_CHOICES,
   type Context,
   captchaModelStatus,
@@ -37,6 +52,7 @@ import {
   forgetCredential,
   forgetSavedAgent,
   freezeStatus,
+  getBrowserEngine,
   getCaptchaModel,
   getDiscordSetup,
   getInbox,
@@ -69,6 +85,7 @@ import {
   parseCredentialName,
   parseIdentifierKind,
   personReport,
+  profileInUse,
   pullCaptchaModel,
   readEvidence,
   readIdDocument,
@@ -89,6 +106,7 @@ import {
   saveCatalogEntry,
   saveCredential,
   setAgentConfig,
+  setBrowserEngine,
   setCaptchaModel,
   setDiscordSetup,
   setFrozen,
@@ -239,6 +257,7 @@ const LiveInputBody: z.ZodType<LiveInput> = z.discriminatedUnion("type", [
   z.object({ type: z.literal("key"), key: z.enum(KEYS) }),
 ]);
 const LiveOpenBody = z.object({ task: z.string().max(64) });
+const BrowserEngineBody = z.object({ engine: z.enum(BROWSER_ENGINES) });
 const HelperJobBody = z.object({ action: z.enum(["update", "restart", "logs"]) });
 const HostSettingsBody = z
   .object({
@@ -613,9 +632,62 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
 
   /* The agent's AI ---------------------------------------------------- */
 
-  /* The agent browser's saved profile -------------------------------------- */
+  /* The agent's browser: which one, and its saved profile ------------------ */
 
   api.get("/browser-profile", (c) => c.json(describeBrowserProfile(ctx)));
+
+  // Camoufox's download: one at a time, and it takes minutes, so the screen asks how it's going.
+  let camoufoxJob: { state: "working" | "failed"; progress?: CamoufoxProgress; message?: string } | null = null;
+  const camoufoxReady = () => camoufoxExecutable(ctx.paths.dataDir) !== null;
+  /** The browser runs use: the chosen one, if it's there. */
+  const agentBrowserEngine = () => (getBrowserEngine(ctx) === "camoufox" && camoufoxReady() ? "camoufox" : "chromium");
+  api.get("/browser", (c) => {
+    const release = camoufoxRelease();
+    return c.json({
+      engine: getBrowserEngine(ctx),
+      using: agentBrowserEngine(),
+      camoufox: {
+        available: release !== null,
+        version: release ? `${release.pin.version}-${release.pin.build}` : null,
+        installed: camoufoxReady(),
+        job: camoufoxJob,
+      },
+    });
+  });
+  api.put("/browser", async (c) => {
+    const { engine } = await body(c, BrowserEngineBody);
+    return c.json(setBrowserEngine(ctx, engine, engine === "chromium" || camoufoxReady()));
+  });
+  api.post("/browser/camoufox", (c) => {
+    requirePerson(ctx.actor, "download Camoufox");
+    if (camoufoxJob?.state === "working") return c.json({ job: camoufoxJob }, 202);
+    const job: NonNullable<typeof camoufoxJob> = { state: "working" };
+    camoufoxJob = job;
+    audit(ctx.db, ctx.actor, "browser.camoufox.download", "setting", null);
+    installCamoufox(ctx.paths.dataDir, (p) => {
+      job.progress = p;
+    }).then(
+      () => {
+        if (camoufoxJob === job) camoufoxJob = null;
+      },
+      (e: Error) => {
+        if (camoufoxJob === job) camoufoxJob = { state: "failed", message: e.message };
+      },
+    );
+    return c.json({ job }, 202);
+  });
+  api.delete("/browser/camoufox", (c) => {
+    requirePerson(ctx.actor, "remove Camoufox");
+    if (camoufoxJob?.state === "working") throw new PdError("busy", "Wait for the download to finish.");
+    if (profileInUse(browserProfileDir(ctx.paths.dataDir, "camoufox"))) {
+      throw new PdError("browser_busy", "Camoufox is open now. Try again when the run finishes.");
+    }
+    if (getBrowserEngine(ctx) === "camoufox") setBrowserEngine(ctx, "chromium", true);
+    removeCamoufox(ctx.paths.dataDir);
+    camoufoxJob = null;
+    audit(ctx.db, ctx.actor, "browser.camoufox.remove", "setting", null);
+    return c.json({ removed: true });
+  });
 
   /* The agent's browser, live -------------------------------------------- */
 
@@ -640,7 +712,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // goes in first, so viewers arriving together share one connection.
   type Watcher = { live: Awaited<ReturnType<typeof watchLive>>; send: Set<(e: string, d: string) => void> };
   const watchers = new Map<string, Promise<Watcher | null>>();
-  const watcher = (b: { id: string; port: number }) => {
+  const watcher = (b: LiveBrowser) => {
     let w = watchers.get(b.id);
     if (w) return w;
     const send = new Set<(e: string, d: string) => void>();
@@ -648,7 +720,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
       for (const s of send) s(e, d);
     };
     w = watchLive(
-      b.port,
+      b,
       (f) => tell("frame", JSON.stringify(f)),
       (p) => tell("page", JSON.stringify({ url: p.url })),
       () => {
@@ -673,7 +745,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
 
   api.get("/live", (c) => {
     requirePerson(ctx.actor, "see the agent's browser");
-    return c.json(listLive(liveDir).map(({ owner: _o, port: _p, ...b }) => b));
+    return c.json(listLive(liveDir).map(({ owner: _o, port: _p, token: _t, ...b }) => b));
   });
   api.post("/live/open", async (c) => {
     const { task: taskId } = await body(c, LiveOpenBody);
@@ -681,6 +753,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     await closePerson();
     const opened = await openPersonBrowser({
       dataDir: ctx.paths.dataDir,
+      engine: agentBrowserEngine(),
       url: target.url,
       site: target.site,
       task: taskId,

@@ -4,6 +4,7 @@ import { BookOpen, LogOut, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { AgentSetup } from "../components/agent-setup";
 import { Backups } from "../components/backups";
+import { BrowserSettings } from "../components/browser-settings";
 import { CaptchaSettings } from "../components/captcha-settings";
 import { ComputerSettings } from "../components/computer-settings";
 import { FirstRunNotice } from "../components/first-run-notice";
@@ -128,6 +129,15 @@ export function SettingsPage() {
               <BookOpen aria-hidden /> Open the catalog
             </Link>
           </Button>
+        </CardContent>
+      </Card>
+
+      <Card id="browser" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>The agent's browser</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <BrowserSettings />
         </CardContent>
       </Card>
 

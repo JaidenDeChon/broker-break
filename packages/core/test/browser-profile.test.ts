@@ -2,9 +2,19 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describeBrowserProfile, forgetBrowserProfile } from "../src/agent-browser";
-import { browserProfileDir, lockProfile, prepareProfile, profileInUse, pruneProfile } from "../src/browser-profile";
+import { eq } from "drizzle-orm";
+import { describeBrowserProfile, forgetBrowserProfile, getBrowserEngine, setBrowserEngine } from "../src/agent-browser";
+import {
+  browserProfileDir,
+  CAMOUFOX_IDENTITY,
+  lockProfile,
+  prepareProfile,
+  profileInUse,
+  pruneProfile,
+  readBrowserEngine,
+} from "../src/browser-profile";
 import { type Context, initialize, openContext } from "../src/context";
+import { task } from "../src/db/schema";
 import { tempPaths } from "./helpers";
 
 let dir: string;
@@ -60,6 +70,57 @@ describe("the agent browser's saved profile", () => {
     for (const gone of ["Sessions", "History", "Favicons"]) expect(existsSync(join(dir, "Default", gone))).toBe(false);
   });
 
+  test("Camoufox's keeps cookies, local storage and its fingerprint, not history or caches", () => {
+    for (const f of [
+      CAMOUFOX_IDENTITY,
+      "cookies.sqlite",
+      "cookies.sqlite-wal",
+      "places.sqlite",
+      "formhistory.sqlite",
+      "sessionstore-backups/recovery.jsonlz4",
+      "cache2/entries/x",
+      "storage/default/https+++example.com/ls/data.sqlite",
+      "storage/default/https+++example.com/.metadata-v2",
+      "storage/default/https+++example.com/cache/morgue/x",
+      "storage/default/https+++example.com/idb/x",
+      "storage/permanent/chrome/x",
+      "storage/default/stray-file",
+    ]) {
+      mkdirSync(join(dir, f, ".."), { recursive: true });
+      writeFileSync(join(dir, f), "x");
+    }
+    pruneProfile(dir, "camoufox");
+    const site = join(dir, "storage", "default", "https+++example.com");
+    for (const kept of [CAMOUFOX_IDENTITY, "cookies.sqlite", "cookies.sqlite-wal"]) {
+      expect(existsSync(join(dir, kept))).toBe(true);
+    }
+    expect(existsSync(join(site, "ls", "data.sqlite"))).toBe(true);
+    expect(existsSync(join(site, ".metadata-v2"))).toBe(true);
+    for (const gone of ["places.sqlite", "formhistory.sqlite", "sessionstore-backups", "cache2", "storage/permanent"]) {
+      expect(existsSync(join(dir, gone))).toBe(false);
+    }
+    for (const gone of ["cache", "idb"]) expect(existsSync(join(site, gone))).toBe(false);
+    expect(existsSync(join(dir, "storage", "default", "stray-file"))).toBe(false);
+  });
+
+  test("a person chooses the browser once it's there, and blocked sites are searched again", async () => {
+    const paths = tempPaths();
+    try {
+      await initialize(paths, { actor: "test" });
+      const agent: Context = await openContext(paths, "claude-code");
+      const person: Context = { ...agent, actor: "dashboard" };
+      expect(getBrowserEngine(person)).toBe("chromium");
+      expect(() => setBrowserEngine(agent, "camoufox", true)).toThrow(/person/);
+      expect(() => setBrowserEngine(person, "camoufox", false)).toThrow(/Download/);
+      person.db.insert(task).values({ id: "t1", kind: "search" }).run();
+      setBrowserEngine(person, "camoufox", true);
+      expect(readBrowserEngine(paths.dataDir)).toBe("camoufox");
+      expect(person.db.select().from(task).where(eq(task.id, "t1")).get()?.retrySoon).toBe(true);
+    } finally {
+      paths.cleanup();
+    }
+  });
+
   test("only a person clears it, and not while a run has it open", async () => {
     const paths = tempPaths();
     try {
@@ -74,8 +135,15 @@ describe("the agent browser's saved profile", () => {
       expect(describeBrowserProfile(person).inUse).toBe(true);
       expect(() => forgetBrowserProfile(person)).toThrow(/open/);
       release();
+      const camoufox = browserProfileDir(paths.dataDir, "camoufox");
+      prepareProfile(camoufox, "camoufox");
+      const held = lockProfile(camoufox)!;
+      expect(() => forgetBrowserProfile(person)).toThrow(/open/);
+      expect(existsSync(profile)).toBe(true);
+      held();
       forgetBrowserProfile(person);
       expect(existsSync(profile)).toBe(false);
+      expect(existsSync(camoufox)).toBe(false);
     } finally {
       paths.cleanup();
     }

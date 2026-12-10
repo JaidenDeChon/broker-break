@@ -21,10 +21,10 @@ describe("how the agent's Chromium starts", () => {
   });
 
   test("the server keeps the profile it's given, in an empty environment", () => {
-    const s = playwrightMcpServer({ outputDir: "/tmp/out", profileDir: "/data/browser-profile" });
+    const s = playwrightMcpServer({ outputDir: "/tmp/out", dataDir: "/data" });
     expect(s.command).toBe("env");
     expect(s.args[0]).toBe("-i");
-    expect(s.args.join(" ")).toContain("--profile /data/browser-profile");
+    expect(s.args.join(" ")).toContain("--data-dir /data");
     expect(s.args.join(" ")).not.toContain("--isolated");
   });
 });

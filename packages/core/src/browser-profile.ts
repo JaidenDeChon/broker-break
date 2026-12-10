@@ -8,10 +8,47 @@ import { join } from "node:path";
  * launcher imports this with an empty environment.
  */
 
-/** The profile's folder inside the data folder. */
-export const BROWSER_PROFILE_DIR = "browser-profile";
+/**
+ * The browsers the agent can use: Chromium on Patchright, which comes with
+ * Broker Break, and Camoufox (a Firefox made to pass bot checks), which a
+ * person downloads from Settings. Each keeps its own profile: the two can't
+ * read each other's cookies.
+ */
+export const BROWSER_ENGINES = ["chromium", "camoufox"] as const;
+export type BrowserEngine = (typeof BROWSER_ENGINES)[number];
 
-export const browserProfileDir = (dataDir: string) => join(dataDir, BROWSER_PROFILE_DIR);
+/** Each browser's profile folder inside the data folder. */
+const PROFILE_DIRS: Record<BrowserEngine, string> = {
+  chromium: "browser-profile",
+  camoufox: "browser-profile-camoufox",
+};
+
+export const browserProfileDir = (dataDir: string, engine: BrowserEngine = "chromium") =>
+  join(dataDir, PROFILE_DIRS[engine]);
+
+/** Where Camoufox is downloaded to (CAMOUFOX_INSTALL_DIR). */
+export const camoufoxDir = (dataDir: string) => join(dataDir, "browsers", "camoufox");
+
+/**
+ * Which browser the household chose, kept as a word in the data folder
+ * rather than in the vault, so the browser's launcher (serve.ts), which has
+ * no key, reads it when each run starts.
+ */
+const engineFile = (dataDir: string) => join(dataDir, "browsers", "engine");
+
+export function readBrowserEngine(dataDir: string): BrowserEngine {
+  try {
+    const v = readFileSync(engineFile(dataDir), "utf8").trim();
+    return (BROWSER_ENGINES as readonly string[]).includes(v) ? (v as BrowserEngine) : "chromium";
+  } catch {
+    return "chromium";
+  }
+}
+
+export function writeBrowserEngine(dataDir: string, engine: BrowserEngine) {
+  mkdirSync(join(dataDir, "browsers"), { recursive: true });
+  writeFileSync(engineFile(dataDir), engine, { mode: 0o644 });
+}
 
 /** Where each open agent browser registers itself, so the dashboard can show it live. */
 export const liveBrowsersDir = (dataDir: string) => join(dataDir, "live-browsers");
@@ -77,23 +114,47 @@ export function lockProfile(dir: string): (() => void) | null {
 
 /**
  * What the profile keeps between runs: cookies, site storage and settings.
- * Everything else Chromium writes (the last session's tabs, caches, favicons,
- * visited links, service workers) can hold the addresses of search pages,
+ * Everything else the browser writes (the last session's tabs, caches,
+ * favicons, history, service workers) can hold the addresses of search pages,
  * which carry the person's name, so it's removed before and after each run.
+ * Each entry is a folder's names to keep, and what to keep inside the
+ * folders among them that are listed too ("*": any one folder).
  */
-const KEEP = new Set(["Local State", "Default"]);
-const KEEP_DEFAULT = new Set(["Cookies", "Cookies-journal", "Local Storage", "Preferences", "Secure Preferences"]);
+type Keep = { names: Set<string>; inside?: Record<string, Keep> };
+const keep = (names: string[], inside?: Record<string, Keep>): Keep => ({ names: new Set(names), inside });
 
-export function pruneProfile(dir: string) {
-  if (!existsSync(dir)) return;
-  for (const name of readdirSync(dir)) {
-    if (!KEEP.has(name)) rmSync(join(dir, name), { recursive: true, force: true });
+/** Saved with Camoufox's profile, so it looks like the same computer on every run. */
+export const CAMOUFOX_IDENTITY = ".pd-identity.json";
+
+const KEEP: Record<BrowserEngine, Keep> = {
+  chromium: keep(["Local State", "Default"], {
+    Default: keep(["Cookies", "Cookies-journal", "Local Storage", "Preferences", "Secure Preferences"]),
+  }),
+  // Firefox: cookies, local storage (storage/default/<site>/ls), and site permissions.
+  camoufox: keep(
+    [CAMOUFOX_IDENTITY, "cookies.sqlite", "cookies.sqlite-wal", "permissions.sqlite", "storage", "storage.sqlite"],
+    {
+      storage: keep(["default"], {
+        default: keep(["*"], { "*": keep([".metadata-v2", "ls"]) }),
+      }),
+    },
+  ),
+};
+
+function prune(dir: string, k: Keep) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, e.name);
+    const any = k.names.has("*") && e.isDirectory();
+    if (!any && !k.names.has(e.name)) rmSync(path, { recursive: true, force: true });
+    else {
+      const inner = k.inside?.[any ? "*" : e.name];
+      if (inner && e.isDirectory()) prune(path, inner);
+    }
   }
-  const own = join(dir, "Default");
-  if (!existsSync(own)) return;
-  for (const name of readdirSync(own)) {
-    if (!KEEP_DEFAULT.has(name)) rmSync(join(own, name), { recursive: true, force: true });
-  }
+}
+
+export function pruneProfile(dir: string, engine: BrowserEngine = "chromium") {
+  if (existsSync(dir)) prune(dir, KEEP[engine]);
 }
 
 /**
@@ -121,8 +182,32 @@ function merge(into: Json, from: Json): Json {
   return into;
 }
 
-/** Prunes the profile and writes PROFILE_PREFS into its preferences, keeping what Chromium saved. */
-export function prepareProfile(dir: string) {
+/** The same for Firefox, given to Camoufox when it starts. */
+export const FIREFOX_PROFILE_PREFS = {
+  "places.history.enabled": false,
+  "browser.formfill.enable": false,
+  "signon.rememberSignons": false,
+  "signon.autofillForms": false,
+  "extensions.formautofill.addresses.enabled": false,
+  "extensions.formautofill.creditCards.enabled": false,
+  "browser.sessionstore.resume_from_crash": false,
+  "browser.sessionstore.max_tabs_undo": 0,
+  "browser.search.suggest.enabled": false,
+  "browser.urlbar.suggest.searches": false,
+  "browser.translations.automaticallyPopup": false,
+} as const;
+
+/**
+ * Prunes the profile and, for Chromium, writes PROFILE_PREFS into its
+ * preferences, keeping what Chromium saved. Camoufox gets its settings when
+ * it starts (FIREFOX_PROFILE_PREFS).
+ */
+export function prepareProfile(dir: string, engine: BrowserEngine = "chromium") {
+  if (engine === "camoufox") {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    pruneProfile(dir, engine);
+    return;
+  }
   pruneProfile(dir);
   const prefsDir = join(dir, "Default");
   mkdirSync(prefsDir, { recursive: true, mode: 0o700 });
