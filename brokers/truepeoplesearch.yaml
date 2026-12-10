@@ -4,24 +4,22 @@ name: "TruePeopleSearch"
 domain: truepeoplesearch.com
 category: people_search
 tier: 2
+parent: peoplefinders
 search:
   url: "https://www.truepeoplesearch.com/results?name={full_name}&citystatezip={city}%2C%20{state}"
   by: [name, phone, address]
   match_hints: [age, city, relatives]
 opt_out:
-  method: form
+  method: parent
   url: "https://www.truepeoplesearch.com/removal"
-  needs: [listing_url, optout_email]
-  needs_email_confirm: true
-  captcha: true
   honors: privacy_law_states
-  steps:
-    - action: wait_for_email
 recheck_days: 30
 turnaround_days: 3
 sources:
+  - title: "DuckDuckGo Personal Information Removal broker recipe for TruePeopleSearch (opt-out routed to PeopleFinders), Dec 9 2026"
+    url: https://github.com/duckduckgo/apple-browsers/blob/main/SharedPackages/DataBrokerProtectionCore/Sources/DataBrokerProtectionCore/BundleResources/JSON/truepeoplesearch.com.json
   - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
     url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
   - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)
     url: https://github.com/JaidenDeChon/broker-break/blob/main/brokers/README.md
-notes: "BADBOOL (Dec 5 2026) dropped this site because it wasn't removing addresses for people in states without a privacy law, which includes Arizona. Scan it so the listing is known; expect the opt-out to be refused."
+notes: "Removed through PeopleFinders, whose one opt-out covers this site (DuckDuckGo's broker recipes route it there too). Its own form is at the opt-out URL if a person wants to file it by hand. BADBOOL (Dec 5 2026) dropped this site because it wasn't removing addresses for people in states without a privacy law, which includes Arizona. Scan it so the listing is known; expect the opt-out to be refused."

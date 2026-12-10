@@ -75,6 +75,18 @@ describe("broker catalog", () => {
     );
   });
 
+  test("reports two files for the same site", () => {
+    const { problems } = catalog({
+      "examplebroker.yaml": good,
+      "other.yaml": good.replace("slug: examplebroker", "slug: other"),
+    });
+    expect(problems).toContainEqual({
+      file: "other.yaml",
+      path: "domain",
+      message: "examplebroker.com is already examplebroker.yaml",
+    });
+  });
+
   test("reports a parent that isn't in the catalog", () => {
     const { problems } = catalog({ "examplebroker.yaml": good.replace("tier: 1", "tier: 1\nparent: nobody") });
     expect(problems).toEqual([

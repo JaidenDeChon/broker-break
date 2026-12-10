@@ -45,7 +45,13 @@ export function loadCatalog(dir: string): Catalog {
   }
 
   const bySlug = new Map(brokers.map((b) => [b.slug, b]));
+  const byDomain = new Map<string, string>();
   for (const b of brokers) {
+    const other = byDomain.get(b.domain);
+    if (other) {
+      problems.push({ file: `${b.slug}.yaml`, path: "domain", message: `${b.domain} is already ${other}.yaml` });
+    }
+    byDomain.set(b.domain, b.slug);
     const parent = b.parent ? bySlug.get(b.parent) : undefined;
     if (b.parent && !parent) {
       problems.push({ file: `${b.slug}.yaml`, path: "parent", message: `parent "${b.parent}" isn't in the catalog` });
