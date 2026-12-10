@@ -12,7 +12,9 @@ import {
   Users,
   Workflow,
 } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { type Status, type Task, useApi } from "../lib/api";
+import { client } from "../lib/query";
 import { cn, dateTime } from "../lib/utils";
 import { Wordmark } from "./brand";
 import { SetupWizard } from "./setup-wizard";
@@ -33,8 +35,9 @@ const NAV = [
 
 export function Shell() {
   const tasks = useApi<Task[]>("/tasks");
-  const status = useApi<Status>("/status", { refetchInterval: 60_000 });
+  const status = useApi<Status>("/status", { refetchInterval: 15_000 });
   const running = Boolean(status.data?.currentRun);
+  useLiveRefresh(status.data?.lastChange);
   const waiting = tasks.data?.length ?? 0;
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -112,4 +115,20 @@ function SchedulerStatus({ lastTick }: { lastTick: string | null | undefined }) 
       </span>
     </p>
   );
+}
+
+/**
+ * When a run (or the scheduler) changes listings, tasks or opt-outs, every page
+ * open on screen refreshes by itself: cards move lanes, tasks close, counts update.
+ * Revealed personal details aren't refetched (they live under another key).
+ */
+function useLiveRefresh(lastChange: string | null | undefined) {
+  const seen = useRef(lastChange);
+  useEffect(() => {
+    if (lastChange === undefined) return;
+    if (seen.current !== undefined && seen.current !== lastChange) {
+      void client.invalidateQueries({ queryKey: ["api"], predicate: (q) => q.queryKey[1] !== "/status" });
+    }
+    seen.current = lastChange;
+  }, [lastChange]);
 }

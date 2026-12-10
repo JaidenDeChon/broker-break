@@ -8,6 +8,7 @@ import { listing, removalRequest, task } from "../src/db/schema";
 import { composeOptOutEmail, type OutgoingMail, sendEmailOptOuts } from "../src/email-optouts";
 import { nextJob, type OptOutJob, queueHumanSteps, reportJob, type ScanJob } from "../src/jobs";
 import { addPerson, getMailbox, setMailbox, setOptOutEmail } from "../src/people";
+import { status } from "../src/status";
 import { listTasks } from "../src/tasks";
 import { quietMonitoring, tempPaths } from "./helpers";
 
@@ -108,7 +109,10 @@ describe("email opt-outs", () => {
   test("a site that takes email gets a letter from the person's inbox with only what it needs", async () => {
     jane();
     const box = outbox();
+    const before = status(ctx).lastChange;
     expect(await sendEmailOptOuts(ctx, day(0), box.send)).toEqual({ sent: 1, failed: 0 });
+    // An open dashboard sees something changed and refreshes.
+    expect(status(ctx).lastChange).not.toBe(before);
     const [mail] = box.sent;
     expect(mail).toMatchObject({ from: "jane.optout@example.com", to: "privacy@mailco.com" });
     expect(mail!.text).toContain("Jane Q Doe");

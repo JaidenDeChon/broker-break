@@ -1,7 +1,7 @@
 import { eq, isNull, sql } from "drizzle-orm";
 import { connectionPause } from "./connection-block";
 import type { Context } from "./context";
-import { broker, listing, person, task } from "./db/schema";
+import { broker, listing, person, removalRequest, task } from "./db/schema";
 import { ENABLED_JURISDICTIONS } from "./jurisdictions";
 
 /** Counts for agents and people. Contains no personal values. */
@@ -19,6 +19,19 @@ export function status(ctx: Context) {
   const openTasks = ctx.db.select({ n: sql<number>`count(*)` }).from(task).where(isNull(task.doneAt)).get();
   // Placeholders for sites outside the catalog (found by web search) aren't catalog sites.
   const brokers = ctx.db.select({ n: sql<number>`count(*)` }).from(broker).where(eq(broker.inCatalog, true)).get();
+  // When listings, tasks or opt-outs last changed, so an open dashboard knows to refresh. Reading
+  // something (a reveal) isn't a change, so a refresh can't set off another.
+  const lastChange =
+    ctx.db
+      .select({
+        at: sql<string>`max(
+        coalesce((select max(max(coalesce(${listing.statusChangedAt}, '')), max(${listing.firstSeen})) from ${listing}), ''),
+        coalesce((select max(max(${task.createdAt}), max(coalesce(${task.doneAt}, ''))) from ${task}), ''),
+        coalesce((select max(coalesce(${removalRequest.finishedAt}, ${removalRequest.issuedAt})) from ${removalRequest}), '')
+      )`,
+      })
+      .from(sql`(select 1)`)
+      .get()?.at || null;
   const activePeople = people.find((p) => p.active)?.n ?? 0;
   const inactivePeople = people.find((p) => !p.active)?.n ?? 0;
   return {
@@ -29,6 +42,7 @@ export function status(ctx: Context) {
     brokers: brokers?.n ?? 0,
     listings: Object.fromEntries(listings.map((l) => [l.status, l.n])),
     openTasks: openTasks?.n ?? 0,
+    lastChange,
     /** Set while sites keep blocking this connection's address and agents are paused (connection-block.ts). */
     connectionPaused: connectionPause(ctx.db, new Date()),
   };

@@ -118,7 +118,11 @@ export function TaskCard({
               ? `A site let the agent in again on ${shortDate(task.doneAt)}, so agents carried on.`
               : task.decision === "emailed"
                 ? `The app emailed the site's privacy address instead on ${shortDate(task.doneAt)}.`
-                : `Answered ${task.decision ? humanize(task.decision).toLowerCase() : "done"} on ${shortDate(task.doneAt)}.`}
+                : task.decision === "parent"
+                  ? `The opt-out went through this site's parent company on ${shortDate(task.doneAt)}, so this wasn't needed.`
+                  : task.decision === "parent_refused"
+                    ? `This site's opt-outs go through its parent company, which refused it on ${shortDate(task.doneAt)}. The listing is marked failed.`
+                    : `Answered ${task.decision ? humanize(task.decision).toLowerCase() : "done"} on ${shortDate(task.doneAt)}.`}
         </p>
       ) : (
         <>
