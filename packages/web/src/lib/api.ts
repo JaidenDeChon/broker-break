@@ -8,7 +8,13 @@ import { keepPreviousData, type QueryKey, useMutation, useQuery, useQueryClient 
 
 type Out<F extends (...args: never[]) => unknown> = ReturnType<F>;
 
-export type Session = { signedIn: boolean; needsPassword: boolean; hasPasskeys: boolean };
+export type Session = {
+  signedIn: boolean;
+  needsPassword: boolean;
+  hasPasskeys: boolean;
+  /** Passphrase mode, after a start: only the Unlock page answers until it's typed. */
+  locked?: boolean;
+};
 /** A passkey as GET /api/passkeys lists it (the server's PasskeyInfo). */
 export type Passkey = { id: string; name: string; rpId: string; createdAt: string; lastUsedAt: string | null };
 export type AgentProvider = core.AgentProvider;
@@ -47,6 +53,7 @@ export type ActivityEvent = Out<typeof core.recentActivity>[number];
 export type FreezeRow = Out<typeof core.freezeStatus>[number];
 export type PersonReport = Out<typeof core.personReport>;
 export type SetupProgress = Out<typeof core.setupProgress>;
+export type Breach = Out<typeof core.listBreaches>[number];
 export type HelperStatus = Out<typeof core.helperStatus>;
 export type HelperJob = NonNullable<HelperStatus["job"]>;
 export type HostSettings = Out<typeof core.currentHostSettings>;

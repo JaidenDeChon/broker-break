@@ -97,6 +97,14 @@ describe("dashboard API", () => {
     expect((await other.call("GET", "/api/overview")).status).toBe(200);
   });
 
+  test("breach watch Check now says where to add a key when there isn't one", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const res = await c.call("POST", "/api/breaches/check");
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: { message: string } }).error.message).toContain("Settings > Breach watch");
+  });
+
   test("refuses other hosts and changes without the header", async () => {
     const c = client();
     await c.call("POST", "/api/setup", { password: "correct horse battery" });

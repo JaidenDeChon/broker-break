@@ -61,7 +61,7 @@ describe("breach watch", () => {
     person("Jane", ["jane@example.com"]);
     expect(breachCheckDue(ctx, day(0), "")).toBe(false);
     expect(breachStatus(ctx, "").configured).toBe(false);
-    await expect(checkBreaches(ctx, day(0), { key: "" })).rejects.toThrow("hibp_key");
+    await expect(checkBreaches(ctx, day(0), { key: "" })).rejects.toThrow("Settings > Breach watch");
     expect(readCredential(undefined, "hibp_key", { HIBP_API_KEY: ` ${KEY}\n` })).toBe(KEY);
     expect(readCredential(undefined, "hibp_key", { PD_HIBP_KEY_FILE: "/nonexistent" })).toBe("");
     // An empty variable counts as unset, so the file is read.
@@ -171,7 +171,7 @@ describe("breach watch", () => {
     const r = await checkBreaches(ctx, day(0), { key: KEY, fetch, sleep: noSleep });
     expect(r).toMatchObject({ checked: 1, refused: 1 });
     expect(listBreaches(ctx, jane.id)).toHaveLength(BREACHES_LISTED + 2);
-    expect(listTasks(ctx)[0]!.notes).toContain("; and 2 more (pd breaches list)");
+    expect(listTasks(ctx)[0]!.notes).toContain("; and 2 more (all of them are under Settings > Breach watch)");
     const notList = (async () => Response.json({ oops: true })) as unknown as typeof fetch;
     await expect(checkBreaches(ctx, day(0), { key: KEY, fetch: notList, sleep: noSleep, force: true })).rejects.toThrow(
       "isn't a list",

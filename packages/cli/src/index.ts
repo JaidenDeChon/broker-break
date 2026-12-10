@@ -34,6 +34,7 @@ import {
   getAgentConfig,
   getPerson,
   HUMAN_STEPS,
+  helperProgress,
   holdLease,
   type IdentifierInput,
   initialize,
@@ -84,6 +85,7 @@ import {
   setMailbox,
   setOptOutEmail,
   setSmsSetup,
+  settleKeyJob,
   setUserSetting,
   sodiumReady,
   status,
@@ -98,7 +100,7 @@ import {
   writeBackup,
   writeKeyFile,
 } from "@broker-break/core";
-import { serve, setPassword } from "@broker-break/server";
+import { DEFAULT_WEB_DIR, serve, serveUnlock, setPassword } from "@broker-break/server";
 import { Command, Option } from "commander";
 import {
   agentInstructions,
@@ -1018,10 +1020,14 @@ agentCmd
  * A service starts before "pd init" has run, or in passphrase mode before
  * anyone unlocked the key: wait for that instead of exiting (and restarting).
  */
-async function waitForContext(who: string) {
+/** pd serve's Unlock page while it waits for the passphrase, if it's showing one. */
+let unlockPage: ReturnType<typeof serveUnlock> | null = null;
+
+async function waitForContext(who: string, onWait?: (code: string) => void) {
   const waiting: Record<string, string> = {
     not_initialized: 'Run "pd init" to finish setup; this starts right after.',
-    vault_locked: 'The vault key is locked. Run "pd vault unlock"; this starts right after.',
+    vault_locked:
+      'The vault key is locked. Unlock it on the dashboard, or run "pd vault unlock"; this starts right after.',
   };
   let said = "";
   for (;;) {
@@ -1030,6 +1036,7 @@ async function waitForContext(who: string) {
     } catch (e) {
       const why = e instanceof PdError ? waiting[e.code] : undefined;
       if (!why) throw e;
+      onWait?.((e as PdError).code);
       if (said !== why) print({ waiting: why });
       said = why;
       await Bun.sleep(3000);
@@ -1082,8 +1089,7 @@ program
       scheduler: boolean;
     }) => {
       try {
-        const ctx = await waitForContext("dashboard");
-        const s = serve(ctx, {
+        const listen = {
           port: Number(opts.port),
           hostname: opts.host,
           allowedHosts: [
@@ -1093,10 +1099,29 @@ program
               .map((h) => h.trim().toLowerCase())
               .filter(Boolean),
           ],
+        };
+        // Passphrase mode: the dashboard's address asks for the passphrase until it's unlocked.
+        const ctx = await waitForContext("dashboard", (code) => {
+          if (code === "vault_locked" && !unlockPage) {
+            unlockPage = serveUnlock(resolvePaths(), { ...listen, webDir: DEFAULT_WEB_DIR });
+          }
+        });
+        const page = unlockPage as ReturnType<typeof serveUnlock> | null;
+        unlockPage = null;
+        await page?.stop();
+        // A helper job that restarted the app (a new key file) may have ended while it was locked.
+        try {
+          const held = page?.held();
+          if (held) helperProgress(ctx, held.id, held);
+          settleKeyJob(ctx);
+        } catch {}
+        const s = serve(ctx, {
+          ...listen,
           secureCookies: opts.secureCookies,
           // In Docker the container restarts and opens the restored data. Elsewhere nothing would
           // start it again, so the dashboard says to restore with pd restore instead.
           restartAfterRestore: existsSync("/.dockerenv") ? () => process.exit(0) : undefined,
+          externalAgent: { config: externalAgentConfig, instructions: agentInstructions },
           phoneUpload: opts.phoneUpload && {
             port: Number(opts.phonePort) || 4322,
             advertiseHost: opts.phoneHost || undefined,
@@ -1111,7 +1136,8 @@ program
         print({ serving: s.url, scheduler: opts.scheduler });
       } catch (e) {
         printError(e);
-        process.exitCode = 1;
+        // An Unlock page still up would keep this running and hide the error: stop, so Docker starts it again.
+        process.exit(1);
       }
     },
   );

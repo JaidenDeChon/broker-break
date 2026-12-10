@@ -5,7 +5,14 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Context, initialize, openContext } from "../src/context";
-import { helperCheckIn, helperProgress, helperStatus, isHelperToken, requestHelperJob } from "../src/helper";
+import {
+  helperCheckIn,
+  helperPlan,
+  helperProgress,
+  helperStatus,
+  isHelperToken,
+  requestHelperJob,
+} from "../src/helper";
 import { helperSetupDownload } from "../src/helper-setup";
 import { checkForUpdate, installedVersion } from "../src/updates";
 import { zip } from "../src/zip";
@@ -90,10 +97,22 @@ describe("helper jobs", () => {
     expect(helperStatus(ctx, at(21)).job?.log).toContain("restarted");
   });
 
-  test("passphrase installs update from the installer, which asks for it", () => {
+  test("passphrase installs update too: the dashboard asks for the passphrase after the restart", () => {
     helperCheckIn(ctx, { os: "mac", version: "1" }, t0);
     writeFileSync(paths.keyFile, "pd-locked-key.v1:abc\n");
-    expect(() => requestHelperJob(ctx, "update", at(1))).toThrow("passphrase");
+    expect(requestHelperJob(ctx, "update", at(1)).action).toBe("update");
+  });
+
+  test("a plan is only for the helper, and isn't kept once the job ends", () => {
+    helperCheckIn(ctx, { os: "mac", version: "3" }, t0);
+    const job = requestHelperJob(ctx, "apply", at(1), { plan: "key secret\n" });
+    expect(helperStatus(ctx, at(2)).job).not.toHaveProperty("plan");
+    expect(() => helperPlan(ctx, job.id, at(2))).toThrow("No plan");
+    helperCheckIn(ctx, { os: "mac", version: "3" }, at(3));
+    expect(helperPlan(ctx, job.id, at(4))).toBe("key secret\n");
+    helperProgress(ctx, job.id, { state: "done", log: "Saved the new key file." }, at(5));
+    expect(() => helperPlan(ctx, job.id, at(6))).toThrow("No plan");
+    expect(JSON.stringify(helperStatus(ctx, at(6)))).not.toContain("secret");
   });
 });
 

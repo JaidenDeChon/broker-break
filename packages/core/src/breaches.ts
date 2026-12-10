@@ -65,9 +65,14 @@ export function breachCheckDue(ctx: Context, now: Date, key = readCredential(ctx
   return lastRun + resolveSetting(ctx, "frequency.breach_check_days") * DAY <= now.getTime();
 }
 
+/** One check at a time in this process, whoever asks (the scheduler or Check now): HIBP limits the rate. */
+let inFlight = false;
+export const breachCheckRunning = () => inFlight;
+
 export function breachStatus(ctx: Context, key = readCredential(ctx, "hibp_key")) {
   return {
     configured: Boolean(key),
+    checking: inFlight,
     lastRun: getSetting<string>(ctx.db, LAST_RUN) ?? null,
     lastError: getSetting<string>(ctx.db, LAST_ERROR) || null,
   };
@@ -82,7 +87,10 @@ function noticeText(named: HibpBreach[]): string {
       return `${b.Title || b.Name}${year ? ` (${year})` : ""}${what ? `: ${what}` : ""}`;
     })
     .join("; ");
-  const more = named.length > BREACHES_LISTED ? `; and ${named.length - BREACHES_LISTED} more (pd breaches list)` : "";
+  const more =
+    named.length > BREACHES_LISTED
+      ? `; and ${named.length - BREACHES_LISTED} more (all of them are under Settings > Breach watch)`
+      : "";
   return `An email address of this person's showed up in ${named.length === 1 ? "a data breach" : `${named.length} data breaches`}: ${list}${more}. If they still use a password from any of these sites, change it everywhere they used it, and turn on two-step sign-in.`;
 }
 
@@ -95,11 +103,21 @@ function noticeText(named: HibpBreach[]): string {
  * audit log.
  */
 export async function checkBreaches(ctx: Context, now = new Date(), opts: BreachCheckOptions = {}) {
+  if (inFlight) return { checked: 0, skipped: "running" as const };
+  inFlight = true;
+  try {
+    return await runBreachCheck(ctx, now, opts);
+  } finally {
+    inFlight = false;
+  }
+}
+
+async function runBreachCheck(ctx: Context, now: Date, opts: BreachCheckOptions) {
   const key = opts.key ?? readCredential(ctx, "hibp_key");
   if (!key) {
     throw new PdError(
       "hibp_not_configured",
-      "Breach watch needs a Have I Been Pwned API key in secrets/hibp_key (see haveibeenpwned.com/API/Key).",
+      "Breach watch needs a Have I Been Pwned API key: paste one under Settings > Breach watch (see haveibeenpwned.com/API/Key).",
     );
   }
   if (!opts.force && !breachCheckDue(ctx, now, key)) return { checked: 0, skipped: "not_due" as const };
