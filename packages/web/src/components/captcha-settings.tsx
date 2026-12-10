@@ -196,7 +196,9 @@ function HostChrome() {
         Some sites block the browser inside the app on sight, because to them it looks like a Linux server. Run{" "}
         <code>scripts/host-chrome.sh</code> (or <code>host-chrome.ps1</code> on Windows) from the Broker Break folder
         and leave the window open: agent runs browse in it instead, so sites see your computer. It has its own profile,
-        separate from your everyday Chrome. When a card asks you to pass a check, the page opens there too.
+        separate from your everyday Chrome. When a card asks you to pass a check, the page opens there too. Any program
+        on this computer can control it, so don't sign in to your own accounts in it, and quit it when you're not using
+        Broker Break.
       </p>
       {info.data ? (
         <p className="text-sm" role="status">

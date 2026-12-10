@@ -22,32 +22,6 @@ import { browserLaunch } from "./mcp";
  * on the person's computer (host.ts), a tab there instead.
  */
 export async function openPersonBrowser(opts: { dataDir: string; url: string; site: string; task: string }) {
-  // Chrome on the person's computer: the page opens there, in its own profile,
-  // where a check they pass leaves its cookie for the agent's next run.
-  const chrome = await findHostChrome();
-  if (chrome) {
-    const tab = await openHostTab(chrome, opts.url);
-    const id = `person-${Date.now().toString(36)}`;
-    const unregister = registerLive(liveBrowsersDir(opts.dataDir), {
-      id,
-      host: chrome.host,
-      port: chrome.port,
-      target: tab.target,
-      kind: "person",
-      site: opts.site,
-      task: opts.task,
-    });
-    let closed = false;
-    return {
-      id,
-      close: async () => {
-        if (closed) return;
-        closed = true;
-        unregister();
-        await tab.close();
-      },
-    };
-  }
   const profile = browserProfileDir(opts.dataDir);
   const release = lockProfile(profile);
   if (!release) {
@@ -78,6 +52,26 @@ export async function openPersonBrowser(opts: { dataDir: string; url: string; si
   process.once("SIGINT", onSignal);
 
   try {
+    const id = `person-${Date.now().toString(36)}`;
+    // Chrome on the person's computer: the page opens there, in its own profile,
+    // where a check they pass leaves its cookie for the agent's next run.
+    const chrome = await findHostChrome();
+    if (chrome) {
+      const tab = await openHostTab(chrome, opts.url);
+      undo.push(tab.close);
+      undo.push(
+        registerLive(liveBrowsersDir(opts.dataDir), {
+          id,
+          host: chrome.host,
+          port: chrome.port,
+          target: tab.target,
+          kind: "person",
+          site: opts.site,
+          task: opts.task,
+        }),
+      );
+      return { id, close };
+    }
     const scratch = mkdtempSync(join(tmpdir(), "pd-person-browser-"));
     undo.push(() => rmSync(scratch, { recursive: true, force: true }));
     prepareProfile(profile);
@@ -101,7 +95,6 @@ export async function openPersonBrowser(opts: { dataDir: string; url: string; si
     undo.push(() => context.close());
     const page = context.pages()[0] ?? (await context.newPage());
     await page.waitForFunction("window.outerWidth > 0", null, { timeout: 5000 }).catch(() => {});
-    const id = `person-${Date.now().toString(36)}`;
     undo.push(
       registerLive(liveBrowsersDir(opts.dataDir), { id, port, kind: "person", site: opts.site, task: opts.task }),
     );

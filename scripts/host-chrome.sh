@@ -5,10 +5,12 @@
 # server, which some bot checks block on sight. See docs/guide.md.
 #
 # It uses its own profile (~/.broker-break/chrome by default), never your
-# everyday one, and listens for the agent on this computer only. Leave the
-# window open; agent runs use it while it's open and the container's own
-# browser when it isn't. You can watch the agent work in it, and pass a bot
-# check yourself when a card asks.
+# everyday one. Its control port has no password: any program or container
+# on this computer can drive it, so don't sign in to your own accounts in it,
+# and quit it when you're not using Broker Break. A run that starts while
+# it's open browses in it; otherwise runs use the container's own browser.
+# You can watch the agent work in it, and pass a bot check yourself when a
+# card asks.
 #
 #   CHROME               the Chrome to run (found by itself on macOS and Linux)
 #   PD_HOST_CHROME_DIR   the profile folder
@@ -22,6 +24,7 @@ if [ -z "${CHROME:-}" ]; then
     "$HOME/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
     "$(command -v google-chrome 2>/dev/null || true)" \
     "$(command -v google-chrome-stable 2>/dev/null || true)" \
+    "$(command -v chromium-browser 2>/dev/null || true)" \
     "$(command -v chromium 2>/dev/null || true)"; do
     if [ -n "$c" ] && [ -x "$c" ]; then CHROME="$c"; break; fi
   done
@@ -32,7 +35,7 @@ if [ -z "${CHROME:-}" ]; then
 fi
 if [ "$(uname)" = "Linux" ]; then
   echo "Note: on Linux, Docker reaches this computer at its docker0 address, and Chrome listens on 127.0.0.1 only." >&2
-  echo "Run the container with network_mode: host, or forward the port (socat TCP-LISTEN:$PORT,bind=172.17.0.1,fork TCP:127.0.0.1:$PORT)." >&2
+  echo "Forward the port for it (any container can then reach it): socat TCP-LISTEN:$PORT,bind=172.17.0.1,fork TCP:127.0.0.1:$PORT" >&2
 fi
 mkdir -p "$DIR"
 chmod 700 "$DIR"

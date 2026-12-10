@@ -7,8 +7,12 @@ import { chromium } from "playwright";
  * card, fonts, time zone and screen, instead of a Linux server with a
  * software GPU. The helper starts Chrome with its own profile (never the
  * person's everyday one) and the DevTools protocol on this port, on that
- * computer only; Docker Desktop passes host.docker.internal through to it.
- * While it's open, agent runs use it; otherwise they use the container's own.
+ * computer's loopback; Docker Desktop passes host.docker.internal through to
+ * it. The protocol has no password: any program or container on that computer
+ * can drive this Chrome, which is why it gets its own profile and the guide
+ * says to quit it when not in use. A run that starts while it's open uses it,
+ * holding the agent browser's lock like a run in the container; otherwise
+ * runs use the container's own browser.
  */
 export const HOST_CHROME_PORT = Number(process.env.PD_HOST_CHROME_PORT) || 9339;
 const HOST_NAMES = ["host.docker.internal", "127.0.0.1"];
@@ -26,10 +30,13 @@ export interface HostChrome {
 /** Chrome from the host helper, if it's open now; null if not. */
 export async function findHostChrome(port = HOST_CHROME_PORT, timeoutMs = 1500): Promise<HostChrome | null> {
   for (const name of HOST_NAMES) {
-    const host = await lookup(name, { family: 4 }).then(
-      (r) => r.address,
-      () => null,
-    );
+    const host = await Promise.race([
+      lookup(name, { family: 4 }).then(
+        (r) => r.address,
+        () => null,
+      ),
+      Bun.sleep(timeoutMs).then(() => null),
+    ]);
     if (!host) continue;
     try {
       const res = await fetch(`http://${host}:${port}/json/version`, { signal: AbortSignal.timeout(timeoutMs) });
@@ -70,4 +77,41 @@ export async function openHostTab(chrome: HostChrome, url: string) {
         () => {},
       ),
   };
+}
+
+type Target = { id: string; type: string };
+const pages = async (chrome: Pick<HostChrome, "host" | "port">) =>
+  (
+    (await (
+      await fetch(`http://${chrome.host}:${chrome.port}/json/list`, { signal: AbortSignal.timeout(5000) })
+    ).json()) as Target[]
+  ).filter((t) => t.type === "page");
+
+/** Whether a tab is still open in the host's Chrome. */
+export const hostTabOpen = (chrome: Pick<HostChrome, "host" | "port">, target: string) =>
+  pages(chrome).then(
+    (p) => p.some((t) => t.id === target),
+    () => false,
+  );
+
+/**
+ * Leaves the host's Chrome with one blank tab and returns its id: before a
+ * run, so the agent starts there and nothing a run before left behind (a
+ * search page with a person's name, a half-filled form) is adopted; after a
+ * run, so none of it stays on screen. Its window stays open.
+ */
+export async function resetHostTabs(chrome: HostChrome): Promise<string> {
+  const res = await fetch(`${chrome.endpoint}/json/new?about:blank`, {
+    method: "PUT",
+    signal: AbortSignal.timeout(5000),
+  });
+  const fresh = ((await res.json()) as Target).id;
+  for (const t of await pages(chrome)) {
+    if (t.id !== fresh) {
+      await fetch(`${chrome.endpoint}/json/close/${encodeURIComponent(t.id)}`, {
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => {});
+    }
+  }
+  return fresh;
 }

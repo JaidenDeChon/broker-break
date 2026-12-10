@@ -1,6 +1,9 @@
 # Opens a Chrome window on this computer for Broker Break's agents to browse
 # with, instead of the browser inside the container. See scripts/host-chrome.sh
-# and docs/guide.md. Uses its own profile, never your everyday one.
+# and docs/guide.md. Uses its own profile, never your everyday one. Its control
+# port has no password: any program or container on this computer can drive
+# it, so don't sign in to your own accounts in it, and quit it when you're not
+# using Broker Break.
 #
 #   $env:CHROME               the Chrome to run
 #   $env:PD_HOST_CHROME_DIR   the profile folder (default ~\.broker-break\chrome)

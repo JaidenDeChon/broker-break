@@ -4,6 +4,7 @@ import {
   findHostChrome,
   findLive,
   HOST_CHROME_PORT,
+  hostTabOpen,
   KEYS,
   type LiveBrowser,
   type LiveInput,
@@ -617,6 +618,18 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     watchers.set(b.id, w);
     return w;
   };
+  // The person closed the tab in their own Chrome (host.ts): they're done with it.
+  const closeIfTabGone = async (b: LiveBrowser) => {
+    if (
+      b.kind === "person" &&
+      b.target &&
+      b.host &&
+      personBrowser?.id === b.id &&
+      !(await hostTabOpen({ host: b.host, port: b.port }, b.target))
+    ) {
+      await closePerson();
+    }
+  };
   const liveOr404 = (id: string) => {
     const b = findLive(liveDir, id);
     if (!b) throw new PdError("not_found", "That browser isn't open any more.");
@@ -665,6 +678,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
       const push = (event: string, data: string) => void stream.writeSSE({ event, data });
       const w = await watcher(b);
       if (!w) {
+        await closeIfTabGone(b);
         await stream.writeSSE({ event: findLive(liveDir, b.id) ? "retry" : "gone", data: "{}" });
         return;
       }
@@ -686,6 +700,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
         w.live.stop();
         watchers.delete(b.id);
       }
+      if (closed) await closeIfTabGone(b);
       // Awaited: the stream ends when this returns, and must carry the last word.
       if (!stream.aborted) await stream.writeSSE({ event: findLive(liveDir, b.id) ? "retry" : "gone", data: "{}" });
     });

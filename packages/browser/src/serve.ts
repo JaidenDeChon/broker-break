@@ -29,7 +29,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { lockProfile, prepareProfile, pruneProfile } from "@broker-break/core/browser-profile";
-import { findHostChrome } from "./host";
+import { findHostChrome, resetHostTabs } from "./host";
 import { freePort, registerLive, startVirtualScreen } from "./live";
 import { browserLaunch, MCP_CLI } from "./mcp";
 
@@ -51,7 +51,16 @@ mkdirSync(outputDir, { recursive: true, mode: 0o700 });
 
 const liveDir = values["live-dir"];
 const liveId = `run-${process.pid}-${Date.now().toString(36)}`;
-const hostChrome = await findHostChrome();
+
+let profile = values.profile;
+// One run at a time drives the agent's browser, whichever it is: a second run
+// at once gets a throwaway profile in the container.
+const release = profile ? lockProfile(profile) : null;
+if (profile && !release) {
+  console.error("serve.ts: another run has the agent's browser, so this run starts without it.");
+  profile = undefined;
+}
+const hostChrome = release ? await findHostChrome() : null;
 if (hostChrome) {
   const scratch = mkdtempSync(join(tmpdir(), "pd-browser-"));
   const config = join(scratch, "config.json");
@@ -60,20 +69,23 @@ if (hostChrome) {
     JSON.stringify({ browser: { browserName: "chromium", cdpEndpoint: hostChrome.endpoint }, outputDir }),
     { mode: 0o600 },
   );
+  const target = await resetHostTabs(hostChrome).catch(() => undefined);
   const unregister = liveDir
-    ? registerLive(liveDir, { id: liveId, host: hostChrome.host, port: hostChrome.port, kind: "run", run: values.run })
+    ? registerLive(liveDir, {
+        id: liveId,
+        host: hostChrome.host,
+        port: hostChrome.port,
+        ...(target ? { target } : {}),
+        kind: "run",
+        run: values.run,
+      })
     : null;
   const code = await runServer(config, {});
   unregister?.();
+  await resetHostTabs(hostChrome).catch(() => {});
+  release?.();
   rmSync(scratch, { recursive: true, force: true });
   process.exit(code);
-}
-
-let profile = values.profile;
-const release = profile ? lockProfile(profile) : null;
-if (profile && !release) {
-  console.error("serve.ts: another run has the saved profile, so this run starts without it.");
-  profile = undefined;
 }
 if (profile) prepareProfile(profile);
 
