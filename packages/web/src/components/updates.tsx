@@ -111,7 +111,13 @@ function Version() {
 
 function UpdateButton({ helper }: { helper: HelperStatus }) {
   const update = useChange(() => api("/helper/jobs", { method: "POST", body: { action: "update" } }));
-  if (helperBusy(helper.job)) return null;
+  if (helperBusy(helper.job)) {
+    return helper.job?.action === "agent-run" ? (
+      <p className="text-sm text-muted-foreground">
+        The helper is running the agent on this computer. Update comes back when the run ends.
+      </p>
+    ) : null;
+  }
   return (
     <div className="flex flex-col gap-2">
       <p className="flex items-center gap-2 text-sm text-muted-foreground">

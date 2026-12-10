@@ -33,6 +33,9 @@ export type HelperAction = (typeof HELPER_ACTIONS)[number];
 /** The ones a person asks for with a button. */
 export const PERSON_HELPER_ACTIONS = ["update", "apply", "restart", "logs"] as const;
 export type PersonHelperAction = (typeof PERSON_HELPER_ACTIONS)[number];
+/** Actions a version 1 helper (from PR 183) doesn't know; it learns them by updating once. */
+const NEEDS_V2: readonly HelperAction[] = ["apply", "restart", "logs", "agent-run"];
+const knows = (version: string | null, action: HelperAction) => !NEEDS_V2.includes(action) || Number(version ?? 0) >= 2;
 export const HELPER_OS = ["mac", "windows", "linux"] as const;
 export type HelperOs = (typeof HELPER_OS)[number];
 
@@ -120,6 +123,8 @@ export interface HelperStatus {
   seenAt: string | null;
   os: HelperOs | null;
   version: string | null;
+  /** An older helper that only knows how to update; updating once brings the newer one. */
+  outdated: boolean;
   /** The newest job, finished or not. */
   job: HelperJob | null;
 }
@@ -134,6 +139,7 @@ export function helperStatus(ctx: Context, now = new Date()): HelperStatus {
     seenAt: seen?.at ?? null,
     os: seen?.os ?? null,
     version: seen?.version ?? null,
+    outdated: Boolean(seen) && !knows(seen?.version ?? null, "apply"),
     job,
   };
 }
@@ -158,8 +164,12 @@ export function requestHelperJob(
  * the next tick.
  */
 export function requestHostAgentRun(ctx: Context, now = new Date()): HelperJob | null {
+  // Not the agent itself: it could otherwise start more runs of itself on the computer.
+  if (ctx.actor !== "scheduler") requirePerson(ctx.actor, "run the agent on the computer");
   const status = helperStatus(ctx, now);
-  if (!status.connected || status.job?.state === "queued" || status.job?.state === "running") return null;
+  if (!status.connected || status.outdated || status.job?.state === "queued" || status.job?.state === "running") {
+    return null;
+  }
   return queueJob(ctx, "agent-run", now, {});
 }
 
@@ -169,7 +179,18 @@ function queueJob(ctx: Context, action: HelperAction, now: Date, extra: { plan?:
     throw new PdError("helper_offline", "The Broker Break helper isn't running on this computer. Set it up first.");
   }
   if (status.job && (status.job.state === "queued" || status.job.state === "running")) {
-    throw new PdError("helper_busy", "The helper is still busy with the last thing you asked.");
+    throw new PdError(
+      "helper_busy",
+      status.job.action === "agent-run"
+        ? "The helper is running the agent on this computer. Try again when that run ends."
+        : "The helper is still busy with the last thing you asked.",
+    );
+  }
+  if (!knows(status.version, action)) {
+    throw new PdError(
+      "helper_outdated",
+      "The helper on this computer is from an older version. Update Broker Break once under Settings > Updates; the new helper can do this.",
+    );
   }
   if (action === "update" && passphraseMode(ctx)) {
     throw new PdError(

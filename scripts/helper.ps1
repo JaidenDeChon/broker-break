@@ -43,10 +43,23 @@ function LanAddress {
   if ($a -match '^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)') { return $a } else { return "" }
 }
 
+# Runs a docker command and returns its output as text. With "Stop", PowerShell 5.1
+# would treat docker's progress on stderr as an error and end the helper.
+function Native {
+  $saved = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try { $out = (& $args[0] @($args | Select-Object -Skip 1) 2>&1 | Out-String).Trim() }
+  finally { $ErrorActionPreference = $saved }
+  return [pscustomobject]@{ Ok = ($LASTEXITCODE -eq 0); Out = $out }
+}
+
 # Carries out an apply job's plan. Every line is checked here against a fixed
 # list: the app says what's wanted, but only these keys and services can change.
+# Nothing is written unless every line checks out (as helper.sh does).
 function ApplyPlan($plan, $log) {
   $out = New-Object System.Collections.Generic.List[string]
+  $sets = New-Object System.Collections.Generic.List[object]
+  $stops = New-Object System.Collections.Generic.List[string]
   $ok = $true
   foreach ($line in ($plan -split "`n")) {
     $line = $line.Trim()
@@ -57,26 +70,28 @@ function ApplyPlan($plan, $log) {
       if ($value -notmatch '^[A-Za-z0-9.,_@-]*$') { $out.Add("Refused the value for $key."); $ok = $false; continue }
       if ($value -eq "@lan") {
         $value = LanAddress
-        if (-not $value) { $out.Add("This computer doesn't seem to be on a home or office network, so a phone can't reach it."); $ok = $false; break }
+        if (-not $value) { $out.Add("This computer doesn't seem to be on a home or office network, so a phone can't reach it."); $ok = $false; continue }
       }
-      SetEnv $key $value
-      $out.Add("Set $key $value")
+      $sets.Add(@($key, $value))
     } elseif ($line -match '^stop (ollama|discord|sms)$') {
-      $out.Add((& docker compose rm -sf $Matches[1] 2>&1 | Out-String))
+      $stops.Add($Matches[1])
     } else { $out.Add("Refused: $line"); $ok = $false }
   }
+  if (-not $ok) { $out.Add("Nothing was changed."); Set-Content -Path $log -Value $out; return 1 }
+  foreach ($kv in $sets) { SetEnv $kv[0] $kv[1]; $out.Add("Set $($kv[0]) $($kv[1])") }
+  foreach ($svc in $stops) { $out.Add((Native docker compose rm -sf $svc).Out) }
   Set-Content -Path $log -Value $out
-  if (-not $ok) { return 1 }
   Add-Content $log "==> Restarting what changed"
-  Add-Content $log (& docker compose up -d 2>&1 | Out-String)
-  if ($LASTEXITCODE -ne 0) { return 1 }
+  $up = Native docker compose up -d
+  Add-Content $log $up.Out
+  if (-not $up.Ok) { return 1 }
   Add-Content $log "==> Waiting for the dashboard"
   for ($i = 0; $i -lt 60; $i++) {
     try { Invoke-WebRequest -UseBasicParsing -Uri "$(Url)/api/session" -TimeoutSec 5 | Out-Null; Add-Content $log "Done."; return 0 }
     catch { Start-Sleep -Seconds 2 }
   }
   Add-Content $log "The dashboard didn't come back. Its log:"
-  Add-Content $log (& docker compose logs --tail 40 --no-color app 2>&1 | Out-String)
+  Add-Content $log (Native docker compose logs --tail 40 --no-color app).Out
   return 1
 }
 
@@ -130,6 +145,8 @@ function RunJob($id, $action) {
   $psi.FileName = "cmd.exe"
   $psi.Arguments = "/d /s /c `"powershell $arguments > `"$log`" 2>&1`""
   $psi.UseShellExecute = $false
+  # Set-Location doesn't move the process's own folder, and docker compose needs the repo's.
+  $psi.WorkingDirectory = $Repo
   $psi.CreateNoWindow = $true
   $psi.EnvironmentVariables["PD_FROM_HELPER"] = "1"
   $p = [System.Diagnostics.Process]::Start($psi)
@@ -149,7 +166,13 @@ function Run {
     $answer = $null
     try { $answer = Call "check-in" $os "application/json" } catch { }
     if ($answer -and $answer.job) {
-      RunJob $answer.job.id $answer.job.action
+      # Whatever goes wrong in one job, the helper keeps running and says so.
+      try { RunJob $answer.job.id $answer.job.action }
+      catch {
+        $log = Join-Path $State "job.log"
+        try { Set-Content -Path $log -Value "The helper hit a problem: $($_.Exception.Message)" } catch { }
+        Send $answer.job.id $log "failed" | Out-Null
+      }
       if ($answer.job.action -eq "update") {
         # An update may have brought a new helper: start it, and stop this one.
         $m.ReleaseMutex()

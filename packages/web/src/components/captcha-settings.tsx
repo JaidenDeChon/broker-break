@@ -1,7 +1,7 @@
 import { Download, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { api, type HelperJob, type HostSettings, type Setting, useApi, useChange } from "../lib/api";
-import { HelperJobView, helperBusy, NeedsHelper, useHelper } from "./helper-ui";
+import { HelperJobView, HelperNote, useHelperJob } from "./helper-ui";
 import { Loading } from "./page";
 import { SettingRow } from "./people-forms";
 import { Button } from "./ui/button";
@@ -186,17 +186,11 @@ function SavedProfile() {
 /** The Ollama that comes with Broker Break (the captcha-model service), started and stopped by the helper. */
 function BuiltInOllama() {
   const uid = useId();
-  const helper = useHelper();
   const settings = useApi<HostSettings>("/host-settings");
-  const [mine, setMine] = useState<string | null>(null);
-  const apply = useChange((captchaModel: boolean) =>
-    api<HelperJob>("/host-settings", { method: "PUT", body: { captchaModel } }).then((j) => {
-      setMine(j.id);
-      return j;
-    }),
+  const { helper, job, run, ready } = useHelperJob("captcha-model", (captchaModel: boolean) =>
+    api<HelperJob>("/host-settings", { method: "PUT", body: { captchaModel } }),
   );
   if (!helper.data || !settings.data) return null;
-  const job = helper.data.job?.id === mine ? helper.data.job : null;
   const on = settings.data.captchaModel;
   return (
     <div className="flex flex-col gap-2 rounded-lg border p-3">
@@ -205,19 +199,19 @@ function BuiltInOllama() {
           id={`${uid}-ollama`}
           className="mt-1"
           checked={on}
-          disabled={!helper.data.connected || helperBusy(helper.data.job) || apply.isPending}
-          onChange={(e) => apply.mutate(e.target.checked)}
+          disabled={!ready || run.isPending}
+          onChange={(e) => run.mutate(e.target.checked)}
         />
         <label htmlFor={`${uid}-ollama`}>
           <span className="font-medium">Run Broker Break's own Ollama</span>
           <span className="block text-muted-foreground">
             {on
               ? "Running. Use the address http://ollama:11434 below, then download the model."
-              : "Starts it on this computer, now and whenever Broker Break starts."}
+              : "Starts it on this computer, now and whenever Broker Break starts. Broker Break restarts to do it; you'll sign in again."}
           </span>
         </label>
       </div>
-      {helper.data.connected ? null : <NeedsHelper what="Starting it" />}
+      <HelperNote helper={helper.data} what="Starting it" />
       {job ? (
         <HelperJobView
           job={job}
@@ -226,7 +220,7 @@ function BuiltInOllama() {
           failed="That didn't work. The details below say why."
         />
       ) : null}
-      <FormError error={apply.error} />
+      <FormError error={run.error} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createBackup, replaceWithBackup } from "../src/backup";
@@ -52,4 +53,30 @@ test("refused: other keys, other files, agents", async () => {
   expect(() => replaceWithBackup(agent, createBackup(ctx))).toThrow("Only a person");
   // Nothing moved.
   expect(listPeople(ctx)).toEqual([]);
+});
+
+test("a restore that fails partway puts back what was there", async () => {
+  person(ctx, "Jane");
+  const backup = createBackup(ctx);
+  person(ctx, "Sam");
+  // A folder where the restored database goes makes the last step fail.
+  const stamp = "2026-12-10T12-00-00-000Z";
+  const blocker = join(paths.dataDir, `.restore-${stamp}`, "broker-break.db");
+  const orig = fs.renameSync;
+  const spy = spyOn(fs, "renameSync").mockImplementation((from, to) => {
+    if (String(from) === blocker) throw new Error("disk trouble");
+    return orig(from, to);
+  });
+  try {
+    expect(() => replaceWithBackup(ctx, backup, new Date("2026-12-10T12:00:00Z"))).toThrow("disk trouble");
+  } finally {
+    spy.mockRestore();
+  }
+  const after = await openContext(paths, "dashboard");
+  expect(
+    listPeople(after)
+      .map((p) => p.displayName)
+      .sort(),
+  ).toEqual(["Jane", "Sam"]);
+  expect(readdirSync(paths.dataDir).some((f) => f.startsWith(".restore-"))).toBe(false);
 });

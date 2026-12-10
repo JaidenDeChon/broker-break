@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { type Context, initialize, openContext } from "../src/context";
-import { helperCheckIn, helperStatus, requestHostAgentRun } from "../src/helper";
+import { helperCheckIn, helperStatus, requestHelperJob, requestHostAgentRun } from "../src/helper";
 import { currentHostSettings, hostPlan } from "../src/host-settings";
 import { tempPaths } from "./helpers";
 
@@ -52,4 +52,17 @@ test("the scheduler asks the helper for a host run only when it's free", () => {
   expect(job).toMatchObject({ action: "agent-run", by: "scheduler" });
   expect(requestHostAgentRun(ctx, new Date(t0.getTime() + 2000))).toBeNull();
   expect(helperStatus(ctx, new Date(t0.getTime() + 3000)).job?.action).toBe("agent-run");
+});
+
+test("an older helper isn't asked for what it can't do, and agents can't start host runs", async () => {
+  const t0 = new Date("2026-12-10T10:00:00Z");
+  helperCheckIn(ctx, { os: "mac", version: "1" }, t0);
+  expect(helperStatus(ctx, t0).outdated).toBe(true);
+  expect(requestHostAgentRun(ctx, t0)).toBeNull();
+  const person = await openContext(paths, "dashboard");
+  expect(() => requestHelperJob(person, "restart", t0)).toThrow("older version");
+  // Updating is what brings the newer helper, so that one still works.
+  expect(requestHelperJob(person, "update", t0).action).toBe("update");
+  const agent = await openContext(paths, "claude-code");
+  expect(() => requestHostAgentRun(agent, t0)).toThrow("Only a person");
 });

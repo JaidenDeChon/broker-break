@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import {
   AGENT_PROVIDERS,
@@ -1094,8 +1094,9 @@ program
               .filter(Boolean),
           ],
           secureCookies: opts.secureCookies,
-          // In Docker the container restarts and opens the restored data; elsewhere, start pd serve again.
-          restartAfterRestore: () => process.exit(0),
+          // In Docker the container restarts and opens the restored data. Elsewhere nothing would
+          // start it again, so the dashboard says to restore with pd restore instead.
+          restartAfterRestore: existsSync("/.dockerenv") ? () => process.exit(0) : undefined,
           phoneUpload: opts.phoneUpload && {
             port: Number(opts.phonePort) || 4322,
             advertiseHost: opts.phoneHost || undefined,

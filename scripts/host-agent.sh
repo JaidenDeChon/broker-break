@@ -74,4 +74,9 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$tmp/model"
 
 cd "$tmp/run"
-"$CLAUDE" "$@"
+if [ -n "${PD_FROM_HELPER:-}" ]; then
+  # Run by the helper, whose output is kept in the dashboard: errors only, not the agent's answer.
+  "$CLAUDE" "$@" > /dev/null
+else
+  "$CLAUDE" "$@"
+fi

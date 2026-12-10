@@ -335,7 +335,7 @@ docker compose cp app:/data/backups/today.bbbackup .
 
 A backup can only be opened with the same vault key, or its recovery code. Keep the code and the backups in different places. **Settings > Backups > Show recovery code** shows the code again after you type the dashboard password (it's noted in the activity log).
 
-**To restore a backup on the same install**, choose the file under **Settings > Backups > Restore a backup**, tick the box and click **Restore**. Everything goes back to how it was when the backup was made, including the dashboard password; what was there is moved to a `before-restore-<date>` folder in the data folder, not deleted. The app restarts on the restored data, and you sign in with the backup's password. A restore is refused while an agent run is going.
+**To restore a backup on the same install**, choose the file under **Settings > Backups > Restore a backup**, tick the box and click **Restore**. Everything goes back to how it was when the backup was made, including the dashboard password; what was there is moved to a `before-restore-<date>` folder in the data folder, not deleted. The app restarts on the restored data, and you sign in with the backup's password. A restore is refused while an agent run is going. If the install uses a vault passphrase, the restarted app waits for it: double-click the installer and type it there. Restoring from the dashboard needs Docker; with `pd serve` on its own, use `pd restore`.
 
 **To restore on a new computer**, install Broker Break there. When the installer asks whether you're moving from another computer, type the old install's recovery code; the new install then uses the same key. Then restore the backup in the dashboard as above. (If you have the old `secrets/vault.key` file instead, put it in the new `secrets` folder before installing.) From a terminal, the old way still works:
 
@@ -389,7 +389,7 @@ From a terminal, `./install.sh --update` (`.\install.ps1 -Update`) does the same
 ## Troubleshooting
 
 - **"Docker is installed but not running":** start Docker Desktop and wait until it says it's running. On Linux, run `sudo systemctl start docker`, and add yourself to the `docker` group so `docker` works without `sudo`.
-- **Something seems stuck:** **Settings > This computer > Troubleshooting** has **Restart Broker Break** and **Show the recent log** (what the app has been doing, and errors).
+- **Something seems stuck:** **Settings > This computer > Troubleshooting** has **Restart Broker Break** and **Show the recent log** (what the app has been doing, and errors). Every change in that card, and the Ollama switch under CAPTCHAs, restarts Broker Break, so you sign in again; the card shows how it went.
 - **The dashboard doesn't load:** start Docker Desktop if it isn't running, then double-click the installer again (it repairs an install and keeps your data). From a terminal, `docker compose ps` shows whether the app is up, and `docker compose logs app` why not.
 - **Forgot the dashboard password:** set a new one. This signs out every browser and removes every passkey:
 

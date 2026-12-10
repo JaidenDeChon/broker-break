@@ -1,7 +1,7 @@
 import { RotateCcw, ScrollText, Smartphone } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { api, type HelperJob, type HostSettings, useApi, useChange } from "../lib/api";
-import { HelperJobView, helperBusy, NeedsHelper, useHelper } from "./helper-ui";
+import { type ApiError, api, type HelperJob, type HostSettings, useApi } from "../lib/api";
+import { HelperJobView, HelperNote, useHelperJob } from "./helper-ui";
 import { Loading } from "./page";
 import { Button } from "./ui/button";
 import { Checkbox, FormError, Input, Label, useFieldError } from "./ui/form";
@@ -12,23 +12,32 @@ import { Checkbox, FormError, Input, Label, useFieldError } from "./ui/form";
  * computer makes each change and restarts what it touches.
  */
 export function ComputerSettings() {
-  const helper = useHelper();
   const settings = useApi<HostSettings>("/host-settings");
-  // The job this card asked for, so its progress shows here and not on other cards.
-  const [mine, setMine] = useState<string | null>(null);
+  // One job at a time for the whole card, so its progress shows here and not on other cards.
+  const { helper, job, run, ready } = useHelperJob("computer", (req: HostJob) =>
+    req.kind === "apply"
+      ? api<HelperJob>("/host-settings", { method: "PUT", body: req.change })
+      : api<HelperJob>("/helper/jobs", { method: "POST", body: { action: req.kind } }),
+  );
   if (!helper.data || !settings.data) return <Loading error={helper.error ?? settings.error} />;
-  const job = helper.data.job?.id === mine ? helper.data.job : null;
-  const ready = helper.data.connected && !helperBusy(helper.data.job);
+  const props = { ready: ready && !run.isPending, run: run.mutate, error: run.error };
   return (
     <div className="flex flex-col gap-6">
-      {helper.data.connected ? null : <NeedsHelper what="Changing these" />}
-      <Phone settings={settings.data} ready={ready} onJob={setMine} />
-      <Ports settings={settings.data} ready={ready} onJob={setMine} />
-      <Troubleshooting ready={ready} onJob={setMine} />
+      <HelperNote helper={helper.data} what="Changing these" />
+      <p className="text-sm text-muted-foreground">
+        Each change here restarts Broker Break, which takes under a minute; you'll sign in again.
+      </p>
+      <Phone settings={settings.data} {...props} />
+      <Ports settings={settings.data} {...props} />
+      <Troubleshooting {...props} />
       {job ? <JobView job={job} /> : null}
+      {/* Port errors show beside the ports; the rest here. */}
+      {run.error?.field ? null : <FormError error={run.error} />}
     </div>
   );
 }
+
+type HostJob = { kind: "apply"; change: Partial<HostSettings> } | { kind: "restart" | "logs" };
 
 function JobView({ job }: { job: HelperJob }) {
   const what =
@@ -44,20 +53,14 @@ function JobView({ job }: { job: HelperJob }) {
   );
 }
 
-type JobProps = { ready: boolean; onJob: (id: string) => void };
+type JobProps = {
+  ready: boolean;
+  run: (req: HostJob, opts?: { onSuccess?: () => void }) => void;
+  error: ApiError | null;
+};
 
-function useApply(onJob: (id: string) => void) {
-  return useChange((change: Partial<HostSettings>) =>
-    api<HelperJob>("/host-settings", { method: "PUT", body: change }).then((j) => {
-      onJob(j.id);
-      return j;
-    }),
-  );
-}
-
-function Phone({ settings, ready, onJob }: { settings: HostSettings } & JobProps) {
+function Phone({ settings, ready, run }: { settings: HostSettings } & JobProps) {
   const uid = useId();
-  const apply = useApply(onJob);
   return (
     <section className="flex flex-col gap-2" aria-labelledby={`${uid}-h`}>
       <h3 id={`${uid}-h`} className="flex items-center gap-2 font-medium">
@@ -73,23 +76,21 @@ function Phone({ settings, ready, onJob }: { settings: HostSettings } & JobProps
           id={`${uid}-phone`}
           className="mt-1"
           checked={settings.phone}
-          disabled={!ready || apply.isPending}
-          onChange={(e) => apply.mutate({ phone: e.target.checked })}
+          disabled={!ready}
+          onChange={(e) => run({ kind: "apply", change: { phone: e.target.checked } })}
         />
         <label htmlFor={`${uid}-phone`}>Allow adding an ID from a phone on this Wi-Fi</label>
       </div>
-      <FormError error={apply.error} />
     </section>
   );
 }
 
-function Ports({ settings, ready, onJob }: { settings: HostSettings } & JobProps) {
+function Ports({ settings, ready, run, error }: { settings: HostSettings } & JobProps) {
   const uid = useId();
   const [dashboard, setDashboard] = useState(String(settings.dashboardPort));
   const [phone, setPhone] = useState(String(settings.phonePort));
   const [moving, setMoving] = useState<number | null>(null);
-  const apply = useApply(onJob);
-  const { invalid } = useFieldError(apply.error);
+  const { invalid } = useFieldError(error);
   const changed = Number(dashboard) !== settings.dashboardPort || Number(phone) !== settings.phonePort;
   useMovedDashboard(moving);
   return (
@@ -106,8 +107,8 @@ function Ports({ settings, ready, onJob }: { settings: HostSettings } & JobProps
         onSubmit={(e) => {
           e.preventDefault();
           const next = Number(dashboard);
-          apply.mutate(
-            { dashboardPort: next, phonePort: Number(phone) },
+          run(
+            { kind: "apply", change: { dashboardPort: next, phonePort: Number(phone) } },
             { onSuccess: () => next !== settings.dashboardPort && setMoving(next) },
           );
         }}
@@ -134,7 +135,7 @@ function Ports({ settings, ready, onJob }: { settings: HostSettings } & JobProps
             {...invalid("phonePort")}
           />
         </div>
-        <Button type="submit" variant="outline" disabled={!ready || !changed || apply.isPending}>
+        <Button type="submit" variant="outline" disabled={!ready || !changed}>
           Change ports
         </Button>
       </form>
@@ -143,7 +144,7 @@ function Ports({ settings, ready, onJob }: { settings: HostSettings } & JobProps
           The dashboard is moving to http://localhost:{moving}. This page goes there by itself once it's ready.
         </p>
       ) : null}
-      <FormError error={apply.error} />
+      {error?.field ? <FormError error={error} /> : null}
     </section>
   );
 }
@@ -164,32 +165,25 @@ function useMovedDashboard(port: number | null) {
   }, [port]);
 }
 
-function Troubleshooting({ ready, onJob }: JobProps) {
+function Troubleshooting({ ready, run }: JobProps) {
   const uid = useId();
-  const run = useChange((action: "restart" | "logs") =>
-    api<HelperJob>("/helper/jobs", { method: "POST", body: { action } }).then((j) => {
-      onJob(j.id);
-      return j;
-    }),
-  );
   return (
     <section className="flex flex-col gap-2" aria-labelledby={`${uid}-h`}>
       <h3 id={`${uid}-h`} className="font-medium">
         Troubleshooting
       </h3>
       <p className="text-sm text-muted-foreground">
-        If something seems stuck, restart Broker Break (you'll sign in again). The log shows what the app has been doing
-        and any errors. It's kept free of people's details, but look before you share it.
+        If something seems stuck, restart Broker Break. The log shows what the app has been doing and any errors. It's
+        kept free of people's details, but look before you share it.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={!ready || run.isPending} onClick={() => run.mutate("restart")}>
+        <Button variant="outline" disabled={!ready} onClick={() => run({ kind: "restart" })}>
           <RotateCcw aria-hidden /> Restart Broker Break
         </Button>
-        <Button variant="outline" disabled={!ready || run.isPending} onClick={() => run.mutate("logs")}>
+        <Button variant="outline" disabled={!ready} onClick={() => run({ kind: "logs" })}>
           <ScrollText aria-hidden /> Show the recent log
         </Button>
       </div>
-      <FormError error={run.error} />
     </section>
   );
 }

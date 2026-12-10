@@ -54,7 +54,11 @@ try {
     }
   }
   Push-Location (Join-Path $tmp "run")
-  try { & $Claude @claudeArgs; $code = $LASTEXITCODE } finally { Pop-Location }
+  # Run by the helper, whose output is kept in the dashboard: errors only, not the agent's answer.
+  try {
+    if ($env:PD_FROM_HELPER) { & $Claude @claudeArgs | Out-Null } else { & $Claude @claudeArgs }
+    $code = $LASTEXITCODE
+  } finally { Pop-Location }
 } finally {
   Get-ChildItem Env: | Where-Object { $_.Name -like "ANTHROPIC_*" -or $_.Name -like "CLAUDE_CODE_*" } |
     ForEach-Object { Remove-Item "Env:$($_.Name)" }

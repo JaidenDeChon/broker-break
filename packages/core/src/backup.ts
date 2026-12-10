@@ -154,22 +154,44 @@ export function replaceWithBackup(ctx: Context, archive: Uint8Array, now = new D
   // Written beside the data first, so a full disk fails before anything moves.
   const staged = join(dataDir, `.restore-${stamp}`);
   const kept = join(dataDir, `before-restore-${stamp}`);
-  for (const e of entries) {
-    const target = join(staged, relative(dataDir, e.target));
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, e.data, { mode: 0o600 });
+  try {
+    for (const e of entries) {
+      const target = join(staged, relative(dataDir, e.target));
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, e.data, { mode: 0o600 });
+    }
+  } catch (err) {
+    rmSync(staged, { recursive: true, force: true });
+    throw err;
   }
   audit(ctx.db, ctx.actor, "backup.restore", "backup", null, { files: entries.length, kept: basename(kept) });
   ctx.db.$client.close();
-  mkdirSync(kept, { recursive: true });
   const db = dbFile(ctx.paths);
-  for (const f of readdirSync(dataDir)) {
-    if (f.startsWith(basename(db)) || f === "evidence") renameSync(join(dataDir, f), join(kept, f));
+  const moved: string[] = [];
+  const placed: string[] = [];
+  try {
+    mkdirSync(kept, { recursive: true });
+    for (const f of readdirSync(dataDir)) {
+      if (f.startsWith(basename(db)) || f === "evidence") {
+        renameSync(join(dataDir, f), join(kept, f));
+        moved.push(f);
+      }
+    }
+    // The database goes last, so a restore that stops partway leaves none and the app won't open half of it.
+    const stagedDb = join(staged, basename(db));
+    for (const f of readdirSync(staged)) {
+      if (f === basename(db)) continue;
+      renameSync(join(staged, f), join(dataDir, f));
+      placed.push(f);
+    }
+    renameSync(stagedDb, db);
+  } catch (err) {
+    // Put back what was here, so the app opens as it was after its restart.
+    for (const f of placed) rmSync(join(dataDir, f), { recursive: true, force: true });
+    for (const f of moved) renameSync(join(kept, f), join(dataDir, f));
+    rmSync(staged, { recursive: true, force: true });
+    throw err;
   }
-  // The database goes last, so a restore that stops partway leaves none and the app won't open half of it.
-  const stagedDb = join(staged, basename(db));
-  for (const f of readdirSync(staged)) if (f !== basename(db)) renameSync(join(staged, f), join(dataDir, f));
-  renameSync(stagedDb, db);
   rmSync(staged, { recursive: true, force: true });
   return { restored: entries.length, kept: basename(kept) };
 }

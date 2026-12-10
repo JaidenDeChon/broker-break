@@ -104,7 +104,7 @@ function Restore() {
   const uid = useId();
   const [file, setFile] = useState<File | null>(null);
   const [sure, setSure] = useState(false);
-  const [back, setBack] = useState(false);
+  const [back, setBack] = useState<"waiting" | "back" | "slow">("waiting");
   const restore = useChange((f: File) => api<Restored>("/backup/restore", { method: "POST", body: f }));
 
   const waitForRestart = async () => {
@@ -116,16 +116,17 @@ function Restore() {
         () => false,
       );
       if (ok) {
-        setBack(true);
+        setBack("back");
         return;
       }
     }
+    setBack("slow");
   };
 
   if (restore.data) {
     return (
       <section className="flex flex-col gap-2 rounded-lg border p-3" aria-live="polite">
-        {back ? (
+        {back === "back" ? (
           <>
             <p className="flex items-center gap-2 font-medium">
               <CheckCircle2 aria-hidden className="size-5 text-lane-removed" /> Restored.
@@ -136,6 +137,17 @@ function Restore() {
             </p>
             <Button className="self-start" onClick={() => window.location.assign("/")}>
               Go to sign in
+            </Button>
+          </>
+        ) : back === "slow" ? (
+          <>
+            <p className="font-medium">Restored, but Broker Break hasn't come back yet.</p>
+            <p className="text-sm text-muted-foreground">
+              If this install uses a passphrase, it's waiting for it: double-click Install Broker Break in the Broker
+              Break folder and type it there. Otherwise give it another minute, then reload this page.
+            </p>
+            <Button className="self-start" variant="outline" onClick={() => window.location.assign("/")}>
+              Reload
             </Button>
           </>
         ) : (

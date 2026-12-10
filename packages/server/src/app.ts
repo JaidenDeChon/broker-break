@@ -434,9 +434,13 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     async (c) => {
       const restart = opts.restartAfterRestore;
       if (!restart) throw new PdError("no_restart", "This dashboard can't restart itself, so restore with pd restore.");
-      const out = replaceWithBackup(ctx, new Uint8Array(await c.req.arrayBuffer()));
-      restart();
-      return c.json(out);
+      const archive = new Uint8Array(await c.req.arrayBuffer());
+      try {
+        return c.json(replaceWithBackup(ctx, archive));
+      } finally {
+        // Once the database is closed, restored or not, only a restart opens it again.
+        if (!ctx.db.$client.open) restart();
+      }
     },
   );
   // Shown again only after the password is typed again: it opens everything.
