@@ -16,6 +16,7 @@ export * from "./credentials";
 export { type Db, openDb, schema } from "./db";
 export * from "./discord";
 export * from "./drafts";
+export * from "./email-optouts";
 export * from "./errors";
 export * from "./evidence";
 export * from "./freeze";

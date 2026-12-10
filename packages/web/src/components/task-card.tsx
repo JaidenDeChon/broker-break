@@ -116,7 +116,9 @@ export function TaskCard({
             ? `The agent tried again with a newer way past the block on ${shortDate(task.doneAt)}. If you had already done it by hand, nothing more is needed.`
             : task.decision === "connection_ok"
               ? `A site let the agent in again on ${shortDate(task.doneAt)}, so agents carried on.`
-              : `Answered ${task.decision ? humanize(task.decision).toLowerCase() : "done"} on ${shortDate(task.doneAt)}.`}
+              : task.decision === "emailed"
+                ? `The app emailed the site's privacy address instead on ${shortDate(task.doneAt)}.`
+                : `Answered ${task.decision ? humanize(task.decision).toLowerCase() : "done"} on ${shortDate(task.doneAt)}.`}
         </p>
       ) : (
         <>

@@ -345,7 +345,7 @@ describe("dashboard API", () => {
     const inbox = await c.json("GET", `/api/people/${p.id}/inbox`);
     expect(inbox).toEqual({
       optOutEmail: "jane.optout@example.com",
-      mailbox: { host: "imap.example.com", port: 993, user: "jane", secure: true },
+      mailbox: { host: "imap.example.com", port: 993, user: "jane", secure: true, send: null },
     });
     const { password: _, ...noPassword } = box;
     // Same server and user without a password keeps the saved one; a new server needs it again.
@@ -354,6 +354,11 @@ describe("dashboard API", () => {
     const moved = await c.json("PUT", `/api/people/${p.id}/mailbox`, { ...noPassword, host: "imap.evil.example" });
     expect(moved.error.field).toBe("password");
     expect(getMailbox(ctx, p.id)?.host).toBe("imap.example.com");
+    // Turning sending on: a new place the password goes, so it's typed again.
+    const send = { host: "smtp.example.com", port: 465, secure: true };
+    expect((await c.json("PUT", `/api/people/${p.id}/mailbox`, { ...noPassword, send })).error.field).toBe("password");
+    await c.json("PUT", `/api/people/${p.id}/mailbox`, { ...box, send });
+    expect((await c.json("GET", `/api/people/${p.id}/inbox`)).mailbox.send).toEqual(send);
 
     await c.json("PUT", "/api/sms", { from: "+16025550100", to: ["+16025550101"] });
     expect(await c.json("GET", "/api/sms/numbers")).toEqual(["+16025550101"]);

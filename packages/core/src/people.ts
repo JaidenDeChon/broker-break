@@ -410,6 +410,11 @@ export interface Mailbox {
   password: string;
   /** TLS from the start (port 993). False uses STARTTLS. */
   secure: boolean;
+  /**
+   * Where opt-out emails go out from, with the same login. Absent: the app
+   * doesn't send mail for this person, and email opt-outs become tasks.
+   */
+  send?: { host: string; port: number; secure: boolean } | null;
 }
 
 const MAILBOX_KEY = "optout.mailbox";
@@ -421,6 +426,9 @@ export function getMailbox(ctx: Context, personId: string): Mailbox | undefined 
 
 export const hasMailbox = (ctx: Context, personId: string) => Boolean(getSetting(ctx.db, MAILBOX_KEY, personId));
 
+/** Whether the app sends this person's email opt-outs itself. */
+export const canSendMail = (ctx: Context, personId: string) => Boolean(getMailbox(ctx, personId)?.send);
+
 /**
  * What the dashboard's inbox form shows: the opt-out address and where the
  * inbox is, never its password. Decrypting them is logged, like a reveal.
@@ -431,7 +439,9 @@ export function getInbox(ctx: Context, personId: string) {
   audit(ctx.db, ctx.actor, "person.inbox.reveal", "person", personId);
   return {
     optOutEmail: getOptOutEmail(ctx, personId) ?? null,
-    mailbox: box ? { host: box.host, port: box.port, user: box.user, secure: box.secure } : null,
+    mailbox: box
+      ? { host: box.host, port: box.port, user: box.user, secure: box.secure, send: box.send ?? null }
+      : null,
   };
 }
 
@@ -442,14 +452,25 @@ export function getInbox(ctx: Context, personId: string) {
 export function setMailbox(ctx: Context, personId: string, input: Omit<Mailbox, "password"> & { password?: string }) {
   getPerson(ctx, personId, { reveal: false });
   const before = getMailbox(ctx, personId);
-  const same = before?.host.toLowerCase() === input.host.toLowerCase() && before.user === input.user;
-  const mailbox: Mailbox = { ...input, password: input.password || (same ? before.password : "") };
+  // Left out (as from the CLI), sending stays as it was for the same inbox; a new inbox starts with it off.
+  const sameInbox = before?.host.toLowerCase() === input.host.toLowerCase() && before.user === input.user;
+  const send = input.send === undefined ? (sameInbox ? (before?.send ?? null) : null) : input.send;
+  // The password is kept only for the same servers and user: a new place to send it needs it typed again
+  // (turning sending off sends it nowhere new).
+  const same = sameInbox && (!send || before?.send?.host.toLowerCase() === send.host.toLowerCase());
+  const mailbox: Mailbox = { ...input, send, password: input.password || (same ? before?.password : "") };
   const bad = (field: keyof Mailbox, message: string) => new PdError("invalid_mailbox", message, { field });
   if (!/^[a-z0-9.-]+$/i.test(mailbox.host)) throw bad("host", "The IMAP host should be a hostname.");
   if (!Number.isInteger(mailbox.port) || mailbox.port < 1 || mailbox.port > 65535) {
     throw bad("port", "The IMAP port should be a number like 993.");
   }
   if (!mailbox.user) throw bad("user", "The mailbox needs a user name.");
+  if (mailbox.send) {
+    if (!/^[a-z0-9.-]+$/i.test(mailbox.send.host)) throw bad("send", "The sending server should be a hostname.");
+    if (!Number.isInteger(mailbox.send.port) || mailbox.send.port < 1 || mailbox.send.port > 65535) {
+      throw bad("send", "The sending port should be a number like 465 or 587.");
+    }
+  }
   if (!mailbox.password) {
     throw bad(
       "password",
@@ -457,7 +478,10 @@ export function setMailbox(ctx: Context, personId: string, input: Omit<Mailbox, 
     );
   }
   setSetting(ctx.db, MAILBOX_KEY, ctx.vault.seal(JSON.stringify(mailbox), CTX.mailbox), personId);
-  audit(ctx.db, ctx.actor, "person.mailbox.set", "person", personId, { host: mailbox.host });
+  audit(ctx.db, ctx.actor, "person.mailbox.set", "person", personId, {
+    host: mailbox.host,
+    sendHost: mailbox.send?.host ?? null,
+  });
   return { personId, hasMailbox: true };
 }
 

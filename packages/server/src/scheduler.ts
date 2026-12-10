@@ -8,13 +8,14 @@ import {
   getSetting,
   queueHumanSteps,
   readCredential,
+  sendEmailOptOuts,
   setSetting,
   syncCatalogIfChanged,
 } from "@broker-break/core";
 
 /**
  * The in-app scheduler. Every tick (hourly by default) it syncs the broker
- * catalog, checks opt-out inboxes, queues steps only a person can do, checks
+ * catalog, checks opt-out inboxes, sends email opt-outs, queues steps only a person can do, checks
  * Have I Been Pwned when a key is set and the interval has passed, and,
  * when jobs are due and an agent is configured, starts one agent run. How
  * often each person's brokers are checked comes from their settings; the
@@ -42,6 +43,11 @@ export async function tick(ctx: Context, opts: SchedulerOptions = {}, now = new 
     result.catalogSynced = syncCatalogIfChanged(ctx);
     result.mail = await checkMail(ctx, now).catch((e: Error) => {
       console.error("scheduler: mail check failed:", e.message);
+      return { error: e.message };
+    });
+    // Email opt-outs go from the person's own inbox, with no agent; before tasks are queued, so they aren't asked of anyone.
+    result.emails = await sendEmailOptOuts(ctx, now).catch((e: Error) => {
+      console.error("scheduler: sending opt-out emails failed:", e.message);
       return { error: e.message };
     });
     queueHumanSteps(ctx, now);
