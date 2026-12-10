@@ -61,7 +61,7 @@ describe("breach watch", () => {
     person("Jane", ["jane@example.com"]);
     expect(breachCheckDue(ctx, day(0), "")).toBe(false);
     expect(breachStatus(ctx, "").configured).toBe(false);
-    await expect(checkBreaches(ctx, day(0), { key: "" })).rejects.toThrow("hibp_key");
+    await expect(checkBreaches(ctx, day(0), { key: "" })).rejects.toThrow("Settings > Breach watch");
     expect(readCredential(undefined, "hibp_key", { HIBP_API_KEY: ` ${KEY}\n` })).toBe(KEY);
     expect(readCredential(undefined, "hibp_key", { PD_HIBP_KEY_FILE: "/nonexistent" })).toBe("");
     // An empty variable counts as unset, so the file is read.
