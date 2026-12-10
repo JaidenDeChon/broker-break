@@ -6,6 +6,7 @@ import {
   type AgentProviderId,
   addIdentifier,
   addPerson,
+  applyHostSettings,
   audit,
   auditRunReveal,
   breachStatus,
@@ -21,6 +22,7 @@ import {
   clearPersonSetting,
   completeTask,
   createBackup,
+  currentHostSettings,
   currentRun,
   dashboardStats,
   describeAgent,
@@ -41,9 +43,7 @@ import {
   getPerson,
   getRun,
   getSmsSetup,
-  HELPER_ACTIONS,
   HELPER_OS,
-  type HelperAction,
   type HelperOs,
   helperCheckIn,
   helperProgress,
@@ -78,6 +78,7 @@ import {
   removeIdentifier,
   removeMailbox,
   removePerson,
+  replaceWithBackup,
   requestCatalogDraft,
   requestHelperJob,
   requirePerson,
@@ -97,6 +98,7 @@ import {
   setSmsSetup,
   setUserSetting,
   setupProgress,
+  showRecoveryCode,
   smsNumbers,
   status,
   stopRun,
@@ -151,6 +153,11 @@ export interface AppOptions {
   phone?: PhoneUploads;
   /** The SHA-256 of the helper's token; read from its Compose secret when not given. */
   helperTokenHash?: string;
+  /**
+   * After a restore closed the database: stop, so the app starts again on the
+   * restored data (Docker restarts it). Without it the restore is refused.
+   */
+  restartAfterRestore?: () => void;
   /** Asks GitHub for the newest version; tests pass a stand-in. */
   checkForUpdate?: () => Promise<UpdateInfo>;
 }
@@ -232,7 +239,15 @@ const LiveInputBody: z.ZodType<LiveInput> = z.discriminatedUnion("type", [
   z.object({ type: z.literal("key"), key: z.enum(KEYS) }),
 ]);
 const LiveOpenBody = z.object({ task: z.string().max(64) });
-const HelperJobBody = z.object({ action: z.enum(HELPER_ACTIONS) });
+const HelperJobBody = z.object({ action: z.enum(["update", "restart", "logs"]) });
+const HostSettingsBody = z
+  .object({
+    captchaModel: z.boolean(),
+    phone: z.boolean(),
+    dashboardPort: z.number().int(),
+    phonePort: z.number().int(),
+  })
+  .partial();
 const HelperCheckInBody = z.object({ os: z.enum(HELPER_OS), version: z.string().max(20) });
 const HelperProgressState = z.enum(["running", "done", "failed"]);
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
@@ -407,6 +422,32 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.post("/scheduler/run", async (c) => {
     if (!opts.runNow) throw new PdError("no_scheduler", "The scheduler isn't running in this process.");
     return c.json(await opts.runNow());
+  });
+  api.post(
+    "/backup/restore",
+    bodyLimit({
+      maxSize: 2 * 1024 ** 3,
+      onError: () => {
+        throw new PdError("backup_too_large", "That file is over 2 GB, so it isn't a backup from this app.");
+      },
+    }),
+    async (c) => {
+      const restart = opts.restartAfterRestore;
+      if (!restart) throw new PdError("no_restart", "This dashboard can't restart itself, so restore with pd restore.");
+      const archive = new Uint8Array(await c.req.arrayBuffer());
+      try {
+        return c.json(replaceWithBackup(ctx, archive));
+      } finally {
+        // Once the database is closed, restored or not, only a restart opens it again.
+        if (!ctx.db.$client.open) restart();
+      }
+    },
+  );
+  // Shown again only after the password is typed again: it opens everything.
+  api.post("/recovery-code", async (c) => {
+    const { password } = await body(c, PasswordBody);
+    await sessions.checkPassword(password);
+    return c.json(showRecoveryCode(ctx));
   });
   api.get("/backup", (c) => {
     const data = createBackup(ctx);
@@ -769,8 +810,10 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.get("/helper", (c) => c.json(helperStatus(ctx)));
   api.post("/helper/jobs", async (c) => {
     const { action } = await body(c, HelperJobBody);
-    return c.json(requestHelperJob(ctx, action as HelperAction));
+    return c.json(requestHelperJob(ctx, action));
   });
+  api.get("/host-settings", (c) => c.json(currentHostSettings()));
+  api.put("/host-settings", async (c) => c.json(applyHostSettings(ctx, await body(c, HostSettingsBody))));
   api.get("/helper/setup/:os", (c) => {
     const os = HELPER_OS.find((o) => o === c.req.param("os"));
     if (!os) throw new PdError("not_found", "No helper for that computer.");
@@ -794,6 +837,14 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     c.header("Cache-Control", "no-store");
   });
   helper.post("/check-in", async (c) => c.json(helperCheckIn(ctx, await body(c, HelperCheckInBody))));
+  // What an apply job writes, as lines the helper checks one by one.
+  helper.post("/jobs/:id/plan", (c) => {
+    const job = helperStatus(ctx).job;
+    if (!job || job.id !== c.req.param("id") || job.state !== "running" || !job.plan) {
+      throw new PdError("not_found", "No plan for that job.");
+    }
+    return c.text(job.plan);
+  });
   helper.post("/jobs/:id", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
     const state = HelperProgressState.safeParse(c.req.query("state"));
     if (!state.success) throw new PdError("bad_request", "state must be running, done or failed.");

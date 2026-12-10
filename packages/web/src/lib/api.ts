@@ -49,6 +49,7 @@ export type PersonReport = Out<typeof core.personReport>;
 export type SetupProgress = Out<typeof core.setupProgress>;
 export type HelperStatus = Out<typeof core.helperStatus>;
 export type HelperJob = NonNullable<HelperStatus["job"]>;
+export type HostSettings = Out<typeof core.currentHostSettings>;
 export type Updates = { installed: string | null; update: core.UpdateInfo | null; error: string | null };
 export type SavedAgent = AgentInfo["saved"][number];
 export type CredentialName = core.CredentialName;

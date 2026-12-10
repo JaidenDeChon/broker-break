@@ -22,6 +22,7 @@ export * from "./freeze";
 export * from "./handoff";
 export * from "./helper";
 export * from "./helper-setup";
+export * from "./host-settings";
 export * from "./jobs";
 export * from "./jurisdictions";
 export * from "./listing-status";

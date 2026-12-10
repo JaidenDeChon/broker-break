@@ -1,10 +1,11 @@
 import { Download, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { api, type Setting, useApi, useChange } from "../lib/api";
+import { api, type HelperJob, type HostSettings, type Setting, useApi, useChange } from "../lib/api";
+import { HelperJobView, HelperNote, useHelperJob } from "./helper-ui";
 import { Loading } from "./page";
 import { SettingRow } from "./people-forms";
 import { Button } from "./ui/button";
-import { FormError, Input, Label, useFieldError } from "./ui/form";
+import { Checkbox, FormError, Input, Label, useFieldError } from "./ui/form";
 
 type CaptchaInfo = {
   model: { model: string; baseUrl: string } | null;
@@ -65,10 +66,11 @@ function LocalModel({ info }: { info: CaptchaInfo }) {
       <p className="text-sm text-muted-foreground">
         Without one, the agent's own AI reads the puzzle, so its picture goes to that AI's company like every page the
         agent reads. A local model keeps it on this computer. It runs in Ollama: start the one that comes with Broker
-        Break with <code className="font-mono text-xs">docker compose --profile captcha-model up -d</code>, or point
-        this at Ollama on your computer (http://host.docker.internal:11434). {info.suggested.model} is{" "}
-        {info.suggested.size}; it runs on the processor, so expect a few seconds to a minute per puzzle.
+        Break below, or point this at Ollama already on your computer (http://host.docker.internal:11434).{" "}
+        {info.suggested.model} is {info.suggested.size}; it runs on the processor, so expect a few seconds to a minute
+        per puzzle.
       </p>
+      <BuiltInOllama />
       <form
         className="grid gap-3 sm:grid-cols-2"
         onSubmit={(e) => {
@@ -178,5 +180,47 @@ function SavedProfile() {
       )}
       <FormError error={forget.error} />
     </section>
+  );
+}
+
+/** The Ollama that comes with Broker Break (the captcha-model service), started and stopped by the helper. */
+function BuiltInOllama() {
+  const uid = useId();
+  const settings = useApi<HostSettings>("/host-settings");
+  const { helper, job, run, ready } = useHelperJob("captcha-model", (captchaModel: boolean) =>
+    api<HelperJob>("/host-settings", { method: "PUT", body: { captchaModel } }),
+  );
+  if (!helper.data || !settings.data) return null;
+  const on = settings.data.captchaModel;
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border p-3">
+      <div className="flex items-start gap-2 text-sm">
+        <Checkbox
+          id={`${uid}-ollama`}
+          className="mt-1"
+          checked={on}
+          disabled={!ready || run.isPending}
+          onChange={(e) => run.mutate(e.target.checked)}
+        />
+        <label htmlFor={`${uid}-ollama`}>
+          <span className="font-medium">Run Broker Break's own Ollama</span>
+          <span className="block text-muted-foreground">
+            {on
+              ? "Running. Use the address http://ollama:11434 below, then download the model."
+              : "Starts it on this computer, now and whenever Broker Break starts. Broker Break restarts to do it; you'll sign in again."}
+          </span>
+        </label>
+      </div>
+      <HelperNote helper={helper.data} what="Starting it" />
+      {job ? (
+        <HelperJobView
+          job={job}
+          working={(step) => `${on ? "Stopping" : "Starting"} Ollama${step ? `: ${step}` : ""}…`}
+          done="Done."
+          failed="That didn't work. The details below say why."
+        />
+      ) : null}
+      <FormError error={run.error} />
+    </div>
   );
 }

@@ -101,3 +101,22 @@ test("the setup file downloads", async () => {
   expect(mac.headers.get("content-disposition")).toContain("Set up Broker Break helper.zip");
   expect((await call("GET", "/api/helper/setup/amiga")).status).toBe(404);
 });
+
+test("the recovery code needs the password again", async () => {
+  const { call } = setup();
+  await call("POST", "/api/login", JSON.stringify({ password: "a long enough password" }));
+  expect((await call("POST", "/api/recovery-code", JSON.stringify({ password: "wrong one, though long" }))).ok).toBe(
+    false,
+  );
+  const ok = (await (
+    await call("POST", "/api/recovery-code", JSON.stringify({ password: "a long enough password" }))
+  ).json()) as { recoveryCode: string };
+  expect(ok.recoveryCode.length).toBeGreaterThan(20);
+});
+
+test("restore needs a way to restart", async () => {
+  const { call } = setup();
+  await call("POST", "/api/login", JSON.stringify({ password: "a long enough password" }));
+  const res = await call("POST", "/api/backup/restore", "x", { "Content-Type": "application/octet-stream" });
+  expect(((await res.json()) as { error: { code: string } }).error.code).toBe("no_restart");
+});

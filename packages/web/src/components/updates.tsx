@@ -1,16 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  CheckCircle2,
-  Download,
-  FolderOpen,
-  Loader2,
-  MousePointerClick,
-  RefreshCw,
-  ShieldCheck,
-  XCircle,
-} from "lucide-react";
+import { CheckCircle2, Download, FolderOpen, MousePointerClick, RefreshCw, ShieldCheck } from "lucide-react";
 import { useState } from "react";
-import { api, type HelperJob, type HelperStatus, type Updates, useApi, useChange } from "../lib/api";
+import { api, type HelperStatus, type Updates, useApi, useChange } from "../lib/api";
+import { HelperJobView, helperBusy, useHelper } from "./helper-ui";
 import { guessOs, HostStep, MacOpenAnyway, OS_NAMES, type Os, WindowsRunAnyway } from "./host-steps";
 import { Out } from "./integrations";
 import { Loading } from "./page";
@@ -21,7 +13,6 @@ import { Segmented } from "./ui/segmented";
 /** The same as core's SETUP_NAME: the file the server sends. */
 const SETUP_NAME = "Set up Broker Break helper";
 const day = (iso: string) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" }) : "");
-const busy = (job: HelperJob | null | undefined) => job?.state === "queued" || job?.state === "running";
 
 /**
  * Settings > Updates: which version this is, what's new on GitHub, and an
@@ -30,13 +21,20 @@ const busy = (job: HelperJob | null | undefined) => job?.state === "queued" || j
  * installer, or from here for older installs) to do it.
  */
 export function UpdatesSettings() {
-  const helper = useApi<HelperStatus>("/helper", { refetchInterval: 3_000 });
+  const helper = useHelper();
   if (!helper.data) return <Loading error={helper.error} />;
   const h = helper.data;
   return (
     <div className="flex flex-col gap-5">
       <Version />
-      {h.job && h.job.action === "update" ? <UpdateJob job={h.job} /> : null}
+      {h.job && h.job.action === "update" ? (
+        <HelperJobView
+          job={h.job}
+          working={(step) => `Updating: ${step ?? "starting"}…`}
+          done="Updated."
+          failed="The update didn't finish. Nothing was lost; the details below say what stopped it."
+        />
+      ) : null}
       {h.connected ? <UpdateButton helper={h} /> : <HelperSetup again={h.setUp} />}
     </div>
   );
@@ -113,7 +111,13 @@ function Version() {
 
 function UpdateButton({ helper }: { helper: HelperStatus }) {
   const update = useChange(() => api("/helper/jobs", { method: "POST", body: { action: "update" } }));
-  if (busy(helper.job)) return null;
+  if (helperBusy(helper.job)) {
+    return helper.job?.action === "agent-run" ? (
+      <p className="text-sm text-muted-foreground">
+        The helper is running the agent on this computer. Update comes back when the run ends.
+      </p>
+    ) : null;
+  }
   return (
     <div className="flex flex-col gap-2">
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -130,48 +134,6 @@ function UpdateButton({ helper }: { helper: HelperStatus }) {
       </p>
       <FormError error={update.error} />
     </div>
-  );
-}
-
-function UpdateJob({ job }: { job: HelperJob }) {
-  const lines = job.log.trim().split("\n");
-  // The installer's own steps start with "==> ": the newest is what it's doing now.
-  const step = [...lines]
-    .reverse()
-    .find((l) => l.startsWith("==> "))
-    ?.slice(4);
-  return (
-    <section
-      aria-label="Update"
-      className="flex flex-col gap-2 rounded-lg border p-3"
-      // Polite, so each new step is read out without interrupting.
-      aria-live="polite"
-    >
-      {busy(job) ? (
-        <p className="flex items-center gap-2 font-medium">
-          <Loader2 aria-hidden className="size-5 animate-spin" />
-          {job.state === "queued" ? "Asking the helper…" : `Updating: ${step ?? "starting"}…`}
-        </p>
-      ) : job.state === "done" ? (
-        <p className="flex items-center gap-2 font-medium">
-          <CheckCircle2 aria-hidden className="size-5 text-lane-removed" />
-          Updated {job.finishedAt ? day(job.finishedAt) : ""}.
-        </p>
-      ) : (
-        <p className="flex items-center gap-2 font-medium text-destructive">
-          <XCircle aria-hidden className="size-5" />
-          The update didn't finish. Nothing was lost; the details below say what stopped it.
-        </p>
-      )}
-      {job.log.trim() ? (
-        <details open={job.state === "failed"}>
-          <summary className="cursor-pointer text-sm text-muted-foreground">Details</summary>
-          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 font-mono text-xs">
-            {lines.slice(-60).join("\n")}
-          </pre>
-        </details>
-      ) : null}
-    </section>
   );
 }
 

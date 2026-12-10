@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { type Actor, audit } from "./audit";
+import { type Actor, audit, requirePerson } from "./audit";
 import { dbFile, type Paths } from "./config";
 import { type Db, openDb } from "./db";
 import { PdError } from "./errors";
@@ -44,6 +44,19 @@ export async function openContext(paths: Paths, actor: Actor): Promise<Context> 
     );
   }
   return { db, vault, actor, paths };
+}
+
+/**
+ * The recovery code, again, for a person signed in to the dashboard (the
+ * caller checks their password first). Logged, like "pd init
+ * --show-recovery-code".
+ */
+export function showRecoveryCode(ctx: Context): { recoveryCode: string } {
+  requirePerson(ctx.actor, "see the recovery code");
+  const code = toRecoveryCode(readKey(ctx.paths));
+  setSetting(ctx.db, RECOVERY_SHOWN, new Date().toISOString());
+  audit(ctx.db, ctx.actor, "vault.recovery_code_shown", "vault", ctx.vault.id);
+  return { recoveryCode: code };
 }
 
 export interface InitResult {
