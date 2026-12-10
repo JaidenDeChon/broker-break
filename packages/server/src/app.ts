@@ -33,6 +33,7 @@ import {
   catalogNewSite,
   checkBreaches,
   checkForUpdate,
+  checkMail,
   checkOptOutEmail,
   clearCaptchaModel,
   clearPersonSetting,
@@ -57,6 +58,7 @@ import {
   getCaptchaModel,
   getDiscordSetup,
   getInbox,
+  getMailThread,
   getPerson,
   getRun,
   getSmsSetup,
@@ -76,6 +78,7 @@ import {
   listingDetail,
   listJurisdictions,
   listListings,
+  listMailThreads,
   listMessages,
   listPeople,
   listRuns,
@@ -83,6 +86,12 @@ import {
   listUserSettings,
   liveBrowsersDir,
   MAX_ID_IMAGE_BYTES,
+  MAX_REPLY,
+  type MailFetcher,
+  type MailSender,
+  mailboxes,
+  mailThreadKeys,
+  markThreadUnread,
   PdError,
   parseCredentialName,
   parseIdentifierKind,
@@ -98,6 +107,7 @@ import {
   removeMailbox,
   removePerson,
   replaceWithBackup,
+  replyToThread,
   requestCatalogDraft,
   requestHelperJob,
   requirePerson,
@@ -131,6 +141,7 @@ import {
   type UpdateInfo,
   USAGE_RANGES,
   type UsageRange,
+  unreadMail,
   useSavedAgent,
 } from "@broker-break/core";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
@@ -189,6 +200,8 @@ export interface AppOptions {
   restartAfterRestore?: () => void;
   /** Asks GitHub for the newest version; tests pass a stand-in. */
   checkForUpdate?: () => Promise<UpdateInfo>;
+  /** How the Email page reads and sends mail; tests and previews pass stand-ins. IMAP and SMTP when not given. */
+  mail?: { fetch?: MailFetcher; send?: MailSender };
   /** For an agent the person runs themselves: its MCP settings and instructions (pd agent mcp-config). */
   externalAgent?: {
     config: (composeFile?: string) => ExternalAgentConfig;
@@ -313,6 +326,8 @@ const HelperCheckInBody = z.object({
     .optional(),
 });
 const VaultBody = z.object({ passphrase: z.string().max(1024).nullable(), password: z.string().max(1024) });
+const ReplyBody = z.object({ text: z.string().max(MAX_REPLY) });
+const MailCheckBody = z.object({ person: z.string().max(64).optional() });
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
 /** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
@@ -643,6 +658,39 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.get("/messages", (c) =>
     c.json({ discord: Boolean(getDiscordSetup(ctx)), sms: Boolean(getSmsSetup(ctx)), messages: listMessages(ctx) }),
   );
+
+  /* Email ------------------------------------------------------------------ */
+
+  // Each inbox's state and the threads. Subjects and first lines come blanked; "Show details" (reveal=1) is logged.
+  api.get("/mail", (c) => {
+    const reveal = c.req.query("reveal") === "1";
+    const personId = c.req.query("person") || undefined;
+    const threads = listMailThreads(ctx, { personId, reveal });
+    if (reveal) audit(ctx.db, ctx.actor, "mail.reveal", "person", personId ?? null, { threads: threads.length });
+    return c.json({ mailboxes: mailboxes(ctx), threads });
+  });
+  // For links from cards and the menu's count: which person and site pairs have email. Nothing readable.
+  api.get("/mail/summary", (c) => c.json({ threads: mailThreadKeys(ctx), unread: unreadMail(ctx) }));
+  api.get("/mail/threads/:person/:broker", (c) => {
+    const reveal = c.req.query("reveal") === "1";
+    const t = getMailThread(ctx, c.req.param("person"), c.req.param("broker"), { reveal });
+    if (reveal) audit(ctx.db, ctx.actor, "mail.reveal", "person", t.personId, { broker: t.broker });
+    return c.json(t);
+  });
+  api.post("/mail/threads/:person/:broker/unread", (c) =>
+    c.json(markThreadUnread(ctx, c.req.param("person"), c.req.param("broker"))),
+  );
+  api.post("/mail/threads/:person/:broker/reply", async (c) => {
+    const { text } = await body(c, ReplyBody);
+    return c.json(
+      await replyToThread(ctx, c.req.param("person"), c.req.param("broker"), text, new Date(), opts.mail?.send),
+    );
+  });
+  // "Check now": reads the inbox (one person's, or all) without waiting for the scheduler.
+  api.post("/mail/check", async (c) => {
+    const { person } = await body(c, MailCheckBody, true);
+    return c.json(await checkMail(ctx, new Date(), opts.mail?.fetch, { personId: person }));
+  });
   // The CAPTCHA the agent couldn't pass. No personal data, but sandboxed like evidence.
   api.get("/tasks/:id/captcha-picture", (c) => sandboxed(c, taskCaptchaPicture(ctx, c.req.param("id"))));
   api.post("/tasks/:id/resend", (c) => c.json(resendTaskMessage(ctx, c.req.param("id"))));

@@ -4,6 +4,7 @@ import { type ListingDetail, type Task, useApi, useReveal } from "../lib/api";
 import { laneOf, STATUS_LABEL } from "../lib/lanes";
 import { useNames } from "../lib/people";
 import { dateTime, humanize, methodLabel, shortDate } from "../lib/utils";
+import { EmailThreadLink } from "./email-link";
 import { Loading } from "./page";
 import { TaskCard } from "./task-card";
 import { Badge } from "./ui/badge";
@@ -97,7 +98,10 @@ export function ListingDrawer() {
           ) : null}
 
           <section className="flex flex-col gap-2">
-            <h3 className="font-semibold">Opt-out requests</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold">Opt-out requests</h3>
+              <EmailThreadLink personId={d.personId} broker={d.broker} label="Emails with this site" />
+            </div>
             {d.requests.length === 0 ? (
               <p className="text-sm text-muted-foreground">None yet.</p>
             ) : (

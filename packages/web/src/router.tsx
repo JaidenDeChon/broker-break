@@ -4,6 +4,7 @@ import { isSetupStep, type SetupStep } from "./lib/setup";
 import { ActivityPage } from "./pages/activity";
 import { BoardPage } from "./pages/board";
 import { CatalogPage, type CatalogSearch } from "./pages/catalog";
+import { EmailPage, type EmailSearch } from "./pages/email";
 import { FreezePage } from "./pages/freeze";
 import { ListingsPage } from "./pages/listings";
 import { MessagesPage } from "./pages/messages";
@@ -37,6 +38,16 @@ export const routeTree = root.addChildren([
   page("/board", BoardPage),
   page("/listings", ListingsPage),
   page("/messages", MessagesPage),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/email",
+    component: EmailPage,
+    validateSearch: (s: Record<string, unknown>): EmailSearch & DrawerSearch => ({
+      ...drawerSearch(s),
+      thread: typeof s.thread === "string" && /^per_[a-z0-9]+:[a-z0-9-]+$/.test(s.thread) ? s.thread : undefined,
+      show: s.show === "unread" ? "unread" : undefined,
+    }),
+  }),
   page("/people", PeoplePage),
   page("/people/$personId", PersonPage),
   // The page's old name, for bookmarks.

@@ -6,6 +6,7 @@ import {
   FileText,
   Gauge,
   List,
+  Mail,
   MessageSquare,
   Settings,
   ShieldCheck,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { type Status, type Task, useApi } from "../lib/api";
+import { useMailThreads } from "../lib/mail";
 import { client } from "../lib/query";
 import { cn, dateTime } from "../lib/utils";
 import { Wordmark } from "./brand";
@@ -23,6 +25,7 @@ const NAV = [
   { to: "/", label: "Overview", icon: Gauge },
   { to: "/board", label: "Board", icon: Columns3 },
   { to: "/listings", label: "Listings", icon: List },
+  { to: "/email", label: "Email", icon: Mail },
   { to: "/messages", label: "Messages", icon: MessageSquare },
   { to: "/people", label: "People and Campaigns", icon: Users },
   { to: "/freeze", label: "Credit freeze", icon: ShieldCheck },
@@ -39,6 +42,7 @@ export function Shell() {
   const running = Boolean(status.data?.currentRun);
   useLiveRefresh(status.data?.lastChange);
   const waiting = tasks.data?.length ?? 0;
+  const mail = useMailThreads();
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <a
@@ -73,6 +77,12 @@ export function Shell() {
                     </span>
                     Live
                     <span className="sr-only">: a run is going</span>
+                  </span>
+                ) : null}
+                {to === "/email" && mail.unread > 0 ? (
+                  <span className="ml-auto rounded-full bg-primary-soft px-2 text-xs font-semibold text-primary tabular-nums">
+                    {mail.unread}
+                    <span className="sr-only"> unread</span>
                   </span>
                 ) : null}
                 {to === "/" && waiting > 0 ? (

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { api, type CredentialName, type Person, type SetupProgress, useChange, useReveal } from "../lib/api";
@@ -380,6 +381,10 @@ const MAIL_HOSTS = [
   ["Fastmail", "imap.fastmail.com", { host: "smtp.fastmail.com", port: 465, secure: true }],
 ] as const;
 
+/** "Gmail" for imap.gmail.com, or the server's own name for one that isn't common. */
+export const providerName = (imapHost: string) =>
+  MAIL_HOSTS.find(([, imap]) => imap === imapHost.toLowerCase())?.[0] ?? imapHost;
+
 type SendServer = { host: string; port: number; secure: boolean };
 type Inbox = {
   optOutEmail: string | null;
@@ -518,7 +523,12 @@ export function PersonInbox({ person }: { person: Person }) {
         </h3>
         <p className="text-sm text-muted-foreground">
           Some sites only remove a listing after a link they email is clicked. With the inbox connected, the app finds
-          those links itself; without it, you're asked to click them. Only emails from sites it asked are used.
+          those links itself; without it, you're asked to click them. Emails from broker sites are kept, encrypted, on
+          the{" "}
+          <Link to="/email" className="text-primary underline">
+            Email page
+          </Link>
+          ; the rest of the inbox is skipped and never kept.
         </p>
         <form
           className="flex flex-col gap-3 rounded-lg border p-3"

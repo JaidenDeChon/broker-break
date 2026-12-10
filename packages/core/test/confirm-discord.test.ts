@@ -139,7 +139,7 @@ describe("confirmation links", () => {
       email({ date: hours(-5) }), // before the request
       email(),
     ]);
-    expect(r).toEqual({ checked: 1, linksFound: 1, failed: [] });
+    expect(r).toEqual({ checked: 1, linksFound: 1, kept: 2, failed: [] });
     const job = nextJob(ctx, { kind: "confirm" }, hours(2)).job as ConfirmJob;
     expect(job.link).toBe("https://www.confirmco.com/optout/confirm?t=abc&x=1");
     expect(job.playbook).toBe("agents/skills/confirm-email.md");

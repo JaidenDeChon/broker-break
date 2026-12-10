@@ -1,3 +1,4 @@
+import { Mail } from "lucide-react";
 import { useState } from "react";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { Loading, Page } from "../components/page";
@@ -6,6 +7,7 @@ import { TaskCard } from "../components/task-card";
 import { Sheet } from "../components/ui/sheet";
 import { type Task, useApi, useListings } from "../lib/api";
 import { LANES } from "../lib/lanes";
+import { useMailThreads } from "../lib/mail";
 import { useNames } from "../lib/people";
 import { cn, daysSince, shortDate } from "../lib/utils";
 
@@ -14,6 +16,7 @@ export function BoardPage() {
   const listings = useListings(person);
   const open = useOpenListing();
   const { personName, broker } = useNames();
+  const mail = useMailThreads();
   // Sites that turned the agent away: no listing yet, only a person can look.
   const tasks = useApi<Task[]>(person ? `/tasks?links=1&person=${encodeURIComponent(person)}` : "/tasks?links=1");
   const searches = (tasks.data ?? []).filter((t) => t.kind === "search");
@@ -82,7 +85,12 @@ export function BoardPage() {
                           lane.accent,
                         )}
                       >
-                        <span className="truncate font-medium">{broker(l.broker)?.domain ?? l.broker}</span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate font-medium">{broker(l.broker)?.domain ?? l.broker}</span>
+                          {mail.has(l.personId, l.broker) ? (
+                            <Mail aria-label="Has emails" className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
+                          ) : null}
+                        </span>
                         <span className="text-muted-foreground">{personName(l.personId)}</span>
                         <span className="text-xs text-muted-foreground">
                           Found {shortDate(l.firstSeen)} · {daysSince(l.statusChangedAt)} days here

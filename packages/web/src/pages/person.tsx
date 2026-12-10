@@ -573,6 +573,7 @@ function PersonSettings({
         </Section>
       </div>
       <Section
+        id="inbox"
         title="Opt-out email and inbox"
         description="The address opt-out forms get, and the inbox their confirmation emails land in."
       >
@@ -627,9 +628,19 @@ function PersonSettings({
   );
 }
 
-function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function Section({
+  title,
+  description,
+  id,
+  children,
+}: {
+  title: string;
+  description?: string;
+  id?: string;
+  children: ReactNode;
+}) {
   return (
-    <Card>
+    <Card id={id} className="scroll-mt-6">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         {description ? <CardDescription>{description}</CardDescription> : null}

@@ -4,6 +4,7 @@ import { simpleParser } from "mailparser";
 import { audit } from "./audit";
 import type { Context } from "./context";
 import { broker, emailConfirmation, removalRequest, task } from "./db/schema";
+import { checkSince, keepReceived, recordMailCheck } from "./email-threads";
 import { PdError } from "./errors";
 import { newId } from "./ids";
 import {
@@ -17,13 +18,14 @@ import {
   RETRY_AFTER_HOURS,
 } from "./job-common";
 import { askToClickLink, fieldsFor, markSent } from "./optouts";
-import { getMailbox, getOptOutEmail, hasMailbox, type Mailbox } from "./people";
+import { getMailbox, getOptOutEmail, hasMailbox, type Mailbox, peopleWithMailbox } from "./people";
 
 /**
  * Email confirmations. Some brokers only act once a link they email is
  * clicked. `checkMail` reads each person's opt-out inbox (that inbox only),
- * keeps just the confirmation link, sealed, and a confirm job has an agent
- * open it in the browser. With no mailbox, or no email within a day or two,
+ * keeps the confirmation link, sealed, and a confirm job has an agent
+ * open it in the browser. Brokers' emails are also kept, sealed, for the
+ * Email page; the rest of the inbox never is. With no mailbox, or no email within a day or two,
  * the person gets a task to click it themselves.
  */
 
@@ -45,6 +47,9 @@ export interface InboxMessage {
   text?: string;
   /** Domains with a passing DKIM signature, from the receiving server's Authentication-Results. */
   dkimPass: string[];
+  /** The Message-IDs it answers, so a reply finds its thread on the Email page. */
+  inReplyTo?: string;
+  references?: string[];
 }
 
 /** Domains with dkim=pass in Authentication-Results headers, like ["mail.spokeo.com"]. */
@@ -95,6 +100,8 @@ export const imapFetcher: MailFetcher = async (mailbox, since) => {
             html: typeof mail.html === "string" ? mail.html : undefined,
             text: mail.text,
             dkimPass: dkimPassDomains(auth),
+            inReplyTo: mail.inReplyTo,
+            references: [mail.references ?? []].flat(),
           });
         }
       }
@@ -172,28 +179,44 @@ const hasOpenTask = (ctx: Context, requestId: string) =>
   );
 
 /**
- * Checks each person's opt-out inbox for confirmation emails and records the
- * links. Returns counts only. A mailbox that fails is reported by person id,
- * without the error text (it can hold the address).
+ * Checks each connected opt-out inbox: keeps the emails that belong on the
+ * Email page (see email-threads.ts) and records confirmation links for
+ * opt-outs waiting on one. Returns counts only. A mailbox that fails is
+ * reported by person id, without the error text (it can hold the address).
  */
-export async function checkMail(ctx: Context, now = new Date(), fetch: MailFetcher = imapFetcher) {
+export async function checkMail(
+  ctx: Context,
+  now = new Date(),
+  fetch: MailFetcher = imapFetcher,
+  opts: { personId?: string } = {},
+) {
   const waiting = waitingForLink(ctx);
   const byPerson = new Map<string, typeof waiting>();
   for (const w of waiting) byPerson.set(w.request.personId, [...(byPerson.get(w.request.personId) ?? []), w]);
-  const result = { checked: 0, linksFound: 0, failed: [] as string[] };
+  const result = { checked: 0, linksFound: 0, kept: 0, failed: [] as string[] };
 
-  for (const [personId, requests] of byPerson) {
+  for (const personId of peopleWithMailbox(ctx)) {
+    if (opts.personId && personId !== opts.personId) continue;
     const mailbox = getMailbox(ctx, personId);
     if (!mailbox) continue;
-    const since = new Date(Math.min(...requests.map((r) => Date.parse(r.request.submittedAt!))) - LOOKBACK_MS);
+    const requests = byPerson.get(personId) ?? [];
+    const since = new Date(
+      Math.min(
+        checkSince(ctx, personId, now).getTime(),
+        ...requests.map((r) => Date.parse(r.request.submittedAt!) - LOOKBACK_MS),
+      ),
+    );
     let messages: InboxMessage[];
     try {
       messages = await fetch(mailbox, since);
     } catch {
       result.failed.push(personId);
+      recordMailCheck(ctx, personId, now, false);
       continue;
     }
     result.checked++;
+    result.kept += keepReceived(ctx, personId, messages);
+    recordMailCheck(ctx, personId, now, true);
     // Oldest request first: with two listings on one broker, each email confirms one of them,
     // and an email that already gave a link (this run or an earlier one) is never used again.
     const used = new Set(

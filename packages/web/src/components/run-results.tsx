@@ -32,6 +32,7 @@ import {
 } from "../lib/run-results";
 import { jobSubtitle, jobTitle, STATUS } from "../lib/runs";
 import { cn } from "../lib/utils";
+import { EmailThreadLink } from "./email-link";
 import { StatusIcon } from "./live-run";
 import { TASK_KIND_LABEL, TaskCard } from "./task-card";
 import { Badge } from "./ui/badge";
@@ -231,12 +232,15 @@ function JobResult({ job, words, onShowLog }: { job: Job; words?: string; onShow
           {words}
         </blockquote>
       ) : null}
-      {job.id ? (
-        <Button variant="ghost" size="sm" className="mt-auto self-start" onClick={() => onShowLog(job.id!)}>
-          <ScrollText aria-hidden />
-          See what it did
-        </Button>
-      ) : null}
+      <div className="mt-auto flex flex-wrap gap-1 empty:hidden">
+        {job.id ? (
+          <Button variant="ghost" size="sm" onClick={() => onShowLog(job.id!)}>
+            <ScrollText aria-hidden />
+            See what it did
+          </Button>
+        ) : null}
+        <EmailThreadLink personId={job.personId} broker={job.site} />
+      </div>
     </Card>
   );
 }

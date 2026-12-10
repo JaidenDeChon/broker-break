@@ -427,7 +427,7 @@ export const CONFIRM_RESULTS = ["confirmed", "blocked", "expired", "error", "sup
 
 /**
  * A confirmation link found in the opt-out inbox, and the job that opens it.
- * Only the link is kept (sealed); the email itself is never stored.
+ * Only the link is kept here (sealed); a broker's email itself is kept, sealed, in mail_message.
  */
 export const emailConfirmation = sqliteTable(
   "email_confirmation",
@@ -463,3 +463,47 @@ export const message = sqliteTable("message", {
   /** Set when the task's message is sent again (resend, or a new channel); the row stays as history. */
   supersededAt: text("superseded_at"),
 });
+
+export const MAIL_DIRECTIONS = ["sent", "received"] as const;
+
+/**
+ * Email between a person's opt-out inbox and a broker, for the Email page:
+ * the opt-out emails the app sent, replies typed in the dashboard, and mail
+ * the inbox received from a broker (or in reply to one of those). Other mail
+ * in the inbox is never kept. Everything readable is sealed; a thread is a
+ * person and a broker.
+ */
+export const mailMessage = sqliteTable(
+  "mail_message",
+  {
+    id: id(),
+    personId: text("person_id")
+      .notNull()
+      .references(() => person.id, { onDelete: "cascade" }),
+    brokerSlug: text("broker_slug")
+      .notNull()
+      .references(() => broker.slug),
+    /** The opt-out this email is about, when it's known. */
+    requestId: text("request_id").references(() => removalRequest.id, { onDelete: "set null" }),
+    direction: text("direction", { enum: MAIL_DIRECTIONS }).notNull(),
+    /** Sent, or when the mail server received it. */
+    at: text("at").notNull(),
+    /** Keyed hash of the Message-ID, so an email read twice is kept once, and replies find their thread. */
+    messageHash: text("message_hash").notNull(),
+    /** The Message-ID itself, for a reply's In-Reply-To. */
+    messageIdSealed: text("message_id_sealed").notNull(),
+    fromSealed: text("from_sealed").notNull(),
+    toSealed: text("to_sealed").notNull(),
+    subjectSealed: text("subject_sealed").notNull(),
+    /** The plain text only: a broker's HTML is never shown. */
+    bodySealed: text("body_sealed").notNull(),
+    /** Received only: a DKIM signature from the broker's own domain passed. */
+    signed: integer("signed", { mode: "boolean" }).notNull().default(false),
+    /** Received mail starts unread; what the app sends starts read. */
+    readAt: text("read_at"),
+  },
+  (t) => [
+    uniqueIndex("mail_person_hash_idx").on(t.personId, t.messageHash),
+    index("mail_thread_idx").on(t.personId, t.brokerSlug, t.at),
+  ],
+);
