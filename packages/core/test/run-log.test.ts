@@ -232,7 +232,8 @@ describe("run log", () => {
     }
     finishAgentRun(ctx, run, { usage: emptyUsage(), outcome: "ok" });
     const r = getRun(ctx, run);
-    expect(r.status).toBe("failed");
+    // Some errors among other results: mixed, not failed.
+    expect(r.status).toBe("mixed");
     const by = new Map(r.jobs.map((j) => [j.id, j.outcome!]));
     expect(by.get("scn_found")).toMatchObject({
       listings: { new: 2, toReview: 1, seenAgain: 1 },
@@ -251,6 +252,17 @@ describe("run log", () => {
     expect(by.get("web_watch")!.newBrokers).toBe(2);
     // An error that handed the job to a person (a link that failed too often) isn't retried.
     expect(by.get("eml_given_up")).toMatchObject({ tasks: 1, retryAt: null });
+  });
+
+  test("a run fails only when the agent stopped with an error or every job hit one", () => {
+    const run = startAgentRun(ctx, { actor: "claude-code", provider: "claude" });
+    for (const id of ["scn_e1", "scn_e2"]) {
+      audit(ctx.db, "claude-code", "job.issue", "scan", id, { personId: null, broker: "spokeo", purpose: "sweep" });
+      addRunJob(ctx, run, id);
+      audit(ctx.db, "claude-code", "job.report", "scan", id, { broker: "spokeo", result: "error" });
+    }
+    finishAgentRun(ctx, run, { usage: emptyUsage(), outcome: "ok" });
+    expect(getRun(ctx, run).status).toBe("failed");
   });
 
   test("a run left running by a restart shows as cut off", () => {

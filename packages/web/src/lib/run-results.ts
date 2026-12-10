@@ -127,6 +127,9 @@ export function tally(run: RunDetail) {
 /** A run whose results can be shown: one with no jobs, or with a job tracked from start to report. */
 export const hasResults = (run: RunDetail) => run.jobs.length === 0 || run.jobs.some((j) => j.status !== "untracked");
 
+const retries = (n: number, at: string) =>
+  `${n === 1 ? "It retries" : "They retry"} on ${n === 1 ? "its" : "their"} own ${when(at)}.`;
+
 /** The run's verdict: a headline of a few words and, where it helps, why. */
 export function verdict(run: RunDetail, now = Date.now()): { title: string; why: string | null } {
   const n = tally(run);
@@ -140,23 +143,32 @@ export function verdict(run: RunDetail, now = Date.now()): { title: string; why:
     const labels = [...new Set(js.map((j) => j.kindLabel))];
     return labels.length === 1 ? plural(js.length, labels[0]!) : plural(js.length, "job");
   };
+  // Each a sentence, or nothing when it doesn't apply.
+  const needLook = n.attention ? ` ${kinds("attention")} need${n.attention === 1 ? "s" : ""} a look.` : "";
+  const unfinished = n.unfinished ? ` ${plural(n.unfinished, "job")} didn't finish and go in the next run.` : "";
+  const outOfTime = run.outcome === "timeout" ? "Ran out of time. " : "";
   switch (run.status) {
     case "failed":
-      if (!n.failed)
+      if (run.outcome === "error" || !n.failed)
         return {
           title: "The agent stopped with an error",
           why: "It couldn't keep going. The next run picks up what's left.",
         };
       return {
-        title: `${kinds("failed")} hit an error`,
-        why: `Any error marks the whole run Failed.${retry ? ` It retries on its own ${when(retry)}.` : ""}`,
+        title: `Every job hit an error`,
+        why: `Nothing went through this run.${retry ? ` ${retries(n.failed, retry)}` : ""}`,
+      };
+    case "mixed":
+      return {
+        title: `${n.passed} of ${plural(n.passed + n.attention + n.failed + n.unfinished, "job")} went through`,
+        why: `${outOfTime}${kinds("failed")} hit an error.${retry ? ` ${retries(n.failed, retry)}` : ""}${needLook}${unfinished}`,
       };
     case "attention":
       if (run.outcome === "timeout") return { title: "Ran out of time", why: "What's left goes in the next run." };
       if (n.attention)
         return {
           title: `${kinds("attention")} need${n.attention === 1 ? "s" : ""} a look`,
-          why: `A site stopped the agent or asked for a person.${n.unfinished ? ` ${plural(n.unfinished, "job")} didn't finish and go in the next run.` : ""}`,
+          why: `A site stopped the agent or asked for a person.${unfinished}`,
         };
       return { title: `${kinds("unfinished")} didn't finish`, why: "They go in the next run." };
     case "stopped":

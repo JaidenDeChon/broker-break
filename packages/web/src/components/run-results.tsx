@@ -79,6 +79,7 @@ const BAR = {
 const RING: Partial<Record<RunDetail["status"], string>> = {
   passed: "bg-lane-removed/10 ring-lane-removed/30",
   attention: "bg-lane-needs/10 ring-lane-needs/30",
+  mixed: "bg-lane-needs/10 ring-lane-needs/30",
   failed: "bg-lane-failed/10 ring-lane-failed/30",
 };
 
