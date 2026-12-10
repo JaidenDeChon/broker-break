@@ -15,7 +15,6 @@ import {
   type AgentConfig,
   agentKey,
   agentProvider,
-  browserProfileDir,
   type Context,
   checkAgentConfig,
   checkMail,
@@ -214,7 +213,7 @@ function agentServers(opts: {
     },
     playwright: playwrightMcpServer({
       outputDir: opts.outputDir,
-      profileDir: browserProfileDir(resolvePaths().dataDir),
+      dataDir: resolvePaths().dataDir,
       liveDir: liveBrowsersDir(resolvePaths().dataDir),
       run: opts.run,
     }),

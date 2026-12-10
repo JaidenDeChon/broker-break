@@ -37,6 +37,8 @@ jobs:
         run: |
           docker run --rm broker-break:local bun packages/browser/src/smoke.ts
           docker run --rm broker-break:local bun packages/browser/src/mcp-smoke.ts
+      - name: Camoufox through the MCP server (downloads it, as Settings does)
+        run: docker run --rm broker-break:local bun packages/browser/src/mcp-smoke.ts --camoufox
       - name: Install with install.sh (as a user whose uid isn't the container's)
         run: ./install.sh --yes --no-open
       - name: Smoke test (person, restart, jobs, dashboard)

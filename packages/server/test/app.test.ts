@@ -97,6 +97,19 @@ describe("dashboard API", () => {
     expect((await other.call("GET", "/api/overview")).status).toBe(200);
   });
 
+  test("the agent's browser: Chromium until Camoufox is downloaded", async () => {
+    const c = client();
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const info = await c.json("GET", "/api/browser");
+    expect(info).toMatchObject({ engine: "chromium", using: "chromium", camoufox: { installed: false, job: null } });
+    const refused = await c.call("PUT", "/api/browser", { engine: "camoufox" });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: { field: string } }).error.field).toBe("engine");
+    expect((await c.call("PUT", "/api/browser", { engine: "netscape" })).status).toBe(400);
+    expect(await c.json("PUT", "/api/browser", { engine: "chromium" })).toEqual({ engine: "chromium" });
+    expect(await c.json("DELETE", "/api/browser/camoufox")).toEqual({ removed: true });
+  });
+
   test("breach watch Check now says where to add a key when there isn't one", async () => {
     const c = client();
     await c.call("POST", "/api/setup", { password: "correct horse battery" });

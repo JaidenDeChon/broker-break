@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  type BrowserEngine,
   browserProfileDir,
   liveBrowsersDir,
   lockProfile,
@@ -10,17 +11,29 @@ import {
 } from "@broker-break/core/browser-profile";
 import { PdError } from "@broker-break/core/errors";
 import { type BrowserContext, chromium } from "patchright-core";
-import { freePort, registerLive, startVirtualScreen } from "./live";
-import { browserLaunch } from "./mcp";
+import { firefox } from "playwright-core-camoufox";
+import { prepareBrowser } from "./engine";
+import { LIVE_BRIDGE, registerLive } from "./live";
+
+const bridge = require(LIVE_BRIDGE) as {
+  attach: (page: unknown, opts: { file: string; token: string }) => void;
+};
 
 /**
- * The agent's browser, opened for a person from the dashboard: same Chromium,
+ * The agent's browser, opened for a person from the dashboard: same browser,
  * same saved profile, shown in the live pane. A person passes a site's bot
  * check here once, and the cookie it leaves lets the agent in on later runs.
  * Only one at a time, and not while a run has the profile.
  */
-export async function openPersonBrowser(opts: { dataDir: string; url: string; site: string; task: string }) {
-  const profile = browserProfileDir(opts.dataDir);
+export async function openPersonBrowser(opts: {
+  dataDir: string;
+  engine: BrowserEngine;
+  url: string;
+  site: string;
+  task: string;
+}) {
+  const { engine } = opts;
+  const profile = browserProfileDir(opts.dataDir, engine);
   const release = lockProfile(profile);
   if (!release) {
     throw new PdError(
@@ -52,31 +65,38 @@ export async function openPersonBrowser(opts: { dataDir: string; url: string; si
   try {
     const scratch = mkdtempSync(join(tmpdir(), "pd-person-browser-"));
     undo.push(() => rmSync(scratch, { recursive: true, force: true }));
-    prepareProfile(profile);
-    undo.push(() => pruneProfile(profile));
-    const launch = browserLaunch({
-      platform: process.platform,
-      display: Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY),
-      xvfb: Bun.which("Xvfb"),
-      cacheDir: join(scratch, "cache"),
+    prepareProfile(profile, engine);
+    undo.push(() => pruneProfile(profile, engine));
+    const { screen, launchOptions } = await prepareBrowser({
+      engine,
+      dataDir: opts.dataDir,
+      profile,
+      scratch,
       executablePath: process.env.PLAYWRIGHT_CHROMIUM,
     });
-    const screen = launch.virtualScreen ? await startVirtualScreen() : null;
     if (screen) undo.push(() => screen.stop());
-    const port = await freePort();
-    const context: BrowserContext = await chromium.launchPersistentContext(profile, {
-      ...launch.launchOptions,
-      args: [...launch.launchOptions.args, `--remote-debugging-port=${port}`],
-      viewport: null,
-      env: { ...process.env, ...(screen ? { DISPLAY: screen.display } : {}) },
-    });
+    // Both Playwright builds take the same calls; only the browser differs.
+    const context: BrowserContext =
+      engine === "camoufox"
+        ? ((await firefox.launchPersistentContext(profile, {
+            ...launchOptions,
+            viewport: null,
+          })) as unknown as BrowserContext)
+        : await chromium.launchPersistentContext(profile, { ...launchOptions, viewport: null });
     undo.push(() => context.close());
     const page = context.pages()[0] ?? (await context.newPage());
     await page.waitForFunction("window.outerWidth > 0", null, { timeout: 5000 }).catch(() => {});
     const id = `person-${Date.now().toString(36)}`;
-    undo.push(
-      registerLive(liveBrowsersDir(opts.dataDir), { id, port, kind: "person", site: opts.site, task: opts.task }),
-    );
+    const live = registerLive(liveBrowsersDir(opts.dataDir), {
+      id,
+      kind: "person",
+      site: opts.site,
+      task: opts.task,
+      engine,
+    });
+    undo.push(live.unregister);
+    for (const p of context.pages()) bridge.attach(p, live);
+    context.on("page", (p) => bridge.attach(p, live));
     page.goto(opts.url).catch(() => {});
     return { id, close };
   } catch (e) {

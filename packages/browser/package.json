@@ -11,7 +11,13 @@
     "@broker-break/core": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@playwright/mcp": "0.0.86",
+    "adm-zip": "^0.6.0",
+    "camoufox-js": "0.14.0",
     "patchright-core": "1.65.2",
-    "playwright": "1.65.2"
+    "playwright": "1.65.2",
+    "playwright-core-camoufox": "npm:playwright-core@1.62.0-alpha-1783623505000"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "^0.5.8"
   }
 }

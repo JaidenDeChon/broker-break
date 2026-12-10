@@ -34,7 +34,9 @@ So a lot of the blocking is likely self-inflicted by the cheapest browser setup,
 
 Side-by-side on Jaiden's Mac (residential connection, VPN off; 23 people-search sites, homepage plus a "John Smith, Phoenix AZ" search, plus PeopleFinders' opt-out: 44 visits per browser, headed, fresh profile). Real page / challenge / blocked: plain Playwright Chromium 25/10/9, Patchright 41/1/2, Camoufox 38/2/4. Camoufox headless in Docker matched headed on the hardest sites. Only Patchright passed FastPeopleSearch; Nuwber blocked everyone. A blocked IP (a VPN) blocks every browser, a person's included, which `connection-block.ts` now detects. Full write-up: the community survey doc linked from the project.
 
-So the agent's browser now runs on Patchright (`packages/browser/src/mcp-cli.cjs`), still headed under Xvfb, since Patchright's own benchmarks drop sharply headless. Camoufox is the next option to offer; Chrome on the person's computer is the fallback.
+So the agent's browser now runs on Patchright (`packages/browser/src/mcp-cli.cjs`), still headed under Xvfb, since Patchright's own benchmarks drop sharply headless. Chrome on the person's computer is the fallback.
+
+Camoufox is the second choice, under **Settings > The agent's browser** (`packages/browser/src/camoufox.ts`). It's about 650 MB, so a person downloads it from that card, into the data folder, rather than every image carrying it. It runs on its own Playwright (`playwright-core-camoufox`, 1.62), since Camoufox's automation protocol is pinned below the 1.65 Patchright uses; the MCP tools are the same. Its fingerprint is made once per profile and saved with it, so a site sees the same computer on every run. Switching browsers sends the sites that blocked the agent back to be searched on the next run. Google Chrome isn't offered in the container: it has no Linux build for Apple Silicon. The live view now works through a small bridge beside the browser (`live-bridge.cjs`, Playwright's screencast) instead of a DevTools port, so it works for both browsers and follows the newest tab.
 
 ## Ranked options
 

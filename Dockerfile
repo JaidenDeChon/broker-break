@@ -68,8 +68,10 @@ ARG CLAUDE_CODE_VERSION=2.1.337
 # HeadlessChrome) and its system libraries, from the Playwright version pinned
 # in packages/browser, plus a virtual screen to run it headed and common fonts,
 # so sites see an ordinary browser. The symlink gives the Playwright MCP server
-# a fixed path.
+# a fixed path. Firefox's system libraries too, for Camoufox, which a person
+# downloads into the data folder from Settings.
 RUN bunx playwright install --with-deps --no-shell chromium \
+ && bunx playwright install-deps firefox \
  && apt-get install -y --no-install-recommends curl ca-certificates xvfb fonts-dejavu-core fonts-noto-core \
  && rm -rf /var/lib/apt/lists/* \
  && ln -s "$(find /ms-playwright -path '*chrome-linux*' -name chrome -type f | head -n 1)" /usr/local/bin/chromium \

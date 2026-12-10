@@ -1,0 +1,57 @@
+import { join } from "node:path";
+import { type BrowserEngine, readBrowserEngine } from "@broker-break/core/browser-profile";
+import { CAMOUFOX_SCREEN, camoufoxExecutable, camoufoxLaunch } from "./camoufox";
+import { startVirtualScreen } from "./live";
+import { browserLaunch } from "./mcp";
+
+/** The browser runs use: the household's choice, when it's there to use (Camoufox is downloaded first). */
+export function agentEngine(dataDir: string): BrowserEngine {
+  return readBrowserEngine(dataDir) === "camoufox" && camoufoxExecutable(dataDir) ? "camoufox" : "chromium";
+}
+
+/**
+ * What a browser needs to start, for a run (serve.ts) or a person (person.ts):
+ * the virtual screen where Linux has none, its environment (without the live
+ * view's secrets), and Playwright's launch options for that browser.
+ * Undo with `screen?.stop()`; it's stopped here if the options can't be made.
+ */
+export async function prepareBrowser(opts: {
+  engine: BrowserEngine;
+  dataDir: string;
+  /** The profile folder; Camoufox keeps its fingerprint there. */
+  profile: string;
+  /** A throwaway folder for the page cache. */
+  scratch: string;
+  executablePath?: string;
+}) {
+  const cacheDir = join(opts.scratch, "cache");
+  const launch = browserLaunch({
+    platform: process.platform,
+    display: Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY),
+    xvfb: Bun.which("Xvfb"),
+    cacheDir,
+    executablePath: opts.executablePath,
+  });
+  const screen = launch.virtualScreen
+    ? await startVirtualScreen(opts.engine === "camoufox" ? CAMOUFOX_SCREEN : undefined)
+    : null;
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith("PD_LIVE_")) env[k] = v;
+  if (screen) env.DISPLAY = screen.display;
+  try {
+    const launchOptions =
+      opts.engine === "camoufox"
+        ? await camoufoxLaunch({
+            dataDir: opts.dataDir,
+            profile: opts.profile,
+            headless: launch.launchOptions.headless,
+            cacheDir,
+            env,
+          })
+        : { ...launch.launchOptions, env };
+    return { screen, env, launchOptions };
+  } catch (e) {
+    screen?.stop();
+    throw e;
+  }
+}
