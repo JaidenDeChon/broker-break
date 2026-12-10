@@ -61,6 +61,8 @@ interface HelperSeen {
   at: string;
   os: HelperOs;
   version: string;
+  /** The Broker Break folder on the computer, for settings that name it. */
+  dir?: string;
 }
 
 const JOB = "helper.job";
@@ -88,10 +90,12 @@ export function isHelperToken(given: string | undefined, hash = helperTokenHash(
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** Passphrase mode: after a restart nothing opens until someone types the passphrase. */
-function passphraseMode(ctx: Context) {
+/** Passphrase mode: after a restart nothing opens until someone types the passphrase (on the dashboard). */
+export function hasPassphrase(ctx: Context) {
   return existsSync(ctx.paths.keyFile) && isLockedKeyText(readFileSync(ctx.paths.keyFile, "utf8"));
 }
+
+const withoutPlan = ({ plan: _, ...job }: HelperJob): HelperJob => job;
 
 /** A job that stopped being heard from ends as failed, so a new one can be asked for. */
 function current(ctx: Context, now: Date): HelperJob | null {
@@ -103,7 +107,7 @@ function current(ctx: Context, now: Date): HelperJob | null {
     (job.state === "running" && quiet > QUIET_MS);
   if (!tooLong) return job;
   const ended: HelperJob = {
-    ...job,
+    ...withoutPlan(job),
     state: "failed",
     finishedAt: now.toISOString(),
     log:
@@ -123,6 +127,8 @@ export interface HelperStatus {
   seenAt: string | null;
   os: HelperOs | null;
   version: string | null;
+  /** The Broker Break folder on the computer, when the helper said. */
+  dir: string | null;
   /** An older helper that only knows how to update; updating once brings the newer one. */
   outdated: boolean;
   /** The newest job, finished or not. */
@@ -139,9 +145,37 @@ export function helperStatus(ctx: Context, now = new Date()): HelperStatus {
     seenAt: seen?.at ?? null,
     os: seen?.os ?? null,
     version: seen?.version ?? null,
+    dir: seen?.dir ?? null,
     outdated: Boolean(seen) && !knows(seen?.version ?? null, "apply"),
-    job,
+    // The plan can hold a key file (Settings > Passphrase): only the helper reads it, through helperPlan.
+    job: job ? withoutPlan(job) : null,
   };
+}
+
+/**
+ * A new key file restarts the app, and if it was locked the helper's "done"
+ * may have come while nobody had unlocked it yet. On start, a running key
+ * job whose file is now in place has done its work.
+ */
+export function settleKeyJob(ctx: Context, now = new Date()) {
+  const job = current(ctx, now);
+  if (job?.state !== "running" || !job.plan?.startsWith("key ") || !existsSync(ctx.paths.keyFile)) return;
+  if (readFileSync(ctx.paths.keyFile, "utf8").trim() !== job.plan.slice(4).trim()) return;
+  helperProgress(
+    ctx,
+    job.id,
+    { state: "done", log: `${job.log}\nBroker Break restarted with the new key file.`.trim() },
+    now,
+  );
+}
+
+/** The running job's plan, for the helper. */
+export function helperPlan(ctx: Context, id: string, now = new Date()): string {
+  const job = current(ctx, now);
+  if (!job || job.id !== id || job.state !== "running" || !job.plan) {
+    throw new PdError("not_found", "No plan for that job.");
+  }
+  return job.plan;
 }
 
 /** A person asks the helper to do something. One job at a time. */
@@ -192,12 +226,6 @@ function queueJob(ctx: Context, action: HelperAction, now: Date, extra: { plan?:
       "The helper on this computer is from an older version. Update Broker Break once under Settings > Updates; the new helper can do this.",
     );
   }
-  if (action === "update" && passphraseMode(ctx)) {
-    throw new PdError(
-      "vault_passphrase",
-      "This install has a vault passphrase, and an update restarts the app, which then waits for it. Update from the installer on that computer, which asks for the passphrase.",
-    );
-  }
   const job: HelperJob = {
     id: crypto.randomUUID(),
     action,
@@ -209,7 +237,8 @@ function queueJob(ctx: Context, action: HelperAction, now: Date, extra: { plan?:
   };
   setSetting(ctx.db, JOB, job);
   audit(ctx.db, ctx.actor, "helper.requested", "helper", job.id, { action });
-  return job;
+  // The plan can hold a key file: it goes to the helper only, never back to the browser.
+  return withoutPlan(job);
 }
 
 /**
@@ -219,14 +248,14 @@ function queueJob(ctx: Context, action: HelperAction, now: Date, extra: { plan?:
  */
 export function helperCheckIn(
   ctx: Context,
-  seen: { os: HelperOs; version: string },
+  seen: { os: HelperOs; version: string; dir?: string },
   now = new Date(),
 ): { job: Pick<HelperJob, "id" | "action"> | null } {
   setSetting(ctx.db, SEEN, { at: now.toISOString(), ...seen } satisfies HelperSeen);
   const job = current(ctx, now);
   if (job?.state === "running") {
     const log = `${job.log}\nThe helper restarted before it finished (the computer may have restarted or slept).`;
-    setSetting(ctx.db, JOB, { ...job, state: "failed", finishedAt: now.toISOString(), log: log.trim() });
+    setSetting(ctx.db, JOB, { ...withoutPlan(job), state: "failed", finishedAt: now.toISOString(), log: log.trim() });
     return { job: null };
   }
   if (job?.state !== "queued") return { job: null };
@@ -246,7 +275,8 @@ export function helperProgress(
   if (!job || job.id !== id) throw new PdError("not_found", "No such helper job.");
   if (job.state === "done" || job.state === "failed") return job;
   const next: HelperJob = {
-    ...job,
+    // A finished job's plan isn't needed again, so a key in it isn't kept.
+    ...(update.state === "running" ? job : withoutPlan(job)),
     state: update.state,
     log: update.log.slice(-MAX_LOG),
     heardAt: now.toISOString(),

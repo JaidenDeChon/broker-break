@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { writeBackup } from "../src/backup";
 import { initialize, openContext } from "../src/context";
+import { helperCheckIn, helperPlan, helperStatus, settleKeyJob } from "../src/helper";
+import { setVaultPassphrase } from "../src/host-settings";
 import { addPerson } from "../src/people";
 import {
   forgetUnlocked,
@@ -11,8 +13,10 @@ import {
   lockKey,
   readKey,
   sodiumReady,
+  toRecoveryCode,
   unlockKey,
   unlockVault,
+  unlockWithRecoveryCode,
 } from "../src/vault";
 import { tempPaths } from "./helpers";
 
@@ -103,4 +107,48 @@ describe("the unlocked copy", () => {
     expect(readFileSync(target, "utf8")).toBe(""); // the link was replaced, not written through
     expect((await openContext(paths, "test")).vault.id).toBeString();
   });
+});
+
+describe("passphrase from the dashboard", () => {
+  test("a forgotten passphrase: the recovery code unlocks instead", async () => {
+    const key = await lockedInstall();
+    expect(() => unlockWithRecoveryCode(paths, toRecoveryCode(generateKey()))).toThrow("different install");
+    unlockWithRecoveryCode(paths, toRecoveryCode(key).toLowerCase());
+    expect(readKey(paths)).toEqual(key);
+  });
+
+  test("the helper gets the new key file: locked with the passphrase, or plain again", async () => {
+    paths = tempPaths();
+    await initialize(paths, { actor: "test" });
+    const ctx = await openContext(paths, "dashboard");
+    const key = readKey(paths);
+    const t0 = new Date("2026-12-10T10:00:00Z");
+    helperCheckIn(ctx, { os: "mac", version: "2" }, t0);
+    expect(() => setVaultPassphrase(ctx, PASS, t0)).toThrow("older version");
+    helperCheckIn(ctx, { os: "mac", version: "3" }, t0);
+    expect(() => setVaultPassphrase(ctx, null, t0)).toThrow("no passphrase");
+    expect(() => setVaultPassphrase(ctx, "short", t0)).toThrow("at least 12");
+    const job = setVaultPassphrase(ctx, PASS, t0);
+    helperCheckIn(ctx, { os: "mac", version: "3" }, t0);
+    const line = helperPlan(ctx, job.id, t0).trim();
+    expect(line.startsWith("key pd-locked-key.v1:")).toBe(true);
+    expect(unlockKey(line.slice(4), PASS)).toEqual(key);
+    const agent = await openContext(paths, "claude-code");
+    expect(() => setVaultPassphrase(agent, null, t0)).toThrow("Only a person");
+  });
+});
+
+test("a key job whose file is in place is done once the app opens again", async () => {
+  paths = tempPaths();
+  await initialize(paths, { actor: "test" });
+  const ctx = await openContext(paths, "dashboard");
+  const t0 = new Date();
+  helperCheckIn(ctx, { os: "mac", version: "3" }, t0);
+  const job = setVaultPassphrase(ctx, PASS, t0);
+  helperCheckIn(ctx, { os: "mac", version: "3" }, t0);
+  settleKeyJob(ctx, t0);
+  expect(helperStatus(ctx, t0).job?.state).toBe("running");
+  writeFileSync(paths.keyFile, `${helperPlan(ctx, job.id, t0).slice(4)}`);
+  settleKeyJob(ctx, t0);
+  expect(helperStatus(ctx, t0).job).toMatchObject({ id: job.id, state: "done" });
 });

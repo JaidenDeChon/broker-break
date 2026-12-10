@@ -6,7 +6,7 @@ import "./index.css";
 import { Loading } from "./components/page";
 import { type Session, useApi } from "./lib/api";
 import { client } from "./lib/query";
-import { FirstRun, SignIn } from "./pages/sign-in";
+import { FirstRun, SignIn, Unlock } from "./pages/sign-in";
 import { router } from "./router";
 
 function Gate() {
@@ -18,6 +18,7 @@ function Gate() {
       </main>
     );
   }
+  if (session.data.locked) return <Unlock />;
   if (session.data.needsPassword) return <FirstRun />;
   if (!session.data.signedIn) return <SignIn hasPasskeys={session.data.hasPasskeys} />;
   return <RouterProvider router={router} />;

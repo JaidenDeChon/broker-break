@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   agentEngine,
   type CamoufoxProgress,
@@ -24,6 +22,7 @@ import {
   audit,
   auditRunReveal,
   BROWSER_ENGINES,
+  breachCheckRunning,
   breachStatus,
   browserProfileDir,
   CATALOG_CHOICES,
@@ -32,6 +31,7 @@ import {
   catalogEntry,
   catalogList,
   catalogNewSite,
+  checkBreaches,
   checkForUpdate,
   checkOptOutEmail,
   clearCaptchaModel,
@@ -62,14 +62,15 @@ import {
   getSmsSetup,
   HELPER_OS,
   type HelperOs,
+  hasPassphrase,
   helperCheckIn,
+  helperPlan,
   helperProgress,
   helperSetupDownload,
   helperStatus,
   helperTokenHash,
   householdOverview,
   installedVersion,
-  isHelperToken,
   listBreaches,
   listBrokers,
   listingDetail,
@@ -117,6 +118,7 @@ import {
   setSmsSetup,
   setUserSetting,
   setupProgress,
+  setVaultPassphrase,
   showRecoveryCode,
   smsNumbers,
   status,
@@ -134,12 +136,20 @@ import {
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { Hono, type Context as HonoContext } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { serveStatic } from "hono/bun";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { changePassword, hasPassword, SESSION_COOKIE, SESSION_HOURS, Sessions, setFirstPassword } from "./auth";
-import { errorReply, securityHeaders } from "./http";
+import {
+  dashboardHosts,
+  errorReply,
+  HelperProgressState,
+  helperGuard,
+  hostGuard,
+  sameSiteRefusal,
+  securityHeaders,
+  serveWeb,
+} from "./http";
 import {
   hasPasskeyAt,
   listPasskeys,
@@ -179,6 +189,18 @@ export interface AppOptions {
   restartAfterRestore?: () => void;
   /** Asks GitHub for the newest version; tests pass a stand-in. */
   checkForUpdate?: () => Promise<UpdateInfo>;
+  /** For an agent the person runs themselves: its MCP settings and instructions (pd agent mcp-config). */
+  externalAgent?: {
+    config: (composeFile?: string) => ExternalAgentConfig;
+    instructions: () => string;
+  };
+}
+
+export interface ExternalAgentConfig {
+  mcpServers: Record<string, { command: string; args: string[] }>;
+  allowTools: Record<string, readonly string[]>;
+  codex: string[];
+  prompt: string;
 }
 
 /** API paths open without a session. */
@@ -268,8 +290,17 @@ const HostSettingsBody = z
     phonePort: z.number().int(),
   })
   .partial();
-const HelperCheckInBody = z.object({ os: z.enum(HELPER_OS), version: z.string().max(20) });
-const HelperProgressState = z.enum(["running", "done", "failed"]);
+const HelperCheckInBody = z.object({
+  os: z.enum(HELPER_OS),
+  version: z.string().max(20),
+  // Shown in settings the person copies; no control characters.
+  dir: z
+    .string()
+    .max(1024)
+    .refine((d) => d.length > 0 && [...d].every((ch) => ch.charCodeAt(0) >= 32))
+    .optional(),
+});
+const VaultBody = z.object({ passphrase: z.string().max(1024).nullable(), password: z.string().max(1024) });
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
 /** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
@@ -283,33 +314,18 @@ async function body<T>(c: HonoContext, schema: z.ZodType<T>, optional = false): 
 export function createApp(ctx: Context, opts: AppOptions = {}) {
   const sessions = new Sessions(ctx);
   const passkeys = new Passkeys(ctx);
-  const hosts = new Set(["localhost", "127.0.0.1", "[::1]", ...(opts.allowedHosts ?? []).map((h) => h.toLowerCase())]);
+  const hosts = dashboardHosts(opts.allowedHosts);
   const app = new Hono();
 
   app.onError(errorReply);
 
-  app.use("*", async (c, next) => {
-    const host = (c.req.header("host") ?? "").replace(/:\d+$/, "").toLowerCase();
-    if (!hosts.has(host)) return c.text("Unknown host", 421);
-    await next();
-  });
+  app.use("*", hostGuard(hosts));
   app.use("*", securityHeaders);
 
   const api = new Hono();
   api.use("*", async (c, next) => {
-    // Only the dashboard's own pages may call the API: not another site, not even for a GET.
-    const site = c.req.header("sec-fetch-site");
-    const origin = c.req.header("origin");
-    const originHost = origin ? (URL.parse(origin)?.hostname ?? "").toLowerCase() : null;
-    if (
-      (site && site !== "same-origin" && site !== "none") ||
-      (originHost !== null && !hosts.has(originHost) && !hosts.has(`[${originHost}]`))
-    ) {
-      return c.json({ error: { code: "cross_site", message: "Requests from other sites aren't allowed." } }, 403);
-    }
-    if (c.req.method !== "GET" && c.req.header("x-broker-break") !== "1") {
-      return c.json({ error: { code: "csrf", message: "Missing X-Broker-Break header." } }, 403);
-    }
+    const refused = sameSiteRefusal(c, hosts);
+    if (refused) return refused;
     if (!OPEN_PATHS.has(c.req.path) && !sessions.valid(getCookie(c, SESSION_COOKIE))) {
       return c.json({ error: { code: "unauthorized", message: "Sign in first." } }, 401);
     }
@@ -398,6 +414,21 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     }),
   );
   api.get("/breaches", (c) => c.json(listBreaches(ctx, c.req.query("person"))));
+  // Settings > Breach watch > Check now. It takes a few seconds per address, so it runs on and the
+  // card follows it through /status; the breaches it finds appear under Found so far and as tasks.
+  api.post("/breaches/check", (c) => {
+    requirePerson(ctx.actor, "check for breaches now");
+    if (!breachStatus(ctx).configured) {
+      throw new PdError(
+        "hibp_not_configured",
+        "Breach watch needs a Have I Been Pwned API key: paste one under Settings > Breach watch.",
+      );
+    }
+    if (breachCheckRunning())
+      throw new PdError("busy", "A check is already going. It takes a few seconds per address.");
+    void checkBreaches(ctx, new Date(), { force: true }).catch(() => undefined);
+    return c.json({ started: true });
+  });
   api.get("/overview", (c) => c.json(householdOverview(ctx)));
   api.get("/stats", (c) => c.json(dashboardStats(ctx)));
   api.get("/trend", (c) => c.json(exposureTrend(ctx, Math.min(365, Number(c.req.query("days") ?? 90) || 90))));
@@ -868,6 +899,23 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // The key comes in once and is sealed; no route ever sends it back.
   api.put("/agent", async (c) => c.json(setAgentConfig(ctx, await body(c, AgentBody))));
   api.post("/agent/test", async (c) => c.json(await testAgent(ctx)));
+  // Settings > AI agent > "An agent you run": what to give it, to copy or download.
+  const external = () => {
+    if (!opts.externalAgent) throw new PdError("not_available", "This dashboard can't make an agent's settings.");
+    return opts.externalAgent;
+  };
+  api.get("/agent/external", (c) => {
+    // The helper says where Broker Break is, so an agent started anywhere finds compose.yaml.
+    const { dir, os } = helperStatus(ctx);
+    const composeFile = dir ? `${dir}${os === "windows" ? "\\" : "/"}compose.yaml` : undefined;
+    return c.json({ ...external().config(composeFile), composeFile: composeFile ?? null });
+  });
+  api.get("/agent/external/instructions", (c) =>
+    c.body(external().instructions(), 200, {
+      "Content-Type": "text/markdown; charset=utf-8",
+      "Content-Disposition": 'attachment; filename="broker-break-agent.md"',
+    }),
+  );
   api.post("/agent/saved/:id/use", (c) => c.json(useSavedAgent(ctx, c.req.param("id"))));
   api.delete("/agent/saved/:id", (c) => c.json(forgetSavedAgent(ctx, c.req.param("id"))));
 
@@ -898,6 +946,14 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   });
   api.get("/host-settings", (c) => c.json(currentHostSettings()));
   api.put("/host-settings", async (c) => c.json(applyHostSettings(ctx, await body(c, HostSettingsBody))));
+  // Settings > Passphrase. null takes it off.
+  api.get("/vault", (c) => c.json({ passphrase: hasPassphrase(ctx) }));
+  api.put("/vault", async (c) => {
+    // Typed again, as for the recovery code: this changes how the whole install is protected.
+    const { passphrase, password } = await body(c, VaultBody);
+    await sessions.checkPassword(password);
+    return c.json(setVaultPassphrase(ctx, passphrase));
+  });
   api.get("/helper/setup/:os", (c) => {
     const os = HELPER_OS.find((o) => o === c.req.param("os"));
     if (!os) throw new PdError("not_found", "No helper for that computer.");
@@ -911,24 +967,10 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // The helper itself: no session, its token instead. Not under /api, so the
   // dashboard's session rules don't apply, and nothing here gives out data.
   const helper = new Hono();
-  const tokenHash = opts.helperTokenHash ?? helperTokenHash();
-  helper.use("*", async (c, next) => {
-    const given = c.req.header("authorization")?.replace(/^Bearer /, "");
-    if (!isHelperToken(given, tokenHash)) {
-      return c.json({ error: { code: "unauthorized", message: "Not the helper." } }, 401);
-    }
-    await next();
-    c.header("Cache-Control", "no-store");
-  });
+  helper.use("*", helperGuard(opts.helperTokenHash ?? helperTokenHash()));
   helper.post("/check-in", async (c) => c.json(helperCheckIn(ctx, await body(c, HelperCheckInBody))));
   // What an apply job writes, as lines the helper checks one by one.
-  helper.post("/jobs/:id/plan", (c) => {
-    const job = helperStatus(ctx).job;
-    if (!job || job.id !== c.req.param("id") || job.state !== "running" || !job.plan) {
-      throw new PdError("not_found", "No plan for that job.");
-    }
-    return c.text(job.plan);
-  });
+  helper.post("/jobs/:id/plan", (c) => c.text(helperPlan(ctx, c.req.param("id"))));
   helper.post("/jobs/:id", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
     const state = HelperProgressState.safeParse(c.req.query("state"));
     if (!state.success) throw new PdError("bad_request", "state must be running, done or failed.");
@@ -939,13 +981,6 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   app.route("/api", api);
 
   app.all("/api/*", (c) => c.json({ error: { code: "not_found", message: "No such API route." } }, 404));
-  if (opts.webDir && existsSync(join(opts.webDir, "index.html"))) {
-    const index = readFileSync(join(opts.webDir, "index.html"), "utf8");
-    app.use("/*", serveStatic({ root: opts.webDir }));
-    // A missing script (an old tab after an upgrade) is a 404, not the page, which would fail to load as a module.
-    app.get("/assets/*", (c) => c.text("Not found", 404));
-    // Every other path is a page of the dashboard; the app routes it in the browser.
-    app.get("*", (c) => c.html(index));
-  }
+  if (opts.webDir) serveWeb(app, opts.webDir);
   return app;
 }

@@ -1,6 +1,8 @@
+import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import { PdError } from "./errors";
-import { type HelperJob, requestHelperJob } from "./helper";
+import { type HelperJob, hasPassphrase, helperStatus, requestHelperJob } from "./helper";
+import { keyFileText, lockKey, readKey } from "./vault";
 
 /**
  * Settings that live on the computer, not in the app: which optional
@@ -77,4 +79,36 @@ export function hostPlan(change: Partial<HostSettings>, env: Record<string, stri
 export function applyHostSettings(ctx: Context, change: Partial<HostSettings>, now = new Date()): HelperJob {
   const { plan } = hostPlan(change);
   return requestHelperJob(ctx, "apply", now, { plan });
+}
+
+/**
+ * Settings > Passphrase: lock the key file with a passphrase (or a new one),
+ * or take it off. The app makes the new key file from the key it has; the
+ * helper puts it in secrets/vault.key and restarts Broker Break, which then
+ * asks for the passphrase on the dashboard. The recovery code still works.
+ */
+export function setVaultPassphrase(ctx: Context, passphrase: string | null, now = new Date()): HelperJob {
+  requirePerson(ctx.actor, "change the vault passphrase");
+  const status = helperStatus(ctx, now);
+  if (status.connected && Number(status.version ?? 0) < 3) {
+    throw new PdError(
+      "helper_outdated",
+      "The helper on this computer is from an older version. Update Broker Break once under Settings > Updates; the new helper can do this.",
+    );
+  }
+  if (passphrase === null && !hasPassphrase(ctx)) {
+    throw new PdError("not_locked", "This install has no passphrase to take off.");
+  }
+  const key = readKey(ctx.paths);
+  const text = passphrase === null ? keyFileText(key) : lockKey(key, passphrase);
+  const job = requestHelperJob(ctx, "apply", now, { plan: `key ${text.trim()}\n` });
+  audit(
+    ctx.db,
+    ctx.actor,
+    passphrase === null ? "vault.passphrase_removed" : "vault.passphrase_set",
+    "vault",
+    null,
+    {},
+  );
+  return job;
 }

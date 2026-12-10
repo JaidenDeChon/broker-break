@@ -10,6 +10,7 @@ export * from "./auth";
 export * from "./bridges";
 export * from "./phone";
 export * from "./scheduler";
+export * from "./unlock";
 
 export const DEFAULT_WEB_DIR = join(import.meta.dir, "..", "..", "web", "dist");
 

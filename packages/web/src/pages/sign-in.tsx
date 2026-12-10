@@ -1,5 +1,6 @@
-import { KeyRound } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { KeyRound, Loader2, LockKeyhole } from "lucide-react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Wordmark } from "../components/brand";
 import { FirstRunNotice } from "../components/first-run-notice";
 import { Button } from "../components/ui/button";
@@ -94,7 +95,7 @@ export function FirstRun() {
           <CardTitle className="text-xl">{read ? "Choose a dashboard password" : "Before you start"}</CardTitle>
           {read ? (
             <CardDescription>
-              At least 10 characters. It protects this page; you can change it later with pd dashboard password.
+              At least 10 characters. It protects this page; you can change it later under Settings.
             </CardDescription>
           ) : null}
         </CardHeader>
@@ -106,6 +107,95 @@ export function FirstRun() {
               <FirstRunNotice />
               <Button onClick={() => setRead(true)}>I understand, continue</Button>
             </>
+          )}
+        </CardContent>
+      </Card>
+    </Centered>
+  );
+}
+
+/**
+ * Passphrase mode, after every start: the key stays locked until the
+ * passphrase is typed here. Then the dashboard starts and asks for its password.
+ */
+export function Unlock() {
+  const client = useQueryClient();
+  const [value, setValue] = useState("");
+  const [useCode, setUseCode] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const send = useChange((v: string) =>
+    api("/unlock", { method: "POST", body: useCode ? { recoveryCode: v } : { passphrase: v } }),
+  );
+  const { errorId, invalid } = useFieldError(send.error);
+  // Once unlocked, the dashboard takes this page's place within a few seconds.
+  useEffect(() => {
+    if (!starting) return;
+    const timer = setInterval(() => void client.invalidateQueries({ queryKey: ["api", "/session"] }), 2000);
+    return () => clearInterval(timer);
+  }, [starting, client]);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    send.mutate(value, { onSuccess: () => setStarting(true) });
+  };
+  const field = useCode ? "recoveryCode" : "passphrase";
+  return (
+    <Centered>
+      <Card className="w-full max-w-sm">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <LockKeyhole aria-hidden className="size-5" /> Unlock Broker Break
+          </CardTitle>
+          <CardDescription>
+            This install keeps its key locked with a passphrase, so after each start it needs the passphrase before
+            anything runs.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {starting ? (
+            <p className="flex items-center gap-2 text-sm" role="status">
+              <Loader2 aria-hidden className="size-4 animate-spin" /> Unlocked. Starting the dashboard…
+            </p>
+          ) : null}
+          {starting && useCode ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Once you're signed in, set a new passphrase under Settings &gt; Passphrase, or this page will want the
+              recovery code again after the next start.
+            </p>
+          ) : null}
+          {starting ? null : (
+            <form onSubmit={submit} className="flex flex-col gap-3">
+              <Label htmlFor={field}>{useCode ? "Recovery code" : "Passphrase"}</Label>
+              <Input
+                id={field}
+                key={field}
+                {...invalid(field)}
+                type={useCode ? "text" : "password"}
+                autoComplete={useCode ? "off" : "current-password"}
+                spellCheck={false}
+                className={useCode ? "font-mono" : undefined}
+                placeholder={useCode ? "XXXX-XXXX-…" : undefined}
+                required
+                autoFocus
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+              />
+              <FormError id={errorId} error={send.error} />
+              <Button type="submit" disabled={send.isPending}>
+                {send.isPending ? "Checking…" : "Unlock"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setUseCode(!useCode);
+                  setValue("");
+                  send.reset();
+                }}
+              >
+                {useCode ? "Use the passphrase" : "Forgot it? Use the recovery code"}
+              </Button>
+            </form>
           )}
         </CardContent>
       </Card>

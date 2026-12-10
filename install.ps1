@@ -328,13 +328,10 @@ if (-not $env:PD_FROM_HELPER) {
 # Passphrase mode: nothing opens the data until the key is unlocked.
 # (Unless another service, still running, kept it unlocked.)
 if ((Get-Content -Raw $keyFile) -match "pd-locked-key" -and (Native docker compose exec -T app pd status).Out -match "vault_locked") {
-  if ($env:PD_FROM_HELPER) {
-    Write-Host "`nBroker Break is updated and running, and waiting for its passphrase."
-    exit 0
-  }
-  $Yes = [switch]$false
-  $unlock = PipeTo (AskSecret "Vault passphrase") docker compose exec -T app pd vault unlock
-  if (-not $unlock.Ok) { Fail "Couldn't unlock the key: $($unlock.Out)" }
+  # The dashboard asks for it.
+  Write-Host "`nBroker Break is running and waiting for its passphrase: type it at $Url"
+  if (-not $NoOpen) { Start-Process $Url }
+  exit 0
 }
 $init = Native docker compose exec -T app pd init
 if (-not $init.Ok) { Fail "Setup didn't finish: $($init.Out)" }

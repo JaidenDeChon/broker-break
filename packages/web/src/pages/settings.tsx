@@ -4,6 +4,7 @@ import { BookOpen, LogOut, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { AgentSetup } from "../components/agent-setup";
 import { Backups } from "../components/backups";
+import { BreachWatchFindings } from "../components/breach-watch";
 import { BrowserSettings } from "../components/browser-settings";
 import { CaptchaSettings } from "../components/captcha-settings";
 import { ComputerSettings } from "../components/computer-settings";
@@ -11,6 +12,7 @@ import { FirstRunNotice } from "../components/first-run-notice";
 import { BreachWatchSetup, DiscordSetup, SmsSetup } from "../components/integrations";
 import { Loading, Page } from "../components/page";
 import { PasskeysCard } from "../components/passkeys-card";
+import { PassphraseSettings } from "../components/passphrase-settings";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
@@ -91,7 +93,10 @@ function Services() {
           <CardTitle>Breach watch</CardTitle>
         </CardHeader>
         <CardContent>
-          <BreachWatchSetup progress={p.breachWatch} />
+          <div className="flex flex-col gap-6">
+            <BreachWatchSetup progress={p.breachWatch} />
+            <BreachWatchFindings />
+          </div>
         </CardContent>
       </Card>
     </>
@@ -186,6 +191,15 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent>
           <Backups />
+        </CardContent>
+      </Card>
+
+      <Card id="passphrase" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>Passphrase (optional)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <PassphraseSettings />
         </CardContent>
       </Card>
 

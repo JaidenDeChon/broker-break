@@ -32,6 +32,15 @@ function setup() {
   let checks = 0;
   const app = createApp(ctx, {
     helperTokenHash: HASH,
+    externalAgent: {
+      config: (composeFile) => ({
+        mcpServers: { "broker-break": { command: "docker", args: composeFile ? ["-f", composeFile] : [] } },
+        allowTools: { "broker-break": ["next_job"] },
+        codex: [],
+        prompt: "Work through due jobs.",
+      }),
+      instructions: () => "# Instructions",
+    },
     checkForUpdate: async () => {
       checks++;
       return update;
@@ -119,4 +128,37 @@ test("restore needs a way to restart", async () => {
   await call("POST", "/api/login", JSON.stringify({ password: "a long enough password" }));
   const res = await call("POST", "/api/backup/restore", "x", { "Content-Type": "application/octet-stream" });
   expect(((await res.json()) as { error: { code: string } }).error.code).toBe("no_restart");
+});
+
+test("an agent's settings name the folder the helper reports", async () => {
+  const { call, helper } = setup();
+  await call("POST", "/api/login", JSON.stringify({ password: "a long enough password" }));
+  expect(await (await call("GET", "/api/agent/external")).json()).toMatchObject({ composeFile: null });
+  await helper("check-in", JSON.stringify({ os: "windows", version: "2", dir: "C:\\Users\\Jo\\broker-break" }));
+  expect(await (await call("GET", "/api/agent/external")).json()).toMatchObject({
+    composeFile: "C:\\Users\\Jo\\broker-break\\compose.yaml",
+    mcpServers: { "broker-break": { args: ["-f", "C:\\Users\\Jo\\broker-break\\compose.yaml"] } },
+  });
+  // Control characters aren't a folder name.
+  expect((await helper("check-in", JSON.stringify({ os: "mac", version: "2", dir: "/a\nb" }))).status).toBe(400);
+  const file = await call("GET", "/api/agent/external/instructions");
+  expect(file.headers.get("content-disposition")).toContain("broker-break-agent.md");
+  expect(await file.text()).toBe("# Instructions");
+});
+
+test("a new key file goes to the helper only, after the password is typed again", async () => {
+  const { call, helper } = setup();
+  await call("POST", "/api/login", JSON.stringify({ password: "a long enough password" }));
+  await helper("check-in", JSON.stringify({ os: "mac", version: "3" }));
+  const passphrase = "correct horse battery staple";
+  const refused = await call("PUT", "/api/vault", JSON.stringify({ passphrase, password: "not my password" }));
+  expect(refused.status).toBe(400);
+  const res = await call("PUT", "/api/vault", JSON.stringify({ passphrase, password: "a long enough password" }));
+  expect(res.status).toBe(200);
+  const job = (await res.json()) as { id: string; plan?: string };
+  expect(job.plan).toBeUndefined();
+  expect(await (await call("GET", "/api/helper")).text()).not.toContain("pd-locked-key");
+  await helper("check-in", JSON.stringify({ os: "mac", version: "3" }));
+  const plan = await (await helper(`jobs/${job.id}/plan`, "", "text/plain")).text();
+  expect(plan.startsWith("key pd-locked-key.v1:")).toBe(true);
 });
