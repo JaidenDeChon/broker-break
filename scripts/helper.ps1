@@ -85,9 +85,18 @@ function ApplyPlan($plan, $log) {
   foreach ($kv in $sets) { SetEnv $kv[0] $kv[1]; $out.Add("Set $($kv[0]) $($kv[1])") }
   if ($newKey) {
     $keyFile = Join-Path $Repo "secrets\vault.key"
-    [System.IO.File]::WriteAllText("$keyFile.tmp", "$newKey`n", (New-Object System.Text.UTF8Encoding $false))
-    Move-Item -Force "$keyFile.tmp" $keyFile
-    $out.Add("Saved the new key file.")
+    # Written whole and checked before it takes the old one's place.
+    try {
+      [System.IO.File]::WriteAllText("$keyFile.tmp", "$newKey`n", (New-Object System.Text.UTF8Encoding $false))
+      if ((Get-Content -Raw "$keyFile.tmp").Trim() -ne $newKey) { throw "The new key file didn't read back the same." }
+      Move-Item -Force "$keyFile.tmp" $keyFile
+      $out.Add("Saved the new key file.")
+    } catch {
+      Remove-Item -Force "$keyFile.tmp" -ErrorAction SilentlyContinue
+      $out.Add("Couldn't save the new key file (is the disk full?). The old one is unchanged.")
+      Set-Content -Path $log -Value $out
+      return 1
+    }
   }
   foreach ($svc in $stops) { $out.Add((Native docker compose rm -sf $svc).Out) }
   Set-Content -Path $log -Value $out
@@ -98,6 +107,7 @@ function ApplyPlan($plan, $log) {
   if ($newKey) {
     # The key file is read when a container starts: start each running one again.
     $running = @((Native docker compose ps --services --status running).Out -split "`r?`n" | Where-Object { $_ })
+    if ($running.Count -eq 0) { $running = @("app") }
     $again = Native docker compose up -d --force-recreate @running
     Add-Content $log $again.Out
     if (-not $again.Ok) { return 1 }

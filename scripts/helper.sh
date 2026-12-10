@@ -92,12 +92,19 @@ apply_plan() {
   while IFS= read -r line; do
     case "$line" in
       "key "*)
-        printf '%s\n' "${line#key }" > secrets/vault.key.tmp
-        # Readable by the container's user, as the installer leaves it.
-        chmod 644 secrets/vault.key.tmp
-        mv secrets/vault.key.tmp secrets/vault.key
-        recreate=1
-        echo "Saved the new key file."
+        # Written whole and checked before it takes the old one's place; readable by the
+        # container's user, as the installer leaves it.
+        if printf '%s\n' "${line#key }" > secrets/vault.key.tmp &&
+          [ "$(cat secrets/vault.key.tmp)" = "${line#key }" ] &&
+          chmod 644 secrets/vault.key.tmp &&
+          mv secrets/vault.key.tmp secrets/vault.key; then
+          recreate=1
+          echo "Saved the new key file."
+        else
+          rm -f secrets/vault.key.tmp
+          echo "Couldn't save the new key file (is the disk full?). The old one is unchanged."
+          return 1
+        fi
         ;;
       "env "*)
         kv="${line#env }"
@@ -113,9 +120,10 @@ apply_plan() {
   echo "==> Restarting what changed"
   docker compose up -d < /dev/null || return 1
   if [ "$recreate" = 1 ]; then
-    # The key file is read when a container starts: start each running one again.
-    # shellcheck disable=SC2046 # one service name per word
-    docker compose up -d --force-recreate $(docker compose ps --services --status running < /dev/null) < /dev/null || return 1
+    # The key file is read when a container starts: start each running one again (the app at least).
+    running="$(docker compose ps --services --status running < /dev/null)"
+    # shellcheck disable=SC2086 # one service name per word
+    docker compose up -d --force-recreate ${running:-app} < /dev/null || return 1
   fi
   echo "==> Waiting for the dashboard"
   i=0

@@ -145,3 +145,20 @@ test("an agent's settings name the folder the helper reports", async () => {
   expect(file.headers.get("content-disposition")).toContain("broker-break-agent.md");
   expect(await file.text()).toBe("# Instructions");
 });
+
+test("a new key file goes to the helper only, after the password is typed again", async () => {
+  const { call, helper } = setup();
+  await call("POST", "/api/login", JSON.stringify({ password: "a long enough password" }));
+  await helper("check-in", JSON.stringify({ os: "mac", version: "3" }));
+  const passphrase = "correct horse battery staple";
+  const refused = await call("PUT", "/api/vault", JSON.stringify({ passphrase, password: "not my password" }));
+  expect(refused.status).toBe(400);
+  const res = await call("PUT", "/api/vault", JSON.stringify({ passphrase, password: "a long enough password" }));
+  expect(res.status).toBe(200);
+  const job = (await res.json()) as { id: string; plan?: string };
+  expect(job.plan).toBeUndefined();
+  expect(await (await call("GET", "/api/helper")).text()).not.toContain("pd-locked-key");
+  await helper("check-in", JSON.stringify({ os: "mac", version: "3" }));
+  const plan = await (await helper(`jobs/${job.id}/plan`, "", "text/plain")).text();
+  expect(plan.startsWith("key pd-locked-key.v1:")).toBe(true);
+});

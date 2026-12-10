@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { writeBackup } from "../src/backup";
 import { initialize, openContext } from "../src/context";
-import { helperCheckIn, helperPlan } from "../src/helper";
+import { helperCheckIn, helperPlan, helperStatus, settleKeyJob } from "../src/helper";
 import { setVaultPassphrase } from "../src/host-settings";
 import { addPerson } from "../src/people";
 import {
@@ -136,4 +136,19 @@ describe("passphrase from the dashboard", () => {
     const agent = await openContext(paths, "claude-code");
     expect(() => setVaultPassphrase(agent, null, t0)).toThrow("Only a person");
   });
+});
+
+test("a key job whose file is in place is done once the app opens again", async () => {
+  paths = tempPaths();
+  await initialize(paths, { actor: "test" });
+  const ctx = await openContext(paths, "dashboard");
+  const t0 = new Date();
+  helperCheckIn(ctx, { os: "mac", version: "3" }, t0);
+  const job = setVaultPassphrase(ctx, PASS, t0);
+  helperCheckIn(ctx, { os: "mac", version: "3" }, t0);
+  settleKeyJob(ctx, t0);
+  expect(helperStatus(ctx, t0).job?.state).toBe("running");
+  writeFileSync(paths.keyFile, `${helperPlan(ctx, job.id, t0).slice(4)}`);
+  settleKeyJob(ctx, t0);
+  expect(helperStatus(ctx, t0).job).toMatchObject({ id: job.id, state: "done" });
 });

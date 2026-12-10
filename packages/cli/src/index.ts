@@ -85,6 +85,7 @@ import {
   setMailbox,
   setOptOutEmail,
   setSmsSetup,
+  settleKeyJob,
   setUserSetting,
   sodiumReady,
   status,
@@ -1019,6 +1020,9 @@ agentCmd
  * A service starts before "pd init" has run, or in passphrase mode before
  * anyone unlocked the key: wait for that instead of exiting (and restarting).
  */
+/** pd serve's Unlock page while it waits for the passphrase, if it's showing one. */
+let unlockPage: ReturnType<typeof serveUnlock> | null = null;
+
 async function waitForContext(who: string, onWait?: (code: string) => void) {
   const waiting: Record<string, string> = {
     not_initialized: 'Run "pd init" to finish setup; this starts right after.',
@@ -1097,21 +1101,20 @@ program
           ],
         };
         // Passphrase mode: the dashboard's address asks for the passphrase until it's unlocked.
-        let unlockPage: ReturnType<typeof serveUnlock> | null = null;
         const ctx = await waitForContext("dashboard", (code) => {
           if (code === "vault_locked" && !unlockPage) {
             unlockPage = serveUnlock(resolvePaths(), { ...listen, webDir: DEFAULT_WEB_DIR });
           }
         });
         const page = unlockPage as ReturnType<typeof serveUnlock> | null;
+        unlockPage = null;
         await page?.stop();
-        // A helper job that restarted the app (a new key file) ended while it was locked.
-        const held = page?.held();
-        if (held) {
-          try {
-            helperProgress(ctx, held.id, held);
-          } catch {}
-        }
+        // A helper job that restarted the app (a new key file) may have ended while it was locked.
+        try {
+          const held = page?.held();
+          if (held) helperProgress(ctx, held.id, held);
+          settleKeyJob(ctx);
+        } catch {}
         const s = serve(ctx, {
           ...listen,
           secureCookies: opts.secureCookies,
@@ -1133,7 +1136,8 @@ program
         print({ serving: s.url, scheduler: opts.scheduler });
       } catch (e) {
         printError(e);
-        process.exitCode = 1;
+        // An Unlock page still up would keep this running and hide the error: stop, so Docker starts it again.
+        process.exit(1);
       }
     },
   );

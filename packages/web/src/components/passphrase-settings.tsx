@@ -14,8 +14,9 @@ import { Checkbox, FormError, Input, Label } from "./ui/form";
 export function PassphraseSettings() {
   const uid = useId();
   const vault = useApi<{ passphrase: boolean }>("/vault");
+  const [password, setPassword] = useState("");
   const { helper, job, run, ready } = useHelperJob("passphrase", (passphrase: string | null) =>
-    api<HelperJob>("/vault", { method: "PUT", body: { passphrase } }),
+    api<HelperJob>("/vault", { method: "PUT", body: { passphrase, password } }),
   );
   const [first, setFirst] = useState("");
   const [again, setAgain] = useState("");
@@ -29,6 +30,7 @@ export function PassphraseSettings() {
       onSuccess: () => {
         setFirst("");
         setAgain("");
+        setPassword("");
         setUnderstood(false);
       },
     });
@@ -46,6 +48,17 @@ export function PassphraseSettings() {
         {on ? "This install has a passphrase." : "This install has no passphrase."}
       </p>
       <HelperNote helper={helper.data} what="Changing the passphrase" />
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${uid}-pw`}>Your dashboard password, to confirm it's you</Label>
+        <Input
+          id={`${uid}-pw`}
+          type="password"
+          autoComplete="current-password"
+          className="w-64"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </div>
       <form className="flex flex-col gap-3" onSubmit={submit} aria-labelledby={`${uid}-h`}>
         <h3 id={`${uid}-h`} className="font-medium">
           {on ? "Change the passphrase" : "Add a passphrase"}
@@ -92,7 +105,7 @@ export function PassphraseSettings() {
         <Button
           type="submit"
           className="self-start"
-          disabled={!ready || run.isPending || first.length < 12 || first !== again || !understood}
+          disabled={!ready || run.isPending || !password || first.length < 12 || first !== again || !understood}
         >
           {on ? "Change the passphrase" : "Add the passphrase"}
         </Button>
@@ -104,8 +117,8 @@ export function PassphraseSettings() {
           <Button
             variant="outline"
             className="self-start"
-            disabled={!ready || run.isPending}
-            onClick={() => run.mutate(null)}
+            disabled={!ready || run.isPending || !password}
+            onClick={() => run.mutate(null, { onSuccess: () => setPassword("") })}
           >
             Take it off
           </Button>

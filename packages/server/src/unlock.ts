@@ -81,7 +81,7 @@ export function createUnlockApp(paths: Paths, opts: UnlockOptions = {}) {
     } catch (e) {
       await Bun.sleep(opts.wrongDelayMs ?? 1500);
       // Aimed at the box it's about, so the page marks it.
-      if (e instanceof PdError && e.code !== "busy") throw new PdError(e.code, e.message, { ...e.details, field });
+      if (e instanceof PdError) throw new PdError(e.code, e.message, { ...e.details, field });
       throw e;
     } finally {
       trying = false;

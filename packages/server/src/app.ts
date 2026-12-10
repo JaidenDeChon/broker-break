@@ -7,6 +7,7 @@ import {
   applyHostSettings,
   audit,
   auditRunReveal,
+  breachCheckRunning,
   breachStatus,
   CATALOG_CHOICES,
   type Context,
@@ -279,7 +280,7 @@ const HelperCheckInBody = z.object({
     .refine((d) => d.length > 0 && [...d].every((ch) => ch.charCodeAt(0) >= 32))
     .optional(),
 });
-const VaultBody = z.object({ passphrase: z.string().max(1024).nullable() });
+const VaultBody = z.object({ passphrase: z.string().max(1024).nullable(), password: z.string().max(1024) });
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
 /** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
@@ -393,19 +394,20 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     }),
   );
   api.get("/breaches", (c) => c.json(listBreaches(ctx, c.req.query("person"))));
-  // Settings > Breach watch > Check now. One at a time: each address waits its turn at HIBP.
-  let checkingBreaches = false;
-  api.post("/breaches/check", async (c) => {
+  // Settings > Breach watch > Check now. It takes a few seconds per address, so it runs on and the
+  // card follows it through /status; the breaches it finds appear under Found so far and as tasks.
+  api.post("/breaches/check", (c) => {
     requirePerson(ctx.actor, "check for breaches now");
-    if (checkingBreaches) throw new PdError("busy", "A check is already going. It takes a few seconds per address.");
-    checkingBreaches = true;
-    try {
-      const out = await checkBreaches(ctx, new Date(), { force: true });
-      const people = "people" in out ? out.people : [];
-      return c.json({ checked: out.checked, newBreaches: people.reduce((n, p) => n + p.newBreaches.length, 0) });
-    } finally {
-      checkingBreaches = false;
+    if (!breachStatus(ctx).configured) {
+      throw new PdError(
+        "hibp_not_configured",
+        "Breach watch needs a Have I Been Pwned API key: paste one under Settings > Breach watch.",
+      );
     }
+    if (breachCheckRunning())
+      throw new PdError("busy", "A check is already going. It takes a few seconds per address.");
+    void checkBreaches(ctx, new Date(), { force: true }).catch(() => undefined);
+    return c.json({ started: true });
   });
   api.get("/overview", (c) => c.json(householdOverview(ctx)));
   api.get("/stats", (c) => c.json(dashboardStats(ctx)));
@@ -863,7 +865,9 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // Settings > Passphrase. null takes it off.
   api.get("/vault", (c) => c.json({ passphrase: hasPassphrase(ctx) }));
   api.put("/vault", async (c) => {
-    const { passphrase } = await body(c, VaultBody);
+    // Typed again, as for the recovery code: this changes how the whole install is protected.
+    const { passphrase, password } = await body(c, VaultBody);
+    await sessions.checkPassword(password);
     return c.json(setVaultPassphrase(ctx, passphrase));
   });
   api.get("/helper/setup/:os", (c) => {

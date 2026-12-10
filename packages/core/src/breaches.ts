@@ -65,9 +65,14 @@ export function breachCheckDue(ctx: Context, now: Date, key = readCredential(ctx
   return lastRun + resolveSetting(ctx, "frequency.breach_check_days") * DAY <= now.getTime();
 }
 
+/** One check at a time in this process, whoever asks (the scheduler or Check now): HIBP limits the rate. */
+let inFlight = false;
+export const breachCheckRunning = () => inFlight;
+
 export function breachStatus(ctx: Context, key = readCredential(ctx, "hibp_key")) {
   return {
     configured: Boolean(key),
+    checking: inFlight,
     lastRun: getSetting<string>(ctx.db, LAST_RUN) ?? null,
     lastError: getSetting<string>(ctx.db, LAST_ERROR) || null,
   };
@@ -98,6 +103,16 @@ function noticeText(named: HibpBreach[]): string {
  * audit log.
  */
 export async function checkBreaches(ctx: Context, now = new Date(), opts: BreachCheckOptions = {}) {
+  if (inFlight) return { checked: 0, skipped: "running" as const };
+  inFlight = true;
+  try {
+    return await runBreachCheck(ctx, now, opts);
+  } finally {
+    inFlight = false;
+  }
+}
+
+async function runBreachCheck(ctx: Context, now: Date, opts: BreachCheckOptions) {
   const key = opts.key ?? readCredential(ctx, "hibp_key");
   if (!key) {
     throw new PdError(

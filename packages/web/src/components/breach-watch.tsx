@@ -1,11 +1,12 @@
 import { ShieldAlert, ShieldCheck } from "lucide-react";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { api, type Breach, type Person, useApi, useChange } from "../lib/api";
 import { Button } from "./ui/button";
 import { FormError } from "./ui/form";
 
-type Status = { breachWatch: { configured: boolean; lastRun: string | null; lastError: string | null } };
-type CheckResult = { checked: number; newBreaches: number };
+type Status = {
+  breachWatch: { configured: boolean; checking: boolean; lastRun: string | null; lastError: string | null };
+};
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -16,11 +17,18 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyl
  */
 export function BreachWatchFindings() {
   const uid = useId();
-  const status = useApi<Status>("/status");
-  const breaches = useApi<Breach[]>("/breaches");
+  const [following, setFollowing] = useState(false);
+  // While a check runs, ask every few seconds; what it finds shows up below when it ends.
+  const status = useApi<Status>("/status", { refetchInterval: following ? 3000 : undefined });
+  const breaches = useApi<Breach[]>("/breaches", { refetchInterval: following ? 3000 : undefined });
   const people = useApi<Person[]>("/people");
-  const check = useChange(() => api<CheckResult>("/breaches/check", { method: "POST" }));
+  const check = useChange(() => api("/breaches/check", { method: "POST" }));
   const watch = status.data?.breachWatch;
+  const checking = Boolean(watch?.checking) || check.isPending;
+  useEffect(() => {
+    if (watch?.checking) setFollowing(true);
+    else if (following && !check.isPending) setFollowing(false);
+  }, [watch?.checking, following, check.isPending]);
   if (!watch?.configured) return null;
   const names = new Map((people.data ?? []).map((p) => [p.id, p.displayName]));
   const byPerson = new Map<string, Breach[]>();
@@ -34,24 +42,21 @@ export function BreachWatchFindings() {
         <span className="text-muted-foreground">
           {watch.lastRun ? `Last checked ${when(watch.lastRun)}.` : "Not checked yet."}
         </span>
-        <Button size="sm" variant="outline" disabled={check.isPending} onClick={() => check.mutate(undefined)}>
-          {check.isPending ? "Checking…" : "Check now"}
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={checking}
+          onClick={() => check.mutate(undefined, { onSuccess: () => setFollowing(true) })}
+        >
+          {checking ? "Checking…" : "Check now"}
         </Button>
-        {check.data ? (
-          <span role="status">
-            Checked {check.data.checked} {check.data.checked === 1 ? "address" : "addresses"}
-            {check.data.newBreaches
-              ? `; ${check.data.newBreaches} new, listed below and on the task board.`
-              : "; nothing new."}
-          </span>
-        ) : null}
       </div>
-      {check.isPending ? (
+      {checking ? (
         <p className="text-xs text-muted-foreground">
           Each address takes a few seconds; Have I Been Pwned asks for a pause between them.
         </p>
       ) : null}
-      {watch.lastError && !check.data ? (
+      {watch.lastError && !checking ? (
         <p className="text-sm text-destructive" role="alert">
           The last check didn't finish: {watch.lastError}
         </p>

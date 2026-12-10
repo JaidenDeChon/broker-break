@@ -155,7 +155,14 @@ export function Unlock() {
             <p className="flex items-center gap-2 text-sm" role="status">
               <Loader2 aria-hidden className="size-4 animate-spin" /> Unlocked. Starting the dashboard…
             </p>
-          ) : (
+          ) : null}
+          {starting && useCode ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Once you're signed in, set a new passphrase under Settings &gt; Passphrase, or this page will want the
+              recovery code again after the next start.
+            </p>
+          ) : null}
+          {starting ? null : (
             <form onSubmit={submit} className="flex flex-col gap-3">
               <Label htmlFor={field}>{useCode ? "Recovery code" : "Passphrase"}</Label>
               <Input

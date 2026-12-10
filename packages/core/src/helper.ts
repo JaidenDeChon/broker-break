@@ -152,6 +152,23 @@ export function helperStatus(ctx: Context, now = new Date()): HelperStatus {
   };
 }
 
+/**
+ * A new key file restarts the app, and if it was locked the helper's "done"
+ * may have come while nobody had unlocked it yet. On start, a running key
+ * job whose file is now in place has done its work.
+ */
+export function settleKeyJob(ctx: Context, now = new Date()) {
+  const job = current(ctx, now);
+  if (job?.state !== "running" || !job.plan?.startsWith("key ") || !existsSync(ctx.paths.keyFile)) return;
+  if (readFileSync(ctx.paths.keyFile, "utf8").trim() !== job.plan.slice(4).trim()) return;
+  helperProgress(
+    ctx,
+    job.id,
+    { state: "done", log: `${job.log}\nBroker Break restarted with the new key file.`.trim() },
+    now,
+  );
+}
+
 /** The running job's plan, for the helper. */
 export function helperPlan(ctx: Context, id: string, now = new Date()): string {
   const job = current(ctx, now);
@@ -220,7 +237,8 @@ function queueJob(ctx: Context, action: HelperAction, now: Date, extra: { plan?:
   };
   setSetting(ctx.db, JOB, job);
   audit(ctx.db, ctx.actor, "helper.requested", "helper", job.id, { action });
-  return job;
+  // The plan can hold a key file: it goes to the helper only, never back to the browser.
+  return withoutPlan(job);
 }
 
 /**
