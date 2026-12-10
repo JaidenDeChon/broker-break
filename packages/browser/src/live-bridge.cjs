@@ -136,12 +136,28 @@ async function follow(b) {
       size: FRAME,
       quality: 70,
       onFrame: (f) => {
-        if (b.current !== page) return;
+        if (b.current !== page || isPageCapture(b, f)) return;
         b.frame = { type: "frame", data: f.data.toString("base64"), width: f.viewportWidth, height: f.viewportHeight };
         b.send(b.frame);
       },
     })
     .catch(() => {});
+}
+
+/**
+ * A full-page screenshot stretches the viewport to the whole page for a moment
+ * (1280 by 18,000 and more), and the screencast sends those frames too. They
+ * aren't the screen: skipped, viewers keep the real one and clicks still land
+ * where the person sees them. A window really made that tall stays that tall,
+ * so it's taken after two seconds.
+ */
+function isPageCapture(b, f) {
+  if (!b.frame || f.viewportHeight <= b.frame.height * 2) {
+    b.tallSince = 0;
+    return false;
+  }
+  b.tallSince ||= Date.now();
+  return Date.now() - b.tallSince < 2000;
 }
 
 const clamp = (v) => Math.min(Math.max(Number(v) || 0, 0), 1);
