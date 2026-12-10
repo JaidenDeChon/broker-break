@@ -1,6 +1,7 @@
 import { Globe, MonitorPlay } from "lucide-react";
-import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState, type WheelEvent } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { api, useApi } from "../lib/api";
+import { isPageCapture, PANE_RATIO, pointOnScreen, wheelPixels } from "../lib/live-screen";
 import { cn } from "../lib/utils";
 
 export type LiveBrowserInfo = {
@@ -24,11 +25,11 @@ const KEYS = new Set(["Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDo
  * the browser keeps the cookie for later runs.
  */
 export function LiveBrowser({ id, label, onUrl }: { id: string; label: string; onUrl?: (url: string) => void }) {
-  const [frame, setFrame] = useState<string | null>(null);
+  const [frame, setFrame] = useState<{ data: string; ratio: number } | null>(null);
   const [url, setUrl] = useState("");
   const [gone, setGone] = useState(false);
   const [focused, setFocused] = useState(false);
-  const img = useRef<HTMLImageElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setGone(false);
@@ -40,7 +41,11 @@ export function LiveBrowser({ id, label, onUrl }: { id: string; label: string; o
     // "retry" means wait and reconnect; only "gone" means it has closed.
     const connect = (again: boolean) => {
       es = new EventSource(`/api/live/${encodeURIComponent(id)}/stream${again ? "?again=1" : ""}`);
-      es.addEventListener("frame", (e) => setFrame(JSON.parse((e as MessageEvent).data).data));
+      es.addEventListener("frame", (e) => {
+        const f: { data: string; width?: number; height?: number } = JSON.parse((e as MessageEvent).data);
+        if (isPageCapture(f)) return;
+        setFrame({ data: f.data, ratio: f.width && f.height ? f.width / f.height : PANE_RATIO });
+      });
       es.addEventListener("page", (e) => setUrl(JSON.parse((e as MessageEvent).data).url));
       es.addEventListener("retry", () => {
         es?.close();
@@ -77,10 +82,28 @@ export function LiveBrowser({ id, label, onUrl }: { id: string; label: string; o
         () => {},
       );
   };
-  const at = (e: MouseEvent | WheelEvent) => {
-    const r = img.current!.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+  const at = (e: { clientX: number; clientY: number }) =>
+    pane.current && frame
+      ? pointOnScreen(pane.current.getBoundingClientRect(), frame.ratio, e.clientX, e.clientY)
+      : null;
+
+  // Scrolling over the pane scrolls the agent's page and never the dashboard.
+  // React listens to wheels passively, so it can't stop the page scrolling: listen here.
+  const onWheel = useRef<(e: WheelEvent) => void>(() => {});
+  onWheel.current = (e) => {
+    e.preventDefault();
+    const p = at(e);
+    const deltaY = wheelPixels(e, pane.current?.clientHeight ?? 0);
+    if (p && deltaY) send({ type: "wheel", ...p, deltaY });
   };
+  const live = Boolean(frame) && !gone;
+  useEffect(() => {
+    const el = pane.current;
+    if (!live || !el) return;
+    const wheel = (e: WheelEvent) => onWheel.current(e);
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, [live]);
   const onKey = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (KEYS.has(e.key)) {
@@ -108,32 +131,37 @@ export function LiveBrowser({ id, label, onUrl }: { id: string; label: string; o
           <MonitorPlay aria-hidden className="size-3.5" /> {gone ? "Closed" : "Live"}
         </span>
       </figcaption>
-      {gone ? (
-        <p className="p-6 text-sm text-muted-foreground">This browser has closed.</p>
-      ) : frame ? (
-        <div
-          role="application"
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: role application is interactive: it takes clicks and keys
-          tabIndex={0}
-          aria-label={`${label}. Click to use it; typing goes to the page.`}
-          onKeyDown={onKey}
-          onClick={(e) => send({ type: "click", ...at(e) })}
-          onWheel={(e) => send({ type: "wheel", ...at(e), deltaY: Math.round(e.deltaY) })}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          className={cn("relative cursor-pointer outline-none", focused && "ring-2 ring-primary ring-inset")}
-        >
-          <img
-            ref={img}
-            src={`data:image/jpeg;base64,${frame}`}
-            alt=""
-            draggable={false}
-            className="block w-full select-none"
-          />
-        </div>
-      ) : (
-        <p className="p-6 text-sm text-muted-foreground">Connecting to the agent's browser…</p>
-      )}
+      {/* One shape from connecting to closed, so the pane never changes the page's height. */}
+      <div style={{ aspectRatio: PANE_RATIO }} className="relative w-full bg-muted/30">
+        {live && frame ? (
+          <div
+            ref={pane}
+            role="application"
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: role application is interactive: it takes clicks and keys
+            tabIndex={0}
+            aria-label={`${label}. Click to use it; typing goes to the page.`}
+            onKeyDown={onKey}
+            onClick={(e) => {
+              const p = at(e);
+              if (p) send({ type: "click", ...p });
+            }}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            className={cn("absolute inset-0 cursor-pointer outline-none", focused && "ring-2 ring-primary ring-inset")}
+          >
+            <img
+              src={`data:image/jpeg;base64,${frame.data}`}
+              alt=""
+              draggable={false}
+              className="size-full select-none object-contain"
+            />
+          </div>
+        ) : (
+          <p className="p-6 text-sm text-muted-foreground">
+            {gone ? "This browser has closed." : "Connecting to the agent's browser…"}
+          </p>
+        )}
+      </div>
     </figure>
   );
 }
