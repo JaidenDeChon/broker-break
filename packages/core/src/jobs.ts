@@ -7,8 +7,7 @@ import { emailConfirmation, removalRequest, scan } from "./db/schema";
 import type { DraftReport } from "./drafts";
 import { PdError } from "./errors";
 import { expireHandoffs } from "./handoff";
-import type { RunnerOptions } from "./job-common";
-import { searchablePeople } from "./job-common";
+import { type BrokerRow, entryOf, type RunnerOptions, searchablePeople } from "./job-common";
 import {
   CONFIRM_REPORT_RESULTS,
   type ConfirmJob,
@@ -122,6 +121,9 @@ function restingSites(ctx: Context, now: Date): Set<string> {
   return new Set([...scans, ...optOuts, ...links].map((r) => r.site));
 }
 
+/** An opt-out that fills in a form on the site, so its report says whether the site lets this connection in. */
+const testsConnection = (b: BrokerRow) => entryOf(b).opt_out.method === "form";
+
 /** Opt-outs first (they're the point), then confirmation links, then rechecks, then sweeps, then web searches. */
 export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()): NextResult {
   if (opts.kind && !(JOB_KINDS as readonly string[]).includes(opts.kind)) {
@@ -140,6 +142,9 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
   // broker site (only those reports can end the pause), until one lets an agent in.
   const paused = connectionPause(ctx.db, now);
   const onSite = (k: JobKind) => !paused || k === "optout" || k === "scan" || k === "recheck";
+  const pauseReason = paused
+    ? `Several sites in a row blocked this internet connection, so agents are paused until ${paused.nextTestAt}, when one site is tried as a test. The household has been told.`
+    : null;
   const wants = (k: JobKind) => (!opts.kind || opts.kind === k) && onSite(k);
   const restingSet = opts.pace ? restingSites(ctx, now) : null;
   let rested = false;
@@ -158,17 +163,11 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     ...(synced ? { catalogSynced: true } : {}),
   });
 
-  if (paused && !paused.test) {
-    return {
-      job: null,
-      reason: `Several sites in a row blocked this internet connection, so agents are paused until ${paused.nextTestAt}, when one site is tried as a test. The household has been told.`,
-      ...extras(),
-    };
-  }
+  if (pauseReason && !paused?.test) return { job: null, reason: pauseReason, ...extras() };
   if (wants("optout")) {
     const o = dueOptOuts(ctx, opts, now, true);
     skipped.push(...o.skipped);
-    const c = o.due.find(fresh);
+    const c = o.due.find((c) => fresh(c) && (!paused || testsConnection(c.broker)));
     if (c) return issued(issueOptOut(ctx, c, now, opts));
   }
   if (wants("confirm")) {
@@ -187,9 +186,11 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
   }
   return {
     job: null,
-    reason: rested
-      ? `What's left is on sites the agent visited in the last ${SITE_REST_MINUTES} minutes; try again later.`
-      : "Nothing is due.",
+    reason: pauseReason
+      ? pauseReason
+      : rested
+        ? `What's left is on sites the agent visited in the last ${SITE_REST_MINUTES} minutes; try again later.`
+        : "Nothing is due.",
     ...extras(),
   };
 }
@@ -231,6 +232,15 @@ export function queueHumanSteps(ctx: Context, now = new Date()) {
  * Lets the scheduler skip starting an agent.
  */
 export function countDue(ctx: Context, now = new Date()): number {
+  const paused = connectionPause(ctx.db, now);
+  if (paused) {
+    // Only the hourly test, and only a job whose report can end the pause.
+    if (!paused.test) return 0;
+    const tests =
+      dueOptOuts(ctx, {}, now, false).due.filter((c) => testsConnection(c.broker)).length +
+      dueScans(ctx, {}, now).length;
+    return Math.min(1, tests);
+  }
   return (
     dueOptOuts(ctx, {}, now, false).due.length +
     dueConfirmations(ctx, {}, now).length +

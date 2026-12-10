@@ -6,7 +6,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { BLOCKED_SITES_TO_PAUSE, connectionPause, TEST_EVERY_MINUTES } from "../src/connection-block";
 import { type Context, initialize, openContext } from "../src/context";
 import { task } from "../src/db/schema";
-import { nextJob, reportJob, type ScanJob } from "../src/jobs";
+import { countDue, nextJob, reportJob, type ScanJob } from "../src/jobs";
 import { addPerson } from "../src/people";
 import { completeTask } from "../src/tasks";
 import { quietMonitoring, tempPaths } from "./helpers";
@@ -131,10 +131,38 @@ describe("a connection every site blocks", () => {
     expect(notices()).toHaveLength(1);
   });
 
-  test("answering the notice ends the pause, so agents try again on the next run", () => {
+  test("the scheduler starts no run while paused, and one for the hourly test", () => {
     blockUntilPaused(at(0));
-    completeTask(asPerson(), notices()[0]!.id, {}, at(5));
-    expect(connectionPause(ctx.db, at(5))).toBeNull();
-    expect(scanJob(at(6))).not.toBeNull();
+    expect(countDue(ctx, at(1))).toBe(0);
+    expect(countDue(ctx, at(TEST_EVERY_MINUTES))).toBe(1);
+  });
+
+  test("a job handed out before the pause that got in doesn't end it", () => {
+    const early = scanJob(at(0))!;
+    blockUntilPaused(at(1));
+    reportJob(ctx, early.id, { result: "not_found" }, at(2));
+    expect(connectionPause(ctx.db, at(2))).not.toBeNull();
+  });
+
+  test("answering the notice makes the test due now; blocked again, a new notice says so", () => {
+    blockUntilPaused(at(0));
+    const first = notices()[0]!;
+    completeTask(asPerson(), first.id, {}, at(5));
+    expect(notices()).toHaveLength(0);
+    const test = scanJob(at(6))!;
+    expect(test).not.toBeNull();
+    reportJob(ctx, test.id, { result: "blocked", botCheck: wall }, at(7));
+    expect(connectionPause(ctx.db, at(7))).not.toBeNull();
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0]!.id).not.toBe(first.id);
+  });
+
+  test("a site that lets the agent in closes the notice as the connection's doing, not the person's", () => {
+    blockUntilPaused(at(0));
+    const notice = notices()[0]!;
+    const test = scanJob(at(TEST_EVERY_MINUTES))!;
+    reportJob(ctx, test.id, { result: "not_found" }, at(TEST_EVERY_MINUTES));
+    const closed = ctx.db.select().from(task).where(eq(task.id, notice.id)).get()!;
+    expect(closed.decision).toBe("connection_ok");
   });
 });

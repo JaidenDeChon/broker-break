@@ -578,7 +578,14 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
           .where(eq(removalRequest.id, jobId))
           .run();
         // Only a form on the site says anything about whether the site lets this connection in.
-        if (req.method === "form") noteSiteVisit(ctx, tx, b.slug, report.result, check, stamp);
+        if (req.method === "form") {
+          noteSiteVisit(
+            ctx,
+            tx,
+            { site: b.slug, result: report.result, step: report.step, check, issuedAt: req.issuedAt },
+            stamp,
+          );
+        }
         if (sent) setListingStatus(tx, req.listingId, report.result as ListingStatus, stamp);
         if (report.result === "refused") setListingStatus(tx, req.listingId, "failed", stamp);
         // With a mailbox on file, a confirm-email job clicks the link; without one, the person does.
