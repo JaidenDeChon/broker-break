@@ -2,7 +2,7 @@
 // Plain JavaScript, so it runs under Node (npm run) as well as Bun (bun run).
 //
 //   node scripts/app.mjs install [installer options]   build and (re)start the app
-//   node scripts/app.mjs update [installer options]    git pull, then the same
+//   node scripts/app.mjs update [installer options]    fetch the newest version, then the same
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ const windowsNames = {
   "--dir": "-Dir",
   "--recover": "-Recover",
   "--no-open": "-NoOpen",
+  "--update": "-Update",
 };
 
 function run(cmd, args) {
@@ -30,8 +31,8 @@ if (command !== "install" && command !== "update") {
   console.error("Usage: node scripts/app.mjs install|update [installer options]");
   process.exit(1);
 }
-// --ff-only: stop rather than make a merge commit in a clone with its own changes.
-if (command === "update") run("git", ["pull", "--ff-only"]);
+// The installer fetches the newest version itself: git pull --ff-only in a clone, else GitHub's download.
+if (command === "update") options.unshift("--update");
 if (process.platform === "win32") {
   // install.sh's option names work here too: --no-open becomes -NoOpen, and so on.
   const psOptions = options.map((o) => windowsNames[o] ?? o);

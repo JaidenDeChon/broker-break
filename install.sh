@@ -6,10 +6,16 @@
 #
 # It checks for Docker, asks where to keep the data, creates the vault key
 # (and shows its recovery code once), builds and starts the app, and opens
-# the dashboard. It's safe to run again, and it's how you update: it keeps an
-# existing key and data.
+# the dashboard. It also sets up the Broker Break helper (scripts/helper.sh),
+# which lets the dashboard's Update button work. It's safe to run again: it
+# keeps an existing key and data.
+#
+# Most people never run this by hand: they double-click "Install Broker
+# Break.command" (Mac) or "Install Broker Break.bat" (Windows) once, and
+# update from Settings > Updates in the dashboard.
 #
 # Options:
+#   --update         fetch the newest version first (git pull in a clone, else GitHub's download), ask nothing
 #   --yes            don't ask; keep the data in a Docker volume, choose the AI later
 #   --data <folder>  keep the data in this folder (new or empty) instead of a Docker volume
 #   --dir <folder>   where to put the app when not run from a clone (default ~/broker-break)
@@ -17,7 +23,8 @@
 #   --no-open        don't open the browser at the end
 set -eu
 
-REPO_URL="https://github.com/JaidenDeChon/broker-break.git"
+SLUG="JaidenDeChon/broker-break"
+REPO_URL="https://github.com/$SLUG.git"
 URL="http://localhost:4321"
 VOLUME="broker-break_broker-break-data"
 IMAGE="broker-break:local"
@@ -99,6 +106,8 @@ main() {
   DIR="$HOME/broker-break"
   OPEN=1
   RECOVER=0
+  UPDATE=0
+  UPDATED=0
   START="$(pwd)"
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -113,8 +122,11 @@ main() {
         ;;
       --recover) RECOVER=1 ;;
       --no-open) OPEN=0 ;;
+      --update) UPDATE=1 ;;
+      # Set by --update when it starts the newly fetched installer.
+      --updated) UPDATED=1 ;;
       -h | --help)
-        echo "Usage: install.sh [--yes] [--data <folder>] [--dir <folder>] [--recover] [--no-open]"
+        echo "Usage: install.sh [--update] [--yes] [--data <folder>] [--dir <folder>] [--recover] [--no-open]"
         exit 0
         ;;
       *) fail "Unknown option: $1" ;;
@@ -122,6 +134,8 @@ main() {
     shift
   done
   trap 'stty echo < /dev/tty 2> /dev/null || true' EXIT INT TERM
+  # An update keeps every choice made before, so it asks nothing.
+  [ "$UPDATE" = 0 ] && [ "$UPDATED" = 0 ] || YES=1
   [ -z "$DATA" ] || DATA="$(absolute "$DATA")"
   DIR="$(absolute "$DIR")"
 
@@ -147,6 +161,15 @@ main() {
   fi
   REPO="$(pwd)"
   OS="$(uname -s)"
+
+  if [ "$UPDATE" = 1 ]; then
+    fetch_newest
+    # Carry on with the installer that just arrived, which may know more.
+    set -- --updated
+    [ "$OPEN" = 1 ] || set -- "$@" --no-open
+    exec sh "$REPO/install.sh" "$@"
+  fi
+  [ "$OS" != Darwin ] || leave_protected_folder
 
   # Where the data lives: a Docker volume unless a folder is chosen. A folder is
   # kept in .env; a volume that already exists means the volume was chosen before.
@@ -187,6 +210,21 @@ main() {
   mkdir -p secrets
   chmod 700 secrets
   for f in claude_token discord_token hibp_key twilio; do [ -f "secrets/$f" ] || : > "secrets/$f"; done
+  # Lets the helper on this computer, and nothing else, ask the app for work.
+  # The app only gets its hash, so nothing in the container can act as the helper.
+  [ -s secrets/helper_token ] || (umask 077 && od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > secrets/helper_token)
+  chmod 600 secrets/helper_token
+  { sha256sum 2> /dev/null || shasum -a 256; } < secrets/helper_token | cut -d ' ' -f 1 > secrets/helper_token.sha256
+
+  # The version this is, so the dashboard can tell when there's a newer one.
+  # (git only in a clone: on a Mac without developer tools, running it asks to install them.)
+  PD_VERSION=""
+  if [ -d .git ]; then
+    PD_VERSION="$(git rev-parse HEAD 2> /dev/null || true)"
+  elif [ -f .version ]; then
+    PD_VERSION="$(cat .version)"
+  fi
+  export PD_VERSION
 
   say "Building the app (the first build takes a few minutes)"
   docker compose build
@@ -227,7 +265,7 @@ Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for 
     fail "secrets/vault.key already exists. Move it aside first if you mean to replace it."
   fi
   # Readable by the container's user, which reaches the files through Docker; secrets/ stays private.
-  chmod 644 secrets/vault.key secrets/claude_token secrets/discord_token secrets/hibp_key secrets/twilio
+  chmod 644 secrets/vault.key secrets/claude_token secrets/discord_token secrets/hibp_key secrets/twilio secrets/helper_token.sha256
 
   # A data folder belongs to the container's user (only the folder itself, never what was in it before).
   if [ -n "$DATA" ] && [ "$OS" = Linux ] && [ "$(id -u)" != "$APP_UID" ]; then
@@ -237,10 +275,22 @@ Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for 
   say "Starting Broker Break"
   # --force-recreate picks up a changed key or token file.
   docker compose up -d --force-recreate app < /dev/null
+  # Optional services that are running (Discord, SMS, the CAPTCHA model) move to the new version too.
+  # Naming them starts them even though they're behind a profile.
+  others="$(docker compose ps --services --status running < /dev/null 2> /dev/null | grep -vx app || true)"
+  # shellcheck disable=SC2086 # one service name per word
+  [ -z "$others" ] || docker compose up -d $others < /dev/null
+  [ -n "${PD_FROM_HELPER:-}" ] || set_up_helper
   # Passphrase mode: nothing opens the data until the key is unlocked.
   # (Unless another service, still running, kept it unlocked.)
   if grep -q 'pd-locked-key' secrets/vault.key &&
     docker compose exec -T app pd status < /dev/null 2>&1 | grep -q vault_locked; then
+    if ! (: < /dev/tty) 2> /dev/null; then
+      echo
+      echo "Broker Break is updated and running, and waiting for its passphrase."
+      return 0
+    fi
+    YES=0
     ask_secret "Vault passphrase:"
     out="$(printf '%s\n' "$REPLY" | docker compose exec -T app pd vault unlock 2>&1)" || fail "Couldn't unlock the key: $out"
   fi
@@ -258,7 +308,7 @@ Put the old secrets/vault.key back, or run: ./install.sh --recover (it asks for 
   echo
   echo "Broker Break is running: $URL"
   echo "The first visit shows a short notice and asks you to choose a dashboard password."
-  echo "To stop it: docker compose down   To update: git pull && ./install.sh"
+  echo "To update, use Settings > Updates in the dashboard."
   if [ "$OPEN" = 1 ]; then
     if [ "$OS" = Darwin ]; then
       open "$URL" > /dev/null 2>&1 || true
@@ -332,6 +382,91 @@ choose_agent() {
   # The message is a JSON string: read it whole, escaped quotes included, then unescape them.
   docker compose exec -T app pd agent test < /dev/null 2>&1 |
     sed -nE 's/.*"message":"(([^"\\]|\\.)*)".*/  \1/p' | sed 's/\\"/"/g'
+}
+
+# Fetches the newest version into this folder: with git in a clone, else
+# GitHub's download of the newest commit, which replaces the app's files and
+# keeps .env and secrets/. The old files are put aside first and put back if
+# anything goes wrong, so a failed download never leaves half an app.
+fetch_newest() {
+  if [ -d .git ] && command -v git > /dev/null 2>&1; then
+    say "Fetching the newest version"
+    git pull --ff-only || fail "git couldn't update this copy (it may have changes of its own). See above."
+    return 0
+  fi
+  command -v curl > /dev/null 2>&1 || fail "curl isn't installed."
+  say "Downloading the newest version"
+  sha="$(curl -fsSL -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/$SLUG/commits/main")" ||
+    fail "Couldn't reach GitHub. Check the internet connection and try again."
+  case "$sha" in "" | *[!0-9a-f]*) fail "GitHub didn't say which version is the newest." ;; esac
+  # In this folder, so moving files in and out is a rename on the same disk.
+  work="$(mktemp -d "$REPO/.update.XXXXXX")" || fail "Couldn't make a folder for the download in $REPO."
+  mkdir "$work/new" "$work/old"
+  if ! curl -fsSL "https://codeload.github.com/$SLUG/tar.gz/$sha" | tar -xz -C "$work/new" --strip-components 1 ||
+    [ ! -f "$work/new/install.sh" ] || ! grep -q '^name: broker-break' "$work/new/compose.yaml" 2> /dev/null; then
+    rm -rf "$work"
+    fail "Couldn't download the newest version. Nothing was changed."
+  fi
+  ok=1
+  for f in "$work/new"/* "$work/new"/.[!.]*; do
+    [ -e "$f" ] || continue
+    name="$(basename "$f")"
+    case "$name" in secrets | .env | .version | .git | .update.*) continue ;; esac
+    if [ -e "./$name" ] && ! mv "./$name" "$work/old/$name"; then
+      ok=0
+      break
+    fi
+    mv "$f" "./$name" || {
+      ok=0
+      break
+    }
+  done
+  if [ "$ok" = 0 ]; then
+    # Put back what was moved aside.
+    for f in "$work/old"/* "$work/old"/.[!.]*; do
+      [ -e "$f" ] || continue
+      name="$(basename "$f")"
+      rm -rf "./$name"
+      mv "$f" "./$name"
+    done
+    rm -rf "$work"
+    fail "Couldn't replace the app's files, so the old version was put back. Is a file in $REPO open somewhere?"
+  fi
+  rm -rf "$work"
+  printf '%s\n' "$sha" > .version
+}
+
+# macOS keeps programs that start on their own (like the helper) out of
+# Downloads, Desktop and Documents. A new install there moves to ~/broker-break.
+leave_protected_folder() {
+  case "$REPO/" in
+    "$HOME/Downloads/"* | "$HOME/Desktop/"* | "$HOME/Documents/"*) ;;
+    *) return 0 ;;
+  esac
+  # Installed there already (this is a second download, or a repair): carry on with that copy.
+  if [ ! -s secrets/vault.key ] && is_repo "$DIR"; then
+    say "Using the copy in $DIR"
+    cd "$DIR"
+    REPO="$(pwd)"
+    return 0
+  fi
+  if [ -s secrets/vault.key ] || [ -e "$DIR" ]; then
+    echo "Note: macOS may stop the helper from reaching $REPO. If the dashboard's Update button never"
+    echo "starts, move this folder out of Downloads, Desktop and Documents, and run the installer again."
+    return 0
+  fi
+  say "Moving Broker Break to $DIR, where it can update itself"
+  cp -R "$REPO" "$DIR" || fail "Couldn't copy Broker Break to $DIR."
+  echo "The copy in $REPO isn't needed any more; you can delete it."
+  cd "$DIR"
+  REPO="$(pwd)"
+}
+
+# The helper does what the dashboard's Update button asks. It starts now and at every login.
+set_up_helper() {
+  say "Setting up the Broker Break helper"
+  sh "$REPO/scripts/helper.sh" install ||
+    echo "The helper didn't start, so the dashboard's Update button won't work. Everything else does."
 }
 
 # Everything runs from here, so a partly downloaded script does nothing.

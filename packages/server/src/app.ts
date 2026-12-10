@@ -15,6 +15,7 @@ import {
   catalogEntry,
   catalogList,
   catalogNewSite,
+  checkForUpdate,
   checkOptOutEmail,
   clearCaptchaModel,
   clearPersonSetting,
@@ -40,7 +41,18 @@ import {
   getPerson,
   getRun,
   getSmsSetup,
+  HELPER_ACTIONS,
+  HELPER_OS,
+  type HelperAction,
+  type HelperOs,
+  helperCheckIn,
+  helperProgress,
+  helperSetupDownload,
+  helperStatus,
+  helperTokenHash,
   householdOverview,
+  installedVersion,
+  isHelperToken,
   listBreaches,
   listBrokers,
   listingDetail,
@@ -67,6 +79,7 @@ import {
   removeMailbox,
   removePerson,
   requestCatalogDraft,
+  requestHelperJob,
   requirePerson,
   resendTaskMessage,
   resetCatalogEntry,
@@ -92,6 +105,7 @@ import {
   testAgent,
   testDiscord,
   tokenReport,
+  type UpdateInfo,
   USAGE_RANGES,
   type UsageRange,
   useSavedAgent,
@@ -135,6 +149,10 @@ export interface AppOptions {
   secureCookies?: boolean;
   /** One-time links for adding a redacted ID from a phone. Off when not given. */
   phone?: PhoneUploads;
+  /** The SHA-256 of the helper's token; read from its Compose secret when not given. */
+  helperTokenHash?: string;
+  /** Asks GitHub for the newest version; tests pass a stand-in. */
+  checkForUpdate?: () => Promise<UpdateInfo>;
 }
 
 /** API paths open without a session. */
@@ -214,6 +232,9 @@ const LiveInputBody: z.ZodType<LiveInput> = z.discriminatedUnion("type", [
   z.object({ type: z.literal("key"), key: z.enum(KEYS) }),
 ]);
 const LiveOpenBody = z.object({ task: z.string().max(64) });
+const HelperJobBody = z.object({ action: z.enum(HELPER_ACTIONS) });
+const HelperCheckInBody = z.object({ os: z.enum(HELPER_OS), version: z.string().max(20) });
+const HelperProgressState = z.enum(["running", "done", "failed"]);
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
 /** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
@@ -724,6 +745,61 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.post("/agent/test", async (c) => c.json(await testAgent(ctx)));
   api.post("/agent/saved/:id/use", (c) => c.json(useSavedAgent(ctx, c.req.param("id"))));
   api.delete("/agent/saved/:id", (c) => c.json(forgetSavedAgent(ctx, c.req.param("id"))));
+
+  /* Updates and the helper on this computer ------------------------------ */
+
+  // GitHub is asked at most once an hour, unless a person clicks "Check again".
+  let updates: { at: number; info: Promise<UpdateInfo> } | null = null;
+  const findUpdate = opts.checkForUpdate ?? (() => checkForUpdate());
+  api.get("/updates", async (c) => {
+    if (!updates || Date.now() - updates.at > 3_600_000 || c.req.query("refresh") === "1") {
+      const info = findUpdate();
+      updates = { at: Date.now(), info };
+      // A failed check is asked again next time, not kept for an hour.
+      info.catch(() => {
+        if (updates?.info === info) updates = null;
+      });
+    }
+    try {
+      return c.json({ installed: installedVersion(), update: await updates.info, error: null });
+    } catch (e) {
+      return c.json({ installed: installedVersion(), update: null, error: (e as Error).message });
+    }
+  });
+  api.get("/helper", (c) => c.json(helperStatus(ctx)));
+  api.post("/helper/jobs", async (c) => {
+    const { action } = await body(c, HelperJobBody);
+    return c.json(requestHelperJob(ctx, action as HelperAction));
+  });
+  api.get("/helper/setup/:os", (c) => {
+    const os = HELPER_OS.find((o) => o === c.req.param("os"));
+    if (!os) throw new PdError("not_found", "No helper for that computer.");
+    const file = helperSetupDownload(os as HelperOs);
+    return c.body(new Uint8Array(file.bytes), 200, {
+      "Content-Type": file.type,
+      "Content-Disposition": `attachment; filename="${file.name}"`,
+    });
+  });
+
+  // The helper itself: no session, its token instead. Not under /api, so the
+  // dashboard's session rules don't apply, and nothing here gives out data.
+  const helper = new Hono();
+  const tokenHash = opts.helperTokenHash ?? helperTokenHash();
+  helper.use("*", async (c, next) => {
+    const given = c.req.header("authorization")?.replace(/^Bearer /, "");
+    if (!isHelperToken(given, tokenHash)) {
+      return c.json({ error: { code: "unauthorized", message: "Not the helper." } }, 401);
+    }
+    await next();
+    c.header("Cache-Control", "no-store");
+  });
+  helper.post("/check-in", async (c) => c.json(helperCheckIn(ctx, await body(c, HelperCheckInBody))));
+  helper.post("/jobs/:id", bodyLimit({ maxSize: 64 * 1024 }), async (c) => {
+    const state = HelperProgressState.safeParse(c.req.query("state"));
+    if (!state.success) throw new PdError("bad_request", "state must be running, done or failed.");
+    return c.json(helperProgress(ctx, c.req.param("id"), { state: state.data, log: await c.req.text() }));
+  });
+  app.route("/helper", helper);
 
   app.route("/api", api);
 

@@ -14,14 +14,13 @@ An all-in-one, Docker-based dashboard and agentic toolkit that finds your person
 
 ## Install
 
-You need [Docker](https://docs.docker.com/get-docker/). Then, on macOS or Linux:
+1. Install [Docker Desktop](https://docs.docker.com/get-docker/) and start it.
+2. On this page, click **Code**, then **Download ZIP**, and open the zip.
+3. In the folder that appears, double-click **Install Broker Break.command** on a Mac or **Install Broker Break.bat** on Windows. The first time, your computer asks you to allow it: on a Mac, open **System Settings > Privacy & Security** and click **Open Anyway**; on Windows, click **More info**, then **Run anyway**.
 
-```sh
-git clone https://github.com/JaidenDeChon/broker-break.git && cd broker-break
-./install.sh
-```
+The installer checks Docker, asks where to keep the data, creates the vault key and shows its recovery code once (save it in a password manager), starts the app, and opens the dashboard at http://localhost:4321. It also sets up a small helper so that updating is a button in the dashboard (**Settings > Updates**).
 
-On Windows, run `.\install.ps1` in PowerShell instead (if scripts are blocked, run `Set-ExecutionPolicy -Scope Process Bypass` first). The installer checks Docker, asks where to keep the data, creates the vault key and shows its recovery code once (save it in a password manager), starts the app, and opens the dashboard at http://localhost:4321. It's safe to run again, and it's how you update after `git pull`. With [Bun](https://bun.sh) or Node.js installed, `bun run app:install` runs the right installer on any system, and `bun run app:update` pulls and reinstalls in one step (`npm run` works too; put `--` before installer options, as in `npm run app:install -- --yes`).
+From a terminal, the same is `./install.sh` (macOS, Linux) or `.\install.ps1` (Windows PowerShell) in a clone; `./install.sh --update` fetches the newest version and reinstalls. With [Bun](https://bun.sh) or Node.js, `bun run app:install` and `bun run app:update` run the right one on any system (`npm run` works too; put `--` before installer options, as in `npm run app:install -- --yes`).
 
 The [user guide](docs/guide.md) covers adding people, choosing the agent's AI, opt-out email aliases and confirmation emails, Discord messages, a redacted ID, backups and troubleshooting.
 

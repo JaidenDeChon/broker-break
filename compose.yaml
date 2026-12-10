@@ -13,6 +13,9 @@ services:
     build:
       context: .
       target: app-browser
+      args:
+        # The commit this is, from the installer, so Settings > Updates can tell when there's a newer one.
+        PD_VERSION: ${PD_VERSION:-}
     image: broker-break:local
     restart: unless-stopped
     # A small init process reaps the agent's browser and child processes.
@@ -24,6 +27,7 @@ services:
       - vault_key
       - claude_token
       - hibp_key
+      - helper_token_hash
     # The dashboard, on this computer only: http://localhost:4321
     ports:
       - "127.0.0.1:4321:4321"
@@ -113,6 +117,12 @@ secrets:
     # Optional: a Have I Been Pwned API key for breach watch. Leave the file
     # empty to keep breach watch off.
     file: ./secrets/hibp_key
+
+  helper_token_hash:
+    # Made by the installer: the SHA-256 of secrets/helper_token, which the
+    # Broker Break helper on this computer (scripts/helper.sh or helper.ps1)
+    # shows the app when it asks for work. The token itself stays out of Docker.
+    file: ./secrets/helper_token.sha256
 
 volumes:
   broker-break-data:

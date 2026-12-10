@@ -11,6 +11,7 @@ import { PasskeysCard } from "../components/passkeys-card";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
+import { UpdatesSettings } from "../components/updates";
 import { api, type SetupProgress, type Status, useApi } from "../lib/api";
 import { endSession } from "../lib/query";
 import { useSetupWizard } from "../lib/setup";
@@ -146,6 +147,15 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent>
           <ThemePicker />
+        </CardContent>
+      </Card>
+
+      <Card id="updates" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>Updates</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <UpdatesSettings />
         </CardContent>
       </Card>
 
