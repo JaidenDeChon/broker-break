@@ -16,6 +16,7 @@ import {
   catalogEntry,
   catalogList,
   catalogNewSite,
+  checkBreaches,
   checkForUpdate,
   checkOptOutEmail,
   clearCaptchaModel,
@@ -399,6 +400,20 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     }),
   );
   api.get("/breaches", (c) => c.json(listBreaches(ctx, c.req.query("person"))));
+  // Settings > Breach watch > Check now. One at a time: each address waits its turn at HIBP.
+  let checkingBreaches = false;
+  api.post("/breaches/check", async (c) => {
+    requirePerson(ctx.actor, "check for breaches now");
+    if (checkingBreaches) throw new PdError("busy", "A check is already going. It takes a few seconds per address.");
+    checkingBreaches = true;
+    try {
+      const out = await checkBreaches(ctx, new Date(), { force: true });
+      const people = "people" in out ? out.people : [];
+      return c.json({ checked: out.checked, newBreaches: people.reduce((n, p) => n + p.newBreaches.length, 0) });
+    } finally {
+      checkingBreaches = false;
+    }
+  });
   api.get("/overview", (c) => c.json(householdOverview(ctx)));
   api.get("/stats", (c) => c.json(dashboardStats(ctx)));
   api.get("/trend", (c) => c.json(exposureTrend(ctx, Math.min(365, Number(c.req.query("days") ?? 90) || 90))));

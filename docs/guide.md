@@ -321,7 +321,7 @@ Broker Break can check each person's email addresses against [Have I Been Pwned]
 1. Buy a key at [haveibeenpwned.com/API/Key](https://haveibeenpwned.com/API/Key). The cheapest plan is enough.
 2. Paste it under **Settings > Breach watch** (or the setup guide). Or put it in `secrets/hibp_key` and run the installer again so the app can read it.
 
-The app then checks every week (change it under **People and Campaigns > Check for data breaches**). Each person gets one heads-up per batch of new breaches, naming the sites. Addresses are sent to HIBP only to look them up, and are never stored with the results. `pd breaches list` shows everything found so far; `pd breaches check` checks right away.
+The app then checks every week (change it under **People and Campaigns > Check for data breaches**). Each person gets one heads-up per batch of new breaches, naming the sites. Addresses are sent to HIBP only to look them up, and are never stored with the results. **Settings > Breach watch** lists everything found so far, by person, and **Check now** checks right away (a few seconds per address). From a terminal, `pd breaches list` and `pd breaches check` do the same.
 
 ## Backups
 

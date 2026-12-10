@@ -47,6 +47,7 @@ export type ActivityEvent = Out<typeof core.recentActivity>[number];
 export type FreezeRow = Out<typeof core.freezeStatus>[number];
 export type PersonReport = Out<typeof core.personReport>;
 export type SetupProgress = Out<typeof core.setupProgress>;
+export type Breach = Out<typeof core.listBreaches>[number];
 export type HelperStatus = Out<typeof core.helperStatus>;
 export type HelperJob = NonNullable<HelperStatus["job"]>;
 export type HostSettings = Out<typeof core.currentHostSettings>;

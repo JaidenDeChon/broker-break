@@ -4,6 +4,7 @@ import { BookOpen, LogOut, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { AgentSetup } from "../components/agent-setup";
 import { Backups } from "../components/backups";
+import { BreachWatchFindings } from "../components/breach-watch";
 import { CaptchaSettings } from "../components/captcha-settings";
 import { ComputerSettings } from "../components/computer-settings";
 import { FirstRunNotice } from "../components/first-run-notice";
@@ -90,7 +91,10 @@ function Services() {
           <CardTitle>Breach watch</CardTitle>
         </CardHeader>
         <CardContent>
-          <BreachWatchSetup progress={p.breachWatch} />
+          <div className="flex flex-col gap-6">
+            <BreachWatchSetup progress={p.breachWatch} />
+            <BreachWatchFindings />
+          </div>
         </CardContent>
       </Card>
     </>

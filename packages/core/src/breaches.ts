@@ -82,7 +82,10 @@ function noticeText(named: HibpBreach[]): string {
       return `${b.Title || b.Name}${year ? ` (${year})` : ""}${what ? `: ${what}` : ""}`;
     })
     .join("; ");
-  const more = named.length > BREACHES_LISTED ? `; and ${named.length - BREACHES_LISTED} more (pd breaches list)` : "";
+  const more =
+    named.length > BREACHES_LISTED
+      ? `; and ${named.length - BREACHES_LISTED} more (all of them are under Settings > Breach watch)`
+      : "";
   return `An email address of this person's showed up in ${named.length === 1 ? "a data breach" : `${named.length} data breaches`}: ${list}${more}. If they still use a password from any of these sites, change it everywhere they used it, and turn on two-step sign-in.`;
 }
 
@@ -99,7 +102,7 @@ export async function checkBreaches(ctx: Context, now = new Date(), opts: Breach
   if (!key) {
     throw new PdError(
       "hibp_not_configured",
-      "Breach watch needs a Have I Been Pwned API key in secrets/hibp_key (see haveibeenpwned.com/API/Key).",
+      "Breach watch needs a Have I Been Pwned API key: paste one under Settings > Breach watch (see haveibeenpwned.com/API/Key).",
     );
   }
   if (!opts.force && !breachCheckDue(ctx, now, key)) return { checked: 0, skipped: "not_due" as const };

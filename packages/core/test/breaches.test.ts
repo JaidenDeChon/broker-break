@@ -171,7 +171,7 @@ describe("breach watch", () => {
     const r = await checkBreaches(ctx, day(0), { key: KEY, fetch, sleep: noSleep });
     expect(r).toMatchObject({ checked: 1, refused: 1 });
     expect(listBreaches(ctx, jane.id)).toHaveLength(BREACHES_LISTED + 2);
-    expect(listTasks(ctx)[0]!.notes).toContain("; and 2 more (pd breaches list)");
+    expect(listTasks(ctx)[0]!.notes).toContain("; and 2 more (all of them are under Settings > Breach watch)");
     const notList = (async () => Response.json({ oops: true })) as unknown as typeof fetch;
     await expect(checkBreaches(ctx, day(0), { key: KEY, fetch: notList, sleep: noSleep, force: true })).rejects.toThrow(
       "isn't a list",
