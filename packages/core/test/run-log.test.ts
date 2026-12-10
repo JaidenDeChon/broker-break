@@ -181,6 +181,78 @@ describe("run log", () => {
     expect(currentRun(ctx)).toBeNull();
   });
 
+  test("each finished job says what it changed, in counts, and when it's tried again", () => {
+    const run = startAgentRun(ctx, { actor: "claude-code", provider: "claude" });
+    const jobs = [
+      [
+        "scn_found",
+        "scan",
+        "found",
+        {
+          listings: [
+            { id: "lst_a", status: "found", isNew: true },
+            { id: "lst_b", status: "needs_human", isNew: true },
+            { id: "lst_c", status: "found", isNew: false },
+          ],
+          rechecked: [],
+          tasks: 1,
+        },
+      ],
+      [
+        "scn_recheck",
+        "scan",
+        "not_found",
+        {
+          purpose: "recheck",
+          listings: [],
+          rechecked: [{ listingId: "lst_d", outcome: "removed", status: "removed" }],
+          tasks: 0,
+        },
+      ],
+      [
+        "scn_blocked",
+        "scan",
+        "blocked",
+        { check: { vendor: "cloudflare", kind: "checkbox" }, listings: [], rechecked: [], tasks: 1 },
+      ],
+      ["scn_error", "scan", "error", { listings: [], rechecked: [], tasks: 0 }],
+      ["req_sent", "removal_request", "submitted", { hasRef: true, tasks: 0 }],
+      ["req_blocked", "removal_request", "blocked", { tasks: 1 }],
+      ["eml_given_up", "email_confirmation", "error", { tasks: 1 }],
+      ["web_watch", "web_job", "found", { kind: "watch", reported: 2, new: ["a.test", "b.test"] }],
+    ] as const;
+    for (const [id, entity, result, details] of jobs) {
+      audit(ctx.db, "claude-code", "job.issue", entity, id, {
+        personId: null,
+        broker: "spokeo",
+        ...(entity === "web_job" ? { kind: "watch" } : {}),
+      });
+      addRunJob(ctx, run, id);
+      audit(ctx.db, "claude-code", "job.report", entity, id, { broker: "spokeo", result, ...details });
+    }
+    finishAgentRun(ctx, run, { usage: emptyUsage(), outcome: "ok" });
+    const r = getRun(ctx, run);
+    expect(r.status).toBe("failed");
+    const by = new Map(r.jobs.map((j) => [j.id, j.outcome!]));
+    expect(by.get("scn_found")).toMatchObject({
+      listings: { new: 2, toReview: 1, seenAgain: 1 },
+      tasks: 1,
+      retryAt: null,
+    });
+    expect(by.get("scn_recheck")!.rechecks).toEqual({ removed: 1, stillListed: 0 });
+    const blocked = by.get("scn_blocked")!;
+    expect(blocked.blockedBy).toEqual({ who: "Cloudflare", what: "a checkbox" });
+    const reported = Date.parse(r.jobs[2]!.finishedAt!);
+    expect(Date.parse(blocked.retryAt!) - reported).toBe(24 * 3_600_000);
+    expect(by.get("scn_error")!.retryAt).not.toBeNull();
+    expect(by.get("req_sent")).toMatchObject({ confirmationRef: true, retryAt: null });
+    // A blocked opt-out waits on its task; it isn't retried on a timer.
+    expect(by.get("req_blocked")).toMatchObject({ tasks: 1, retryAt: null });
+    expect(by.get("web_watch")!.newBrokers).toBe(2);
+    // An error that handed the job to a person (a link that failed too often) isn't retried.
+    expect(by.get("eml_given_up")).toMatchObject({ tasks: 1, retryAt: null });
+  });
+
   test("a run left running by a restart shows as cut off", () => {
     const run = startAgentRun(ctx, { actor: "claude-code", provider: "claude" });
     ctx.db.update(agentRun).set({ startedAt: "2026-01-01T00:00:00.000Z" }).run();

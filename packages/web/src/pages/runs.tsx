@@ -13,10 +13,11 @@ import {
   Timer,
   Wrench,
 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { LiveBrowser, useLiveBrowsers } from "../components/live-browser";
 import { StatusIcon } from "../components/live-run";
 import { Loading, Page } from "../components/page";
+import { RunResults } from "../components/run-results";
 import { TaskCard } from "../components/task-card";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
@@ -30,6 +31,7 @@ import {
   useApi,
   useChange,
 } from "../lib/api";
+import { hasResults } from "../lib/run-results";
 import { type LogEntry, logEntries, type Node, pipeline, STATUS, span, useNow, useRunSteps } from "../lib/runs";
 import { useStickToBottom } from "../lib/stick-to-bottom";
 import { compact } from "../lib/tokens";
@@ -157,6 +159,26 @@ function RunView({ run }: { run: RunDetail }) {
         ? wrapup
         : log.steps.filter((s) => jobOf(s) === selected.id);
   const stop = useChange(() => api(`/runs/${encodeURIComponent(run.id)}/stop`, { method: "POST" }));
+  const tasks = useApi<Task[]>(running ? null : "/tasks?links=1");
+  // Each job's one-line result: the AI's last words before it reported the job, as the playbooks ask.
+  // Only from the blanked log: "Show details" opens the log, not the results above it.
+  const lastWords = useMemo(() => {
+    const m = new Map<string, string>();
+    if (reveal) return m;
+    const reported = new Set<string>();
+    for (const s of log.steps) {
+      const job = jobOf(s);
+      if (!job || reported.has(job)) continue;
+      if (s.kind === "tool_call" && s.tool === "report_job") reported.add(job);
+      else if (s.kind === "message" && s.body?.trim()) m.set(job, s.body.trim());
+    }
+    return m;
+  }, [log.steps, jobOf, reveal]);
+  const logRef = useRef<HTMLDivElement>(null);
+  const showLog = (id: string) => {
+    setPicked(id);
+    requestAnimationFrame(() => logRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
   const done = run.jobs.filter((j) => j.finishedAt).length;
 
   return (
@@ -206,8 +228,12 @@ function RunView({ run }: { run: RunDetail }) {
         />
       </div>
 
+      {!running && hasResults(run) ? (
+        <RunResults run={run} tasks={tasks.data ?? []} lastWords={lastWords} onShowLog={showLog} />
+      ) : null}
+
       <Card className="overflow-x-auto p-4">
-        <h2 className="sr-only">Pipeline</h2>
+        <h2 className={running ? "sr-only" : "mb-3 font-semibold"}>Pipeline</h2>
         <ol className="flex min-w-max items-stretch gap-0">
           {stages.map((stage, i) => (
             <li key={stage.name} className="flex items-stretch">
@@ -233,16 +259,18 @@ function RunView({ run }: { run: RunDetail }) {
       {running ? <RunBrowser run={run.id} /> : null}
 
       {selected ? (
-        <LogPanel
-          node={selected}
-          steps={steps}
-          loaded={log.loaded}
-          error={log.error}
-          live={running && selected.status === "running"}
-          reveal={reveal}
-          onReveal={() => setReveal((r) => !r)}
-          now={now}
-        />
+        <div ref={logRef} className="scroll-mt-4">
+          <LogPanel
+            node={selected}
+            steps={steps}
+            loaded={log.loaded}
+            error={log.error}
+            live={running && selected.status === "running"}
+            reveal={reveal}
+            onReveal={() => setReveal((r) => !r)}
+            now={now}
+          />
+        </div>
       ) : null}
     </Page>
   );

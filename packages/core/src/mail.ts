@@ -396,7 +396,11 @@ export function reportConfirm(ctx: Context, jobId: string, report: ConfirmReport
     if (report.result === "blocked" || report.result === "expired" || errors >= MAX_CONFIRM_ERRORS) {
       tasks.push(askToClickLink(tx, req, b.name, stamp));
     }
-    audit(tx, ctx.actor, "job.report", "email_confirmation", jobId, { broker: b.slug, result: report.result });
+    audit(tx, ctx.actor, "job.report", "email_confirmation", jobId, {
+      broker: b.slug,
+      result: report.result,
+      tasks: tasks.length,
+    });
   });
   return { job: jobId, result: report.result, requestId: req.id, listingId: req.listingId, tasks };
 }

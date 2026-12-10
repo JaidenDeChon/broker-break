@@ -1,8 +1,19 @@
 import { and, asc, count, desc, eq, gt, inArray, lt, max, or } from "drizzle-orm";
 import { audit, requirePerson } from "./audit";
+import { BOT_CHECK_KINDS, BOT_CHECK_VENDORS, botCheckWords } from "./captcha";
 import type { Context } from "./context";
-import { agentRun, agentRunStep, broker, event, type IdentifierKind, type RunStepKind } from "./db/schema";
+import {
+  agentRun,
+  agentRunStep,
+  type BotCheck,
+  broker,
+  event,
+  type IdentifierKind,
+  type RunStepKind,
+  removalRequest,
+} from "./db/schema";
 import { PdError } from "./errors";
+import { HOUR, RETRY_AFTER_HOURS } from "./job-common";
 import { householdValues, listPeople } from "./people";
 import { ClaudeStreamReader, type RunUsage } from "./usage";
 
@@ -322,9 +333,17 @@ function runStatus(r: RunRow, live: boolean, jobs: { status: JobStatus }[]): Run
   return "passed";
 }
 
+type JobEvents = {
+  issuedAt?: string;
+  reportedAt?: string;
+  result?: string;
+  site?: string;
+  details?: Record<string, unknown>;
+};
+
 /** Each job's handing-out and report, from the audit log. */
 function jobEvents(ctx: Context, ids: string[]) {
-  const out = new Map<string, { issuedAt?: string; reportedAt?: string; result?: string; site?: string }>();
+  const out = new Map<string, JobEvents>();
   if (!ids.length) return out;
   const rows = ctx.db
     .select({ id: event.entityId, action: event.action, at: event.at, details: event.details })
@@ -339,11 +358,87 @@ function jobEvents(ctx: Context, ids: string[]) {
     else {
       e.reportedAt = r.at;
       e.result = typeof d.result === "string" ? d.result : undefined;
+      e.details = d;
       if (typeof d.site === "string") e.site = d.site;
     }
     out.set(r.id!, e);
   }
   return out;
+}
+
+/**
+ * What a finished job changed, from its report in the audit log: counts and
+ * fixed words only, never a personal value. Null until the job reports.
+ */
+export type JobOutcome = {
+  /** Listings it recorded: new ones, new ones waiting for a person to say whether they're a match, ones seen before. */
+  listings: { new: number; toReview: number; seenAgain: number };
+  /** Opt-outs this recheck checked on: the listing is gone, or still up. */
+  rechecks: { removed: number; stillListed: number };
+  /** Steps it left for a person. */
+  tasks: number;
+  /** Whose bot check stopped it, in words. */
+  blockedBy: { who: string; what: string } | null;
+  /** The site showed a reference number for the opt-out. */
+  confirmationRef: boolean;
+  /** Brokers a watch found that the catalog is missing. */
+  newBrokers: number;
+  /** When the agent tries again by itself, for a job that was turned away or hit an error. */
+  retryAt: string | null;
+  /** When the agent checks an opt-out took the listing down; null once it has. */
+  recheckAt: string | null;
+};
+
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
+
+function readCheck(v: unknown): BotCheck | null {
+  const c = v as Partial<BotCheck> | null | undefined;
+  return c &&
+    (BOT_CHECK_VENDORS as readonly string[]).includes(c.vendor as string) &&
+    (BOT_CHECK_KINDS as readonly string[]).includes(c.kind as string)
+    ? (c as BotCheck)
+    : null;
+}
+
+/**
+ * Results the agent tries again by itself after RETRY_AFTER_HOURS: errors and
+ * blocked searches. A report that handed the job to a person instead (a
+ * blocked opt-out, a link that failed too often) waits on that task; a blocked
+ * search is retried even with its "Search by hand" task open.
+ */
+const retries = (kind: string, result: string, tasks: number) =>
+  result === "error"
+    ? tasks === 0
+    : result === "blocked" &&
+      (kind === "scan" || kind === "recheck" || kind === "discover" || kind === "watch" || kind === "draft");
+
+function jobOutcome(kind: string, e: JobEvents, recheckAt: string | null): JobOutcome | null {
+  if (!e.result || !e.reportedAt) return null;
+  const d = e.details ?? {};
+  const listings = list(d.listings);
+  const fresh = listings.filter((l) => l.isNew === true);
+  const rechecked = list(d.rechecked);
+  const check = e.result === "blocked" ? readCheck(d.check) : null;
+  return {
+    listings: {
+      new: fresh.length,
+      toReview: fresh.filter((l) => l.status === "needs_human").length,
+      seenAgain: listings.length - fresh.length,
+    },
+    rechecks: {
+      removed: rechecked.filter((r) => r.outcome === "removed").length,
+      stillListed: rechecked.filter((r) => r.outcome === "still_listed").length,
+    },
+    tasks: num(d.tasks),
+    blockedBy: check ? botCheckWords(check) : null,
+    confirmationRef: d.hasRef === true,
+    newBrokers: Array.isArray(d.new) ? d.new.length : 0,
+    retryAt: retries(kind, e.result, num(d.tasks))
+      ? new Date(Date.parse(e.reportedAt) + RETRY_AFTER_HOURS * HOUR).toISOString()
+      : null,
+    recheckAt: e.result === "submitted" ? recheckAt : null,
+  };
 }
 
 /** When each run's log last moved. */
@@ -375,6 +470,17 @@ function describeRuns(ctx: Context, rows: RunRow[], now = Date.now()) {
     rows.filter((r) => r.outcome === "running").map((r) => r.id),
   );
   const people = new Map(listPeople(ctx).map((p) => [p.id, p.displayName]));
+  const optOuts = rows.flatMap((r) => r.jobs.filter((j) => j.kind === "opt_out" && j.id).map((j) => j.id!));
+  const recheckAt = new Map(
+    (optOuts.length
+      ? ctx.db
+          .select({ id: removalRequest.id, dueBy: removalRequest.dueBy, outcome: removalRequest.outcome })
+          .from(removalRequest)
+          .where(inArray(removalRequest.id, optOuts))
+          .all()
+      : []
+    ).map((q) => [q.id, q.outcome ? null : q.dueBy]),
+  );
   return rows.map((r) => {
     const started = Date.parse(r.startedAt);
     const quietSince = Math.max(started, Date.parse(lastStep.get(r.id) ?? r.startedAt));
@@ -405,6 +511,7 @@ function describeRuns(ctx: Context, rows: RunRow[], now = Date.now()) {
         finishedAt: e.reportedAt ?? null,
         result: e.result ?? null,
         status,
+        outcome: jobOutcome(j.kind, e, (j.id && recheckAt.get(j.id)) || null),
       };
     });
     return {
