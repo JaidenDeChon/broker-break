@@ -2,7 +2,7 @@ import { lookup } from "node:dns/promises";
 import { chromium } from "playwright";
 
 /**
- * Chrome on the person's own computer (scripts/host-chrome.sh), for agents in
+ * Chrome on the person's own computer (the helper in host-helper.ts), for agents in
  * the container to browse with. Sites then see a real Mac or PC: its graphics
  * card, fonts, time zone and screen, instead of a Linux server with a
  * software GPU. The helper starts Chrome with its own profile (never the

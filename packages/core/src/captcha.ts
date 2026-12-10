@@ -27,7 +27,7 @@ import { resolveSetting } from "./settings-keys";
  * 2: full Chromium, headed on a virtual screen, without the automation flag;
  *    cookies kept between runs; jobs paced.
  * 3: Chrome on the person's own computer when its helper is open
- *    (scripts/host-chrome.sh).
+ *    (the helper from Settings > Chrome on this computer).
  */
 export const UNBLOCK_PIPELINE = 3;
 

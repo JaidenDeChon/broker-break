@@ -16,7 +16,7 @@
  * - registered in --live-dir with a DevTools port on this machine only, so
  *   the dashboard can show it live and the person can take over (live.ts).
  *
- * When Chrome from scripts/host-chrome.sh is open on the person's computer,
+ * When Chrome from the helper (host-helper.ts) is open on the person's computer,
  * the run drives that instead (host.ts), and none of the above applies: it
  * has its own profile and a real screen.
  *

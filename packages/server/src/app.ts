@@ -3,7 +3,10 @@ import { join } from "node:path";
 import {
   findHostChrome,
   findLive,
+  HELPER_OS,
+  type HelperOs,
   HOST_CHROME_PORT,
+  hostHelper,
   hostTabOpen,
   KEYS,
   type LiveBrowser,
@@ -568,6 +571,16 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.get("/browser/host", async (c) => {
     const chrome = await findHostChrome();
     return c.json(chrome ? { open: true, browser: chrome.browser } : { open: false, port: HOST_CHROME_PORT });
+  });
+  // The helper a person double-clicks once (host-helper.ts).
+  api.get("/browser/host/helper/:os", (c) => {
+    const os = c.req.param("os");
+    if (!(HELPER_OS as readonly string[]).includes(os)) throw new PdError("not_found", "No helper for that system.");
+    const h = hostHelper(os as HelperOs);
+    return c.body(new Uint8Array(h.bytes), 200, {
+      "Content-Type": h.type,
+      "Content-Disposition": `attachment; filename="${h.name}"`,
+    });
   });
 
   /* The agent's browser, live -------------------------------------------- */

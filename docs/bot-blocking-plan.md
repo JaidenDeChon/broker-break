@@ -95,7 +95,7 @@ When the agent meets a challenge it can't pass, it pauses with the browser still
 
 ### 6. Run the browser on the person's own computer
 
-Built (Dec 2026): `scripts/host-chrome.sh` / `.ps1` start Chrome with its own profile and DevTools on port 9339; `packages/browser/src/host.ts` finds it through `host.docker.internal`, and each run's MCP server connects to it (`cdpEndpoint`) instead of launching Chromium. Found while building it: a block on the connection's IP (a VPN) blocks a person's own browser too, so no browser change helps; `packages/core/src/connection-block.ts` pauses agents when that happens.
+Built (Dec 2026): a helper downloaded from Settings > Chrome on this computer (`packages/browser/src/host-helper.ts`: a Mac app or a Windows launcher, opened once, then at every login) starts Chrome with its own profile and DevTools on port 9339; `packages/browser/src/host.ts` finds it through `host.docker.internal`, and each run's MCP server connects to it (`cdpEndpoint`) instead of launching Chromium. Found while building it: a block on the connection's IP (a VPN) blocks a person's own browser too, so no browser change helps; `packages/core/src/connection-block.ts` pauses agents when that happens.
 
 The architecture plan already has "host option later." A small host helper runs a real Chrome (a dedicated profile, never their everyday one) on their Mac or PC, and the container drives it over CDP. The site sees a real GPU, the person's own fonts and OS, and their home IP.
 

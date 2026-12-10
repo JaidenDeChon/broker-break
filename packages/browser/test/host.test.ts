@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { findHostChrome } from "../src/host";
+import { hostHelper } from "../src/host-helper";
 import { freePort } from "../src/live";
 
 /** A stand-in for Chrome's DevTools endpoint on this machine. */
@@ -32,5 +33,26 @@ describe("Chrome on the person's computer", () => {
     } finally {
       server.stop(true);
     }
+  });
+});
+
+describe("the helper a person downloads", () => {
+  test("the Mac one is an app whose launcher stays runnable once unzipped, on the app's port", () => {
+    const h = hostHelper("mac", 9444);
+    expect(h.name).toBe("Broker Break Chrome.zip");
+    const text = h.bytes.toString("latin1");
+    expect(text).toContain("Broker Break Chrome.app/Contents/MacOS/launcher");
+    expect(text).toContain("--remote-debugging-port=9444");
+    // The central directory records the launcher as rwxr-xr-x.
+    const at = h.bytes.indexOf(Buffer.from("PK\x01\x02", "latin1"), 0);
+    const second = h.bytes.indexOf(Buffer.from("PK\x01\x02", "latin1"), at + 4);
+    expect((h.bytes.readUInt32LE(second + 38) >>> 16) & 0o777).toBe(0o755);
+  });
+
+  test("the Windows one opens Chrome on the port and adds itself to Startup", () => {
+    const text = hostHelper("windows", 9444).bytes.toString();
+    expect(text).toContain("--remote-debugging-port=9444");
+    expect(text).toContain("Startup");
+    expect(text).toContain("\r\n");
   });
 });
