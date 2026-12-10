@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { parse } from "yaml";
 import { brokerSchema, coversJurisdiction } from "../src/catalog/schema";
 import { type Context, initialize, openContext } from "../src/context";
-import { listing, removalRequest } from "../src/db/schema";
+import { listing, removalRequest, task } from "../src/db/schema";
 import {
   countDue,
   MAX_OPT_OUT_ATTEMPTS,
@@ -671,6 +671,47 @@ describe("opting out through a parent site", () => {
     const [viaParent] = requestsAt("childco");
     expect(viaParent).toMatchObject({ method: "parent", result: "submitted", listingId });
     expect(viaParent!.dueBy).toBe(new Date(day(1).getTime() + 3 * 86_400_000).toISOString());
+  });
+
+  test("a listing blocked on the brand's own form before it moved to its parent is filed at the parent, and the block's task closes", () => {
+    catalog({
+      parentco: yaml("parentco", PARENT),
+      childco: yaml("childco", "  method: form\n  url: https://childco.com/optout\n  needs: [listing_url]"),
+    });
+    const { listingId } = childListing();
+    // The brand's own form blocks the agent at today's pipeline, so it's the person's task.
+    const own = optOutOf(day(0))!;
+    expect(own.broker.slug).toBe("childco");
+    reportOptOutJob(own.id, { result: "blocked" }, day(0));
+    expect(statusOf(listingId)).toBe("needs_human");
+    expect(listTasks(ctx).map((t) => t.kind)).toEqual(["captcha"]);
+
+    // A catalog update moves the brand to its parent; the next run files there.
+    catalog({ parentco: yaml("parentco", PARENT), childco: yaml("childco", "  method: parent", "parent: parentco") });
+    const job = optOutOf(day(1))!;
+    expect(job.broker.slug).toBe("parentco");
+    reportOptOutJob(job.id, { result: "submitted" }, day(1));
+    queueHumanSteps(ctx, day(1));
+    expect(statusOf(listingId)).toBe("submitted");
+    expect(listTasks(ctx)).toHaveLength(0);
+    const closed = ctx.db.select().from(task).where(eq(task.kind, "captcha")).get()!;
+    expect(closed.decision).toBe("parent");
+  });
+
+  test("a brand's own step left for a person (a call) is moot once it moves to its parent, even if the parent refuses", () => {
+    catalog({
+      parentco: yaml("parentco", PARENT),
+      childco: yaml("childco", "  method: form\n  url: https://childco.com/optout\n  needs: [listing_url]"),
+    });
+    const { listingId } = childListing();
+    reportOptOutJob(optOutOf(day(0))!.id, { result: "needs_human", step: "phone" }, day(0));
+    expect(listTasks(ctx).map((t) => t.kind)).toEqual(["phone"]);
+    catalog({ parentco: yaml("parentco", PARENT), childco: yaml("childco", "  method: parent", "parent: parentco") });
+    reportOptOutJob(optOutOf(day(1))!.id, { result: "refused" }, day(1));
+    queueHumanSteps(ctx, day(1));
+    expect(statusOf(listingId)).toBe("failed");
+    expect(listTasks(ctx)).toHaveLength(0);
+    expect(ctx.db.select().from(task).where(eq(task.kind, "phone")).get()!.decision).toBe("parent_refused");
   });
 
   test("while the parent's opt-out waits on its email link, the brand's listing waits too", () => {

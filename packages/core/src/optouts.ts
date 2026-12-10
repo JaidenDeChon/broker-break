@@ -258,10 +258,12 @@ export function dueOptOuts(
         }
       }
       // Waiting on a person, unless it's only a block from an older pipeline: that's tried again now.
+      // A site that now opts out through its parent never waits on a step for its own form.
+      const viaItsParent = entry.opt_out.method === "parent";
       const staleBlock = (t: (typeof openTasks)[number]) =>
-        t.kind === "captcha" && isStale(t) && blockedBy(requests, t.requestId);
+        viaItsParent || (t.kind === "captcha" && isStale(t) && blockedBy(requests, t.requestId));
       if (openTasks.some((t) => !staleBlock(t))) continue;
-      if (l?.status === "needs_human" && !openTasks.some(staleBlock)) continue;
+      if (l?.status === "needs_human" && !viaItsParent && !openTasks.some(staleBlock)) continue;
       // Blocked and refused attempts always leave a task or a final state; only errors retry.
       if (last?.result === "error" && !retryDue(last, now)) continue;
       if (!l) {
@@ -418,7 +420,11 @@ function coverByParent(
         legalBasis: parentRequest.legalBasis,
       })
       .run();
-    settleStaleBlocks(tx, t, parentRequest.result, stamp);
+    // Any step left on the brand's own form (a block, a call, an ID to approve) is moot now.
+    tx.update(task)
+      .set({ doneAt: stamp, decision: sent ? "parent" : "parent_refused" })
+      .where(and(sameTaskTarget(t), isNull(task.doneAt), ne(task.kind, "notice"), ne(task.kind, "take_over")))
+      .run();
     setListingStatus(tx, t.listingId, sent ? "submitted" : "failed", stamp);
     audit(tx, ctx.actor, "optout.via_parent", "removal_request", id, {
       broker: b.slug,
