@@ -11,6 +11,7 @@ search:
 opt_out:
   method: form
   url: "https://www.mylife.com/privacyrequest"
+  email: membersupport@mylife.com
   needs: [listing_url, name]
   steps:
     - action: human
@@ -19,6 +20,8 @@ opt_out:
 recheck_days: 30
 turnaround_days: 21
 sources:
+  - title: "California data broker registry (CPPA), as of Oct 30 2026 (privacy contact address)"
+    url: https://cppa.ca.gov/data_broker_registry/
   - title: "Big Ass Data Broker Opt-Out List (BADBOOL), Dec 5 2026"
     url: https://github.com/yaelwrites/Big-Ass-Data-Broker-Opt-Out-List
   - title: Broker Break opt-out playbook v1 (turnaround times are estimates until the first real runs)

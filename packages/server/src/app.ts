@@ -267,6 +267,10 @@ const MailboxBody = z.object({
   user: z.string().max(320),
   password: z.string().max(1024).optional(),
   secure: z.boolean(),
+  send: z
+    .object({ host: z.string().max(253), port: z.number().int(), secure: z.boolean() })
+    .nullable()
+    .optional(),
 });
 const PhoneLinkBody = z.object({ host: z.string().max(253).optional() });
 const CaptchaModelBody = z.object({ model: z.string().max(160), baseUrl: z.string().max(300) });

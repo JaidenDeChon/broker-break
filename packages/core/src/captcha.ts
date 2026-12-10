@@ -543,7 +543,9 @@ export function blockLadder(t: LadderTask): LadderStep[] | null {
     detail: t.doneAt
       ? gotThrough
         ? "Not needed in the end: the agent got through."
-        : "You answered it."
+        : t.decision === "emailed"
+          ? "Not needed in the end: the app emailed the site instead."
+          : "You answered it."
       : "Waiting on you. The agent keeps trying on its own too.",
     at: t.createdAt,
   };

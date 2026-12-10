@@ -31,7 +31,9 @@ Research for this catalog draws on the [Big Ass Data Broker Opt-Out List](https:
 
 ## How tricky sites are handled
 
-- **A step only a person can do** (`method: email`, `phone`, `mail` or `account`, or a `human` step with `task: phone` or `payment`, as on Whitepages): no agent job. The person gets a task with the opt-out link and what to expect; marking it done counts the opt-out as sent and schedules a recheck.
+- **Opt-outs by email** (`method: email` with `opt_out.email`): when the person turns on "Send opt-out emails from this inbox" in Settings, the app writes the request itself from their opt-out inbox, with only the fields in `needs` and the privacy law that applies to them. A reply with a link is picked up like any confirmation. Without sending on, it's a task, as below.
+- **An address to write to when the form blocks the agent** (`opt_out.email` on a form site, taken from a state broker registry and cited in `sources`): a form the site blocked is emailed instead, once, and the person's task for the block closes.
+- **A step only a person can do** (`method: email` without sending turned on, `phone`, `mail` or `account`, or a `human` step with `task: phone` or `payment`, as on Whitepages): no agent job. The person gets a task with the opt-out link and what to expect; marking it done counts the opt-out as sent and schedules a recheck.
 - **Face search sites** (`category: face_search`, PimEyes and FaceCheck.ID): their opt-outs start from a photo of the person's face, so they always go to the person as a step with the link and what to bring; no agent job.
 - **Photo ID** (`needs_id: true`, or a `human` step with `task: id_upload`, as on MyLife and LexisNexis): the person is asked first, and every ask names the `optout.send_id_without_asking` setting. Only a person can answer the ask or change that setting. With a yes (or auto-send) and a redacted ID on file, the agent files it.
 - **One opt-out per email** (`one_per_email: true`, as on BeenVerified and Clustal): the second and later listings get a plus-address of the person's opt-out email, so that address has to accept `+tags`.

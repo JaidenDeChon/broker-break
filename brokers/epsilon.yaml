@@ -1,0 +1,17 @@
+# Written for Broker Break. Facts checked against the sources below; wording is ours.
+slug: epsilon
+name: "Epsilon"
+domain: epsilon.com
+category: marketing
+tier: 2
+opt_out:
+  method: email
+  email: privacy@epsilon.com
+  needs: [name, address, email]
+recheck_days: 90
+sources:
+  - title: "California data broker registry (CPPA), as of Oct 30 2026 (privacy contact address)"
+    url: https://cppa.ca.gov/data_broker_registry/
+  - title: "Texas data broker registry, as of Nov 19 2026 (privacy contact address)"
+    url: https://texas-sos.appianportalsgov.com/data-broker-registry
+notes: "A marketing data company with no public search. Its registered privacy address takes deletion and opt-out requests; with sending turned on, the app writes to it from the person's inbox."

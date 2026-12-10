@@ -372,18 +372,33 @@ export function BreachWatchSetup({ progress }: { progress: SetupProgress["breach
   );
 }
 
+/** Common providers: where mail is read, and where it's sent from with the same login. */
 const MAIL_HOSTS = [
-  ["Gmail", "imap.gmail.com"],
-  ["iCloud", "imap.mail.me.com"],
-  ["Outlook", "outlook.office365.com"],
-  ["Fastmail", "imap.fastmail.com"],
+  ["Gmail", "imap.gmail.com", { host: "smtp.gmail.com", port: 465, secure: true }],
+  ["iCloud", "imap.mail.me.com", { host: "smtp.mail.me.com", port: 587, secure: false }],
+  ["Outlook", "outlook.office365.com", { host: "smtp.office365.com", port: 587, secure: false }],
+  ["Fastmail", "imap.fastmail.com", { host: "smtp.fastmail.com", port: 465, secure: true }],
 ] as const;
 
+type SendServer = { host: string; port: number; secure: boolean };
 type Inbox = {
   optOutEmail: string | null;
-  mailbox: { host: string; port: number; user: string; secure: boolean } | null;
+  mailbox: { host: string; port: number; user: string; secure: boolean; send: SendServer | null } | null;
 };
-const EMPTY_BOX = { host: "", port: "993", user: "", password: "", secure: true };
+const EMPTY_BOX = {
+  host: "",
+  port: "993",
+  user: "",
+  password: "",
+  secure: true,
+  sends: false,
+  sendHost: "",
+  sendPort: "",
+  sendSecure: true,
+};
+
+/** The sending server a provider uses with this IMAP server, when it's a common one. */
+const sendServerFor = (imapHost: string) => MAIL_HOSTS.find(([, imap]) => imap === imapHost.trim().toLowerCase())?.[2];
 
 /** A person's opt-out email address and the inbox it lands in, filled in with what's saved. */
 export function PersonInbox({ person }: { person: Person }) {
@@ -399,7 +414,18 @@ export function PersonInbox({ person }: { person: Person }) {
   const savedBox = saved.data?.mailbox;
   useEffect(() => setEmail(savedEmail), [savedEmail]);
   useEffect(() => {
-    if (savedBox) setBox({ ...savedBox, port: String(savedBox.port), password: "" });
+    if (savedBox) {
+      const { send, ...rest } = savedBox;
+      setBox({
+        ...rest,
+        port: String(savedBox.port),
+        password: "",
+        sends: Boolean(send),
+        sendHost: send?.host ?? "",
+        sendPort: send ? String(send.port) : "",
+        sendSecure: send?.secure ?? true,
+      });
+    }
   }, [savedBox]);
   // A reveal isn't refetched on its own. Before anything was saved there's none yet: it loads once there is.
   const refresh = () => {
@@ -412,12 +438,13 @@ export function PersonInbox({ person }: { person: Person }) {
     api(`/people/${person.id}/mailbox`, {
       method: "PUT",
       body: {
-        ...box,
         host: box.host.trim(),
         user: box.user.trim(),
         port: Number(box.port),
-        // Empty keeps the saved password, for the same server and user.
+        secure: box.secure,
+        // Empty keeps the saved password, for the same servers and user.
         password: box.password || undefined,
+        send: box.sends ? { host: box.sendHost.trim(), port: Number(box.sendPort), secure: box.sendSecure } : null,
       },
     }),
   );
@@ -427,9 +454,23 @@ export function PersonInbox({ person }: { person: Person }) {
   const set = (k: keyof typeof box, v: string | boolean) => setBox({ ...box, [k]: v });
   const idp = `${uid}inbox`;
   // The saved password is kept only for the same server and user (the server checks too).
+  const sendHost = box.sends ? box.sendHost.trim().toLowerCase() : "";
   const moved =
     Boolean(savedBox) &&
-    (box.host.trim().toLowerCase() !== savedBox!.host.toLowerCase() || box.user.trim() !== savedBox!.user);
+    (box.host.trim().toLowerCase() !== savedBox!.host.toLowerCase() ||
+      box.user.trim() !== savedBox!.user ||
+      // Turning sending off sends the password nowhere new.
+      (box.sends && sendHost !== (savedBox!.send?.host.toLowerCase() ?? "")));
+  const turnOnSending = (on: boolean) => {
+    const preset = sendServerFor(box.host);
+    setBox({
+      ...box,
+      sends: on,
+      ...(on && !box.sendHost && preset
+        ? { sendHost: preset.host, sendPort: String(preset.port), sendSecure: preset.secure }
+        : {}),
+    });
+  };
   // Until what's saved has loaded, the forms would save over it with blanks.
   const loading = Boolean(path) && !saved.data;
   return (
@@ -506,7 +547,17 @@ export function PersonInbox({ person }: { person: Person }) {
                 required
                 placeholder="imap.example.com"
                 value={box.host}
-                onChange={(e) => set("host", e.target.value)}
+                onChange={(e) => {
+                  // A new provider brings its own sending server, so the old one isn't kept by mistake.
+                  const preset = sendServerFor(e.target.value);
+                  setBox({
+                    ...box,
+                    host: e.target.value,
+                    ...(box.sends && preset
+                      ? { sendHost: preset.host, sendPort: String(preset.port), sendSecure: preset.secure }
+                      : {}),
+                  });
+                }}
               />
             </div>
             <div className="flex flex-col gap-1">
@@ -558,6 +609,59 @@ export function PersonInbox({ person }: { person: Person }) {
             <Label htmlFor={`${idp}-secure`} className="font-normal">
               Encrypted from the start (port 993). Off uses STARTTLS (port 143).
             </Label>
+          </div>
+          <div className="flex flex-col gap-3 rounded-md border border-dashed p-3">
+            <div className="flex items-start gap-2">
+              <Checkbox id={`${idp}-sends`} checked={box.sends} onChange={(e) => turnOnSending(e.target.checked)} />
+              <div className="flex flex-col gap-0.5">
+                <Label htmlFor={`${idp}-sends`}>Send opt-out emails from this inbox</Label>
+                <span className="text-xs text-muted-foreground">
+                  Some sites take opt-outs by email, and some block the agent but list an address to write to. With this
+                  on, the app writes to them for this person, with only what that site needs to find them, and watches
+                  this inbox for replies. Off, you get a task with the address instead. The emails come from the opt-out
+                  address above, so it should be this inbox's own address.
+                </span>
+              </div>
+            </div>
+            {box.sends ? (
+              <div className="grid gap-3 sm:grid-cols-[1fr_6rem]">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor={`${idp}-send-host`}>Sending server (SMTP)</Label>
+                  <Input
+                    id={`${idp}-send-host`}
+                    {...boxError.invalid("send")}
+                    required
+                    placeholder="smtp.example.com"
+                    value={box.sendHost}
+                    onChange={(e) => set("sendHost", e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor={`${idp}-send-port`}>Port</Label>
+                  <Input
+                    id={`${idp}-send-port`}
+                    required
+                    inputMode="numeric"
+                    value={box.sendPort}
+                    onChange={(e) => set("sendPort", e.target.value)}
+                  />
+                </div>
+                <div className="flex items-center gap-2 sm:col-span-2">
+                  <Checkbox
+                    id={`${idp}-send-secure`}
+                    checked={box.sendSecure}
+                    onChange={(e) => set("sendSecure", e.target.checked)}
+                  />
+                  <Label htmlFor={`${idp}-send-secure`} className="font-normal">
+                    Encrypted from the start (port 465). Off uses STARTTLS (port 587).
+                  </Label>
+                </div>
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  It signs in with the same user name and password as above.
+                  {sendServerFor(box.host) ? " Filled in for your provider." : ""}
+                </p>
+              </div>
+            ) : null}
           </div>
           <div className="flex gap-2">
             <Button type="submit" size="sm" disabled={saveBox.isPending || loading}>

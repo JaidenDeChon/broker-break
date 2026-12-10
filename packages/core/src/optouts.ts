@@ -49,7 +49,7 @@ import {
   withEvidence,
 } from "./job-common";
 import { privacyLawOf } from "./jurisdictions";
-import { getOptOutEmail, hasMailbox } from "./people";
+import { canSendMail, getOptOutEmail, hasMailbox } from "./people";
 import { resolveSetting } from "./settings-keys";
 
 /**
@@ -96,6 +96,17 @@ export interface OptOutCandidate {
   personId: string;
   broker: BrokerRow;
   listing?: typeof listing.$inferSelect;
+}
+
+/** After this many failed sends in a row, an email opt-out goes to the person as a task instead. */
+export const MAX_SEND_TRIES = 3;
+
+/** An opt-out the app emails itself, from the person's own inbox. `fallback`: the site's form was blocked. */
+export interface EmailCandidate {
+  personId: string;
+  broker: BrokerRow;
+  listing?: typeof listing.$inferSelect;
+  fallback: boolean;
 }
 
 export interface Skip {
@@ -147,14 +158,14 @@ export function idPermissionMessage(brokerName: string, hasId: boolean): string 
   ].join(" ");
 }
 
-type Target = { personId: string; brokerSlug: string; listingId: string | null };
+export type Target = { personId: string; brokerSlug: string; listingId: string | null };
 const sameTarget = (t: Target) =>
   and(
     eq(removalRequest.personId, t.personId),
     eq(removalRequest.brokerSlug, t.brokerSlug),
     t.listingId ? eq(removalRequest.listingId, t.listingId) : isNull(removalRequest.listingId),
   );
-const sameTaskTarget = (t: Target) =>
+export const sameTaskTarget = (t: Target) =>
   and(
     eq(task.personId, t.personId),
     eq(task.brokerSlug, t.brokerSlug),
@@ -173,12 +184,13 @@ export function dueOptOuts(
   opts: { personId?: string },
   now: Date,
   queue = false,
-): { due: OptOutCandidate[]; skipped: Skip[] } {
+): { due: OptOutCandidate[]; skipped: Skip[]; emails: EmailCandidate[] } {
   const people = searchablePeople(ctx, opts.personId).ready;
   const brokers = ctx.db.select().from(broker).where(eq(broker.inCatalog, true)).all();
   const bySlug = new Map(brokers.map((b) => [b.slug, b]));
   const due: OptOutCandidate[] = [];
   const skipped: Skip[] = [];
+  const emails: EmailCandidate[] = [];
   const stamp = now.toISOString();
 
   for (const p of people) {
@@ -203,6 +215,7 @@ export function dueOptOuts(
     const hasId = Boolean(p.idDocumentPath);
     const autoSendId = resolveSetting(ctx, "optout.send_id_without_asking", p.id);
     const optOutEmail = getOptOutEmail(ctx, p.id);
+    const sendsMail = canSendMail(ctx, p.id);
     const onFile = new Set<string>(identifiersFor(ctx, p.id).map((i) => i.kind));
     if (optOutEmail) onFile.add("optout_email");
 
@@ -224,15 +237,33 @@ export function dueOptOuts(
         // A run waiting on a person (take_over) is about the agent's browser, not this opt-out.
         .where(and(sameTaskTarget(target), isNull(task.doneAt), ne(task.kind, "notice"), ne(task.kind, "take_over")))
         .all();
+      const missing = entry.opt_out.needs.filter(
+        (n) => n !== "listing_url" && !OPTIONAL_NEEDS.has(n) && !onFile.has(n),
+      );
+      // Emails go from the opt-out address, never the person's own, and only with what the site needs.
+      const canEmail = sendsMail && Boolean(optOutEmail) && !missing.length;
+      const emailed = requests.filter((r) => r.method === "email");
+      // Failed sends since anything else happened here (a person's task done by hand starts the count again).
+      const sendTries = requests.findIndex((r) => r.method !== "email" || r.result !== "error");
+      const failedSends = sendTries === -1 ? requests.length : sendTries;
+      const sendDue = !emailed[0] || (failedSends < MAX_SEND_TRIES && retryDue(emailed[0], now));
+      // A form the site blocked, with an address to write to instead: the app emails it, once
+      // (again a day after a failed send), and the person's task for the block closes when it goes.
+      const lastTry = requests.find((r) => r.method !== "email");
+      if (canEmail && entry.opt_out.email && lastTry?.result === "blocked" && (!l || l.status === "needs_human")) {
+        const retry = !emailed[0] || (emailed[0].result === "error" && sendDue);
+        if (retry && openTasks.every((t) => t.kind === "captcha")) {
+          emails.push({ personId: p.id, broker: b, ...(l ? { listing: l } : {}), fallback: true });
+          continue;
+        }
+      }
       // Waiting on a person, unless it's only a block from an older pipeline: that's tried again now.
       const staleBlock = (t: (typeof openTasks)[number]) =>
         t.kind === "captcha" && isStale(t) && blockedBy(requests, t.requestId);
       if (openTasks.some((t) => !staleBlock(t))) continue;
       if (l?.status === "needs_human" && !openTasks.some(staleBlock)) continue;
       // Blocked and refused attempts always leave a task or a final state; only errors retry.
-      if (last?.result === "error") {
-        if (new Date(last.finishedAt!).getTime() > now.getTime() - RETRY_AFTER_HOURS * HOUR) continue;
-      }
+      if (last?.result === "error" && !retryDue(last, now)) continue;
       if (!l) {
         // Broker-wide opt-outs are filed again every recheck_days.
         const covering = requests.find((r) => r.result && COVERING.includes(r.result));
@@ -260,6 +291,11 @@ export function dueOptOuts(
         continue;
       }
 
+      // After repeated failed sends (a wrong server, a refused login), it's the person's task instead.
+      if (entry.opt_out.method === "email" && canEmail && sendDue) {
+        emails.push({ personId: p.id, broker: b, ...(l ? { listing: l } : {}), fallback: false });
+        continue;
+      }
       const human = personOnlyStep(entry);
       if (human) {
         if (queue) {
@@ -294,9 +330,6 @@ export function dueOptOuts(
           continue;
         }
       }
-      const missing = entry.opt_out.needs.filter(
-        (n) => n !== "listing_url" && !OPTIONAL_NEEDS.has(n) && !onFile.has(n),
-      );
       if (missing.length) {
         const hint = missing.includes("optout_email")
           ? " (set the opt-out email with pd person edit --optout-email)"
@@ -315,8 +348,11 @@ export function dueOptOuts(
       a.broker.tier - b.broker.tier ||
       a.broker.slug.localeCompare(b.broker.slug),
   );
-  return { due, skipped };
+  return { due, skipped, emails };
 }
+
+const retryDue = (r: typeof removalRequest.$inferSelect, now: Date) =>
+  new Date(r.finishedAt!).getTime() <= now.getTime() - RETRY_AFTER_HOURS * HOUR;
 
 /** Results of a parent company's opt-out that settle its brands' listings. */
 const PARENT_SETTLES: RequestResult[] = ["submitted", "refused", "skipped"];
@@ -393,7 +429,11 @@ function coverByParent(
 }
 
 /** What an opt-out rests on: the person's state privacy law where there is one, else the site's own policy. */
-function legalFor(ctx: Context, personId: string, entry: BrokerEntry): { basis: string; legal?: OptOutJob["legal"] } {
+export function legalFor(
+  ctx: Context,
+  personId: string,
+  entry: BrokerEntry,
+): { basis: string; legal?: OptOutJob["legal"] } {
   const p = ctx.db.select({ jurisdiction: person.jurisdiction }).from(person).where(eq(person.id, personId)).get();
   const found = p && privacyLawOf(p.jurisdiction);
   const law = found && (!found.categories || found.categories.includes(entry.category)) ? found : undefined;
@@ -607,7 +647,7 @@ export interface OptOutReport {
 const REF = /^[A-Za-z0-9._#-]{1,64}$/;
 
 /** When to recheck a request sent now: after the broker's usual turnaround. Broker-wide requests can't be rechecked. */
-function recheckDate(b: BrokerRow | undefined, listingId: string | null, now: Date): string | null {
+export function recheckDate(b: BrokerRow | undefined, listingId: string | null, now: Date): string | null {
   if (!listingId) return null;
   const turnaround = (b && entryOf(b).turnaround_days) || DEFAULT_TURNAROUND_DAYS;
   return new Date(now.getTime() + turnaround * DAY).toISOString();

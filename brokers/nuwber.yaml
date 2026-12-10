@@ -11,6 +11,7 @@ search:
 opt_out:
   method: form
   url: "https://nuwber.com/removal/link"
+  email: support@nuwber.com
   needs: [listing_url, optout_email]
   needs_email_confirm: true
   captcha: true
@@ -19,6 +20,8 @@ opt_out:
 recheck_days: 60
 turnaround_days: 7
 sources:
+  - title: "California data broker registry (CPPA), as of Oct 30 2026 (privacy contact address)"
+    url: https://cppa.ca.gov/data_broker_registry/
   - title: "California data broker registry, 2026 (CPPA)"
     url: https://cppa.ca.gov/data_broker_registry
   - title: "Recording Law, How to Opt Out of Nuwber (2026)"
