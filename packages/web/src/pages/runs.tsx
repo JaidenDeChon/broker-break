@@ -329,7 +329,7 @@ function LogPanel({
 }) {
   const entries = useMemo(() => logEntries(steps), [steps]);
   // While the job runs, keep the newest step in view inside the log, without moving the page.
-  const { ref: box, follow, setFollow, onScroll } = useStickToBottom<HTMLDivElement>(entries.length, live);
+  const { ref: box, follow, setFollow, onScroll } = useStickToBottom<HTMLDivElement>(entries, live);
   const start = steps[0] ? Date.parse(steps[0].at) : 0;
   return (
     <Card className="overflow-hidden">
