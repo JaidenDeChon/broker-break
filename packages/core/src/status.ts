@@ -1,4 +1,5 @@
 import { eq, isNull, sql } from "drizzle-orm";
+import { connectionPause } from "./connection-block";
 import type { Context } from "./context";
 import { broker, listing, person, task } from "./db/schema";
 import { ENABLED_JURISDICTIONS } from "./jurisdictions";
@@ -28,5 +29,7 @@ export function status(ctx: Context) {
     brokers: brokers?.n ?? 0,
     listings: Object.fromEntries(listings.map((l) => [l.status, l.n])),
     openTasks: openTasks?.n ?? 0,
+    /** Set while sites keep blocking this connection's address and agents are paused (connection-block.ts). */
+    connectionPaused: connectionPause(ctx.db, new Date()),
   };
 }

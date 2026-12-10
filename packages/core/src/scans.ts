@@ -11,6 +11,7 @@ import {
   refreshBlockedTask,
 } from "./captcha";
 import { type BrokerEntry, coversJurisdiction } from "./catalog/schema";
+import { noteSiteVisit } from "./connection-block";
 import type { Context } from "./context";
 import type { Tx } from "./db";
 import { type BotCheck, broker, type ListingStatus, listing, removalRequest, scan, task } from "./db/schema";
@@ -604,6 +605,7 @@ export function reportScan(ctx: Context, jobId: string, report: ScanReport, now:
       let unused: string | undefined;
       ctx.db.transaction((tx) => {
         tx.update(scan).set({ finishedAt: stamp, result: report.result }).where(eq(scan.id, jobId)).run();
+        noteSiteVisit(ctx, tx, { site: job.brokerSlug, result: report.result, check, issuedAt: job.startedAt }, stamp);
 
         for (const l of prepared) {
           const r = recordListing(ctx, tx, { personId: job.personId, brokerSlug: job.brokerSlug }, l, stored, stamp);
