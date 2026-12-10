@@ -1,8 +1,7 @@
 import { Globe, MonitorPlay } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { api, useApi } from "../lib/api";
-import { isPageCapture, PANE_RATIO, pointOnScreen, wheelPixels } from "../lib/live-screen";
-import { cn } from "../lib/utils";
+import { PANE_RATIO, pointOnScreen, wheelPixels } from "../lib/live-screen";
 
 export type LiveBrowserInfo = {
   id: string;
@@ -25,7 +24,8 @@ const KEYS = new Set(["Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDo
  * the browser keeps the cookie for later runs.
  */
 export function LiveBrowser({ id, label, onUrl }: { id: string; label: string; onUrl?: (url: string) => void }) {
-  const [frame, setFrame] = useState<{ data: string; ratio: number } | null>(null);
+  /** The picture, and the agent's page size in CSS pixels. */
+  const [frame, setFrame] = useState<{ data: string; width: number; height: number } | null>(null);
   const [url, setUrl] = useState("");
   const [gone, setGone] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -43,8 +43,7 @@ export function LiveBrowser({ id, label, onUrl }: { id: string; label: string; o
       es = new EventSource(`/api/live/${encodeURIComponent(id)}/stream${again ? "?again=1" : ""}`);
       es.addEventListener("frame", (e) => {
         const f: { data: string; width?: number; height?: number } = JSON.parse((e as MessageEvent).data);
-        if (isPageCapture(f)) return;
-        setFrame({ data: f.data, ratio: f.width && f.height ? f.width / f.height : PANE_RATIO });
+        setFrame({ data: f.data, width: f.width || 1280, height: f.height || 720 });
       });
       es.addEventListener("page", (e) => setUrl(JSON.parse((e as MessageEvent).data).url));
       es.addEventListener("retry", () => {
@@ -84,16 +83,19 @@ export function LiveBrowser({ id, label, onUrl }: { id: string; label: string; o
   };
   const at = (e: { clientX: number; clientY: number }) =>
     pane.current && frame
-      ? pointOnScreen(pane.current.getBoundingClientRect(), frame.ratio, e.clientX, e.clientY)
+      ? pointOnScreen(pane.current.getBoundingClientRect(), frame.width / frame.height, e.clientX, e.clientY)
       : null;
 
   // Scrolling over the pane scrolls the agent's page and never the dashboard.
   // React listens to wheels passively, so it can't stop the page scrolling: listen here.
   const onWheel = useRef<(e: WheelEvent) => void>(() => {});
+  // A pinch (ctrl + wheel) zooms the dashboard as usual, and a sideways swipe,
+  // which the agent's page doesn't take, scrolls whatever it would have.
   onWheel.current = (e) => {
+    if (e.ctrlKey || !e.deltaY) return;
     e.preventDefault();
     const p = at(e);
-    const deltaY = wheelPixels(e, pane.current?.clientHeight ?? 0);
+    const deltaY = wheelPixels(e, frame?.height ?? 0);
     if (p && deltaY) send({ type: "wheel", ...p, deltaY });
   };
   const live = Boolean(frame) && !gone;
@@ -147,7 +149,7 @@ export function LiveBrowser({ id, label, onUrl }: { id: string; label: string; o
             }}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            className={cn("absolute inset-0 cursor-pointer outline-none", focused && "ring-2 ring-primary ring-inset")}
+            className="absolute inset-0 cursor-pointer outline-none"
           >
             <img
               src={`data:image/jpeg;base64,${frame.data}`}
@@ -155,6 +157,10 @@ export function LiveBrowser({ id, label, onUrl }: { id: string; label: string; o
               draggable={false}
               className="size-full select-none object-contain"
             />
+            {/* Over the picture, so keyboard users see where focus is. */}
+            {focused ? (
+              <span aria-hidden className="pointer-events-none absolute inset-0 ring-2 ring-primary ring-inset" />
+            ) : null}
           </div>
         ) : (
           <p className="p-6 text-sm text-muted-foreground">
