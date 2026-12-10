@@ -29,8 +29,8 @@ export const SAFE_BROWSER_TOOLS = [
   "browser_close",
 ] as const;
 
-/** The Playwright MCP server's entry point. */
-export const MCP_CLI = join(import.meta.dir, "..", "..", "..", "node_modules", "@playwright", "mcp", "cli.js");
+/** The Playwright MCP server's entry point, run on Patchright (see mcp-cli.cjs). */
+export const MCP_CLI = join(import.meta.dir, "mcp-cli.cjs");
 
 /** The launcher that starts it for a run (see serve.ts). */
 const SERVE = join(import.meta.dir, "serve.ts");
@@ -39,10 +39,12 @@ const SERVE = join(import.meta.dir, "serve.ts");
 export const SCREEN = { width: 1366, height: 768 };
 
 /**
- * How the agent's Chromium starts. Headed wherever there's a screen, or a
- * virtual one (Xvfb) on Linux without one; headless only as a last resort,
- * since headless Chromium names itself HeadlessChrome. Never with
- * --enable-automation, which tells every page it's automated.
+ * How the agent's Chromium starts, under Patchright. Headed wherever there's
+ * a screen, or a virtual one (Xvfb) on Linux without one; headless only as a
+ * last resort, since headless Chromium names itself HeadlessChrome and
+ * Patchright's own tests find headless far easier to flag. Patchright already
+ * drops --enable-automation and turns off AutomationControlled; it's said
+ * here too so plain Playwright would behave the same.
  */
 export function browserLaunch(env: {
   platform: NodeJS.Platform;

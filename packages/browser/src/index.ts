@@ -1,7 +1,7 @@
-import { type Browser, chromium } from "playwright";
+import { type Browser, chromium } from "patchright-core";
 
 /**
- * Launches the Chromium that agents browse with, headless (the MCP server
+ * Launches the Chromium that agents browse with, on Patchright, headless (the MCP server
  * runs it headed; see serve.ts). Runs under Bun
  * (verified in the Docker image; see docs/spikes.md). PLAYWRIGHT_CHROMIUM
  * overrides the executable, for machines with their own Chromium.

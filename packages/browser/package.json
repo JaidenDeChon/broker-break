@@ -11,6 +11,7 @@
     "@broker-break/core": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@playwright/mcp": "0.0.86",
+    "patchright-core": "1.65.2",
     "playwright": "1.65.2"
   }
 }

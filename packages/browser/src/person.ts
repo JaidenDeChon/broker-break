@@ -9,7 +9,7 @@ import {
   pruneProfile,
 } from "@broker-break/core/browser-profile";
 import { PdError } from "@broker-break/core/errors";
-import { type BrowserContext, chromium } from "playwright";
+import { type BrowserContext, chromium } from "patchright-core";
 import { freePort, registerLive, startVirtualScreen } from "./live";
 import { browserLaunch } from "./mcp";
 
