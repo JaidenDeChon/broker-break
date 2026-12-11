@@ -242,9 +242,13 @@ export function dueOptOuts(
       );
       // Emails go from the opt-out address, never the person's own, and only with what the site needs.
       const canEmail = sendsMail && Boolean(optOutEmail) && !missing.length;
-      const emailed = requests.filter((r) => r.method === "email");
+      // A person handed an email the app couldn't send then (needs_human) isn't a send.
+      const emailed = requests.filter((r) => r.method === "email" && r.result !== "needs_human");
       // Failed sends since anything else happened here (a person's task done by hand starts the count again).
-      const sendTries = requests.findIndex((r) => r.method !== "email" || r.result !== "error");
+      // An email handed to the person after failed sends belongs to that run of failures, so it isn't sent again.
+      const sendTries = requests.findIndex(
+        (r) => r.method !== "email" || (r.result !== "error" && r.result !== "needs_human"),
+      );
       const failedSends = sendTries === -1 ? requests.length : sendTries;
       const sendDue = !emailed[0] || (failedSends < MAX_SEND_TRIES && retryDue(emailed[0], now));
       // A form the site blocked, with an address to write to instead: the app emails it, once
@@ -260,15 +264,23 @@ export function dueOptOuts(
       // Waiting on a person, unless it's only a block from an older pipeline: that's tried again now.
       // A site that now opts out through its parent never waits on a step for its own form.
       const viaItsParent = entry.opt_out.method === "parent";
+      // An email the person was asked to send because the app couldn't then, and now can: the app
+      // sends it, and the person's task closes when it goes.
+      const appEmailsNow = entry.opt_out.method === "email" && canEmail && sendDue;
+      const handedEmail = (requestId: string | null) =>
+        appEmailsNow && requests.some((r) => r.id === requestId && r.method === "email" && r.result === "needs_human");
       const staleBlock = (t: (typeof openTasks)[number]) =>
-        viaItsParent || (t.kind === "captcha" && isStale(t) && blockedBy(requests, t.requestId));
+        // A match nobody has confirmed yet is never filed, not even at the parent.
+        (viaItsParent && t.kind !== "review_match") ||
+        (t.kind === "captcha" && isStale(t) && blockedBy(requests, t.requestId)) ||
+        (t.kind === "manual" && handedEmail(t.requestId));
       if (openTasks.some((t) => !staleBlock(t))) continue;
       if (l?.status === "needs_human" && !viaItsParent && !openTasks.some(staleBlock)) continue;
       // Blocked and refused attempts always leave a task or a final state; only errors retry.
       if (last?.result === "error" && !retryDue(last, now)) continue;
       if (!l) {
         // Broker-wide opt-outs are filed again every recheck_days.
-        const covering = requests.find((r) => r.result && COVERING.includes(r.result));
+        const covering = requests.find((r) => r.result && COVERING.includes(r.result) && !handedEmail(r.id));
         const coveredAt = covering && new Date(covering.submittedAt ?? covering.finishedAt!).getTime();
         // Filed for a brand's newer listing, the parent's opt-out goes again; viaParent only asks when none is newer.
         if (!viaChild && coveredAt && coveredAt + b.recheckDays * DAY > now.getTime()) continue;

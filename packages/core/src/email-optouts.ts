@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import nodemailer from "nodemailer";
 import { audit } from "./audit";
 import { syncCatalogIfChanged } from "./catalog/sync";
@@ -206,19 +206,29 @@ function finish(ctx: Context, c: EmailCandidate, id: string, error: boolean, now
         : undefined;
       if (l && canTransition(l.status, result as "submitted"))
         setListingStatus(tx, listingId, result as "submitted", stamp);
-      if (c.fallback) {
-        // The person's task for the blocked form is done: the email went instead.
-        tx.update(task)
-          .set({ doneAt: stamp, decision: "emailed" })
-          .where(
-            and(
-              sameTaskTarget({ personId: c.personId, brokerSlug: c.broker.slug, listingId }),
-              eq(task.kind, "captcha"),
-              isNull(task.doneAt),
-            ),
-          )
-          .run();
-      }
+      // The person's task for a blocked form, or for an email the app couldn't send before, is done: the email went.
+      tx.update(task)
+        .set({ doneAt: stamp, decision: "emailed" })
+        .where(
+          and(
+            sameTaskTarget({ personId: c.personId, brokerSlug: c.broker.slug, listingId }),
+            isNull(task.doneAt),
+            c.fallback
+              ? eq(task.kind, "captcha")
+              : // Only the task for sending this email by hand, not a confirmation link to click.
+                and(
+                  eq(task.kind, "manual"),
+                  inArray(
+                    task.requestId,
+                    tx
+                      .select({ id: removalRequest.id })
+                      .from(removalRequest)
+                      .where(and(eq(removalRequest.method, "email"), eq(removalRequest.result, "needs_human"))),
+                  ),
+                ),
+          ),
+        )
+        .run();
     }
     audit(tx, ctx.actor, "optout.email", "removal_request", id, {
       broker: c.broker.slug,

@@ -45,6 +45,7 @@ import {
 } from "./job-common";
 import { assertTransition } from "./listing-status";
 import { resolveSetting } from "./settings-keys";
+import { parentCovers } from "./task-sweep";
 
 /**
  * Scan jobs: sweeps look for listings, rechecks visit submitted listings to
@@ -666,6 +667,8 @@ function askToSearchByHand(
   opts: { create: boolean; captcha?: CheckedCaptcha; check?: BotCheck; picture?: string },
 ): { created?: string; unusedPicture?: string } {
   if (!b) return { unusedPicture: opts.picture };
+  // Its parent company's opt-out already covers this site, so a person needn't search it.
+  if (opts.create && parentCovers(tx, personId, b, undefined, new Date(stamp))) return { unusedPicture: opts.picture };
   const fields = blockedTask(
     b.name,
     `${b.name} turned the agent away (a bot check or a login wall), so it couldn't look for this person there. Search the site yourself, then save the address of each listing that's them, or answer not listed. If you skip, the agent tries again in ${RETRY_AFTER_HOURS} hours.`,

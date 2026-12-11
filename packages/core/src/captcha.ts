@@ -501,6 +501,7 @@ type LadderTask = {
   kind: string;
   createdAt: string;
   doneAt: string | null;
+  closedWhy?: string | null;
   decision: string | null;
   pipeline: number | null;
   attempts: BlockAttempt[];
@@ -549,7 +550,9 @@ export function blockLadder(t: LadderTask): LadderStep[] | null {
             ? "Not needed in the end: the opt-out went through its parent site."
             : t.decision === "parent_refused"
               ? "Closed: the opt-out goes through its parent site, which refused it."
-              : "You answered it."
+              : t.decision === "moot"
+                ? `Not needed in the end. ${t.closedWhy ?? ""}`.trim()
+                : "You answered it."
       : "Waiting on you. The agent keeps trying on its own too.",
     at: t.createdAt,
   };
