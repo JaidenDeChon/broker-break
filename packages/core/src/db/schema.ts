@@ -237,6 +237,8 @@ export const task = sqliteTable("task", {
   doneAt: text("done_at"),
   /** The person's answer, such as match, yes, done or skip. */
   decision: text("decision"),
+  /** Set when the app closed the task itself because it stopped mattering (decision "moot"): why, in a plain sentence. */
+  closedWhy: text("closed_why"),
   notes: text("notes"),
   /**
    * A CAPTCHA the agent couldn't pass, for a task made by a block: what it asked,

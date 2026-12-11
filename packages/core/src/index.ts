@@ -41,6 +41,7 @@ export * from "./sms";
 export * from "./stats";
 export * from "./status";
 export * from "./task-guide";
+export * from "./task-sweep";
 export * from "./tasks";
 export * from "./updates";
 export * from "./usage";

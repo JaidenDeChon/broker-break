@@ -143,6 +143,22 @@ describe("email opt-outs", () => {
     expect(listTasks(ctx).map((t) => t.kind)).toEqual(["manual"]);
   });
 
+  test("once sending is turned on, the app sends an email it had handed to the person, and their task closes", async () => {
+    const p = jane(false);
+    queueHumanSteps(ctx, day(0));
+    expect(listTasks(ctx).map((t) => t.kind)).toEqual(["manual"]);
+
+    setMailbox(ctx, p.id, { ...getMailbox(ctx, p.id)!, password: "pw", send: SEND });
+    const box = outbox();
+    expect(await sendEmailOptOuts(ctx, day(1), box.send)).toEqual({ sent: 1, failed: 0 });
+    expect(box.sent[0]).toMatchObject({ to: "privacy@mailco.com" });
+    const handed = ctx.db.select().from(task).where(eq(task.kind, "manual")).get()!;
+    expect(handed.decision).toBe("emailed");
+    queueHumanSteps(ctx, day(1));
+    expect(listTasks(ctx)).toHaveLength(0);
+    expect(await sendEmailOptOuts(ctx, day(2), box.send)).toEqual({ sent: 0, failed: 0 });
+  });
+
   test("a failed send is tried again a day later; after three, it's the person's task", async () => {
     jane();
     expect(await sendEmailOptOuts(ctx, day(0), outbox(true).send)).toEqual({ sent: 0, failed: 1 });

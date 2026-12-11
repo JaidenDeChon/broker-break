@@ -36,6 +36,7 @@ import {
   type ScanJob,
   type ScanReport,
 } from "./scans";
+import { closeMootTasks } from "./task-sweep";
 import {
   type DiscoverJob,
   type DraftJob,
@@ -220,6 +221,8 @@ export function reportJob(ctx: Context, jobId: string, report: Report, now = new
  */
 export function queueHumanSteps(ctx: Context, now = new Date()) {
   syncCatalogIfChanged(ctx);
+  // First, so a task that stopped mattering doesn't hold up the work below.
+  closeMootTasks(ctx, now);
   queuePersonRechecks(ctx, now);
   queueConfirmFallbacks(ctx, now);
   queueSetupReminders(ctx, now);
