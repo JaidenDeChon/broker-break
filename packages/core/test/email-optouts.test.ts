@@ -172,6 +172,10 @@ describe("email opt-outs", () => {
     expect(await sendEmailOptOuts(ctx, day(6), outbox().send)).toEqual({ sent: 0, failed: 0 });
     queueHumanSteps(ctx, day(6));
     expect(listTasks(ctx).map((t) => t.kind)).toEqual(["manual"]);
+    // Handed to the person after failing: the app doesn't send it again behind their back.
+    expect(await sendEmailOptOuts(ctx, day(8), outbox().send)).toEqual({ sent: 0, failed: 0 });
+    queueHumanSteps(ctx, day(8));
+    expect(listTasks(ctx).map((t) => t.kind)).toEqual(["manual"]);
   });
 
   test("a site that needs something not on file isn't written to", async () => {

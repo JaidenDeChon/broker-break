@@ -212,8 +212,20 @@ function finish(ctx: Context, c: EmailCandidate, id: string, error: boolean, now
         .where(
           and(
             sameTaskTarget({ personId: c.personId, brokerSlug: c.broker.slug, listingId }),
-            inArray(task.kind, c.fallback ? ["captcha"] : ["manual"]),
             isNull(task.doneAt),
+            c.fallback
+              ? eq(task.kind, "captcha")
+              : // Only the task for sending this email by hand, not a confirmation link to click.
+                and(
+                  eq(task.kind, "manual"),
+                  inArray(
+                    task.requestId,
+                    tx
+                      .select({ id: removalRequest.id })
+                      .from(removalRequest)
+                      .where(and(eq(removalRequest.method, "email"), eq(removalRequest.result, "needs_human"))),
+                  ),
+                ),
           ),
         )
         .run();

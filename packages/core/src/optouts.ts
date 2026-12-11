@@ -245,7 +245,10 @@ export function dueOptOuts(
       // A person handed an email the app couldn't send then (needs_human) isn't a send.
       const emailed = requests.filter((r) => r.method === "email" && r.result !== "needs_human");
       // Failed sends since anything else happened here (a person's task done by hand starts the count again).
-      const sendTries = requests.findIndex((r) => r.method !== "email" || r.result !== "error");
+      // An email handed to the person after failed sends belongs to that run of failures, so it isn't sent again.
+      const sendTries = requests.findIndex(
+        (r) => r.method !== "email" || (r.result !== "error" && r.result !== "needs_human"),
+      );
       const failedSends = sendTries === -1 ? requests.length : sendTries;
       const sendDue = !emailed[0] || (failedSends < MAX_SEND_TRIES && retryDue(emailed[0], now));
       // A form the site blocked, with an address to write to instead: the app emails it, once
@@ -267,7 +270,8 @@ export function dueOptOuts(
       const handedEmail = (requestId: string | null) =>
         appEmailsNow && requests.some((r) => r.id === requestId && r.method === "email" && r.result === "needs_human");
       const staleBlock = (t: (typeof openTasks)[number]) =>
-        viaItsParent ||
+        // A match nobody has confirmed yet is never filed, not even at the parent.
+        (viaItsParent && t.kind !== "review_match") ||
         (t.kind === "captcha" && isStale(t) && blockedBy(requests, t.requestId)) ||
         (t.kind === "manual" && handedEmail(t.requestId));
       if (openTasks.some((t) => !staleBlock(t))) continue;

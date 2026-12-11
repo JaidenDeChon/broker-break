@@ -3,12 +3,10 @@ import { audit } from "./audit";
 import type { Context } from "./context";
 import type { Db, Tx } from "./db";
 import { broker, type ListingStatus, listing, person, removalRequest, type TaskKind, task } from "./db/schema";
-import { type BrokerRow, entryOf, onDomain } from "./job-common";
+import { type BrokerRow, DAY, entryOf, onDomain } from "./job-common";
 import { resolveSetting } from "./settings-keys";
 
-const DAY = 24 * 60 * 60 * 1000;
-
-/** Steps of an opt-out that only a person can do. */
+/** Steps of an opt-out that only a person can do: HUMAN_STEPS in optouts.ts, and approving an ID. */
 const STEP_KINDS: TaskKind[] = ["captcha", "phone", "id_upload", "payment", "manual", "approve"];
 /** Kinds where two open tasks for the same person, site and listing ask the same thing. */
 const ONE_AT_A_TIME: TaskKind[] = [...STEP_KINDS, "review_match", "off_catalog", "search"];
@@ -107,6 +105,14 @@ function mootReason(
     if (t.kind === "recheck" && req?.outcome) {
       return { rule: "rechecked", why: "This listing was already rechecked." };
     }
+    // Its own request settled another way, such as a confirmation link the app clicked.
+    if (req && STEP_KINDS.includes(t.kind) && (req.result === "submitted" || req.result === "refused")) {
+      return {
+        rule: "request_settled",
+        why:
+          req.result === "submitted" ? "This opt-out was already sent." : "The site already turned this opt-out down.",
+      };
+    }
     if (req && STEP_KINDS.includes(t.kind)) {
       const sent = tx
         .select({ id: removalRequest.id })
@@ -121,8 +127,7 @@ function mootReason(
           ),
         )
         .get();
-      if (sent)
-        return { rule: "sent_another_way", why: "A newer opt-out for this site went through without this step." };
+      if (sent) return { rule: "sent_another_way", why: "A newer opt-out for this site was sent without this step." };
     }
   }
 
@@ -150,6 +155,7 @@ function mootReason(
     };
   }
 
+  // Notices from older versions, which listed sites missing from the catalog; newer ones ask per site (new_broker).
   if (t.kind === "notice" && t.notes && /in the catalog yet/.test(t.notes)) {
     const named = [...t.notes.matchAll(/\(([a-z0-9-]+(?:\.[a-z0-9-]+)+)\)/gi)].map((m) => m[1]!.toLowerCase());
     const catalog = [...brokers.values()].filter((x) => x.inCatalog);
@@ -175,7 +181,8 @@ export function parentCovers(
 ): { parent: BrokerRow; at: string } | null {
   if (entryOf(b).opt_out.method !== "parent" || !b.parentSlug) return null;
   const parent = brokers?.get(b.parentSlug) ?? db.select().from(broker).where(eq(broker.slug, b.parentSlug)).get();
-  if (!parent) return null;
+  // As in dueOptOuts: a parent that itself opts out through another site files nothing.
+  if (!parent || entryOf(parent).opt_out.method === "parent") return null;
   const since = new Date(now.getTime() - parent.recheckDays * DAY).toISOString();
   const sent = db
     .select({ submittedAt: removalRequest.submittedAt })

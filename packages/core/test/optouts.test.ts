@@ -673,6 +673,22 @@ describe("opting out through a parent site", () => {
     expect(viaParent!.dueBy).toBe(new Date(day(1).getTime() + 3 * 86_400_000).toISOString());
   });
 
+  test("a brand's listing nobody has confirmed is not filed at its parent", () => {
+    const p = jane();
+    let s = nextJob(ctx, { kind: "scan" }, day(0)).job as ScanJob | null;
+    while (s) {
+      const listings =
+        s.broker.slug === "childco"
+          ? [{ url: "https://childco.com/p/jane-maybe", matched: ["name"], confidence: 40 }]
+          : [];
+      reportScanJob(s.id, listings.length ? { result: "found", listings } : { result: "not_found" }, day(0));
+      s = nextJob(ctx, { kind: "scan" }, day(0)).job as ScanJob | null;
+    }
+    expect(listTasks(ctx, { personId: p.id }).map((t) => t.kind)).toEqual(["review_match"]);
+    expect(optOutOf(day(0))).toBeNull();
+    expect(listTasks(ctx).map((t) => t.kind)).toEqual(["review_match"]);
+  });
+
   test("a listing blocked on the brand's own form before it moved to its parent is filed at the parent, and the block's task closes", () => {
     catalog({
       parentco: yaml("parentco", PARENT),

@@ -161,7 +161,16 @@ describe("tasks that stopped mattering close themselves", () => {
     expect(closeMootTasks(ctx, day(1)).closed).toHaveLength(0);
     addRequest("submitted", day(2));
     expect(closeMootTasks(ctx, day(2)).closed.map((c) => c.id)).toEqual([step]);
-    expect(taskRow(step).closedWhy).toContain("went through without this step");
+    expect(taskRow(step).closedWhy).toContain("was sent without this step");
+  });
+
+  test("a step closes once its own opt-out was settled another way, like a link the app clicked", () => {
+    const req = addRequest("awaiting_confirmation", day(0));
+    const click = addTask("manual", { requestId: req });
+    expect(closeMootTasks(ctx, day(1)).closed).toHaveLength(0);
+    ctx.db.update(removalRequest).set({ result: "submitted" }).where(eq(removalRequest.id, req)).run();
+    expect(closeMootTasks(ctx, day(2)).closed.map((c) => c.id)).toEqual([click]);
+    expect(taskRow(click).closedWhy).toBe("This opt-out was already sent.");
   });
 
   test("of two open tasks asking the same thing, only the newest stays", () => {
