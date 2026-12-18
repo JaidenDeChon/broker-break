@@ -16,7 +16,7 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 REPO="$(pwd)"
 # Raise when the helper's behaviour changes, so the dashboard can tell an old one.
-HELPER_VERSION=3
+HELPER_VERSION=4
 LABEL="org.brokerbreak.helper"
 UNIT="broker-break-helper.service"
 # Docker Desktop's command, and Claude Code's, can live in any of these; launchd starts with a bare PATH.
@@ -148,26 +148,27 @@ call() {
   curl -fsS -m 20 -X POST -H "Authorization: Bearer $token" -H "X-Broker-Break: 1" "$@" "$(url)/helper/$path"
 }
 
-# What the job printed so far, and whether it's finished.
+# What the job printed so far, and whether it's finished. Prints the app's answer: the job as it stands.
 send() {
-  tail -c 16000 "$2" | call "jobs/$1?state=$3" -H "Content-Type: text/plain" --data-binary @- > /dev/null 2>&1
+  tail -c 16000 "$2" | call "jobs/$1?state=$3" -H "Content-Type: text/plain" --data-binary @- 2> /dev/null
 }
 
 run_job() {
   id="$1"
+  job_action="$2"
   log="$(mktemp)"
   case "$2" in
     # Fetch the newest version, rebuild and restart. The installer keeps the key, data and settings.
     update) set -- sh "$REPO/install.sh" --update --no-open ;;
-    apply)
+    apply | browser)
       plan="$(mktemp)"
       call "jobs/$id/plan" > "$plan" 2> /dev/null || {
-        echo "Couldn't get the settings to apply." > "$log"
-        send "$id" "$log" failed
+        echo "Couldn't get the plan for this job." > "$log"
+        send "$id" "$log" failed > /dev/null
         rm -f "$log" "$plan"
         return
       }
-      set -- apply_plan "$plan"
+      if [ "$2" = apply ]; then set -- apply_plan "$plan"; else set -- sh "$REPO/scripts/host-browser.sh" "$plan"; fi
       ;;
     restart) set -- docker compose restart app ;;
     logs) set -- sh -c 'docker compose ps; echo; docker compose logs --tail 300 --no-color app' ;;
@@ -175,7 +176,7 @@ run_job() {
     agent-run) set -- sh "$REPO/scripts/host-agent.sh" ;;
     *)
       echo "This helper doesn't know how to do \"$2\". Update Broker Break." > "$log"
-      send "$id" "$log" failed
+      send "$id" "$log" failed > /dev/null
       rm -f "$log"
       return
       ;;
@@ -183,14 +184,16 @@ run_job() {
   PD_FROM_HELPER=1 "$@" > "$log" 2>&1 < /dev/null &
   pid=$!
   while kill -0 "$pid" 2> /dev/null; do
-    send "$id" "$log" running
+    answer="$(send "$id" "$log" running)"
+    # The run that wanted Chrome ended or gave up on it: close Chrome (host-browser.sh does on TERM).
+    case "$job_action:$answer" in browser:*'"state":"failed"'* | browser:*'"state":"done"'*) kill "$pid" 2> /dev/null ;; esac
     sleep 3
   done
   state=failed
   wait "$pid" && state="done"
   # The app may be restarting: keep trying for two minutes.
   i=0
-  until send "$id" "$log" "$state" || [ "$i" -ge 40 ]; do
+  until send "$id" "$log" "$state" > /dev/null || [ "$i" -ge 40 ]; do
     i=$((i + 1))
     sleep 3
   done

@@ -1,16 +1,19 @@
+import { Link } from "@tanstack/react-router";
 import { Download, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { api, useApi, useChange } from "../lib/api";
 import { cn } from "../lib/utils";
 import { SavedProfile } from "./captcha-settings";
+import { NeedsHelper } from "./helper-ui";
 import { Loading } from "./page";
 import { Button } from "./ui/button";
-import { FormError } from "./ui/form";
+import { Checkbox, FormError } from "./ui/form";
 
 type Engine = "chromium" | "camoufox";
 type BrowserInfo = {
   engine: Engine;
   using: Engine;
+  host: { on: boolean; helper: boolean; os: "mac" | "windows" | "linux" | null; connected: boolean };
   camoufox: {
     available: boolean;
     version: string | null;
@@ -108,7 +111,65 @@ export function BrowserSettings() {
         ))}
       </fieldset>
       <FormError error={choose.error ?? download.error ?? remove.error} />
+      <HostBrowser host={info.data.host} />
       <SavedProfile />
+    </div>
+  );
+}
+
+/**
+ * "Use Chrome on my computer": runs drive Google Chrome on the computer
+ * Broker Break runs on, through the helper, instead of a browser in Docker.
+ */
+function HostBrowser({ host }: { host: BrowserInfo["host"] }) {
+  const id = useId();
+  const toggle = useChange((onHost: boolean) => api("/browser/host", { method: "PUT", body: { onHost } }));
+  // Turning it off always works; turning it on needs a helper that can do it.
+  const canTurnOn = host.on || host.helper;
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border bg-background p-3 shadow-xs">
+      <div className="flex items-start gap-2">
+        <Checkbox
+          id={id}
+          className="mt-1"
+          checked={host.on}
+          disabled={!canTurnOn || toggle.isPending}
+          onChange={(e) => toggle.mutate(e.target.checked)}
+        />
+        <label htmlFor={id} className="flex flex-col gap-2">
+          <span className="font-medium">Use Chrome on my computer</span>
+          <span className="text-sm text-muted-foreground">
+            Each run opens Google Chrome on this computer and works in it, so sites see an ordinary Chrome on an
+            ordinary computer rather than a browser in Docker. Chrome keeps its own profile for Broker Break, apart from
+            your everyday one, and only opens while a run is going. You'll see its window and can close it at any time.
+            If Chrome can't open, the run uses the browser above.
+          </span>
+        </label>
+      </div>
+      {!canTurnOn ? (
+        <div className="pl-6">
+          {!host.connected ? (
+            <NeedsHelper what="Using Chrome on your computer" />
+          ) : host.os === "linux" ? (
+            <p className="text-sm text-muted-foreground">
+              This works with Docker Desktop on a Mac or Windows PC, where Broker Break can reach Chrome.
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              This needs the newer Broker Break helper.{" "}
+              <Link to="/settings" hash="updates" className="text-primary underline">
+                Update once under Settings &gt; Updates
+              </Link>{" "}
+              and it comes with it.
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="pl-6 text-sm text-muted-foreground">
+          Needs Google Chrome installed, and this computer awake while runs happen.
+        </p>
+      )}
+      <FormError error={toggle.error} />
     </div>
   );
 }

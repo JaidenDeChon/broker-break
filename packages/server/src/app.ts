@@ -71,6 +71,7 @@ import {
   helperSetupDownload,
   helperStatus,
   helperTokenHash,
+  hostBrowserOn,
   householdOverview,
   installedVersion,
   listBreaches,
@@ -122,6 +123,7 @@ import {
   setCaptchaModel,
   setDiscordSetup,
   setFrozen,
+  setHostBrowser,
   setIdDocumentBytes,
   setMailbox,
   setOptOutEmail,
@@ -306,6 +308,7 @@ const LiveInputBody: z.ZodType<LiveInput> = z.discriminatedUnion("type", [
 ]);
 const LiveOpenBody = z.object({ task: z.string().max(64) });
 const BrowserEngineBody = z.object({ engine: z.enum(BROWSER_ENGINES) });
+const HostBrowserBody = z.object({ onHost: z.boolean() });
 const HelperJobBody = z.object({ action: z.enum(["update", "restart", "logs"]) });
 const HostSettingsBody = z
   .object({
@@ -745,9 +748,11 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   const agentBrowserEngine = () => agentEngine(ctx.paths.dataDir);
   api.get("/browser", (c) => {
     const release = camoufoxRelease();
+    const helper = helperStatus(ctx);
     return c.json({
       engine: getBrowserEngine(ctx),
       using: agentBrowserEngine(),
+      host: { on: hostBrowserOn(ctx), helper: helper.hostBrowser, os: helper.os, connected: helper.connected },
       camoufox: {
         available: release !== null,
         version: release ? `${release.pin.version}-${release.pin.build}` : null,
@@ -759,6 +764,10 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.put("/browser", async (c) => {
     const { engine } = await body(c, BrowserEngineBody);
     return c.json(setBrowserEngine(ctx, engine, engine === "chromium" || camoufoxReady()));
+  });
+  api.put("/browser/host", async (c) => {
+    const { onHost } = await body(c, HostBrowserBody);
+    return c.json(setHostBrowser(ctx, onHost));
   });
   api.post("/browser/camoufox", (c) => {
     requirePerson(ctx.actor, "download Camoufox");

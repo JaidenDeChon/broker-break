@@ -38,6 +38,7 @@ import {
   syncCatalogIfChanged,
 } from "@broker-break/core";
 import { type McpServer, runLoop } from "./agent-loop";
+import { type HostBrowser, openHostBrowser } from "./host-browser";
 
 /**
  * Runs the agent inside the container to work through due jobs, with the AI
@@ -197,6 +198,8 @@ function agentServers(opts: {
   maxJobs?: number;
   /** The agent run the jobs are counted to. */
   run?: string;
+  /** Chrome on the person's computer, when the run drives that (see host-browser.ts). */
+  cdpEndpoint?: string;
 }): Record<string, McpServer> {
   return {
     "broker-break": {
@@ -216,6 +219,7 @@ function agentServers(opts: {
       dataDir: resolvePaths().dataDir,
       liveDir: liveBrowsersDir(resolvePaths().dataDir),
       run: opts.run,
+      cdpEndpoint: opts.cdpEndpoint,
     }),
   };
 }
@@ -243,10 +247,20 @@ function workFolder(prefix: string) {
  * host, through docker compose exec). A run in the container streams its
  * output, so the tokens of a run stopped at its time limit still count.
  */
-function agentPlan(maxJobs: number, prefix: string, opts: { wrap?: (s: McpServer) => McpServer; run?: string } = {}) {
+function agentPlan(
+  maxJobs: number,
+  prefix: string,
+  opts: { wrap?: (s: McpServer) => McpServer; run?: string; cdpEndpoint?: string } = {},
+) {
   const wrap = opts.wrap ?? ((s: McpServer) => s);
   const { work, outputDir } = workFolder(prefix);
-  const servers = agentServers({ actor: CLAUDE_CODE_ACTOR, outputDir, maxJobs, run: opts.run });
+  const servers = agentServers({
+    actor: CLAUDE_CODE_ACTOR,
+    outputDir,
+    maxJobs,
+    run: opts.run,
+    cdpEndpoint: opts.cdpEndpoint,
+  });
   const mcp = { mcpServers: Object.fromEntries(Object.entries(servers).map(([k, s]) => [k, wrap(s)])) };
   const args = [
     "-p",
@@ -419,9 +433,11 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
   const signal = AbortSignal.any([AbortSignal.timeout(timeLimit(opts)), stopper.signal]);
   let outcome: RunOutcome = "error";
   let failure: string | undefined;
+  let host: HostBrowser | null = null;
   try {
+    host = await openHostBrowser(ctx, { minutes: timeLimit(opts) / 60_000, log });
     const summary = await runLoop({
-      servers: agentServers({ actor, outputDir, maxJobs: opts.maxJobs, run }),
+      servers: agentServers({ actor, outputDir, maxJobs: opts.maxJobs, run, cdpEndpoint: host?.endpoint }),
       allowed: AGENT_TOOLS,
       system: agentInstructions(),
       prompt: runPrompt(opts.maxJobs, outputDir),
@@ -458,6 +474,7 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
     };
   } finally {
     release();
+    await host?.close();
     rmSync(work, { recursive: true, force: true });
     endRun(ctx, run, log, { usage, outcome }, failure);
   }
@@ -516,7 +533,9 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
   const { run, log } = opts.dryRun
     ? { run: undefined, log: undefined }
     : beginRun(ctx, { actor: CLAUDE_CODE_ACTOR, provider: cfg.provider, model: cfg.model });
-  const { work, parts } = agentPlan(opts.maxJobs, WORK_PREFIX, { run });
+  // Opened before the servers are written, since the browser's server is told where Chrome is.
+  const host = opts.dryRun ? null : await openHostBrowser(ctx, { minutes: timeLimit(opts) / 60_000, log });
+  const { work, parts } = agentPlan(opts.maxJobs, WORK_PREFIX, { run, cdpEndpoint: host?.endpoint });
   const files: Record<string, string> = { [SYSTEM_FILE]: join(work, "system.md"), [MCP_FILE]: join(work, "mcp.json") };
   writeFileSync(files[SYSTEM_FILE]!, parts.system);
   writeFileSync(files[MCP_FILE]!, parts.mcp);
@@ -582,6 +601,7 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
     throw e;
   } finally {
     release();
+    await host?.close();
     // Screenshots were sealed into the vault by report_job; anything left here is removed.
     rmSync(work, { recursive: true, force: true });
     endRun(ctx, run, log, { usage, costUsd, outcome }, failure);

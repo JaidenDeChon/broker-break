@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { closeHostBrowser, hostDevtools } from "../src/host";
 import { browserLaunch, playwrightMcpServer } from "../src/mcp";
 
 const base = { cacheDir: "/tmp/cache", xvfb: "/usr/bin/Xvfb" };
@@ -26,5 +27,66 @@ describe("how the agent's Chromium starts", () => {
     expect(s.args[0]).toBe("-i");
     expect(s.args.join(" ")).toContain("--data-dir /data");
     expect(s.args.join(" ")).not.toContain("--isolated");
+  });
+
+  test("drives Chrome on the person's computer instead, when a run has it", () => {
+    const s = playwrightMcpServer({
+      outputDir: "/tmp/out",
+      dataDir: "/data",
+      executablePath: "/usr/bin/chromium",
+      cdpEndpoint: "ws://192.168.65.254:23456/devtools/browser/abc",
+    });
+    const args = s.args.join(" ");
+    expect(args).toContain("--cdp-endpoint ws://192.168.65.254:23456/devtools/browser/abc");
+    expect(args).not.toContain("--executable-path");
+  });
+});
+
+describe("Chrome on the person's computer", () => {
+  const answer = (body: unknown, ok = true) =>
+    (async () => new Response(JSON.stringify(body), { status: ok ? 200 : 500 })) as unknown as typeof fetch;
+
+  test("its DevTools address is the computer's, whatever name Chrome gives itself", async () => {
+    const fetched: string[] = [];
+    const f = (async (url: string) => {
+      fetched.push(url);
+      return new Response(JSON.stringify({ webSocketDebuggerUrl: "ws://localhost:23456/devtools/browser/0f-ab" }));
+    }) as unknown as typeof fetch;
+    expect(await hostDevtools("192.168.65.254", 23456, f)).toBe("ws://192.168.65.254:23456/devtools/browser/0f-ab");
+    expect(fetched).toEqual(["http://192.168.65.254:23456/json/version"]);
+  });
+
+  test("anything else is not an answer yet", async () => {
+    expect(await hostDevtools("10.0.0.1", 1, answer({}))).toBeNull();
+    expect(await hostDevtools("10.0.0.1", 1, answer({ webSocketDebuggerUrl: "ws://x/devtools/page/1" }))).toBeNull();
+    expect(
+      await hostDevtools("10.0.0.1", 1, answer({ webSocketDebuggerUrl: "ws://x/devtools/browser/1" }, false)),
+    ).toBeNull();
+    const down = (async () => {
+      throw new Error("ECONNREFUSED");
+    }) as unknown as typeof fetch;
+    expect(await hostDevtools("10.0.0.1", 1, down)).toBeNull();
+  });
+
+  test("closing asks Chrome to quit, and a Chrome that's gone is fine", async () => {
+    const got: unknown[] = [];
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("no", { status: 400 })),
+      websocket: {
+        message(ws, m) {
+          const msg = JSON.parse(String(m));
+          got.push(msg);
+          ws.send(JSON.stringify({ id: msg.id, result: {} }));
+        },
+      },
+    });
+    try {
+      await closeHostBrowser(`ws://127.0.0.1:${server.port}/devtools/browser/x`);
+      expect(got).toEqual([{ id: 1, method: "Browser.close" }]);
+    } finally {
+      server.stop(true);
+    }
+    await closeHostBrowser(`ws://127.0.0.1:${server.port}/devtools/browser/x`, 1_000);
   });
 });

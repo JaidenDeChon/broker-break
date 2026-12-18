@@ -15,7 +15,7 @@ param([string]$Command = "")
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 # Raise when the helper's behaviour changes, so the dashboard can tell an old one.
-$HelperVersion = "3"
+$HelperVersion = "4"
 $EnvFile = Join-Path $Repo ".env"
 $Task = "Broker Break helper"
 $Script = Join-Path $Repo "scripts\helper.ps1"
@@ -129,14 +129,14 @@ function Call($path, $body, $type) {
   return Invoke-RestMethod -Method Post -Uri "$(Url)/helper/$path" -Headers $headers -Body $body -ContentType $type -TimeoutSec 20 -UseBasicParsing
 }
 
-# What the job printed so far, and whether it's finished.
+# What the job printed so far, and whether it's finished. The app's answer (the job as it stands) is kept in $script:Answer.
 function Send($id, $log, $state) {
   $text = ""
   try { if (Test-Path $log) { $text = Get-Content -Raw $log } } catch { }
   if ($null -eq $text) { $text = "" }
   if ($text.Length -gt 16000) { $text = $text.Substring($text.Length - 16000) }
   try {
-    Call "jobs/$id`?state=$state" ([System.Text.Encoding]::UTF8.GetBytes($text)) "text/plain; charset=utf-8" | Out-Null
+    $script:Answer = Call "jobs/$id`?state=$state" ([System.Text.Encoding]::UTF8.GetBytes($text)) "text/plain; charset=utf-8"
     return $true
   } catch { return $false }
 }
@@ -151,6 +151,16 @@ function RunJob($id, $action) {
     # "Run the agent on my computer": Claude Code here, with this computer's own login.
     "agent-run" { $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Repo "scripts\host-agent.ps1")`"" }
     "restart" { $arguments = "-NoProfile -Command docker compose restart app" }
+    # "Use Chrome on my computer": Chrome here, for one run in the container to drive.
+    "browser" {
+      $plan = $null
+      try { $plan = Call "jobs/$id/plan" "" "text/plain" } catch { }
+      if (-not $plan) { Set-Content -Path $log -Value "Couldn't get the plan for this job."; Send $id $log "failed" | Out-Null; return }
+      $planFile = Join-Path $State "browser.plan"
+      $stopFile = Join-Path $State "browser.stop"
+      [System.IO.File]::WriteAllText($planFile, [string]$plan, (New-Object System.Text.UTF8Encoding $false))
+      $arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Repo "scripts\host-browser.ps1")`" -Plan `"$planFile`" -StopFile `"$stopFile`""
+    }
     "logs" { $arguments = "-NoProfile -Command `"docker compose ps; docker compose logs --tail 300 --no-color app`"" }
     "apply" {
       $plan = $null
@@ -177,11 +187,19 @@ function RunJob($id, $action) {
   $psi.CreateNoWindow = $true
   $psi.EnvironmentVariables["PD_FROM_HELPER"] = "1"
   $p = [System.Diagnostics.Process]::Start($psi)
-  while (-not $p.WaitForExit(3000)) { Send $id $log "running" | Out-Null }
+  while (-not $p.WaitForExit(3000)) {
+    $script:Answer = $null
+    Send $id $log "running" | Out-Null
+    # The run that wanted Chrome ended or gave up on it: host-browser.ps1 closes Chrome when it sees this file.
+    if ($action -eq "browser" -and $script:Answer -and @("failed", "done") -contains $script:Answer.state) {
+      New-Item -ItemType File -Force -Path $stopFile | Out-Null
+    }
+  }
   $state = if ($p.ExitCode -eq 0) { "done" } else { "failed" }
   # The app may be restarting: keep trying for two minutes.
   for ($i = 0; $i -lt 40 -and -not (Send $id $log $state); $i++) { Start-Sleep -Seconds 3 }
   Remove-Item -Force $log -ErrorAction SilentlyContinue
+  if ($action -eq "browser") { Remove-Item -Force $planFile, $stopFile -ErrorAction SilentlyContinue }
 }
 
 function Run {

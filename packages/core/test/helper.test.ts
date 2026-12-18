@@ -6,12 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Context, initialize, openContext } from "../src/context";
 import {
+  dropHostBrowser,
   helperCheckIn,
   helperPlan,
   helperProgress,
   helperStatus,
   isHelperToken,
   requestHelperJob,
+  requestHostBrowser,
 } from "../src/helper";
 import { helperSetupDownload } from "../src/helper-setup";
 import { checkForUpdate, installedVersion } from "../src/updates";
@@ -154,6 +156,56 @@ describe("updates", () => {
     expect(installedVersion({ PD_VERSION: sha("a") })).toBe(sha("a"));
     expect(installedVersion({ PD_VERSION: "dev" })).toBeNull();
     expect(installedVersion({})).toBeNull();
+  });
+});
+
+describe("Chrome on the computer, for a run", () => {
+  test("only a new enough helper on a Mac or Windows PC opens it, and only for a person or the scheduler", async () => {
+    const opts = { port: 23456, minutes: 65 };
+    expect(requestHostBrowser(ctx, opts, t0)).toBe("The helper on your computer isn't running.");
+    helperCheckIn(ctx, { os: "linux", version: "4" }, t0);
+    expect(helperStatus(ctx, at(1)).hostBrowser).toBe(false);
+    expect(requestHostBrowser(ctx, opts, at(1))).toContain("Mac or Windows");
+    helperCheckIn(ctx, { os: "mac", version: "3" }, at(2));
+    expect(helperStatus(ctx, at(3)).hostBrowser).toBe(false);
+    expect(requestHostBrowser(ctx, opts, at(3))).toContain("older version");
+    helperCheckIn(ctx, { os: "mac", version: "4" }, at(4));
+    expect(helperStatus(ctx, at(5)).hostBrowser).toBe(true);
+
+    const agent = await openContext(paths, "claude-code");
+    expect(() => requestHostBrowser(agent, opts, at(5))).toThrow("Only a person");
+    expect(() => requestHostBrowser(ctx, { port: 80, minutes: 5 }, at(5))).toThrow("port");
+
+    const job = requestHostBrowser({ ...ctx, actor: "scheduler" }, opts, at(5));
+    if (typeof job === "string") throw new Error(job);
+    expect(job).toMatchObject({ action: "browser", state: "queued", by: "scheduler" });
+    expect(job).not.toHaveProperty("plan");
+    expect(requestHostBrowser(ctx, opts, at(6))).toContain("busy");
+    expect(() => requestHelperJob(ctx, "update", at(6))).toThrow("Chrome open for a run");
+    expect(helperCheckIn(ctx, { os: "mac", version: "4" }, at(7)).job).toEqual({ id: job.id, action: "browser" });
+    expect(helperPlan(ctx, job.id, at(8))).toBe("port 23456\nminutes 65\n");
+  });
+
+  test("a run that gives up on Chrome ends the job, and the helper reads that and closes it", () => {
+    helperCheckIn(ctx, { os: "windows", version: "4" }, t0);
+    const queued = requestHostBrowser(ctx, { port: 23456, minutes: 5 }, at(1));
+    if (typeof queued === "string") throw new Error(queued);
+    dropHostBrowser(ctx, queued.id, "The run stopped waiting for Chrome.", at(2));
+    // Never handed out.
+    expect(helperCheckIn(ctx, { os: "windows", version: "4" }, at(3)).job).toBeNull();
+
+    const job = requestHostBrowser(ctx, { port: 23457, minutes: 5 }, at(4));
+    if (typeof job === "string") throw new Error(job);
+    helperCheckIn(ctx, { os: "windows", version: "4" }, at(5));
+    helperProgress(ctx, job.id, { state: "running", log: "Opened Chrome for a run." }, at(6));
+    dropHostBrowser(ctx, job.id, "The run ended, so Chrome was closed.", at(7));
+    // What the helper's next report gets back.
+    expect(helperProgress(ctx, job.id, { state: "running", log: "x" }, at(8)).state).toBe("failed");
+    expect(helperStatus(ctx, at(9)).job?.log).toBe("Opened Chrome for a run.\nThe run ended, so Chrome was closed.");
+    // Other jobs aren't touched.
+    const update = requestHelperJob(ctx, "update", at(10));
+    dropHostBrowser(ctx, update.id, "no", at(11));
+    expect(helperStatus(ctx, at(12)).job?.state).toBe("queued");
   });
 });
 

@@ -1,0 +1,121 @@
+#!/bin/sh
+# Opens Google Chrome on this computer for one Broker Break run, when "Use
+# Chrome on my computer" is on (Settings > The agent's browser). The helper
+# runs this with the plan the app sent: the DevTools port the run drives
+# Chrome on, and the most minutes Chrome may stay open. The run closes
+# Chrome when it ends; so can you, at any time. See docs/bot-blocking-plan.md.
+#
+# Chrome gets a profile of its own for Broker Break, never your everyday one,
+# and keeps only cookies, site storage and settings between runs, as the
+# browser in the container does: history, saved passwords, form data and the
+# rest are removed before and after each run. Chrome listens for DevTools on
+# this computer only.
+#
+#   host-browser.sh <plan file>
+set -u
+
+plan="${1:-}"
+[ -f "$plan" ] || {
+  echo "No plan for Chrome."
+  exit 1
+}
+port=""
+minutes=""
+while IFS= read -r line || [ -n "$line" ]; do
+  case "$line" in
+    "port "*) port="${line#port }" ;;
+    "minutes "*) minutes="${line#minutes }" ;;
+    "") ;;
+    *) echo "Refused: ${line%% *}" && exit 1 ;;
+  esac
+done < "$plan"
+case "$port" in "" | *[!0-9]*) echo "Refused the port." && exit 1 ;; esac
+case "$minutes" in "" | *[!0-9]*) echo "Refused the time limit." && exit 1 ;; esac
+if [ "$port" -lt 1024 ] || [ "$port" -gt 65535 ]; then echo "Refused the port." && exit 1; fi
+if [ "$minutes" -lt 1 ] || [ "$minutes" -gt 600 ]; then echo "Refused the time limit." && exit 1; fi
+
+chrome=""
+case "$(uname -s)" in
+  Darwin)
+    profile="$HOME/Library/Application Support/Broker Break/Host browser"
+    for c in "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+      "$HOME/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; do
+      [ -x "$c" ] && chrome="$c" && break
+    done
+    ;;
+  *)
+    profile="${XDG_DATA_HOME:-$HOME/.local/share}/broker-break/host-browser"
+    for c in google-chrome google-chrome-stable; do
+      command -v "$c" > /dev/null 2>&1 && chrome="$(command -v "$c")" && break
+    done
+    ;;
+esac
+if [ -z "$chrome" ]; then
+  echo "Google Chrome isn't installed on this computer."
+  exit 1
+fi
+
+# Everything but cookies, site storage and settings. (Newer Chrome keeps cookies under Network.)
+prune() {
+  [ -d "$profile" ] || return 0
+  for e in "$profile"/* "$profile"/.[!.]*; do
+    [ -e "$e" ] || continue
+    case "${e##*/}" in "Local State" | Default) ;; *) rm -rf "$e" ;; esac
+  done
+  for e in "$profile/Default"/* "$profile/Default"/.[!.]*; do
+    [ -e "$e" ] || continue
+    case "${e##*/}" in Cookies | Cookies-journal | Network | "Local Storage" | Preferences | "Secure Preferences") ;; *) rm -rf "$e" ;; esac
+  done
+  for e in "$profile/Default/Network"/* "$profile/Default/Network"/.[!.]*; do
+    [ -e "$e" ] || continue
+    case "${e##*/}" in Cookies | Cookies-journal) ;; *) rm -rf "$e" ;; esac
+  done
+}
+
+# A Chrome left open on this profile (the helper restarted partway) would take the new one's place.
+pkill -f -- "--user-data-dir=$profile" 2> /dev/null && sleep 2
+prune
+mkdir -p "$profile/Default"
+chmod 700 "$profile"
+# The first time: no history, autofill, saved passwords or session restore (as PROFILE_PREFS in the app).
+[ -f "$profile/Default/Preferences" ] || cat > "$profile/Default/Preferences" << 'JSON'
+{"history":{"saving_disabled":true},"autofill":{"enabled":false,"profile_enabled":false,"credit_card_enabled":false},"credentials_enable_service":false,"profile":{"password_manager_enabled":false},"session":{"restore_on_startup":5},"search":{"suggest_enabled":false},"translate":{"enabled":false}}
+JSON
+
+"$chrome" --user-data-dir="$profile" --remote-debugging-port="$port" --no-first-run --no-default-browser-check \
+  --window-size=1366,768 about:blank > /dev/null 2>&1 &
+pid=$!
+echo "Opened Chrome for a run."
+
+stop_chrome() {
+  kill "$pid" 2> /dev/null
+  i=0
+  while kill -0 "$pid" 2> /dev/null && [ "$i" -lt 10 ]; do
+    i=$((i + 1))
+    sleep 1
+  done
+  kill -9 "$pid" 2> /dev/null
+  pkill -9 -f -- "--user-data-dir=$profile" 2> /dev/null
+}
+finish() {
+  stop_chrome
+  sleep 1
+  prune
+  echo "Chrome closed."
+  exit 0
+}
+# The helper stops this when the app no longer wants Chrome open.
+trap finish TERM INT HUP
+
+started="$(date +%s)"
+while kill -0 "$pid" 2> /dev/null; do
+  if [ $(($(date +%s) - started)) -ge $((minutes * 60)) ]; then
+    echo "The run's time was up."
+    finish
+  fi
+  sleep 2
+done
+wait "$pid" 2> /dev/null
+sleep 1
+prune
+echo "Chrome closed."
