@@ -27,6 +27,8 @@ const WAIT_MS = 60_000;
 export interface HostBrowserDeps {
   address?: () => Promise<string>;
   devtools?: (address: string, port: number) => Promise<string | null>;
+  /** Asks Chrome to quit over its DevTools address. */
+  quit?: (endpoint: string) => Promise<void>;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
   port?: number;
@@ -77,7 +79,7 @@ export async function openHostBrowser(
     if (endpoint) {
       opts.log?.note("Opened Chrome on your computer");
       const close = async () => {
-        await closeHostBrowser(endpoint);
+        await (deps.quit ?? closeHostBrowser)(endpoint);
         // Chrome quitting ends the helper's job. If it hasn't, the helper closes it on its next report.
         for (let i = 0; i < 10 && helperStatus(ctx).job?.id === id && helperStatus(ctx).job?.state === "running"; i++) {
           await sleep(1_000);

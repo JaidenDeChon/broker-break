@@ -59,6 +59,7 @@ test("the helper opens Chrome, the run drives it, and closing it ends the helper
   turnOn();
   const c = clock();
   let asked = 0;
+  const quits: string[] = [];
   const host = await openHostBrowser(
     ctx,
     { minutes: 60, log },
@@ -72,12 +73,16 @@ test("the helper opens Chrome, the run drives it, and closing it ends the helper
         if (job?.state === "queued") helperCheckIn(ctx, { os: "mac", version: "4" });
         return ++asked < 2 ? null : `ws://${address}:${port}/devtools/browser/abc`;
       },
+      quit: async (endpoint) => {
+        quits.push(endpoint);
+      },
     },
   );
   expect(host?.endpoint).toBe("ws://192.168.65.254:23456/devtools/browser/abc");
   expect(notes).toEqual([["Opened Chrome on your computer", undefined]]);
-  // Nothing listens there, so Chrome "doesn't quit"; the job ends anyway, which tells the helper to close it.
+  // This Chrome "doesn't quit"; the job ends anyway, which tells the helper to close it.
   await host?.close();
+  expect(quits).toEqual(["ws://192.168.65.254:23456/devtools/browser/abc"]);
   expect(helperStatus(ctx).job).toMatchObject({ action: "browser", state: "failed" });
   expect(helperStatus(ctx).job?.log).toContain("Chrome was closed");
 });
