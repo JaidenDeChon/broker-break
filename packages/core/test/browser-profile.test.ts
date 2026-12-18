@@ -3,7 +3,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { describeBrowserProfile, forgetBrowserProfile, getBrowserEngine, setBrowserEngine } from "../src/agent-browser";
+import {
+  describeBrowserProfile,
+  forgetBrowserProfile,
+  getBrowserEngine,
+  hostBrowserOn,
+  setBrowserEngine,
+  setHostBrowser,
+} from "../src/agent-browser";
 import {
   browserProfileDir,
   CAMOUFOX_IDENTITY,
@@ -15,6 +22,7 @@ import {
 } from "../src/browser-profile";
 import { type Context, initialize, openContext } from "../src/context";
 import { task } from "../src/db/schema";
+import { helperCheckIn } from "../src/helper";
 import { tempPaths } from "./helpers";
 
 let dir: string;
@@ -116,6 +124,28 @@ describe("the agent browser's saved profile", () => {
       setBrowserEngine(person, "camoufox", true);
       expect(readBrowserEngine(paths.dataDir)).toBe("camoufox");
       expect(person.db.select().from(task).where(eq(task.id, "t1")).get()?.retrySoon).toBe(true);
+    } finally {
+      paths.cleanup();
+    }
+  });
+
+  test("a person turns on Chrome on the computer once the helper can, and blocked sites are searched again", async () => {
+    const paths = tempPaths();
+    try {
+      await initialize(paths, { actor: "test" });
+      const agent: Context = await openContext(paths, "claude-code");
+      const person: Context = { ...agent, actor: "dashboard" };
+      expect(hostBrowserOn(person)).toBe(false);
+      expect(() => setHostBrowser(agent, true)).toThrow(/person/);
+      expect(() => setHostBrowser(person, true)).toThrow(/newest Broker Break helper/);
+      helperCheckIn(person, { os: "mac", version: "4" });
+      person.db.insert(task).values({ id: "t1", kind: "search" }).run();
+      expect(setHostBrowser(person, true)).toEqual({ onHost: true });
+      expect(hostBrowserOn(person)).toBe(true);
+      expect(person.db.select().from(task).where(eq(task.id, "t1")).get()?.retrySoon).toBe(true);
+      // Off works whatever the helper.
+      expect(setHostBrowser(person, false)).toEqual({ onHost: false });
+      expect(hostBrowserOn(person)).toBe(false);
     } finally {
       paths.cleanup();
     }

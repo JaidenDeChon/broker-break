@@ -14,6 +14,8 @@ import {
 import type { Context } from "./context";
 import { task } from "./db/schema";
 import { PdError } from "./errors";
+import { helperStatus } from "./helper";
+import { getSetting, setSetting } from "./settings";
 
 /** The browser the agent uses: Chromium unless a person chose Camoufox in Settings. */
 export const getBrowserEngine = (ctx: Pick<Context, "paths">) => readBrowserEngine(ctx.paths.dataDir);
@@ -37,6 +39,44 @@ export function setBrowserEngine(ctx: Context, engine: BrowserEngine, ready: boo
     audit(tx, ctx.actor, "browser.engine", "setting", null, { from: was, to: engine });
   });
   return { engine };
+}
+
+const ON_HOST = "browser.on_host";
+
+/**
+ * "Use Chrome on my computer" (docs/bot-blocking-plan.md, option 6): runs
+ * drive a real Chrome on the computer Broker Break runs on, through the
+ * helper, instead of the browser in the container. Sites treat it like any
+ * person's browser. It has its own profile there, never the person's
+ * everyday one, and it's only open while a run is.
+ */
+export const hostBrowserOn = (ctx: Pick<Context, "db">) => getSetting<boolean>(ctx.db, ON_HOST) === true;
+
+/**
+ * A person turns it on or off. Turning it on needs a helper that can do it;
+ * the sites that blocked the agent are searched again on the next run.
+ */
+export function setHostBrowser(ctx: Context, on: boolean, now = new Date()) {
+  requirePerson(ctx.actor, "choose where the agent's browser runs");
+  if (on === hostBrowserOn(ctx)) return { onHost: on };
+  if (on && !helperStatus(ctx, now).hostBrowser) {
+    throw new PdError(
+      "helper_outdated",
+      "This needs the newest Broker Break helper, on a Mac or Windows PC. Update once under Settings > Updates.",
+      { field: "onHost" },
+    );
+  }
+  ctx.db.transaction((tx) => {
+    setSetting(tx, ON_HOST, on);
+    if (on) {
+      tx.update(task)
+        .set({ retrySoon: true })
+        .where(and(eq(task.kind, "search"), isNull(task.doneAt)))
+        .run();
+    }
+    audit(tx, ctx.actor, "browser.on_host", "setting", null, { on });
+  });
+  return { onHost: on };
 }
 
 /** Bytes in a folder, counted without following links. */

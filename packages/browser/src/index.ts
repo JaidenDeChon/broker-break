@@ -14,6 +14,7 @@ export async function launchBrowser(): Promise<Browser> {
 }
 export * from "./camoufox";
 export * from "./engine";
+export * from "./host";
 export * from "./live";
 export * from "./mcp";
 export * from "./person";

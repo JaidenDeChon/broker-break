@@ -27,15 +27,23 @@ import { isLockedKeyText } from "./vault";
  * change. restart: restart the app. logs: send back the app's recent log.
  * agent-run: run Claude Code on the computer (scripts/host-agent.sh), for
  * "Run the agent on my computer"; only the scheduler asks for that one.
+ * browser: open Chrome on the computer for one run (scripts/host-browser.sh),
+ * for "Use Chrome on my computer"; only a run asks for that one.
  */
-export const HELPER_ACTIONS = ["update", "apply", "restart", "logs", "agent-run"] as const;
+export const HELPER_ACTIONS = ["update", "apply", "restart", "logs", "agent-run", "browser"] as const;
 export type HelperAction = (typeof HELPER_ACTIONS)[number];
 /** The ones a person asks for with a button. */
 export const PERSON_HELPER_ACTIONS = ["update", "apply", "restart", "logs"] as const;
 export type PersonHelperAction = (typeof PERSON_HELPER_ACTIONS)[number];
 /** Actions a version 1 helper (from PR 183) doesn't know; it learns them by updating once. */
 const NEEDS_V2: readonly HelperAction[] = ["apply", "restart", "logs", "agent-run"];
-const knows = (version: string | null, action: HelperAction) => !NEEDS_V2.includes(action) || Number(version ?? 0) >= 2;
+/** The first helper that can open Chrome for a run. */
+export const HOST_BROWSER_HELPER_VERSION = 4;
+const knows = (version: string | null, action: HelperAction) => {
+  const v = Number(version ?? 0);
+  if (action === "browser") return v >= HOST_BROWSER_HELPER_VERSION;
+  return !NEEDS_V2.includes(action) || v >= 2;
+};
 export const HELPER_OS = ["mac", "windows", "linux"] as const;
 export type HelperOs = (typeof HELPER_OS)[number];
 
@@ -51,9 +59,9 @@ export interface HelperJob {
   log: string;
   /** When the helper last sent anything for this job. */
   heardAt?: string;
-  /** apply: the lines the helper reads (see hostPlan). */
+  /** apply: the lines the helper reads (see hostPlan); browser: its port and time limit. */
   plan?: string;
-  /** Who asked: a person, or the scheduler for agent-run. */
+  /** Who asked: a person, or the scheduler for agent-run, or a run for browser. */
   by?: string;
 }
 
@@ -131,6 +139,11 @@ export interface HelperStatus {
   dir: string | null;
   /** An older helper that only knows how to update; updating once brings the newer one. */
   outdated: boolean;
+  /**
+   * The helper can open Chrome on the computer for runs: new enough, and on a
+   * Mac or Windows PC, where Docker Desktop lets the container reach it.
+   */
+  hostBrowser: boolean;
   /** The newest job, finished or not. */
   job: HelperJob | null;
 }
@@ -147,6 +160,7 @@ export function helperStatus(ctx: Context, now = new Date()): HelperStatus {
     version: seen?.version ?? null,
     dir: seen?.dir ?? null,
     outdated: Boolean(seen) && !knows(seen?.version ?? null, "apply"),
+    hostBrowser: Boolean(seen) && seen?.os !== "linux" && knows(seen?.version ?? null, "browser"),
     // The plan can hold a key file (Settings > Passphrase): only the helper reads it, through helperPlan.
     job: job ? withoutPlan(job) : null,
   };
@@ -207,6 +221,46 @@ export function requestHostAgentRun(ctx: Context, now = new Date()): HelperJob |
   return queueJob(ctx, "agent-run", now, {});
 }
 
+/**
+ * A run asks the helper to open Chrome on the computer, with the DevTools
+ * port the run will drive it on and how long it may stay open at most. The
+ * helper closes it when the run closes it, or when the time is up. Returns
+ * why not, as a sentence for the run's log, when the helper can't now.
+ */
+export function requestHostBrowser(
+  ctx: Context,
+  opts: { port: number; minutes: number },
+  now = new Date(),
+): HelperJob | string {
+  // Not an agent: a page that fooled it could otherwise open browsers on the computer.
+  if (ctx.actor !== "scheduler") requirePerson(ctx.actor, "open Chrome on the computer");
+  if (!Number.isInteger(opts.port) || opts.port < 1024 || opts.port > 65535) {
+    throw new PdError("bad_request", "The browser's port must be between 1024 and 65535.");
+  }
+  const minutes = Math.min(Math.max(Math.ceil(opts.minutes), 1), 600);
+  const status = helperStatus(ctx, now);
+  if (!status.connected) return "The helper on your computer isn't running.";
+  if (status.os === "linux") return "Chrome on your computer works with Docker Desktop on a Mac or Windows PC.";
+  if (!status.hostBrowser) return "The helper on your computer is from an older version. Update Broker Break once.";
+  if (status.job?.state === "queued" || status.job?.state === "running") {
+    return "The helper on your computer was busy with something else.";
+  }
+  return queueJob(ctx, "browser", now, { plan: `port ${opts.port}\nminutes ${minutes}\n` });
+}
+
+/**
+ * A run gave up waiting for Chrome. The job ends: one the helper hasn't
+ * taken never opens Chrome, and when the helper next reports on one it has,
+ * it reads that the job ended and closes Chrome.
+ */
+export function dropHostBrowser(ctx: Context, id: string, why: string, now = new Date()) {
+  const job = current(ctx, now);
+  if (job?.id !== id || job.action !== "browser" || (job.state !== "queued" && job.state !== "running")) return;
+  const log = `${job.log}\n${why}`.trim();
+  setSetting(ctx.db, JOB, { ...withoutPlan(job), state: "failed", finishedAt: now.toISOString(), log });
+  audit(ctx.db, ctx.actor, "helper.failed", "helper", id, { action: job.action });
+}
+
 function queueJob(ctx: Context, action: HelperAction, now: Date, extra: { plan?: string }): HelperJob {
   const status = helperStatus(ctx, now);
   if (!status.connected) {
@@ -217,7 +271,9 @@ function queueJob(ctx: Context, action: HelperAction, now: Date, extra: { plan?:
       "helper_busy",
       status.job.action === "agent-run"
         ? "The helper is running the agent on this computer. Try again when that run ends."
-        : "The helper is still busy with the last thing you asked.",
+        : status.job.action === "browser"
+          ? "The helper has Chrome open for a run on this computer. Try again when that run ends."
+          : "The helper is still busy with the last thing you asked.",
     );
   }
   if (!knows(status.version, action)) {

@@ -19,8 +19,12 @@
  *   live-bridge.cjs), so the dashboard can show it live and the person can
  *   take over.
  *
+ * With --cdp-endpoint it starts no browser: it drives the Chrome the helper
+ * opened on the person's computer ("Use Chrome on my computer"), which keeps
+ * its own profile there, and closes it when the run ends.
+ *
  * Usage: serve.ts --output-dir <dir> [--data-dir <dir>] [--live-dir <dir> [--run <id>]]
- *   [--executable-path <file>]
+ *   [--executable-path <file> | --cdp-endpoint <ws url>]
  * Run with an empty environment (see playwrightMcpServer). stdout carries the
  * MCP messages, so nothing else may write to it.
  */
@@ -36,6 +40,7 @@ import {
   pruneProfile,
 } from "@broker-break/core/browser-profile";
 import { agentEngine, prepareBrowser } from "./engine";
+import { closeHostBrowser } from "./host";
 import { LIVE_BRIDGE, registerLive } from "./live";
 import { MCP_CLI } from "./mcp";
 
@@ -46,6 +51,7 @@ const { values } = parseArgs({
     "live-dir": { type: "string" },
     run: { type: "string" },
     "executable-path": { type: "string" },
+    "cdp-endpoint": { type: "string" },
   },
 });
 const outputDir = values["output-dir"];
@@ -92,12 +98,16 @@ async function setUp(engine: BrowserEngine) {
   }
 }
 
+const cdpEndpoint = values["cdp-endpoint"];
 const chosen = dataDir ? agentEngine(dataDir) : "chromium";
-const browser = await setUp(chosen).catch(async (e: Error) => {
-  if (chosen === "chromium") throw e;
-  console.error(`serve.ts: Camoufox couldn't start (${e.message}), so this run uses Chromium.`);
-  return setUp("chromium");
-});
+const browser = cdpEndpoint
+  ? null
+  : await setUp(chosen).catch(async (e: Error) => {
+      if (chosen === "chromium") throw e;
+      console.error(`serve.ts: Camoufox couldn't start (${e.message}), so this run uses Chromium.`);
+      return setUp("chromium");
+    });
+const engine: BrowserEngine = browser?.engine ?? "chromium";
 
 const liveDir = values["live-dir"];
 const live = liveDir
@@ -105,21 +115,32 @@ const live = liveDir
       id: `run-${process.pid}-${Date.now().toString(36)}`,
       kind: "run",
       run: values.run,
-      engine: browser.engine,
+      engine,
     })
   : null;
+
+/** The server's environment when it drives Chrome on the computer: this one's, without the live view's secrets. */
+function hostEnv() {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith("PD_LIVE_")) env[k] = v;
+  return env;
+}
 
 const config = join(scratch, "config.json");
 writeFileSync(
   config,
   JSON.stringify({
     browser: {
-      browserName: browser.engine === "camoufox" ? "firefox" : "chromium",
-      // Never isolated: under Patchright, that mode answers a page's confirm() and
-      // prompt() itself before the agent can. Without the saved profile, a
-      // throwaway one in the scratch folder, deleted when the run ends.
-      userDataDir: browser.userDataDir,
-      launchOptions: browser.launchOptions,
+      browserName: engine === "camoufox" ? "firefox" : "chromium",
+      ...(browser
+        ? {
+            // Never isolated: under Patchright, that mode answers a page's confirm() and
+            // prompt() itself before the agent can. Without the saved profile, a
+            // throwaway one in the scratch folder, deleted when the run ends.
+            userDataDir: browser.userDataDir,
+            launchOptions: browser.launchOptions,
+          }
+        : { cdpEndpoint }),
       initPage: [join(import.meta.dir, "settle-window.cjs"), ...(live ? [LIVE_BRIDGE] : [])],
       // The page fills the window, as in a person's browser, instead of a fixed viewport inside it.
       contextOptions: { viewport: null },
@@ -132,8 +153,8 @@ writeFileSync(
 // The browser gets browser.env, without the live view's secrets; only the server has them.
 const child = Bun.spawn(["bun", MCP_CLI, "--config", config], {
   env: {
-    ...browser.env,
-    PD_BROWSER_ENGINE: browser.engine,
+    ...(browser?.env ?? hostEnv()),
+    PD_BROWSER_ENGINE: engine,
     ...(live ? { PD_LIVE_FILE: live.file, PD_LIVE_TOKEN: live.token } : {}),
   },
   stdin: "inherit",
@@ -143,6 +164,8 @@ const child = Bun.spawn(["bun", MCP_CLI, "--config", config], {
 for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(signal, () => child.kill(signal));
 const code = await child.exited;
 live?.unregister();
-browser.cleanup();
+browser?.cleanup();
+// Chrome on the computer stays open after the server lets go of it, so it's closed here.
+if (cdpEndpoint) await closeHostBrowser(cdpEndpoint);
 rmSync(scratch, { recursive: true, force: true });
 process.exit(code ?? 1);

@@ -13,6 +13,10 @@ import { useStickToBottom } from "../lib/stick-to-bottom";
 
 export const helperBusy = (job: HelperJob | null | undefined) => job?.state === "queued" || job?.state === "running";
 
+/** The helper is busy with an agent run: running the agent itself, or Chrome for one. */
+export const helperInRun = (helper: HelperStatus) =>
+  (helper.job?.action === "agent-run" || helper.job?.action === "browser") && helperBusy(helper.job);
+
 /** The helper's status, asked often while it's working on something. */
 export function useHelper() {
   const helper = useApi<HelperStatus>("/helper", { refetchInterval: 3_000 });
@@ -64,11 +68,14 @@ export function HelperNote({ helper, what }: { helper: HelperStatus; what: strin
       </p>
     );
   }
-  if (helper.job?.action === "agent-run" && helperBusy(helper.job)) {
+  if (helperInRun(helper)) {
     return (
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 aria-hidden className="size-4 animate-spin" /> The helper is running the agent on this computer. These
-        come back when the run ends.
+        <Loader2 aria-hidden className="size-4 animate-spin" />{" "}
+        {helper.job?.action === "browser"
+          ? "The helper has Chrome open for a run on this computer."
+          : "The helper is running the agent on this computer."}{" "}
+        These come back when the run ends.
       </p>
     );
   }

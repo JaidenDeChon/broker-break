@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Download, FolderOpen, MousePointerClick, RefreshCw, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { api, type HelperStatus, type Updates, useApi, useChange } from "../lib/api";
-import { HelperJobView, helperBusy, useHelper } from "./helper-ui";
+import { HelperJobView, helperBusy, helperInRun, useHelper } from "./helper-ui";
 import { guessOs, HostStep, MacOpenAnyway, OS_NAMES, type Os, WindowsRunAnyway } from "./host-steps";
 import { Out } from "./integrations";
 import { Loading } from "./page";
@@ -112,9 +112,12 @@ function Version() {
 function UpdateButton({ helper }: { helper: HelperStatus }) {
   const update = useChange(() => api("/helper/jobs", { method: "POST", body: { action: "update" } }));
   if (helperBusy(helper.job)) {
-    return helper.job?.action === "agent-run" ? (
+    return helperInRun(helper) ? (
       <p className="text-sm text-muted-foreground">
-        The helper is running the agent on this computer. Update comes back when the run ends.
+        {helper.job?.action === "browser"
+          ? "The helper has Chrome open for a run on this computer."
+          : "The helper is running the agent on this computer."}{" "}
+        Update comes back when the run ends.
       </p>
     ) : null;
   }

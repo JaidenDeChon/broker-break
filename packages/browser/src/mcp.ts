@@ -87,6 +87,12 @@ export function playwrightMcpServer(opts: {
   liveDir?: string;
   run?: string;
   executablePath?: string;
+  /**
+   * Chrome on the person's computer to drive instead (see host-browser.ts in
+   * the CLI): its DevTools address. The saved profile and the virtual screen
+   * aren't used then; Chrome keeps its own profile on that computer.
+   */
+  cdpEndpoint?: string;
 }) {
   const executablePath = opts.executablePath ?? process.env.PLAYWRIGHT_CHROMIUM;
   const keep = ["PATH", "PLAYWRIGHT_BROWSERS_PATH", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"].flatMap((k) =>
@@ -105,7 +111,11 @@ export function playwrightMcpServer(opts: {
       ...(opts.dataDir ? ["--data-dir", opts.dataDir] : []),
       ...(opts.liveDir ? ["--live-dir", opts.liveDir] : []),
       ...(opts.liveDir && opts.run ? ["--run", opts.run] : []),
-      ...(executablePath ? ["--executable-path", executablePath] : []),
+      ...(opts.cdpEndpoint
+        ? ["--cdp-endpoint", opts.cdpEndpoint]
+        : executablePath
+          ? ["--executable-path", executablePath]
+          : []),
     ],
   };
 }
