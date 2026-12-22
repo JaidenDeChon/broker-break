@@ -1,7 +1,7 @@
 import { CircleAlert, CircleCheck, Info, Loader2, Play } from "lucide-react";
 import { useState } from "react";
 import { api, type CheckState, type Status, useApi, useChange } from "../lib/api";
-import { cn } from "../lib/utils";
+import { cn, dateTime } from "../lib/utils";
 import { Button } from "./ui/button";
 
 /** How often a pressed check is followed until its tick ends. */
@@ -63,22 +63,32 @@ const TONES = {
   problem: { icon: CircleAlert, className: "border-destructive/50 bg-card", iconClass: "text-destructive" },
 } as const;
 
-/** A full-width line under the page header with where the pressed check stands. */
+/** Shown whenever agents are paused, with or without a pressed check: Run anyway is always there. */
+function pausedText(paused: NonNullable<Status["connectionPaused"]>) {
+  const test = paused.test ? "the next check" : dateTime(paused.nextTestAt);
+  return `Agents are paused: several sites in a row blocked this internet connection. One site is tried as a test at ${test}. The notice under Waiting on you says what helps.`;
+}
+
+/**
+ * A full-width line under the page header: where the pressed check stands,
+ * or, while sites blocking this connection have agents paused, that pause and
+ * Run anyway.
+ */
 export function CheckNowStatus({ check }: { check: CheckNow }) {
   // While an agent run is going, the live run banner already says so.
   const current = useApi<Status["currentRun"]>(check.pressed ? "/runs/current" : null);
+  const paused = useApi<Status>("/status", { refetchInterval: 30_000 }).data?.connectionPaused;
   let line: { tone: keyof typeof TONES; text: string; runAnyway?: boolean } | null = null;
   if (check.error) line = { tone: "problem", text: `Couldn't check: ${check.error.message}` };
   else if (check.start.isPending) line = { tone: "working", text: "Starting a check…" };
   else if (check.start.data?.reason === "stopped") {
     line = { tone: "problem", text: "The scheduler has stopped. Restart Broker Break to check again." };
+  } else if (paused && !check.busy) {
+    // Says the same as a check that ended on the pause, and stays after a reload.
+    line = { tone: "problem", text: pausedText(paused), runAnyway: true };
   } else if (check.ended) {
     line = check.last
-      ? {
-          tone: check.last.outcome.kind,
-          text: check.last.outcome.message,
-          runAnyway: check.last.outcome.reason === "connection_paused",
-        }
+      ? { tone: check.last.outcome.kind, text: check.last.outcome.message }
       : { tone: "idle", text: "The check finished." };
   } else if (check.pressed && !current.data) {
     line = {
