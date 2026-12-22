@@ -116,6 +116,15 @@ export function SettingsPage() {
         </Button>
       }
     >
+      <Card id="updates" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>Updates</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <UpdatesSettings />
+        </CardContent>
+      </Card>
+
       <AgentSetup />
 
       <Services />
@@ -164,15 +173,6 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent>
           <ThemePicker />
-        </CardContent>
-      </Card>
-
-      <Card id="updates" className="scroll-mt-8">
-        <CardHeader>
-          <CardTitle>Updates</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <UpdatesSettings />
         </CardContent>
       </Card>
 
