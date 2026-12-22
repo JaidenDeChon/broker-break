@@ -13,6 +13,15 @@ import { useStickToBottom } from "../lib/stick-to-bottom";
 
 export const helperBusy = (job: HelperJob | null | undefined) => job?.state === "queued" || job?.state === "running";
 
+/** The reason a helper job stopped, as the installer and scripts print it ("Error: …"), if they said one. */
+export function jobError(log: string): string | null {
+  const line = log
+    .split("\n")
+    .reverse()
+    .find((l) => l.startsWith("Error: "));
+  return line ? line.slice("Error: ".length).trim() : null;
+}
+
 /** The helper is busy with an agent run: running the agent itself, or Chrome for one. */
 export const helperInRun = (helper: HelperStatus) =>
   (helper.job?.action === "agent-run" || helper.job?.action === "browser") && helperBusy(helper.job);

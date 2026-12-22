@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Download, FolderOpen, MousePointerClick, RefreshCw, ShieldCheck } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { CheckCircle2, Download, FolderOpen, MousePointerClick, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { useState } from "react";
-import { api, type HelperStatus, type Updates, useApi, useChange } from "../lib/api";
-import { HelperJobView, helperBusy, helperInRun, useHelper } from "./helper-ui";
+import { api, type HelperJob, type HelperStatus, type Updates, useApi, useChange } from "../lib/api";
+import { HelperJobView, helperBusy, helperInRun, jobError, useHelper } from "./helper-ui";
 import { guessOs, HostStep, MacOpenAnyway, OS_NAMES, type Os, WindowsRunAnyway } from "./host-steps";
 import { Out } from "./integrations";
 import { Loading } from "./page";
@@ -26,13 +27,17 @@ export function UpdatesSettings() {
   const h = helper.data;
   return (
     <div className="flex flex-col gap-5">
-      <Version />
+      <Version lastUpdate={h.job?.action === "update" ? h.job : null} />
       {h.job && h.job.action === "update" ? (
         <HelperJobView
           job={h.job}
           working={(step) => `Updating: ${step ?? "starting"}…`}
           done="Updated."
-          failed="The update didn't finish. Nothing was lost; the details below say what stopped it."
+          failed={
+            jobError(h.job.log)
+              ? `The update didn't finish: ${jobError(h.job.log)} Nothing was lost.`
+              : "The update didn't finish. Nothing was lost; the details below say what stopped it."
+          }
         />
       ) : null}
       {h.connected ? <UpdateButton helper={h} /> : <HelperSetup again={h.setUp} />}
@@ -40,7 +45,7 @@ export function UpdatesSettings() {
   );
 }
 
-function Version() {
+function Version({ lastUpdate }: { lastUpdate: HelperJob | null }) {
   const client = useQueryClient();
   const updates = useApi<Updates>("/updates");
   // "Check again" asks GitHub now, once; everything else uses the server's hourly answer.
@@ -82,6 +87,16 @@ function Version() {
           {update ? ` The newest is from ${day(update.latest.date)}.` : ""}
         </span>
       </p>
+      {lastUpdate?.state === "done" &&
+      newer &&
+      update &&
+      Date.parse(update.latest.date) < Date.parse(lastUpdate.finishedAt ?? "") ? (
+        // The helper said it worked, yet this isn't the newest version: say so rather than look updated.
+        <p className="text-sm text-destructive" role="alert">
+          The last update finished, but this is still version {installed?.slice(0, 7)}, not the newest. The details of
+          that update are below; updating again, or Check again first, usually settles it.
+        </p>
+      ) : null}
       {error ? (
         <p className="text-sm text-destructive" role="alert">
           Couldn't check GitHub for a newer version: {error}
@@ -196,6 +211,51 @@ function HelperSetup({ again }: { again: boolean }) {
           </p>
         </HostStep>
       </ol>
+    </div>
+  );
+}
+
+/**
+ * On every page, while the last update failed: the update runs on the
+ * computer, out of sight, so its failure has to come to wherever you are.
+ * Hidden for that update once dismissed; a new update brings it back if it fails.
+ */
+export function UpdateFailedNotice() {
+  const helper = useApi<HelperStatus>("/helper", { refetchInterval: 60_000 });
+  const job = helper.data?.job;
+  const key = "broker-break:update-failed-seen";
+  const [seen, setSeen] = useState(() => localStorage.getItem(key));
+  if (job?.action !== "update" || job.state !== "failed" || seen === job.id) return null;
+  const why = jobError(job.log);
+  return (
+    <div className="mx-auto w-full max-w-7xl px-4 pt-4 md:px-8">
+      <div
+        role="alert"
+        className="flex flex-wrap items-start gap-3 rounded-xl border border-destructive/50 bg-card px-4 py-3 text-sm shadow-xs"
+      >
+        <XCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+        <span className="min-w-0 flex-1 basis-64">
+          <span className="font-medium">The last update didn't finish, so you're still on the older version.</span>{" "}
+          {why ?? "Settings > Updates shows what stopped it."}
+        </span>
+        <span className="flex gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link to="/settings" hash="updates">
+              See details
+            </Link>
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              localStorage.setItem(key, job.id);
+              setSeen(job.id);
+            }}
+          >
+            Dismiss
+          </Button>
+        </span>
+      </div>
     </div>
   );
 }
