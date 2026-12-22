@@ -54,6 +54,8 @@ export const BOT_CHECK_VENDORS = [
 /**
  * What the check asked. invisible: a "checking your browser" page that never
  * let us through. blocked_page: an access-denied page with nothing to do.
+ * email_wall: the site wanted an email address before it would show results;
+ * agents never give one (AGENTS.md rule 12).
  */
 export const BOT_CHECK_KINDS = [
   "invisible",
@@ -63,6 +65,7 @@ export const BOT_CHECK_KINDS = [
   "slider",
   "blocked_page",
   "login_wall",
+  "email_wall",
   "other",
 ] as const;
 
@@ -88,11 +91,16 @@ const KIND_NAMES: Record<BotCheck["kind"], string> = {
   slider: "a slider",
   blocked_page: "an access-denied page",
   login_wall: "a sign-in wall",
+  email_wall: "a request for an email address before it shows results (the agent never gives one)",
   other: "a check",
 };
 
 /** A bot check in words: whose it was and what it asked. */
-export const botCheckWords = (c: BotCheck) => ({ who: VENDOR_NAMES[c.vendor], what: KIND_NAMES[c.kind] });
+export const botCheckWords = (c: BotCheck) => ({
+  // An email wall is the site's own, whoever the agent named, and says what stopped it wherever only `who` shows.
+  who: c.kind === "email_wall" ? "the site's email wall" : VENDOR_NAMES[c.vendor],
+  what: KIND_NAMES[c.kind],
+});
 
 /** The newest bot check a task's attempts name, in words, or null. */
 export function blockedBy(attempts: BlockAttempt[]) {
@@ -524,11 +532,14 @@ export function blockLadder(t: LadderTask): LadderStep[] | null {
   const tries = withCaptcha?.captcha?.tries ?? [];
   const check = blockedBy(t.attempts);
   const by = check ? ` By ${check.who}: ${check.what}.` : "";
-  const noTry = !withCaptcha
-    ? "No picture puzzle to answer: a bot check or login wall the agent can't get past."
-    : withCaptcha.captcha!.kind === "other"
-      ? "A kind of CAPTCHA the agent doesn't try, like press-and-hold."
-      : "Tries were turned off in Settings > CAPTCHAs.";
+  const emailWall = t.attempts.findLast((a) => a.check)?.check?.kind === "email_wall";
+  const noTry = emailWall
+    ? "No puzzle: the site wanted an email address before it would show results, and the agent never gives one."
+    : !withCaptcha
+      ? "No picture puzzle to answer: a bot check or login wall the agent can't get past."
+      : withCaptcha.captcha!.kind === "other"
+        ? "A kind of CAPTCHA the agent doesn't try, like press-and-hold."
+        : "Tries were turned off in Settings > CAPTCHAs.";
   const tryStep = (n: 0 | 1): LadderStep => {
     const answer = tries[n];
     if (answer)

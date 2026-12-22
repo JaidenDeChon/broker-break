@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -26,6 +27,24 @@ export const SAFE_BROWSER_TOOLS = [
   "browser_tabs",
   "browser_close",
 ] as const;
+
+/** The file in a run's output folder where deny-permissions.cjs says why it couldn't turn permissions down. */
+export const DENY_NOTE = ".permissions-not-denied";
+
+/**
+ * Why the run's browser couldn't turn down sites' permission requests itself,
+ * as a run-log note, or null when it could. The browser's own settings still
+ * turn down notification, location, camera and microphone prompts then.
+ */
+export function permissionNote(outputDir: string): { summary: string; body: string } | null {
+  const file = join(outputDir, DENY_NOTE);
+  if (!existsSync(file)) return null;
+  const why = [...new Set(readFileSync(file, "utf8").split("\n").filter(Boolean))].slice(0, 3).join("\n");
+  return {
+    summary: "The browser couldn't turn down every site's permission requests itself",
+    body: `Its settings still turn down requests to show notifications or use your location, camera or microphone. What went wrong:\n${why}`,
+  };
+}
 
 /** The Playwright MCP server's entry point, on Patchright or Camoufox's Playwright (see mcp-cli.cjs). */
 export const MCP_CLI = join(import.meta.dir, "mcp-cli.cjs");
@@ -67,6 +86,8 @@ export function browserLaunch(env: {
         "--window-position=0,0",
         "--no-first-run",
         "--no-default-browser-check",
+        // A permission prompt (notifications, location, camera...) is turned down instead of shown.
+        "--deny-permission-prompts",
       ],
     },
   };

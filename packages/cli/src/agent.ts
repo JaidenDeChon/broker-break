@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { playwrightMcpServer, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
+import { permissionNote, playwrightMcpServer, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
 import {
   type AgentConfig,
   agentKey,
@@ -475,8 +475,19 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
   } finally {
     release();
     await host?.close();
+    notePermissions(log, outputDir);
     rmSync(work, { recursive: true, force: true });
     endRun(ctx, run, log, { usage, outcome }, failure);
+  }
+}
+
+/** Puts it in the run's log when the browser couldn't turn down sites' permission requests itself. */
+function notePermissions(log: RunLog | undefined, outputDir: string) {
+  try {
+    const n = permissionNote(outputDir);
+    if (n) log?.note(n.summary, n.body);
+  } catch (e) {
+    console.error("agent: couldn't read the browser's permissions note:", (e as Error).message);
   }
 }
 
@@ -602,6 +613,7 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
   } finally {
     release();
     await host?.close();
+    notePermissions(log, join(work, "evidence"));
     // Screenshots were sealed into the vault by report_job; anything left here is removed.
     rmSync(work, { recursive: true, force: true });
     endRun(ctx, run, log, { usage, costUsd, outcome }, failure);

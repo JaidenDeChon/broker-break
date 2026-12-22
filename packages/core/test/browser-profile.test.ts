@@ -45,6 +45,31 @@ describe("the agent browser's saved profile", () => {
     });
   });
 
+  test("blocks permission requests and forgets any a site was given", () => {
+    mkdirSync(join(dir, "Default"), { recursive: true });
+    writeFileSync(
+      join(dir, "Default", "Preferences"),
+      JSON.stringify({
+        profile: {
+          content_settings: {
+            exceptions: { notifications: { "https://example.com:443,*": { setting: 1 } }, cookies: { x: 1 } },
+          },
+        },
+      }),
+    );
+    prepareProfile(dir);
+    const prefs = JSON.parse(readFileSync(join(dir, "Default", "Preferences"), "utf8"));
+    expect(prefs.profile.default_content_setting_values).toMatchObject({
+      notifications: 2,
+      geolocation: 2,
+      media_stream_camera: 2,
+      media_stream_mic: 2,
+    });
+    expect(prefs.profile.content_settings.exceptions.notifications).toBeUndefined();
+    expect(prefs.profile.content_settings.exceptions.cookies).toEqual({ x: 1 });
+    expect(prefs.profile.password_manager_enabled).toBe(false);
+  });
+
   test("is held by one run at a time; a lock left by a run that died is taken over", () => {
     expect(profileInUse(dir)).toBe(false);
     const release = lockProfile(dir)!;

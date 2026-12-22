@@ -390,6 +390,17 @@ describe("whose bot check blocked the agent", () => {
     ]);
   });
 
+  test("a site that wants an email address before its results is named as its email wall", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    reportJob(ctx, job.id, { result: "blocked", botCheck: { vendor: "site", kind: "email_wall" } }, day(0));
+    const t = openTasks()[0]!;
+    expect(t.blockedBy).toEqual({
+      who: "the site's email wall",
+      what: "a request for an email address before it shows results (the agent never gives one)",
+    });
+    expect(t.ladder![1]!.detail).toContain("email address");
+  });
+
   test("a blocked opt-out keeps it too", () => {
     const s = scanOf(day(0)).job as ScanJob;
     reportJob(
