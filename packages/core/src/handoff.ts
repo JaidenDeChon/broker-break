@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { audit } from "./audit";
-import { botCheckWords } from "./captcha";
+import { botCheckWords, SKIPPED_BLOCKS } from "./captcha";
 import type { Context } from "./context";
 import { type BotCheck, broker, message, removalRequest, scan, task } from "./db/schema";
 import { PdError } from "./errors";
@@ -35,6 +35,13 @@ function jobTarget(ctx: Context, jobId: string) {
 
 /** Asks a person to take over the run's browser. One open handoff per run. */
 export function askForHandoff(ctx: Context, opts: { job: string; run: string; botCheck?: BotCheck }, now = new Date()) {
+  const skip = opts.botCheck ? SKIPPED_BLOCKS[opts.botCheck.kind] : undefined;
+  if (skip) {
+    throw new PdError(
+      "not_for_a_person",
+      `Don't wait for a person here: ${skip}, and nobody can get past that in your browser. Report the job blocked now with this botCheck and move on.`,
+    );
+  }
   if (openHandoff(ctx, opts.run)) throw new PdError("handoff_open", "This run is already waiting on a person.");
   const target = jobTarget(ctx, opts.job);
   const minutes = HANDOFF_MINUTES;

@@ -26,6 +26,7 @@ import {
   type Report,
   reportJob,
   resolvePaths,
+  SKIPPED_BLOCKS,
   status,
   waitForHandoff,
 } from "@broker-break/core";
@@ -169,7 +170,7 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
     "wait_for_person",
     {
       title: "Hand a bot check to a person, and wait",
-      description: `When a scan or opt-out is stuck on a bot check you can't pass (after your CAPTCHA tries, or a press-and-hold, slider or block page): asks the household to pass it in your browser, which they see live on the dashboard, and waits on the page you're on. Don't navigate or close the page while waiting. Returns answer done (re-read the page and carry on with the job), skip or timed_out (report the job blocked as usual), or waiting (call again with the same job and the task it returned; the whole wait is at most ${HANDOFF_MINUTES} minutes). Only in runs pd started, where your browser is shown live.`,
+      description: `When a scan or opt-out is stuck on a bot check a person could pass but you can't (after your CAPTCHA tries, or a press-and-hold or slider): asks the household to pass it in your browser, which they see live on the dashboard, and waits on the page you're on. Don't navigate or close the page while waiting. Returns answer done (re-read the page and carry on with the job), skip or timed_out (report the job blocked as usual), or waiting (call again with the same job and the task it returned; the whole wait is at most ${HANDOFF_MINUTES} minutes). Only in runs pd started, where your browser is shown live. Never for an access-denied page (blocked_page), an email wall or a sign-in wall: nobody can pass those, so report the job blocked at once; this tool refuses them.`,
       inputSchema: {
         job: z.string().describe("the scn_... or opt_... job you're on"),
         task: z.string().optional().describe("when calling again after waiting: the task the last call returned"),
@@ -182,6 +183,13 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
     async ({ job, task, botCheck }) => {
       const out = await (async () => {
         const run = opts.run;
+        const skip = botCheck ? SKIPPED_BLOCKS[botCheck.kind] : undefined;
+        if (skip) {
+          throw new PdError(
+            "not_for_a_person",
+            `Don't wait for a person here: ${skip}, and nobody can get past that in your browser. Report the job blocked now with this botCheck and move on.`,
+          );
+        }
         if (!run || !listLive(liveBrowsersDir(ctx.paths.dataDir)).some((b) => b.run === run)) {
           throw new PdError("no_live_browser", "Nobody can see your browser in this run; report the job blocked.");
         }

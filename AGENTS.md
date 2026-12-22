@@ -69,7 +69,7 @@ Keep that first screenshot. If both tries fail, or the puzzle isn't a kind you m
 
 ### Handing a check to a person
 
-In a run pd started, your browser is shown live on the dashboard, and the `wait_for_person` tool is there. Before you report `blocked` on a scan or opt-out because of a bot check (after your tries, or one you don't try), call `wait_for_person` with the job and the `botCheck`. The household is asked to pass the check in your browser, and you wait on the page you're on: don't navigate, reload or close it.
+In a run pd started, your browser is shown live on the dashboard, and the `wait_for_person` tool is there. Before you report `blocked` on a scan or opt-out because of a bot check (after your tries, or one you don't try), call `wait_for_person` with the job and the `botCheck`, but only for a check a person could pass (a checkbox, picture, press-and-hold, slider or "checking your browser" page). An access-denied page ("Sorry, you have been blocked", `blocked_page`), an email wall or a sign-in wall is never handed over: nobody can get past it in your browser, so report `blocked` with its `botCheck` straight away and move on; `wait_for_person` refuses them. The household is asked to pass the check in your browser, and you wait on the page you're on: don't navigate, reload or close it.
 
 - `done`: take a fresh snapshot and carry on with the job from that page.
 - `waiting`: call it again with the same job and the `task` it returned. The whole wait is at most 10 minutes.

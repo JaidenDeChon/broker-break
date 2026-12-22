@@ -397,8 +397,21 @@ describe("whose bot check blocked the agent", () => {
     expect(t.blockedBy).toEqual({
       who: "the site's email wall",
       what: "a request for an email address before it shows results (the agent never gives one)",
+      skipped: "the site wanted an email address",
     });
     expect(t.ladder![1]!.detail).toContain("email address");
+    expect(t.ladder![3]).toMatchObject({ state: "skipped", detail: expect.stringContaining("without asking you") });
+  });
+
+  test("an access-denied page is skipped at once: never handed to a person", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    const check = { vendor: "cloudflare", kind: "blocked_page" } as const;
+    expect(() => askForHandoff(ctx, { job: job.id, run: "run_x", botCheck: check })).toThrow(/blocked the connection/);
+    expect(openHandoff(ctx, "run_x")).toBeUndefined();
+    reportJob(ctx, job.id, { result: "blocked", botCheck: check }, day(0));
+    const t = openTasks()[0]!;
+    expect(t.blockedBy?.skipped).toBe("the site blocked the connection");
+    expect(t.ladder![3]!.state).toBe("skipped");
   });
 
   test("a blocked opt-out keeps it too", () => {

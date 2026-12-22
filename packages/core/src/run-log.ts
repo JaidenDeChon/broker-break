@@ -384,7 +384,7 @@ export type JobOutcome = {
   /** Steps it left for a person. */
   tasks: number;
   /** Whose bot check stopped it, in words. */
-  blockedBy: { who: string; what: string } | null;
+  blockedBy: { who: string; what: string; skipped?: string } | null;
   /** The site showed a reference number for the opt-out. */
   confirmationRef: boolean;
   /** Brokers a watch found that the catalog is missing. */

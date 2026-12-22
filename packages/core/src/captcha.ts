@@ -95,11 +95,25 @@ const KIND_NAMES: Record<BotCheck["kind"], string> = {
   other: "a check",
 };
 
-/** A bot check in words: whose it was and what it asked. */
-export const botCheckWords = (c: BotCheck) => ({
+/**
+ * Blocks no person can pass in the agent's browser, so the agent skips the
+ * site at once instead of handing it over and waiting (wait_for_person
+ * refuses them), and why, in words. An access-denied page turns the
+ * connection away whoever is at the keyboard; agents never give an email
+ * address (AGENTS.md rule 12) or sign in.
+ */
+export const SKIPPED_BLOCKS: Partial<Record<BotCheck["kind"], string>> = {
+  blocked_page: "the site blocked the connection",
+  email_wall: "the site wanted an email address",
+  login_wall: "the site wanted a sign-in",
+};
+
+/** A bot check in words: whose it was and what it asked, and why the agent skipped it without asking a person. */
+export const botCheckWords = (c: BotCheck): { who: string; what: string; skipped?: string } => ({
   // An email wall is the site's own, whoever the agent named, and says what stopped it wherever only `who` shows.
   who: c.kind === "email_wall" ? "the site's email wall" : VENDOR_NAMES[c.vendor],
   what: KIND_NAMES[c.kind],
+  ...(SKIPPED_BLOCKS[c.kind] ? { skipped: SKIPPED_BLOCKS[c.kind] } : {}),
 });
 
 /** The newest bot check a task's attempts name, in words, or null. */
@@ -532,7 +546,9 @@ export function blockLadder(t: LadderTask): LadderStep[] | null {
   const tries = withCaptcha?.captcha?.tries ?? [];
   const check = blockedBy(t.attempts);
   const by = check ? ` By ${check.who}: ${check.what}.` : "";
-  const emailWall = t.attempts.findLast((a) => a.check)?.check?.kind === "email_wall";
+  const lastCheck = t.attempts.findLast((a) => a.check)?.check;
+  const emailWall = lastCheck?.kind === "email_wall";
+  const skipped = lastCheck ? SKIPPED_BLOCKS[lastCheck.kind] : undefined;
   const noTry = emailWall
     ? "No puzzle: the site wanted an email address before it would show results, and the agent never gives one."
     : !withCaptcha
@@ -549,24 +565,30 @@ export function blockLadder(t: LadderTask): LadderStep[] | null {
   };
   const retried = t.attempts.find((a) => first && a.pipeline > first.pipeline);
   const gotThrough = t.decision === "agent_searched" || t.decision === "retried";
-  const handoff: LadderStep = {
-    step: "Handed to you",
-    state: t.doneAt ? "done" : "waiting",
-    detail: t.doneAt
-      ? gotThrough
-        ? "Not needed in the end: the agent got through."
-        : t.decision === "emailed"
-          ? "Not needed in the end: the app emailed the site instead."
-          : t.decision === "parent"
-            ? "Not needed in the end: the opt-out went through its parent site."
-            : t.decision === "parent_refused"
-              ? "Closed: the opt-out goes through its parent site, which refused it."
-              : t.decision === "moot"
-                ? `Not needed in the end. ${t.closedWhy ?? ""}`.trim()
-                : "You answered it."
-      : "Waiting on you. The agent keeps trying on its own too.",
-    at: t.createdAt,
-  };
+  const handoff: LadderStep = skipped
+    ? {
+        step: "Handed to you",
+        state: "skipped",
+        detail: `Skipped without asking you, because ${skipped}: nobody can get past that in the agent's browser.`,
+      }
+    : {
+        step: "Handed to you",
+        state: t.doneAt ? "done" : "waiting",
+        detail: t.doneAt
+          ? gotThrough
+            ? "Not needed in the end: the agent got through."
+            : t.decision === "emailed"
+              ? "Not needed in the end: the app emailed the site instead."
+              : t.decision === "parent"
+                ? "Not needed in the end: the opt-out went through its parent site."
+                : t.decision === "parent_refused"
+                  ? "Closed: the opt-out goes through its parent site, which refused it."
+                  : t.decision === "moot"
+                    ? `Not needed in the end. ${t.closedWhy ?? ""}`.trim()
+                    : "You answered it."
+          : "Waiting on you. The agent keeps trying on its own too.",
+        at: t.createdAt,
+      };
   return [
     {
       step: "The agent visited the site",
