@@ -17,7 +17,9 @@ type Started = { started: boolean; reason?: string };
 export function useCheckNow() {
   // When the press was answered; the check's state only counts once fetched after it.
   const [answeredAt, setAnsweredAt] = useState<number | null>(null);
-  const start = useChange(() => api<Started>("/scheduler/run", { method: "POST" }));
+  const start = useChange((runAnyway: boolean) =>
+    api<Started>("/scheduler/run", { method: "POST", body: runAnyway ? { resumeConnection: true } : undefined }),
+  );
   const pressed = answeredAt !== null && start.data?.reason !== "stopped";
   const check = useApi<CheckState>(pressed ? "/scheduler/check" : null, {
     // Until the tick has ended; a long agent run is followed the whole way, so its outcome shows when it's done.
@@ -29,9 +31,10 @@ export function useCheckNow() {
   const fresh = pressed && check.dataUpdatedAt >= answeredAt;
   const ended = fresh && !check.data?.runningSince;
   return {
-    press: () => {
+    /** With runAnyway, a person lifts the pause that sites blocking this connection put on agents. */
+    press: (runAnyway = false) => {
       setAnsweredAt(null);
-      start.mutate(undefined, { onSuccess: () => setAnsweredAt(Date.now()) });
+      start.mutate(runAnyway, { onSuccess: () => setAnsweredAt(Date.now()) });
     },
     busy: start.isPending || (pressed && !ended),
     start,
@@ -47,7 +50,7 @@ type CheckNow = ReturnType<typeof useCheckNow>;
 
 export function CheckNowButton({ check }: { check: CheckNow }) {
   return (
-    <Button onClick={check.press} disabled={check.busy}>
+    <Button onClick={() => check.press()} disabled={check.busy}>
       {check.busy ? <Loader2 aria-hidden className="animate-spin" /> : <Play aria-hidden />} Check now
     </Button>
   );
@@ -64,14 +67,18 @@ const TONES = {
 export function CheckNowStatus({ check }: { check: CheckNow }) {
   // While an agent run is going, the live run banner already says so.
   const current = useApi<Status["currentRun"]>(check.pressed ? "/runs/current" : null);
-  let line: { tone: keyof typeof TONES; text: string } | null = null;
+  let line: { tone: keyof typeof TONES; text: string; runAnyway?: boolean } | null = null;
   if (check.error) line = { tone: "problem", text: `Couldn't check: ${check.error.message}` };
   else if (check.start.isPending) line = { tone: "working", text: "Starting a check…" };
   else if (check.start.data?.reason === "stopped") {
     line = { tone: "problem", text: "The scheduler has stopped. Restart Broker Break to check again." };
   } else if (check.ended) {
     line = check.last
-      ? { tone: check.last.outcome.kind, text: check.last.outcome.message }
+      ? {
+          tone: check.last.outcome.kind,
+          text: check.last.outcome.message,
+          runAnyway: check.last.outcome.reason === "connection_paused",
+        }
       : { tone: "idle", text: "The check finished." };
   } else if (check.pressed && !current.data) {
     line = {
@@ -88,10 +95,22 @@ export function CheckNowStatus({ check }: { check: CheckNow }) {
   return (
     <div
       role={line.tone === "problem" ? "alert" : "status"}
-      className={cn("flex items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-xs", tone.className)}
+      className={cn("flex flex-wrap items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-xs", tone.className)}
     >
       <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone.iconClass)} />
-      <span>{line.text}</span>
+      <span className="min-w-0 flex-1 basis-64">
+        {line.text}
+        {line.runAnyway ? (
+          <span className="mt-1 block text-xs text-muted-foreground">
+            Run anyway lifts the pause and starts a run now. If sites still block this connection, agents pause again.
+          </span>
+        ) : null}
+      </span>
+      {line.runAnyway ? (
+        <Button size="sm" variant="outline" className="ml-7 sm:ml-0" onClick={() => check.press(true)}>
+          <Play aria-hidden /> Run anyway
+        </Button>
+      ) : null}
     </div>
   );
 }

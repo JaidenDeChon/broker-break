@@ -114,6 +114,7 @@ import {
   requirePerson,
   resendTaskMessage,
   resetCatalogEntry,
+  resumeConnection,
   retryBlockedSoon,
   runSteps,
   saveCatalogEntry,
@@ -231,6 +232,7 @@ const OPEN_PATHS = new Set([
 ]);
 
 const PasswordBody = z.object({ password: z.string() });
+const RunNowBody = z.object({ resumeConnection: z.boolean().optional() });
 const ResetPasswordBody = z.object({ recoveryCode: z.string().max(200), password: z.string().max(1024) });
 const ChangePasswordBody = z.object({
   current: z.string().max(1024),
@@ -511,6 +513,12 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.post("/runs/:id/stop", (c) => c.json(stopRun(ctx, c.req.param("id"))));
   api.post("/scheduler/run", async (c) => {
     if (!opts.runNow) throw new PdError("no_scheduler", "The scheduler isn't running in this process.");
+    // "Run anyway": a person lifts the pause that sites blocking this connection put on agents.
+    const { resumeConnection: resume } = await body(c, RunNowBody, true);
+    if (resume) {
+      requirePerson(ctx.actor, "run agents while sites are blocking this connection");
+      resumeConnection(ctx);
+    }
     return c.json(await opts.runNow());
   });
   // "Check now" follows its tick here until it ends, then shows what it came to.

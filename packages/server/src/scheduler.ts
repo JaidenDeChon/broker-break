@@ -48,6 +48,8 @@ export interface CheckOutcome {
   /** ran: an agent run happened. idle: there was nothing for one to do. problem: something stopped it. */
   kind: "ran" | "idle" | "problem";
   message: string;
+  /** Set when sites blocking this connection paused agents, so the dashboard can offer to run anyway. */
+  reason?: "connection_paused";
 }
 
 export interface LastCheck {
@@ -71,6 +73,7 @@ function describeTick(ctx: Context, result: Record<string, unknown>, opts: Sched
     if (connectionPause(ctx.db, now)) {
       return {
         kind: "problem",
+        reason: "connection_paused",
         message:
           "No run started: sites keep blocking this internet connection, so agents are paused. They try one site an hour. The notice under Waiting on you says what helps.",
       };
