@@ -20,6 +20,7 @@ import { client } from "../lib/query";
 import { cn, dateTime } from "../lib/utils";
 import { Wordmark } from "./brand";
 import { SetupWizard } from "./setup-wizard";
+import { UpdateFailedNotice } from "./updates";
 
 const NAV = [
   { to: "/", label: "Overview", icon: Gauge },
@@ -98,6 +99,7 @@ export function Shell() {
         <SchedulerStatus lastTick={status.data?.schedulerLastTick} />
       </nav>
       <main id="main" className="min-w-0 flex-1">
+        <UpdateFailedNotice />
         <Outlet />
       </main>
       <SetupWizard />

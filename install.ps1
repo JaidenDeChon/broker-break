@@ -125,6 +125,11 @@ $Repo = (Get-Location).Path
 if ($Update) {
   if ((Test-Path (Join-Path $Repo ".git")) -and (Get-Command git -ErrorAction SilentlyContinue)) {
     Say "Fetching the newest version"
+    # The newest version is on main; pulling another branch would build that branch and look like it worked.
+    $branch = (git rev-parse --abbrev-ref HEAD 2>$null)
+    if ($branch -ne "main") {
+      Fail "This copy is on the branch `"$branch`", not main, so updating wouldn't bring the newest version. Run `"git checkout main`" in $Repo, then update again."
+    }
     Run git pull --ff-only
   } else {
     Say "Downloading the newest version"

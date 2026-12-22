@@ -403,6 +403,10 @@ choose_agent() {
 fetch_newest() {
   if [ -d .git ] && command -v git > /dev/null 2>&1; then
     say "Fetching the newest version"
+    # The newest version is on main; pulling another branch would build that branch and look like it worked.
+    branch="$(git rev-parse --abbrev-ref HEAD 2> /dev/null || true)"
+    [ "$branch" = main ] ||
+      fail "This copy is on the branch \"$branch\", not main, so updating wouldn't bring the newest version. Run \"git checkout main\" in $REPO, then update again."
     git pull --ff-only || fail "git couldn't update this copy (it may have changes of its own). See above."
     return 0
   fi
