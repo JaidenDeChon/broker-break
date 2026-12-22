@@ -39,7 +39,7 @@ export type CheckState = {
   last: {
     startedAt: string;
     finishedAt: string;
-    outcome: { kind: "ran" | "idle" | "problem"; message: string };
+    outcome: { kind: "ran" | "idle" | "problem"; message: string; reason?: "connection_paused" };
   } | null;
 };
 export type RunSummary = core.RunSummary;

@@ -5,6 +5,8 @@ import { join } from "node:path";
 import {
   addPerson,
   type Context,
+  connectionPause,
+  countDue,
   createBackup,
   getMailbox,
   initialize,
@@ -787,8 +789,35 @@ describe("scheduler", () => {
     setSetting(ctx.db, "connection.block", { sites: ["a", "b", "c"], pausedAt: new Date().toISOString() });
     expect(await outcome({ runAgent: async () => ({ ran: true }) })).toMatchObject({
       kind: "problem",
+      reason: "connection_paused",
       message: expect.stringContaining("sites keep blocking this internet connection"),
     });
+  });
+
+  test("Run anyway lifts the connection pause before it checks", async () => {
+    const runs: number[] = [];
+    const runNow = async () => {
+      runs.push(countDue(ctx));
+      return { started: true };
+    };
+    const c = client(createApp(ctx, { runNow }));
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    quietMonitoring(
+      ctx,
+      addPerson(ctx, {
+        displayName: "Jane",
+        jurisdiction: "AZ",
+        consent: true,
+        identifiers: [{ kind: "name", value: "Jane Doe" }],
+      }).id,
+    );
+    syncCatalogIfChanged(ctx);
+    setSetting(ctx.db, "connection.block", { sites: ["testco"], pausedAt: new Date().toISOString() });
+    expect(await c.json("POST", "/api/scheduler/run")).toEqual({ started: true });
+    expect(connectionPause(ctx.db, new Date())).not.toBeNull(); // a plain check leaves the pause alone
+    expect(await c.json("POST", "/api/scheduler/run", { resumeConnection: true })).toEqual({ started: true });
+    expect(connectionPause(ctx.db, new Date())).toBeNull();
+    expect(runs).toEqual([0, 1]);
   });
 
   test("Check now follows its tick until it ends", async () => {

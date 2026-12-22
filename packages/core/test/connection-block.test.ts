@@ -3,7 +3,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { and, eq, isNull } from "drizzle-orm";
-import { BLOCKED_SITES_TO_PAUSE, connectionPause, TEST_EVERY_MINUTES } from "../src/connection-block";
+import {
+  BLOCKED_SITES_TO_PAUSE,
+  connectionPause,
+  RESUMED_BY_PERSON,
+  resumeConnection,
+  TEST_EVERY_MINUTES,
+} from "../src/connection-block";
 import { type Context, initialize, openContext } from "../src/context";
 import { task } from "../src/db/schema";
 import { countDue, nextJob, reportJob, type ScanJob } from "../src/jobs";
@@ -164,5 +170,22 @@ describe("a connection every site blocks", () => {
     reportJob(ctx, test.id, { result: "not_found" }, at(TEST_EVERY_MINUTES));
     const closed = ctx.db.select().from(task).where(eq(task.id, notice.id)).get()!;
     expect(closed.decision).toBe("connection_ok");
+  });
+
+  test("a person can run anyway: the pause ends now, and comes back if sites keep blocking", () => {
+    expect(resumeConnection(ctx, at(0))).toBe(false); // not paused: nothing to do
+    const blocked = blockUntilPaused(at(0));
+    const notice = notices()[0]!;
+    expect(resumeConnection(ctx, at(1))).toBe(true);
+    expect(connectionPause(ctx.db, at(1))).toBeNull();
+    expect(ctx.db.select().from(task).where(eq(task.id, notice.id)).get()!.decision).toBe(RESUMED_BY_PERSON);
+    // A full run, not one test job: the blocked sites are due again at once.
+    expect(countDue(ctx, at(2))).toBeGreaterThan(1);
+    expect(blocked).toContain(scanJob(at(2))!.broker.slug);
+    // Still blocked: it pauses again after the same number of blocks, with a new notice.
+    blockUntilPaused(at(3));
+    expect(connectionPause(ctx.db, at(3))).not.toBeNull();
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0]!.id).not.toBe(notice.id);
   });
 });

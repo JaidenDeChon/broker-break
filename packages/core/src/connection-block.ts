@@ -100,12 +100,12 @@ function noticeText(tx: Tx, slugs: string[]) {
   ].join("\n\n");
 }
 
-function endBlock(ctx: Context, tx: Tx, state: BlockState, stamp: string) {
+function endBlock(ctx: Context, tx: Tx, state: BlockState, stamp: string, decision = CONNECTION_OK) {
   deleteSetting(tx, KEY);
   if (!state.pausedAt) return;
   if (state.task) {
     tx.update(task)
-      .set({ doneAt: stamp, decision: CONNECTION_OK })
+      .set({ doneAt: stamp, decision })
       .where(and(eq(task.id, state.task), isNull(task.doneAt)))
       .run();
   }
@@ -114,7 +114,25 @@ function endBlock(ctx: Context, tx: Tx, state: BlockState, stamp: string) {
     .set({ retrySoon: true })
     .where(and(eq(task.kind, "search"), isNull(task.doneAt), inArray(task.brokerSlug, state.sites)))
     .run();
-  audit(tx, ctx.actor, "connection.resumed", "connection", null, { pausedAt: state.pausedAt });
+  audit(tx, ctx.actor, "connection.resumed", "connection", null, { pausedAt: state.pausedAt, decision });
+}
+
+/** How a notice is closed when a person chose to run anyway. */
+export const RESUMED_BY_PERSON = "resumed_by_person";
+
+/**
+ * A person chose to run anyway ("Run anyway" on the Overview): the pause ends
+ * as if a site had let an agent in, and the blocked sites are searched again.
+ * If the connection is still blocked, the next BLOCKED_SITES_TO_PAUSE blocks
+ * in a row pause it again, with a new notice. Returns whether it was paused.
+ */
+export function resumeConnection(ctx: Context, now = new Date()) {
+  return ctx.db.transaction((tx) => {
+    const state = read(tx);
+    if (!state?.pausedAt) return false;
+    endBlock(ctx, tx, state, now.toISOString(), RESUMED_BY_PERSON);
+    return true;
+  });
 }
 
 /** The person answered the notice (they changed the connection): the next run tests a site at once. */

@@ -11,7 +11,7 @@ export * from "./catalog/manage";
 export * from "./catalog/schema";
 export * from "./catalog/sync";
 export * from "./config";
-export { connectionPause } from "./connection-block";
+export { connectionPause, resumeConnection } from "./connection-block";
 export * from "./context";
 export * from "./credentials";
 export { type Db, openDb, schema } from "./db";
