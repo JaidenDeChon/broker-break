@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { listLive } from "@broker-break/browser";
+import { clearLiveOverlays, listLive } from "@broker-break/browser";
 import {
   type Actor,
   addRunJob,
@@ -24,6 +24,7 @@ import {
   PdError,
   REPORT_RESULTS,
   type Report,
+  RunLog,
   reportJob,
   resolvePaths,
   SKIPPED_BLOCKS,
@@ -136,7 +137,7 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
           })
           .optional()
           .describe(
-            "scans and opt-outs with blocked: the CAPTCHA you couldn't pass. kind text, pick_images or other; prompt as the site worded it; tries are your answers in words; picture is a screenshot of only the first puzzle's element, never the page: it is sent to Discord",
+            "scans and opt-outs with blocked: the CAPTCHA you couldn't pass. kind text, pick_images, checkbox (one tick, tries [\"ticked the box once\"]) or other; prompt as the site worded it; tries are your answers in words; picture is a screenshot of only the first puzzle's element, never the page: it is sent to Discord",
           ),
       },
     },
@@ -202,6 +203,50 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
           taskId = open && open.jobId === job ? open.id : askForHandoff(ctx, { job, run, botCheck }).taskId;
         }
         return { answer: await waitForHandoff(ctx, taskId), task: taskId };
+      })().then(
+        (ok) => () => ok,
+        (e) => () => {
+          throw e;
+        },
+      );
+      return reply(out);
+    },
+  );
+
+  server.registerTool(
+    "clear_overlays",
+    {
+      title: "Clear what covers the page",
+      description:
+        'Removes what sits over your current page and gets in the way: an "unlock more content" or "watch a short ad" box, a newsletter or app pop-up, a dimmed backdrop, a cookie banner with no way to turn it down, and lets the page scroll again. Use it instead of pressing anything on such a box (never watch an ad, allow anything or give anything to make one go away). For a cookie banner, press its most private choice first (Reject, Do not sell); call this only if it has none. It never removes a bot check or anything with a field to fill. Returns what it removed, in words; take a fresh snapshot afterwards. Only in runs pd started.',
+      inputSchema: {},
+    },
+    async () => {
+      const out = await (async () => {
+        const run = opts.run;
+        const live = run ? listLive(liveBrowsersDir(ctx.paths.dataDir)).find((b) => b.run === run) : undefined;
+        if (!run || !live)
+          throw new PdError(
+            "no_live_browser",
+            "Only in runs pd started. Close the box with its own close button instead, if it has one.",
+          );
+        const cleared = await clearLiveOverlays(live).catch((e: Error) => {
+          new RunLog(ctx, run).note("Couldn't clear what covered the page", e.message);
+          throw new PdError("overlays_failed", `Couldn't clear the page: ${e.message}`);
+        });
+        const n = cleared.removed.length;
+        new RunLog(ctx, run).note(
+          n
+            ? `Cleared ${n === 1 ? "1 thing" : `${n} things`} covering the page`
+            : cleared.unlocked
+              ? "Let the page scroll again"
+              : "Found nothing covering the page",
+          [
+            ...cleared.removed.map((r) => `Removed ${r}`),
+            ...(cleared.unlocked ? ["Let the page scroll and take clicks again."] : []),
+          ].join("\n") || undefined,
+        );
+        return cleared;
       })().then(
         (ok) => () => ok,
         (e) => () => {

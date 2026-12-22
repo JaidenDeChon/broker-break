@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closeHostBrowser, hostDevtools } from "../src/host";
+import { clearLiveOverlays } from "../src/live";
 import { browserLaunch, DENY_NOTE, permissionNote, playwrightMcpServer } from "../src/mcp";
 
 const base = { cacheDir: "/tmp/cache", xvfb: "/usr/bin/Xvfb" };
@@ -139,5 +140,24 @@ describe("turning down sites' permission requests", () => {
     expect(permissionNote(out)?.body.endsWith("same")).toBe(true);
     expect(permissionNote(out)?.body.split("same").length).toBe(2);
     rmSync(out, { recursive: true, force: true });
+  });
+});
+
+describe("clearing what covers the agent's page", () => {
+  const live = { port: 4321, token: "t" } as Parameters<typeof clearLiveOverlays>[0];
+  test("asks the bridge, with its token, and passes back what it removed", async () => {
+    let asked = "";
+    const fake = (async (url: string, init: RequestInit) => {
+      asked = `${init.method} ${url} ${(init.headers as Record<string, string>).authorization}`;
+      return Response.json({ removed: ['dialog: "Unlock more content"', 7], unlocked: true });
+    }) as unknown as typeof fetch;
+    expect(await clearLiveOverlays(live, fake)).toEqual({ removed: ['dialog: "Unlock more content"'], unlocked: true });
+    expect(asked).toBe("POST http://127.0.0.1:4321/overlays Bearer t");
+  });
+
+  test("says why it couldn't", async () => {
+    const none = (async () => new Response(null, { status: 409 })) as unknown as typeof fetch;
+    await expect(clearLiveOverlays(live, none)).rejects.toThrow(/No tab/);
+    await expect(clearLiveOverlays({ ...live, port: 0 })).rejects.toThrow(/isn't listening/);
   });
 });

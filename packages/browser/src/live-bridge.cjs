@@ -15,10 +15,13 @@
 // CSS pixels), {type:"page", url, title}, {type:"idle"} when no tab is open,
 // after which it ends. Ends too when the browser closes.
 // POST /input: one LiveInput (live.ts), x and y as fractions of the picture.
+// POST /overlays: clears what covers the shown tab (overlays.cjs), for the
+// agent's clear_overlays; answers {removed, unlocked}.
 "use strict";
 const { readFileSync, writeFileSync } = require("node:fs");
 const http = require("node:http");
 const { timingSafeEqual } = require("node:crypto");
+const { clearOverlays } = require("./overlays.cjs");
 
 // The same as KEYS in live.ts.
 const KEYS = new Set(["Enter", "Backspace", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
@@ -70,6 +73,19 @@ function start(file, token) {
           () => res.writeHead(409).end(),
         );
       });
+      return;
+    }
+    if (req.method === "POST" && req.url === "/overlays") {
+      // The agent asked to clear what covers its page (clear_overlays): what was removed comes back.
+      const page = b.current;
+      if (!page || page.isClosed()) {
+        res.writeHead(409).end();
+        return;
+      }
+      clearOverlays(page).then(
+        (out) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(out)),
+        (e) => res.writeHead(500, { "content-type": "application/json" }).end(JSON.stringify({ error: e.message })),
+      );
       return;
     }
     res.writeHead(404).end();

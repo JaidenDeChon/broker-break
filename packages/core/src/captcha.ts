@@ -34,7 +34,9 @@ export const UNBLOCK_PIPELINE = 3;
 /** How many answers an agent may try on simple picture CAPTCHAs. */
 export const CAPTCHA_TRIES = 2;
 
-export const CAPTCHA_KINDS = ["text", "pick_images", "other"] as const;
+export const CAPTCHA_KINDS = ["text", "pick_images", "checkbox", "other"] as const;
+/** A checkbox check ("Verify you are human") gets one tick: ticking it again only looks more like a program. */
+export const CHECKBOX_TRIES = 1;
 
 /** Whose bot check turned the agent away. human is HUMAN Security (PerimeterX); site is the site's own. */
 export const BOT_CHECK_VENDORS = [
@@ -138,7 +140,10 @@ export function blockedBotCheck(result: string, c: unknown): BotCheck | undefine
 
 /** What an agent reports about a CAPTCHA it couldn't pass. */
 export interface CaptchaReport {
-  /** text: type what the picture shows. pick_images: pick squares. other: a kind the agent doesn't try. */
+  /**
+   * text: type what the picture shows. pick_images: pick squares. checkbox: a
+   * "Verify you are human" box, ticked once. other: a kind the agent doesn't try.
+   */
   kind: (typeof CAPTCHA_KINDS)[number];
   /** What the puzzle asked, as the site worded it, like "Select all squares with crosswalks". */
   prompt: string;
@@ -182,6 +187,9 @@ export function checkCaptcha(c: unknown): CheckedCaptcha {
   if (r.kind === "other" && tries.length) {
     throw new PdError("invalid_report", "Only text and pick_images CAPTCHAs are tried (AGENTS.md rule 3).");
   }
+  if (r.kind === "checkbox" && tries.length > CHECKBOX_TRIES) {
+    throw new PdError("invalid_report", "A checkbox check gets one tick (AGENTS.md rule 3).");
+  }
   if (r.picture !== undefined && typeof r.picture !== "string") {
     throw new PdError("invalid_report", "captcha.picture is a file path.");
   }
@@ -202,6 +210,12 @@ export function blockedCaptcha(result: string, c: unknown) {
 
 /** The CAPTCHA in plain English, for a task's notes and its message. */
 export function describeCaptcha(site: string, c: TaskCaptcha): string {
+  if (c.kind === "checkbox") {
+    const box = `${site} showed a "${c.prompt}" checkbox.`;
+    return c.tries.length
+      ? `${box} The agent ticked it once, and the site didn't let it through. Open the site and tick it yourself.`
+      : `${box} The agent didn't try it.`;
+  }
   const asked = `${site} showed a CAPTCHA: "${c.prompt}".`;
   const [first, second] = c.tries;
   if (!first) {
@@ -558,6 +572,11 @@ export function blockLadder(t: LadderTask): LadderStep[] | null {
         : "Tries were turned off in Settings > CAPTCHAs.";
   const tryStep = (n: 0 | 1): LadderStep => {
     const answer = tries[n];
+    if (withCaptcha?.captcha?.kind === "checkbox") {
+      return n === 0 && answer
+        ? { step: "CAPTCHA try 1", state: "done", detail: "Ticked the checkbox once; the site didn't let it through." }
+        : { step: `CAPTCHA try ${n + 1}`, state: "skipped", detail: n === 1 ? "A checkbox gets one tick." : noTry };
+    }
     if (answer)
       return { step: `CAPTCHA try ${n + 1}`, state: "done", detail: `Answered "${answer}"; the site said no.` };
     if (n === 1 && tries[0]) return { step: "CAPTCHA try 2", state: "skipped", detail: "No second puzzle came up." };

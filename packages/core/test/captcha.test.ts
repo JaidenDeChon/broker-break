@@ -94,6 +94,10 @@ describe("reported CAPTCHAs", () => {
   test("are checked: two tries at most, none for kinds agents don't try", () => {
     expect(checkCaptcha(CAPTCHA).tries).toHaveLength(2);
     expect(() => checkCaptcha({ ...CAPTCHA, tries: ["a", "b", "c"] })).toThrow(/up to 2/);
+    const box = { kind: "checkbox", prompt: "Verify you are human", tries: ["ticked the box once"] };
+    expect(checkCaptcha(box).tries).toEqual(["ticked the box once"]);
+    expect(() => checkCaptcha({ ...box, tries: ["once", "twice"] })).toThrow(/one tick/);
+    expect(describeCaptcha("formco.com", { ...box, kind: "checkbox" })).toContain("ticked it once");
     expect(() => checkCaptcha({ kind: "other", prompt: "Press and hold", tries: ["held"] })).toThrow(/rule 3/);
     expect(() => checkCaptcha({ kind: "slider", prompt: "x" })).toThrow(/kind/);
     // Markdown and line breaks from a site can't reshape the message.

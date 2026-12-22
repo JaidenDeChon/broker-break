@@ -273,7 +273,7 @@ export interface BotCheck {
 }
 
 export interface TaskCaptcha {
-  kind: "text" | "pick_images" | "other";
+  kind: "text" | "pick_images" | "checkbox" | "other";
   prompt: string;
   tries: string[];
   /** Evidence path of the first puzzle's picture, sealed under the person's id. */

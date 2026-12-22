@@ -57,6 +57,7 @@ sources: [{ title: test, url: "https://example.org" }]
       expect(tools.map((t) => t.name).sort()).toEqual(
         [
           "ask_captcha_model",
+          "clear_overlays",
           "list_listings",
           "list_people",
           "list_tasks",
@@ -80,6 +81,8 @@ sources: [{ title: test, url: "https://example.org" }]
       const handoff = await client.callTool({ name: "wait_for_person", arguments: { job: next.job.id } });
       expect(handoff.isError).toBe(true);
       expect(text(handoff).error.code).toBe("no_live_browser");
+      const cleared = await client.callTool({ name: "clear_overlays", arguments: {} });
+      expect(text(cleared).error.code).toBe("no_live_browser");
       expect(text(bad).error.code).toBe("already_reported");
     } finally {
       await client.close();
