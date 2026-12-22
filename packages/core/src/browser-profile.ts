@@ -162,11 +162,32 @@ export function pruneProfile(dir: string, engine: BrowserEngine = "chromium") {
  * in their address), form and address autofill, saved passwords, and the
  * last session's tabs. Cookies and site storage stay; they are the point.
  */
+/**
+ * The permissions a site asks the person for, by Chromium's names, that the
+ * agent's browser always turns down. The launch flag --deny-permission-prompts
+ * and deny-permissions.cjs (in the browser package) turn down the rest.
+ */
+export const BLOCKED_PERMISSIONS = [
+  "notifications",
+  "geolocation",
+  "media_stream_camera",
+  "media_stream_mic",
+  "midi_sysex",
+  "clipboard",
+  "idle_detection",
+  "window_placement",
+  "local_fonts",
+] as const;
+
 export const PROFILE_PREFS = {
   history: { saving_disabled: true },
   autofill: { enabled: false, profile_enabled: false, credit_card_enabled: false },
   credentials_enable_service: false,
-  profile: { password_manager_enabled: false },
+  profile: {
+    password_manager_enabled: false,
+    // 2 is "block": sites can't ask to show notifications or use the location, camera or microphone.
+    default_content_setting_values: Object.fromEntries(BLOCKED_PERMISSIONS.map((p) => [p, 2])),
+  },
   session: { restore_on_startup: 5 },
   search: { suggest_enabled: false },
   translate: { enabled: false },
@@ -195,7 +216,21 @@ export const FIREFOX_PROFILE_PREFS = {
   "browser.search.suggest.enabled": false,
   "browser.urlbar.suggest.searches": false,
   "browser.translations.automaticallyPopup": false,
+  // 2 is "block": no notification, location, camera, microphone or VR requests.
+  "permissions.default.desktop-notification": 2,
+  "permissions.default.geo": 2,
+  "permissions.default.camera": 2,
+  "permissions.default.microphone": 2,
+  "permissions.default.xr": 2,
 } as const;
+
+/** Takes out any permission a site was given before, so the blocks above hold everywhere. */
+function forgetPermissions(prefs: Json) {
+  const exceptions = (prefs.profile as Json | undefined)?.content_settings as Json | undefined;
+  const saved = exceptions?.exceptions;
+  if (!isObject(saved)) return;
+  for (const p of BLOCKED_PERMISSIONS) delete saved[p];
+}
 
 /**
  * Prunes the profile and, for Chromium, writes PROFILE_PREFS into its
@@ -221,5 +256,6 @@ export function prepareProfile(dir: string, engine: BrowserEngine = "chromium") 
       // A damaged file: Chromium would reset it too.
     }
   }
+  forgetPermissions(prefs);
   writeFileSync(file, JSON.stringify(merge(prefs, PROFILE_PREFS)), { mode: 0o600 });
 }

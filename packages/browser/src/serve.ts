@@ -15,6 +15,9 @@
  *   another run holds it, this one uses a throwaway profile. The profile is
  *   pruned to cookies, site storage and settings before and after, and the
  *   page cache always goes in a throwaway folder;
+ * - turning down every site's request for a permission (notifications,
+ *   location, camera, microphone; see deny-permissions.cjs), so no prompt
+ *   shows and nothing can allow one;
  * - registered in --live-dir, with a bridge on this machine only (see
  *   live-bridge.cjs), so the dashboard can show it live and the person can
  *   take over.
@@ -42,7 +45,7 @@ import {
 import { agentEngine, prepareBrowser } from "./engine";
 import { closeHostBrowser } from "./host";
 import { LIVE_BRIDGE, registerLive } from "./live";
-import { MCP_CLI } from "./mcp";
+import { DENY_NOTE, MCP_CLI } from "./mcp";
 
 const { values } = parseArgs({
   options: {
@@ -141,7 +144,12 @@ writeFileSync(
             launchOptions: browser.launchOptions,
           }
         : { cdpEndpoint }),
-      initPage: [join(import.meta.dir, "settle-window.cjs"), ...(live ? [LIVE_BRIDGE] : [])],
+      // deny-permissions first: no site gets a permission, whichever browser this is.
+      initPage: [
+        join(import.meta.dir, "deny-permissions.cjs"),
+        join(import.meta.dir, "settle-window.cjs"),
+        ...(live ? [LIVE_BRIDGE] : []),
+      ],
       // The page fills the window, as in a person's browser, instead of a fixed viewport inside it.
       contextOptions: { viewport: null },
     },
@@ -155,6 +163,7 @@ const child = Bun.spawn(["bun", MCP_CLI, "--config", config], {
   env: {
     ...(browser?.env ?? hostEnv()),
     PD_BROWSER_ENGINE: engine,
+    PD_DENY_NOTE: join(outputDir, DENY_NOTE),
     ...(live ? { PD_LIVE_FILE: live.file, PD_LIVE_TOKEN: live.token } : {}),
   },
   stdin: "inherit",

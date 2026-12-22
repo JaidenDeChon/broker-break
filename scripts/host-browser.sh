@@ -9,7 +9,9 @@
 # and keeps only cookies, site storage and settings between runs, as the
 # browser in the container does: history, saved passwords, form data and the
 # rest are removed before and after each run. Chrome listens for DevTools on
-# this computer only.
+# this computer only. Chrome turns down every site's permission prompt
+# (notifications, location, camera, microphone), and the run turns down the
+# permissions themselves too.
 #
 #   host-browser.sh <plan file>
 set -u
@@ -77,13 +79,14 @@ pkill -f -- "--user-data-dir=$profile" 2> /dev/null && sleep 2
 prune
 mkdir -p "$profile/Default"
 chmod 700 "$profile"
-# The first time: no history, autofill, saved passwords or session restore (as PROFILE_PREFS in the app).
+# The first time: no history, autofill, saved passwords or session restore, and no site may show
+# notifications or use the location, camera or microphone (as PROFILE_PREFS in the app).
 [ -f "$profile/Default/Preferences" ] || cat > "$profile/Default/Preferences" << 'JSON'
-{"history":{"saving_disabled":true},"autofill":{"enabled":false,"profile_enabled":false,"credit_card_enabled":false},"credentials_enable_service":false,"profile":{"password_manager_enabled":false},"session":{"restore_on_startup":5},"search":{"suggest_enabled":false},"translate":{"enabled":false}}
+{"history":{"saving_disabled":true},"autofill":{"enabled":false,"profile_enabled":false,"credit_card_enabled":false},"credentials_enable_service":false,"profile":{"password_manager_enabled":false,"default_content_setting_values":{"notifications":2,"geolocation":2,"media_stream_camera":2,"media_stream_mic":2,"midi_sysex":2,"clipboard":2,"idle_detection":2,"window_placement":2,"local_fonts":2}},"session":{"restore_on_startup":5},"search":{"suggest_enabled":false},"translate":{"enabled":false}}
 JSON
 
 "$chrome" --user-data-dir="$profile" --remote-debugging-port="$port" --no-first-run --no-default-browser-check \
-  --window-size=1366,768 about:blank > /dev/null 2>&1 &
+  --deny-permission-prompts --window-size=1366,768 about:blank > /dev/null 2>&1 &
 pid=$!
 echo "Opened Chrome for a run."
 

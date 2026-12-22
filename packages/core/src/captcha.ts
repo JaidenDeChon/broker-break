@@ -34,7 +34,9 @@ export const UNBLOCK_PIPELINE = 3;
 /** How many answers an agent may try on simple picture CAPTCHAs. */
 export const CAPTCHA_TRIES = 2;
 
-export const CAPTCHA_KINDS = ["text", "pick_images", "other"] as const;
+export const CAPTCHA_KINDS = ["text", "pick_images", "checkbox", "other"] as const;
+/** A checkbox check ("Verify you are human") gets one tick: ticking it again only looks more like a program. */
+export const CHECKBOX_TRIES = 1;
 
 /** Whose bot check turned the agent away. human is HUMAN Security (PerimeterX); site is the site's own. */
 export const BOT_CHECK_VENDORS = [
@@ -54,6 +56,8 @@ export const BOT_CHECK_VENDORS = [
 /**
  * What the check asked. invisible: a "checking your browser" page that never
  * let us through. blocked_page: an access-denied page with nothing to do.
+ * email_wall: the site wanted an email address before it would show results;
+ * agents never give one (AGENTS.md rule 12).
  */
 export const BOT_CHECK_KINDS = [
   "invisible",
@@ -63,6 +67,7 @@ export const BOT_CHECK_KINDS = [
   "slider",
   "blocked_page",
   "login_wall",
+  "email_wall",
   "other",
 ] as const;
 
@@ -88,11 +93,30 @@ const KIND_NAMES: Record<BotCheck["kind"], string> = {
   slider: "a slider",
   blocked_page: "an access-denied page",
   login_wall: "a sign-in wall",
+  email_wall: "a request for an email address before it shows results (the agent never gives one)",
   other: "a check",
 };
 
-/** A bot check in words: whose it was and what it asked. */
-export const botCheckWords = (c: BotCheck) => ({ who: VENDOR_NAMES[c.vendor], what: KIND_NAMES[c.kind] });
+/**
+ * Blocks no person can pass in the agent's browser, so the agent skips the
+ * site at once instead of handing it over and waiting (wait_for_person
+ * refuses them), and why, in words. An access-denied page turns the
+ * connection away whoever is at the keyboard; agents never give an email
+ * address (AGENTS.md rule 12) or sign in.
+ */
+export const SKIPPED_BLOCKS: Partial<Record<BotCheck["kind"], string>> = {
+  blocked_page: "the site blocked the connection",
+  email_wall: "the site wanted an email address",
+  login_wall: "the site wanted a sign-in",
+};
+
+/** A bot check in words: whose it was and what it asked, and why the agent skipped it without asking a person. */
+export const botCheckWords = (c: BotCheck): { who: string; what: string; skipped?: string } => ({
+  // An email wall is the site's own, whoever the agent named, and says what stopped it wherever only `who` shows.
+  who: c.kind === "email_wall" ? "the site's email wall" : VENDOR_NAMES[c.vendor],
+  what: KIND_NAMES[c.kind],
+  ...(SKIPPED_BLOCKS[c.kind] ? { skipped: SKIPPED_BLOCKS[c.kind] } : {}),
+});
 
 /** The newest bot check a task's attempts name, in words, or null. */
 export function blockedBy(attempts: BlockAttempt[]) {
@@ -116,7 +140,10 @@ export function blockedBotCheck(result: string, c: unknown): BotCheck | undefine
 
 /** What an agent reports about a CAPTCHA it couldn't pass. */
 export interface CaptchaReport {
-  /** text: type what the picture shows. pick_images: pick squares. other: a kind the agent doesn't try. */
+  /**
+   * text: type what the picture shows. pick_images: pick squares. checkbox: a
+   * "Verify you are human" box, ticked once. other: a kind the agent doesn't try.
+   */
   kind: (typeof CAPTCHA_KINDS)[number];
   /** What the puzzle asked, as the site worded it, like "Select all squares with crosswalks". */
   prompt: string;
@@ -160,6 +187,9 @@ export function checkCaptcha(c: unknown): CheckedCaptcha {
   if (r.kind === "other" && tries.length) {
     throw new PdError("invalid_report", "Only text and pick_images CAPTCHAs are tried (AGENTS.md rule 3).");
   }
+  if (r.kind === "checkbox" && tries.length > CHECKBOX_TRIES) {
+    throw new PdError("invalid_report", "A checkbox check gets one tick (AGENTS.md rule 3).");
+  }
   if (r.picture !== undefined && typeof r.picture !== "string") {
     throw new PdError("invalid_report", "captcha.picture is a file path.");
   }
@@ -180,6 +210,12 @@ export function blockedCaptcha(result: string, c: unknown) {
 
 /** The CAPTCHA in plain English, for a task's notes and its message. */
 export function describeCaptcha(site: string, c: TaskCaptcha): string {
+  if (c.kind === "checkbox") {
+    const box = `${site} showed a "${c.prompt}" checkbox.`;
+    return c.tries.length
+      ? `${box} The agent ticked it once, and the site didn't let it through. Open the site and tick it yourself.`
+      : `${box} The agent didn't try it.`;
+  }
   const asked = `${site} showed a CAPTCHA: "${c.prompt}".`;
   const [first, second] = c.tries;
   if (!first) {
@@ -524,13 +560,23 @@ export function blockLadder(t: LadderTask): LadderStep[] | null {
   const tries = withCaptcha?.captcha?.tries ?? [];
   const check = blockedBy(t.attempts);
   const by = check ? ` By ${check.who}: ${check.what}.` : "";
-  const noTry = !withCaptcha
-    ? "No picture puzzle to answer: a bot check or login wall the agent can't get past."
-    : withCaptcha.captcha!.kind === "other"
-      ? "A kind of CAPTCHA the agent doesn't try, like press-and-hold."
-      : "Tries were turned off in Settings > CAPTCHAs.";
+  const lastCheck = t.attempts.findLast((a) => a.check)?.check;
+  const emailWall = lastCheck?.kind === "email_wall";
+  const skipped = lastCheck ? SKIPPED_BLOCKS[lastCheck.kind] : undefined;
+  const noTry = emailWall
+    ? "No puzzle: the site wanted an email address before it would show results, and the agent never gives one."
+    : !withCaptcha
+      ? "No picture puzzle to answer: a bot check or login wall the agent can't get past."
+      : withCaptcha.captcha!.kind === "other"
+        ? "A kind of CAPTCHA the agent doesn't try, like press-and-hold."
+        : "Tries were turned off in Settings > CAPTCHAs.";
   const tryStep = (n: 0 | 1): LadderStep => {
     const answer = tries[n];
+    if (withCaptcha?.captcha?.kind === "checkbox") {
+      return n === 0 && answer
+        ? { step: "CAPTCHA try 1", state: "done", detail: "Ticked the checkbox once; the site didn't let it through." }
+        : { step: `CAPTCHA try ${n + 1}`, state: "skipped", detail: n === 1 ? "A checkbox gets one tick." : noTry };
+    }
     if (answer)
       return { step: `CAPTCHA try ${n + 1}`, state: "done", detail: `Answered "${answer}"; the site said no.` };
     if (n === 1 && tries[0]) return { step: "CAPTCHA try 2", state: "skipped", detail: "No second puzzle came up." };
@@ -538,24 +584,30 @@ export function blockLadder(t: LadderTask): LadderStep[] | null {
   };
   const retried = t.attempts.find((a) => first && a.pipeline > first.pipeline);
   const gotThrough = t.decision === "agent_searched" || t.decision === "retried";
-  const handoff: LadderStep = {
-    step: "Handed to you",
-    state: t.doneAt ? "done" : "waiting",
-    detail: t.doneAt
-      ? gotThrough
-        ? "Not needed in the end: the agent got through."
-        : t.decision === "emailed"
-          ? "Not needed in the end: the app emailed the site instead."
-          : t.decision === "parent"
-            ? "Not needed in the end: the opt-out went through its parent site."
-            : t.decision === "parent_refused"
-              ? "Closed: the opt-out goes through its parent site, which refused it."
-              : t.decision === "moot"
-                ? `Not needed in the end. ${t.closedWhy ?? ""}`.trim()
-                : "You answered it."
-      : "Waiting on you. The agent keeps trying on its own too.",
-    at: t.createdAt,
-  };
+  const handoff: LadderStep = skipped
+    ? {
+        step: "Handed to you",
+        state: "skipped",
+        detail: `Skipped without asking you, because ${skipped}: nobody can get past that in the agent's browser.`,
+      }
+    : {
+        step: "Handed to you",
+        state: t.doneAt ? "done" : "waiting",
+        detail: t.doneAt
+          ? gotThrough
+            ? "Not needed in the end: the agent got through."
+            : t.decision === "emailed"
+              ? "Not needed in the end: the app emailed the site instead."
+              : t.decision === "parent"
+                ? "Not needed in the end: the opt-out went through its parent site."
+                : t.decision === "parent_refused"
+                  ? "Closed: the opt-out goes through its parent site, which refused it."
+                  : t.decision === "moot"
+                    ? `Not needed in the end. ${t.closedWhy ?? ""}`.trim()
+                    : "You answered it."
+          : "Waiting on you. The agent keeps trying on its own too.",
+        at: t.createdAt,
+      };
   return [
     {
       step: "The agent visited the site",

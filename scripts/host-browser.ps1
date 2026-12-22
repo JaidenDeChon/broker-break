@@ -71,10 +71,11 @@ if (Ours) { StopChrome $null; Start-Sleep -Seconds 2 }
 if ($StopFile) { Remove-Item -Force $StopFile -ErrorAction SilentlyContinue }
 Prune
 New-Item -ItemType Directory -Force -Path (Join-Path $profileDir "Default") | Out-Null
-# The first time: no history, autofill, saved passwords or session restore (as PROFILE_PREFS in the app).
+# The first time: no history, autofill, saved passwords or session restore, and no site may show
+# notifications or use the location, camera or microphone (as PROFILE_PREFS in the app).
 $prefs = Join-Path $profileDir "Default\Preferences"
 if (-not (Test-Path $prefs)) {
-  $json = '{"history":{"saving_disabled":true},"autofill":{"enabled":false,"profile_enabled":false,"credit_card_enabled":false},"credentials_enable_service":false,"profile":{"password_manager_enabled":false},"session":{"restore_on_startup":5},"search":{"suggest_enabled":false},"translate":{"enabled":false}}'
+  $json = '{"history":{"saving_disabled":true},"autofill":{"enabled":false,"profile_enabled":false,"credit_card_enabled":false},"credentials_enable_service":false,"profile":{"password_manager_enabled":false,"default_content_setting_values":{"notifications":2,"geolocation":2,"media_stream_camera":2,"media_stream_mic":2,"midi_sysex":2,"clipboard":2,"idle_detection":2,"window_placement":2,"local_fonts":2}},"session":{"restore_on_startup":5},"search":{"suggest_enabled":false},"translate":{"enabled":false}}'
   [System.IO.File]::WriteAllText($prefs, $json, (New-Object System.Text.UTF8Encoding $false))
 }
 
@@ -83,6 +84,7 @@ $chromeArgs = @(
   "--remote-debugging-port=$port",
   "--no-first-run",
   "--no-default-browser-check",
+  "--deny-permission-prompts",
   "--window-size=1366,768",
   "about:blank"
 )

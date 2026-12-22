@@ -44,7 +44,7 @@ If you run `pd next --files-dir <dir>`, handed-out files go in that folder: pass
 
 1. Open `broker.optOut.url` (or, for `method: email`, see step 4).
 2. Follow `broker.optOut.steps` in order, and read `broker.notes` and `agents/broker-notes/<slug>.md` for quirks.
-3. Fill only what the form requires, using `fields`. Leave optional fields empty. If a required field asks for something `fields` doesn't have, **stop** and report `needs_human` with `step: manual`.
+3. Fill only what the form requires, using `fields`. The opt-out email goes only into this opt-out form, never into a newsletter, alerts or "see your report" box, and never allow a site a browser permission (rules 11 and 12 in `AGENTS.md`). Leave optional fields empty. If a required field asks for something `fields` doesn't have, **stop** and report `needs_human` with `step: manual`.
 4. Brokers that take opt-outs by email, phone, letter or account never become agent jobs; the person gets a task.
 5. Where the form has a free-text reason: if the job has `legal`, the person's state privacy law covers them, so use `legal.reason` exactly as given. Where the form asks which law or which state, pick the one `legal.law` names; where it asks "Are you a resident of …?", answer for that state only. Otherwise use the site's own policy, not the law (Arizona has no general privacy law, so don't claim one). This wording works:
 
@@ -64,7 +64,7 @@ If you run `pd next --files-dir <dir>`, handed-out files go in that folder: pass
 | Account creation, or anything else you can't do                                          | `needs_human`, `step: manual`    |
 | A refusal, such as "only for residents of CA"                                            | `refused`                        |
 
-Give a simple picture CAPTCHA two tries at most (rule 3 in `AGENTS.md`). Before reporting `blocked` for a bot check, hand it to a person with `wait_for_person` when you have it (Handing a check to a person in `AGENTS.md`), and carry on if they answer `done`. Never create an account or pay. If `broker.optOut.honors` is `privacy_law_states`, the site has been seen refusing people in states without a privacy law. Try anyway; if it refuses, report `refused`.
+Give a simple picture CAPTCHA two tries at most (rule 3 in `AGENTS.md`). Before reporting `blocked` for a bot check a person could pass, hand it to a person with `wait_for_person` when you have it; never for an access-denied page ("Sorry, you have been blocked"), which you report `blocked` at once (Handing a check to a person in `AGENTS.md`), and carry on if they answer `done`. Never create an account or pay. If `broker.optOut.honors` is `privacy_law_states`, the site has been seen refusing people in states without a privacy law. Try anyway; if it refuses, report `refused`.
 
 ## 4. Report
 

@@ -94,6 +94,10 @@ describe("reported CAPTCHAs", () => {
   test("are checked: two tries at most, none for kinds agents don't try", () => {
     expect(checkCaptcha(CAPTCHA).tries).toHaveLength(2);
     expect(() => checkCaptcha({ ...CAPTCHA, tries: ["a", "b", "c"] })).toThrow(/up to 2/);
+    const box = { kind: "checkbox", prompt: "Verify you are human", tries: ["ticked the box once"] };
+    expect(checkCaptcha(box).tries).toEqual(["ticked the box once"]);
+    expect(() => checkCaptcha({ ...box, tries: ["once", "twice"] })).toThrow(/one tick/);
+    expect(describeCaptcha("formco.com", { ...box, kind: "checkbox" })).toContain("ticked it once");
     expect(() => checkCaptcha({ kind: "other", prompt: "Press and hold", tries: ["held"] })).toThrow(/rule 3/);
     expect(() => checkCaptcha({ kind: "slider", prompt: "x" })).toThrow(/kind/);
     // Markdown and line breaks from a site can't reshape the message.
@@ -388,6 +392,30 @@ describe("whose bot check blocked the agent", () => {
         openTasks: 1,
       },
     ]);
+  });
+
+  test("a site that wants an email address before its results is named as its email wall", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    reportJob(ctx, job.id, { result: "blocked", botCheck: { vendor: "site", kind: "email_wall" } }, day(0));
+    const t = openTasks()[0]!;
+    expect(t.blockedBy).toEqual({
+      who: "the site's email wall",
+      what: "a request for an email address before it shows results (the agent never gives one)",
+      skipped: "the site wanted an email address",
+    });
+    expect(t.ladder![1]!.detail).toContain("email address");
+    expect(t.ladder![3]).toMatchObject({ state: "skipped", detail: expect.stringContaining("without asking you") });
+  });
+
+  test("an access-denied page is skipped at once: never handed to a person", () => {
+    const job = scanOf(day(0)).job as ScanJob;
+    const check = { vendor: "cloudflare", kind: "blocked_page" } as const;
+    expect(() => askForHandoff(ctx, { job: job.id, run: "run_x", botCheck: check })).toThrow(/blocked the connection/);
+    expect(openHandoff(ctx, "run_x")).toBeUndefined();
+    reportJob(ctx, job.id, { result: "blocked", botCheck: check }, day(0));
+    const t = openTasks()[0]!;
+    expect(t.blockedBy?.skipped).toBe("the site blocked the connection");
+    expect(t.ladder![3]!.state).toBe("skipped");
   });
 
   test("a blocked opt-out keeps it too", () => {

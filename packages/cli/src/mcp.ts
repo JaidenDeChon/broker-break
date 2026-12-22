@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { listLive } from "@broker-break/browser";
+import { clearLiveOverlays, listLive } from "@broker-break/browser";
 import {
   type Actor,
   addRunJob,
@@ -24,8 +24,10 @@ import {
   PdError,
   REPORT_RESULTS,
   type Report,
+  RunLog,
   reportJob,
   resolvePaths,
+  SKIPPED_BLOCKS,
   status,
   waitForHandoff,
 } from "@broker-break/core";
@@ -135,7 +137,7 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
           })
           .optional()
           .describe(
-            "scans and opt-outs with blocked: the CAPTCHA you couldn't pass. kind text, pick_images or other; prompt as the site worded it; tries are your answers in words; picture is a screenshot of only the first puzzle's element, never the page: it is sent to Discord",
+            "scans and opt-outs with blocked: the CAPTCHA you couldn't pass. kind text, pick_images, checkbox (one tick, tries [\"ticked the box once\"]) or other; prompt as the site worded it; tries are your answers in words; picture is a screenshot of only the first puzzle's element, never the page: it is sent to Discord",
           ),
       },
     },
@@ -169,7 +171,7 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
     "wait_for_person",
     {
       title: "Hand a bot check to a person, and wait",
-      description: `When a scan or opt-out is stuck on a bot check you can't pass (after your CAPTCHA tries, or a press-and-hold, slider or block page): asks the household to pass it in your browser, which they see live on the dashboard, and waits on the page you're on. Don't navigate or close the page while waiting. Returns answer done (re-read the page and carry on with the job), skip or timed_out (report the job blocked as usual), or waiting (call again with the same job and the task it returned; the whole wait is at most ${HANDOFF_MINUTES} minutes). Only in runs pd started, where your browser is shown live.`,
+      description: `When a scan or opt-out is stuck on a bot check a person could pass but you can't (after your CAPTCHA tries, or a press-and-hold or slider): asks the household to pass it in your browser, which they see live on the dashboard, and waits on the page you're on. Don't navigate or close the page while waiting. Returns answer done (re-read the page and carry on with the job), skip or timed_out (report the job blocked as usual), or waiting (call again with the same job and the task it returned; the whole wait is at most ${HANDOFF_MINUTES} minutes). Only in runs pd started, where your browser is shown live. Never for an access-denied page (blocked_page), an email wall or a sign-in wall: nobody can pass those, so report the job blocked at once; this tool refuses them.`,
       inputSchema: {
         job: z.string().describe("the scn_... or opt_... job you're on"),
         task: z.string().optional().describe("when calling again after waiting: the task the last call returned"),
@@ -182,6 +184,13 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
     async ({ job, task, botCheck }) => {
       const out = await (async () => {
         const run = opts.run;
+        const skip = botCheck ? SKIPPED_BLOCKS[botCheck.kind] : undefined;
+        if (skip) {
+          throw new PdError(
+            "not_for_a_person",
+            `Don't wait for a person here: ${skip}, and nobody can get past that in your browser. Report the job blocked now with this botCheck and move on.`,
+          );
+        }
         if (!run || !listLive(liveBrowsersDir(ctx.paths.dataDir)).some((b) => b.run === run)) {
           throw new PdError("no_live_browser", "Nobody can see your browser in this run; report the job blocked.");
         }
@@ -194,6 +203,50 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
           taskId = open && open.jobId === job ? open.id : askForHandoff(ctx, { job, run, botCheck }).taskId;
         }
         return { answer: await waitForHandoff(ctx, taskId), task: taskId };
+      })().then(
+        (ok) => () => ok,
+        (e) => () => {
+          throw e;
+        },
+      );
+      return reply(out);
+    },
+  );
+
+  server.registerTool(
+    "clear_overlays",
+    {
+      title: "Clear what covers the page",
+      description:
+        'Removes what sits over your current page and gets in the way: an "unlock more content" or "watch a short ad" box, a newsletter or app pop-up, a dimmed backdrop, a cookie banner with no way to turn it down, and lets the page scroll again. Use it instead of pressing anything on such a box (never watch an ad, allow anything or give anything to make one go away). For a cookie banner, press its most private choice first (Reject, Do not sell); call this only if it has none. It never removes a bot check or anything with a field to fill. Returns what it removed, in words; take a fresh snapshot afterwards. Only in runs pd started.',
+      inputSchema: {},
+    },
+    async () => {
+      const out = await (async () => {
+        const run = opts.run;
+        const live = run ? listLive(liveBrowsersDir(ctx.paths.dataDir)).find((b) => b.run === run) : undefined;
+        if (!run || !live)
+          throw new PdError(
+            "no_live_browser",
+            "Only in runs pd started. Close the box with its own close button instead, if it has one.",
+          );
+        const cleared = await clearLiveOverlays(live).catch((e: Error) => {
+          new RunLog(ctx, run).note("Couldn't clear what covered the page", e.message);
+          throw new PdError("overlays_failed", `Couldn't clear the page: ${e.message}`);
+        });
+        const n = cleared.removed.length;
+        new RunLog(ctx, run).note(
+          n
+            ? `Cleared ${n === 1 ? "1 thing" : `${n} things`} covering the page`
+            : cleared.unlocked
+              ? "Let the page scroll again"
+              : "Found nothing covering the page",
+          [
+            ...cleared.removed.map((r) => `Removed ${r}`),
+            ...(cleared.unlocked ? ["Let the page scroll and take clicks again."] : []),
+          ].join("\n") || undefined,
+        );
+        return cleared;
       })().then(
         (ok) => () => ok,
         (e) => () => {

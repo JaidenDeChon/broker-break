@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { closeHostBrowser, hostDevtools } from "../src/host";
-import { browserLaunch, playwrightMcpServer } from "../src/mcp";
+import { clearLiveOverlays } from "../src/live";
+import { browserLaunch, DENY_NOTE, permissionNote, playwrightMcpServer } from "../src/mcp";
 
 const base = { cacheDir: "/tmp/cache", xvfb: "/usr/bin/Xvfb" };
 
@@ -12,6 +16,12 @@ describe("how the agent's Chromium starts", () => {
     expect(l.launchOptions.ignoreDefaultArgs).toContain("--enable-automation");
     expect(l.launchOptions.args).toContain("--disable-blink-features=AutomationControlled");
     expect(l.launchOptions.args).toContain("--disk-cache-dir=/tmp/cache");
+  });
+
+  test("turns down every permission prompt instead of showing it", () => {
+    expect(browserLaunch({ ...base, platform: "linux", display: false }).launchOptions.args).toContain(
+      "--deny-permission-prompts",
+    );
   });
 
   test("uses a real screen when there is one, and headless only as a last resort", () => {
@@ -88,5 +98,66 @@ describe("Chrome on the person's computer", () => {
       server.stop(true);
     }
     await closeHostBrowser(`ws://127.0.0.1:${server.port}/devtools/browser/x`, 1_000);
+  });
+});
+
+describe("turning down sites' permission requests", () => {
+  const load = () => require("../src/deny-permissions.cjs").default as (a: { page: unknown }) => Promise<void>;
+  const fakePage = (grant: (p: string[]) => Promise<void>) => {
+    const context = { grantPermissions: grant };
+    return { context: () => context };
+  };
+
+  test("denies every permission once per context, and a failure never stops the tab", async () => {
+    const deny = load();
+    const calls: string[][] = [];
+    const page = fakePage(async (p) => {
+      calls.push(p);
+    });
+    await deny({ page });
+    await deny({ page });
+    expect(calls).toEqual([[]]);
+
+    const out = mkdtempSync(join(tmpdir(), "pd-deny-"));
+    const prev = process.env.PD_DENY_NOTE;
+    process.env.PD_DENY_NOTE = join(out, DENY_NOTE);
+    try {
+      expect(permissionNote(out)).toBeNull();
+      await deny({ page: fakePage(() => Promise.reject(new Error("not supported"))) });
+      const note = permissionNote(out);
+      expect(note?.summary).toContain("permission");
+      expect(note?.body).toContain("not supported");
+    } finally {
+      if (prev === undefined) delete process.env.PD_DENY_NOTE;
+      else process.env.PD_DENY_NOTE = prev;
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  test("the note shows each reason once", () => {
+    const out = mkdtempSync(join(tmpdir(), "pd-deny-"));
+    writeFileSync(join(out, DENY_NOTE), "same\nsame\n");
+    expect(permissionNote(out)?.body.endsWith("same")).toBe(true);
+    expect(permissionNote(out)?.body.split("same").length).toBe(2);
+    rmSync(out, { recursive: true, force: true });
+  });
+});
+
+describe("clearing what covers the agent's page", () => {
+  const live = { port: 4321, token: "t" } as Parameters<typeof clearLiveOverlays>[0];
+  test("asks the bridge, with its token, and passes back what it removed", async () => {
+    let asked = "";
+    const fake = (async (url: string, init: RequestInit) => {
+      asked = `${init.method} ${url} ${(init.headers as Record<string, string>).authorization}`;
+      return Response.json({ removed: ['dialog: "Unlock more content"', 7], unlocked: true });
+    }) as unknown as typeof fetch;
+    expect(await clearLiveOverlays(live, fake)).toEqual({ removed: ['dialog: "Unlock more content"'], unlocked: true });
+    expect(asked).toBe("POST http://127.0.0.1:4321/overlays Bearer t");
+  });
+
+  test("says why it couldn't", async () => {
+    const none = (async () => new Response(null, { status: 409 })) as unknown as typeof fetch;
+    await expect(clearLiveOverlays(live, none)).rejects.toThrow(/No tab/);
+    await expect(clearLiveOverlays({ ...live, port: 0 })).rejects.toThrow(/isn't listening/);
   });
 });

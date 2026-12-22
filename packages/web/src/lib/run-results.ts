@@ -74,7 +74,15 @@ export function jobChips(j: Job, now = Date.now()): Chip[] {
       add("submitted", "sent", "Link clicked");
       break;
     case "blocked":
-      add("needs", "blocked", o.blockedBy ? `Blocked: ${o.blockedBy.who}` : "Blocked by the site");
+      add(
+        "needs",
+        "blocked",
+        o.blockedBy?.skipped
+          ? `Skipped: ${o.blockedBy.skipped}`
+          : o.blockedBy
+            ? `Blocked: ${o.blockedBy.who}`
+            : "Blocked by the site",
+      );
       break;
     case "needs_human":
       add("needs", "blocked", "Needs a person");

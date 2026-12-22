@@ -67,6 +67,12 @@ export function BrowserSettings() {
         past more of them than an ordinary automated one. If a site keeps blocking one, try the other: when you switch,
         the sites that blocked the agent are searched again on its next run.
       </p>
+      <p className="text-sm">
+        Whichever browser runs, it turns down every site's request to show notifications or to use your location, camera
+        or microphone, and the agent never allows one. The agent also never gives a site an email address to see its
+        results. A site that asks for one is marked as stopped by its email wall, and you get its search links to look
+        by hand.
+      </p>
       <fieldset className="grid gap-2 sm:grid-cols-2">
         <legend className="sr-only">The agent's browser</legend>
         {CHOICES.map((c) => (
