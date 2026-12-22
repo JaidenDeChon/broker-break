@@ -4,6 +4,7 @@ import {
   type Context,
   checkBreaches,
   checkMail,
+  connectionPause,
   countDue,
   getSetting,
   queueHumanSteps,
@@ -36,6 +37,66 @@ export interface SchedulerOptions {
 }
 
 const LAST_TICK = "scheduler.last_tick";
+const LAST_CHECK = "scheduler.last_check";
+
+/**
+ * What a tick came to, in words for the dashboard: whether an agent run
+ * happened, and if not, why. "Check now" shows it, so a check that starts no
+ * run says so instead of looking like it started one.
+ */
+export interface CheckOutcome {
+  /** ran: an agent run happened. idle: there was nothing for one to do. problem: something stopped it. */
+  kind: "ran" | "idle" | "problem";
+  message: string;
+}
+
+export interface LastCheck {
+  startedAt: string;
+  finishedAt: string;
+  outcome: CheckOutcome;
+}
+
+/** What runAgent answers. Read loosely, since the runner is passed in. */
+interface AgentResult {
+  ran?: boolean;
+  reason?: string;
+  timedOut?: boolean;
+  stopped?: boolean;
+}
+
+function describeTick(ctx: Context, result: Record<string, unknown>, opts: SchedulerOptions, now: Date): CheckOutcome {
+  if (result.error) return { kind: "problem", message: `The check stopped with an error: ${result.error}` };
+  if (result.agentError) return { kind: "problem", message: `The agent couldn't run: ${result.agentError}` };
+  if (result.due === 0) {
+    if (connectionPause(ctx.db, now)) {
+      return {
+        kind: "problem",
+        message:
+          "No run started: sites keep blocking this internet connection, so agents are paused. They try one site an hour. The notice under Waiting on you says what helps.",
+      };
+    }
+    return {
+      kind: "idle",
+      message: "Nothing is due right now, so no run started. Each site is checked again on its own schedule.",
+    };
+  }
+  if (!opts.runAgent) {
+    return {
+      kind: "problem",
+      message: "Work is due, but this app was started with agent runs turned off (pd serve --no-agent).",
+    };
+  }
+  const agent = result.agent as AgentResult | undefined;
+  if (!agent?.ran) {
+    return { kind: "problem", message: agent?.reason ?? "Work is due, but the agent didn't start a run." };
+  }
+  if (agent.stopped) return { kind: "ran", message: "The run was stopped." };
+  if (agent.timedOut) return { kind: "ran", message: "The run reached its time limit. What's left goes next time." };
+  return { kind: "ran", message: "The run finished." };
+}
+
+/** The last tick's outcome, or null before the first one finishes. */
+export const lastCheck = (ctx: Context) => getSetting<LastCheck>(ctx.db, LAST_CHECK) ?? null;
 
 export async function tick(ctx: Context, opts: SchedulerOptions = {}, now = new Date()) {
   const result: Record<string, unknown> = { at: now.toISOString() };
@@ -71,8 +132,15 @@ export async function tick(ctx: Context, opts: SchedulerOptions = {}, now = new 
   } catch (e) {
     result.error = (e as Error).message;
   }
+  const outcome = describeTick(ctx, result, opts, now);
+  result.outcome = outcome;
   try {
     setSetting(ctx.db, LAST_TICK, result.at);
+    setSetting(ctx.db, LAST_CHECK, {
+      startedAt: now.toISOString(),
+      finishedAt: new Date().toISOString(),
+      outcome,
+    } satisfies LastCheck);
     audit(ctx.db, ctx.actor, "scheduler.tick", "scheduler", null, {
       due: result.due ?? null,
       ranAgent: Boolean((result.agent as { ran?: boolean } | undefined)?.ran),
@@ -87,19 +155,27 @@ export async function tick(ctx: Context, opts: SchedulerOptions = {}, now = new 
 
 export const lastTick = (ctx: Context) => getSetting<string>(ctx.db, LAST_TICK) ?? null;
 
+export interface CheckState {
+  /** When the tick in progress started, or null. */
+  runningSince: string | null;
+  last: LastCheck | null;
+}
+
 /** Starts ticking. Returns a stop function. Ticks never overlap. */
 export function startScheduler(ctx: Context, opts: SchedulerOptions = {}) {
   const every = Math.max(1, opts.everyMinutes ?? 60) * 60_000;
-  let running = false;
+  /** When the tick in progress started; null between ticks. */
+  let running: string | null = null;
   let stopped = false;
   const run = async (): Promise<{ started: boolean; reason?: string }> => {
     if (stopped) return { started: false, reason: "stopped" };
     if (running) return { started: false, reason: "already_running" };
-    running = true;
-    tick(ctx, opts)
+    const now = new Date();
+    running = now.toISOString();
+    tick(ctx, opts, now)
       .catch((e) => console.error("scheduler: tick failed:", (e as Error).message))
       .finally(() => {
-        running = false;
+        running = null;
       });
     return { started: true };
   };
@@ -107,6 +183,8 @@ export function startScheduler(ctx: Context, opts: SchedulerOptions = {}) {
   const timer = setInterval(run, every);
   return {
     runNow: run,
+    /** Whether a tick is going, and the last one's outcome: what "Check now" follows. */
+    check: (): CheckState => ({ runningSince: running, last: lastCheck(ctx) }),
     stop: () => {
       stopped = true;
       clearTimeout(first);

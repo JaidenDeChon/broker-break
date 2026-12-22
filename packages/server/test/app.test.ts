@@ -20,6 +20,7 @@ import {
   schema,
   setMailbox,
   setOptOutEmail,
+  setSetting,
   startAgentRun,
   syncCatalogIfChanged,
   toRecoveryCode,
@@ -28,7 +29,7 @@ import { quietMonitoring } from "../../core/test/helpers";
 import { createApp } from "../src/app";
 import { changePassword, Sessions, setPassword } from "../src/auth";
 import { PhoneUploads } from "../src/phone";
-import { startScheduler, tick } from "../src/scheduler";
+import { lastCheck, startScheduler, tick } from "../src/scheduler";
 import { SoftPasskey } from "./authenticator";
 
 let root: string;
@@ -740,6 +741,92 @@ describe("scheduler", () => {
       expect(await s.runNow()).toEqual({ started: false, reason: "already_running" });
     } finally {
       release();
+      s.stop();
+    }
+  });
+
+  test("each tick records whether a run happened, and why not when none did", async () => {
+    const opts = { hibpKey: "" };
+    const outcome = async (o: Parameters<typeof tick>[1]) => (await tick(ctx, { ...opts, ...o })).outcome;
+    // Nothing due: no run, and the dashboard says so rather than "Started".
+    expect(await outcome({ runAgent: async () => ({ ran: true }) })).toMatchObject({ kind: "idle" });
+    expect(lastCheck(ctx)?.outcome.kind).toBe("idle");
+
+    quietMonitoring(
+      ctx,
+      addPerson(ctx, {
+        displayName: "Jane",
+        jurisdiction: "AZ",
+        consent: true,
+        identifiers: [{ kind: "name", value: "Jane Doe" }],
+      }).id,
+    );
+    expect(await outcome({})).toEqual({
+      kind: "problem",
+      message: "Work is due, but this app was started with agent runs turned off (pd serve --no-agent).",
+    });
+    const reason = "You run your own agent (Settings > AI agent), so the app doesn't start one.";
+    expect(await outcome({ runAgent: async () => ({ ran: false, reason }) })).toEqual({
+      kind: "problem",
+      message: reason,
+    });
+    expect(
+      await outcome({
+        runAgent: async () => {
+          throw new Error("No Claude credential.");
+        },
+      }),
+    ).toEqual({ kind: "problem", message: "The agent couldn't run: No Claude credential." });
+    expect(await outcome({ runAgent: async () => ({ ran: true }) })).toEqual({
+      kind: "ran",
+      message: "The run finished.",
+    });
+    expect(lastCheck(ctx)?.outcome.kind).toBe("ran");
+
+    // Sites blocking the connection pause the queue: the check names that, not "nothing due".
+    setSetting(ctx.db, "connection.block", { sites: ["a", "b", "c"], pausedAt: new Date().toISOString() });
+    expect(await outcome({ runAgent: async () => ({ ran: true }) })).toMatchObject({
+      kind: "problem",
+      message: expect.stringContaining("sites keep blocking this internet connection"),
+    });
+  });
+
+  test("Check now follows its tick until it ends", async () => {
+    let release: (() => void) | null = null;
+    const s = startScheduler(
+      { ...ctx, actor: "scheduler" },
+      { hibpKey: "", runAgent: () => new Promise<void>((res) => (release = res)) },
+    );
+    const c = client(createApp(ctx, { runNow: s.runNow, checkState: s.check }));
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    quietMonitoring(
+      ctx,
+      addPerson(ctx, {
+        displayName: "Jane",
+        jurisdiction: "AZ",
+        consent: true,
+        identifiers: [{ kind: "name", value: "Jane Doe" }],
+      }).id,
+    );
+    const check = () => c.json("GET", "/api/scheduler/check");
+    try {
+      expect(await c.json("POST", "/api/scheduler/run")).toEqual({ started: true });
+      expect(typeof (await check()).runningSince).toBe("string");
+      for (let i = 0; !release && i < 400; i++) await Bun.sleep(5);
+      expect((await check()).runningSince).not.toBeNull(); // the agent is still going
+      // It ends without saying it ran: the check says no run happened instead of "Started".
+      (release as (() => void) | null)?.();
+      let done = await check();
+      for (let i = 0; done.runningSince && i < 400; i++) {
+        await Bun.sleep(5);
+        done = await check();
+      }
+      expect(done).toMatchObject({
+        runningSince: null,
+        last: { outcome: { kind: "problem", message: "Work is due, but the agent didn't start a run." } },
+      });
+    } finally {
+      (release as (() => void) | null)?.();
       s.stop();
     }
   });
