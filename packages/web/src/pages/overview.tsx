@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { BellRing, Clock3, Play, ShieldCheck, TriangleAlert, UserPlus, Wand2 } from "lucide-react";
+import { BellRing, Clock3, ShieldCheck, TriangleAlert, UserPlus, Wand2 } from "lucide-react";
 import { lazy, Suspense } from "react";
+import { CheckNowButton, CheckNowStatus, useCheckNow } from "../components/check-now";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { LiveRunBanner } from "../components/live-run";
 import { Loading, Page } from "../components/page";
@@ -8,9 +9,8 @@ import { TaskCard } from "../components/task-card";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
-import { FormError } from "../components/ui/form";
 import { AgentHealth, KpiTile, PersonStats, Pipeline, Rechecks, TopBrokers, Widget } from "../components/widgets";
-import { api, type PersonCard, type Stats, type Status, type Task, type Trend, useApi, useChange } from "../lib/api";
+import { type PersonCard, type Stats, type Status, type Task, type Trend, useApi } from "../lib/api";
 import { useNames } from "../lib/people";
 import { useSetupWizard } from "../lib/setup";
 
@@ -131,28 +131,19 @@ function HouseholdOverview({ cards }: { cards: ReturnType<typeof useApi<PersonCa
   const stats = useApi<Stats>("/stats");
   const { personName } = useNames();
   const openListing = useOpenListing();
-  const run = useChange(() => api<{ started: boolean; reason?: string }>("/scheduler/run", { method: "POST" }));
+  const check = useCheckNow();
   return (
     <Page
       title="Overview"
       intro="Where each person stands, and anything that needs you."
       actions={
-        <div className="flex flex-col items-end gap-1">
-          <Button onClick={() => run.mutate(undefined)} disabled={run.isPending}>
-            <Play aria-hidden /> Check now
-          </Button>
-          <span className="text-xs text-muted-foreground" aria-live="polite">
-            {run.data
-              ? run.data.started
-                ? "Started. Results show up as they come in."
-                : "A check is already running."
-              : null}
-          </span>
-          <FormError error={run.error} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <AgentChip />
+          <CheckNowButton check={check} />
         </div>
       }
     >
+      <CheckNowStatus check={check} />
       <LiveRunBanner />
       {!stats.data ? (
         <Loading error={stats.error} />

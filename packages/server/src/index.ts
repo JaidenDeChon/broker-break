@@ -38,6 +38,7 @@ export function serve(ctx: Context, opts: ServeOptions = {}) {
     ...opts,
     webDir,
     runNow: scheduler?.runNow,
+    checkState: scheduler?.check,
     phone,
     // Nothing more may touch the closed database: stop the background work at once, then the process.
     restartAfterRestore:

@@ -173,7 +173,7 @@ import {
   removePasskey,
 } from "./passkeys";
 import type { PhoneUploads } from "./phone";
-import { lastTick } from "./scheduler";
+import { type CheckState, lastCheck, lastTick } from "./scheduler";
 
 /**
  * The dashboard's API, over the same core library as pd. It listens on
@@ -189,6 +189,8 @@ export interface AppOptions {
   webDir?: string;
   /** Runs the scheduler once, now. */
   runNow?: () => Promise<{ started: boolean; reason?: string }>;
+  /** Whether a tick is going and how the last one ended, for "Check now". */
+  checkState?: () => CheckState;
   /** Mark cookies Secure (when served over https by a proxy). */
   secureCookies?: boolean;
   /** One-time links for adding a redacted ID from a phone. Off when not given. */
@@ -511,6 +513,10 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     if (!opts.runNow) throw new PdError("no_scheduler", "The scheduler isn't running in this process.");
     return c.json(await opts.runNow());
   });
+  // "Check now" follows its tick here until it ends, then shows what it came to.
+  api.get("/scheduler/check", (c) =>
+    c.json(opts.checkState?.() ?? ({ runningSince: null, last: lastCheck(ctx) } satisfies CheckState)),
+  );
   api.post(
     "/backup/restore",
     bodyLimit({

@@ -1,5 +1,12 @@
 import type * as core from "@broker-break/core";
-import { keepPreviousData, type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  type Query,
+  type QueryKey,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 /**
  * The dashboard's API client. Response types come straight from the core
@@ -24,6 +31,16 @@ export type Status = Out<typeof core.status> & {
   schedulerLastTick: string | null;
   agent: AgentInfo["current"];
   currentRun: Out<typeof core.currentRun>;
+};
+/** The scheduler's tick, as GET /api/scheduler/check gives it (the server's CheckState). */
+export type CheckState = {
+  /** When the tick in progress started, or null. */
+  runningSince: string | null;
+  last: {
+    startedAt: string;
+    finishedAt: string;
+    outcome: { kind: "ran" | "idle" | "problem"; message: string };
+  } | null;
 };
 export type RunSummary = core.RunSummary;
 export type RunDetail = core.RunDetail;
@@ -111,7 +128,10 @@ export async function api<T>(path: string, opts: { method?: string; body?: unkno
 
 /** GET a path. The path is the query key, so a change anywhere can refresh everything under it. */
 /** `keepPrevious` shows the last answer while another path loads, like a chart switching ranges. */
-export function useApi<T>(path: string | null, opts: { refetchInterval?: number; keepPrevious?: boolean } = {}) {
+export function useApi<T>(
+  path: string | null,
+  opts: { refetchInterval?: number | ((query: Query<T, ApiError>) => number | false); keepPrevious?: boolean } = {},
+) {
   return useQuery<T, ApiError>({
     queryKey: ["api", path] as QueryKey,
     queryFn: () => api<T>(path!),
