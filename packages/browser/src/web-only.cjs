@@ -11,25 +11,21 @@
 // PD_GATE_NOTE, where the browser itself only says that a proxy refused.
 "use strict";
 const { readFileSync } = require("node:fs");
+const { NOT_OPENED, readNote } = require("./gate-note.cjs");
 
 const OPENS = new Set(["http:", "https:", "data:"]);
 const BLANK = "about:blank";
 const REFUSED = "The agent's browser opens web pages only (http or https).";
-const NOT_OPENED = {
-  home: "Not opened: it's an address on this computer or the home network, and the agent's browser opens sites on the internet only. Go on without it.",
-  not_found: "This site wasn't found: its name has no address.",
-  no_answer: "This site didn't answer.",
-};
 
 const isWebPage = (address) => {
   const url = URL.parse(String(address));
   return url !== null && (OPENS.has(url.protocol) || url.href === BLANK);
 };
 
-/** The gate's notes so far, one line for each address it didn't open. */
+/** The gate's notes so far, one for each address it didn't open. */
 function gateNotes() {
   try {
-    return readFileSync(process.env.PD_GATE_NOTE, "utf8").split("\n").filter(Boolean);
+    return readNote(readFileSync(process.env.PD_GATE_NOTE, "utf8"));
   } catch {
     return [];
   }
@@ -39,11 +35,10 @@ function gateNotes() {
 const GATE_ERROR = /ERR_TUNNEL|ERR_PROXY|ERROR_PROXY/;
 
 /** Why the page didn't open, from what the gate noted meanwhile. The last note: a redirect's end, not its start. */
-const reasonSince = (count) => NOT_OPENED[gateNotes().slice(count).at(-1)?.split(" ")[0]];
+const reasonSince = (count) => NOT_OPENED[gateNotes().slice(count).at(-1)?.why];
 
 module.exports.isWebPage = isWebPage;
 module.exports.REFUSED = REFUSED;
-module.exports.NOT_OPENED = NOT_OPENED;
 
 // The server opens every address through the tab's goto. If a tab can't be guarded, this throws, and the tab isn't used.
 module.exports.default = async ({ page }) => {

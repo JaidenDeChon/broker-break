@@ -149,6 +149,16 @@ describe("the gate", () => {
     expect(homeNetworkNote(dir)).toBeNull();
   });
 
+  test("a connection that can't even start is a site that doesn't answer", async () => {
+    await gate.close();
+    await start({
+      dial: () => {
+        throw new Error("no");
+      },
+    });
+    expect(await visit("http://site.example/")).toContain("didn't answer");
+  });
+
   test("tries a site's other addresses when one doesn't answer", async () => {
     names["two.example"] = ["8.8.4.4", SITE];
     await gate.close();
@@ -158,7 +168,14 @@ describe("the gate", () => {
   });
 
   test("answers nothing but a browser's request to a proxy", async () => {
-    for (const first of ["GET / HTTP/1.1", "GET ftp://site.example/ HTTP/1.1", "CONNECT site.example HTTP/1.1", "hi"]) {
+    for (const first of [
+      "GET / HTTP/1.1",
+      "GET ftp://site.example/ HTTP/1.1",
+      "CONNECT site.example HTTP/1.1",
+      "CONNECT site.example:0 HTTP/1.1",
+      "CONNECT site.example:70000 HTTP/1.1",
+      "hi",
+    ]) {
       expect(await send(`${first}\r\n\r\n`), first).toStartWith("HTTP/1.1 400");
     }
     expect(dialed).toEqual([]);

@@ -26,11 +26,11 @@ import {
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { installCamoufox } from "./camoufox";
-import { homeNetworkNote } from "./home-network";
+import { homeNetworkNote, NOT_OPENED } from "./home-network";
 import { type Frame, listLive, watchLive } from "./live";
 import { playwrightMcpServer } from "./mcp";
 
-const { REFUSED, NOT_OPENED } = require("./web-only.cjs") as { REFUSED: string; NOT_OPENED: { home: string } };
+const { REFUSED } = require("./web-only.cjs") as { REFUSED: string };
 
 /** Nothing listens there. It's refused before anyone finds out. */
 const HOME_ADDRESS = "https://127.0.0.1:44300/";

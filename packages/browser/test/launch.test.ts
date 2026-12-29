@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GATE_NOTE } from "../src/home-network";
+import { GATE_NOTE, NOT_OPENED } from "../src/home-network";
 import { closeHostBrowser, hostDevtools, usesGate } from "../src/host";
 import { clearLiveOverlays } from "../src/live";
 import { browserLaunch, DENY_NOTE, permissionNote, playwrightMcpServer } from "../src/mcp";
@@ -203,12 +203,10 @@ describe("what the agent's browser opens", () => {
     default: guard,
     isWebPage,
     REFUSED,
-    NOT_OPENED,
   } = require("../src/web-only.cjs") as {
     default: (a: { page: unknown }) => Promise<void>;
     isWebPage: (address: string) => boolean;
     REFUSED: string;
-    NOT_OPENED: Record<string, string>;
   };
 
   test("web pages and a blank tab, and no other kind of address", () => {
@@ -258,8 +256,8 @@ describe("what the agent's browser opens", () => {
       return page.goto("https://broker.example/").catch((e: Error) => e.message);
     };
     try {
-      expect(await failing("net::ERR_TUNNEL_CONNECTION_FAILED", "home 10.0.0.1\n")).toBe(NOT_OPENED.home!);
-      expect(await failing("NS_ERROR_PROXY_FORBIDDEN", "not_found broker.example\n")).toBe(NOT_OPENED.not_found!);
+      expect(await failing("net::ERR_TUNNEL_CONNECTION_FAILED", "home 10.0.0.1\n")).toBe(NOT_OPENED.home);
+      expect(await failing("NS_ERROR_PROXY_FORBIDDEN", "not_found broker.example\n")).toBe(NOT_OPENED.not_found);
       // Nothing new noted, or a failure of another kind while something else was: the browser's own words.
       expect(await failing("net::ERR_TUNNEL_CONNECTION_FAILED", "")).toContain("ERR_TUNNEL");
       expect(await failing("net::ERR_ABORTED", "home 10.0.0.1\n")).toContain("ERR_ABORTED");

@@ -42,6 +42,7 @@ const HTTPS_PORT = 443;
 const TRIES_MS = 4_000;
 /** How long Chrome gets to start. */
 const CHROME_WAIT_MS = 60_000;
+const CHROME_POLL_MS = 250;
 
 /** Internet and home addresses that the made-up names have. */
 const SITE_IP = "93.184.215.14";
@@ -189,7 +190,7 @@ async function open(): Promise<{ context: BrowserContext; close: () => Promise<u
     let endpoint: string | null = null;
     while (!endpoint && Date.now() < until) {
       endpoint = await hostDevtools(LOOPBACK, Number(values.chrome));
-      if (!endpoint) await Bun.sleep(250);
+      if (!endpoint) await Bun.sleep(CHROME_POLL_MS);
     }
     if (!endpoint) throw new Error("Chrome didn't answer.");
     if (!(await usesGate(endpoint, g))) throw new Error("Chrome doesn't go through the gate.");

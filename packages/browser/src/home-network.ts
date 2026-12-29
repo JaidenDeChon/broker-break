@@ -112,19 +112,21 @@ const HOSTS_SHOWN = 5;
 /** Longer than any real host name. */
 const MAX_HOST = 253;
 
-/** Why an address wasn't opened. "home": it's on the home network. The rest are ordinary failures. */
 export type NotOpened = "home" | "not_found" | "no_answer";
+const { NOT_OPENED, noteLine, readNote } = require("./gate-note.cjs") as {
+  NOT_OPENED: Record<NotOpened, string>;
+  noteLine: (why: NotOpened, host: string) => string;
+  readNote: (text: string) => { why: NotOpened; host: string }[];
+};
+
+export { NOT_OPENED };
 
 /** What the run's log says when a page tried an address on the home network, or null when none did. */
 export function homeNetworkNote(outputDir: string): { summary: string; body: string } | null {
   const file = join(outputDir, GATE_NOTE);
   if (!existsSync(file)) return null;
-  const hosts = new Set(
-    readFileSync(file, "utf8")
-      .split("\n")
-      .map((line) => line.split(" "))
-      .flatMap(([why, host]) => (why === "home" && host ? [host] : [])),
-  );
+  const refused = readNote(readFileSync(file, "utf8")).filter((n) => n.why === "home");
+  const hosts = new Set(refused.map((n) => n.host));
   if (!hosts.size) return null;
   const shown = [...hosts].slice(0, HOSTS_SHOWN);
   const rest = hosts.size - shown.length;
@@ -168,6 +170,7 @@ const CONNECT_TIMEOUT_MS = 15 * SECOND;
 const MAX_HEAD_BYTES = 64 * 1024;
 const HEAD_END = "\r\n\r\n";
 const HTTP_PORT = 80;
+const LAST_PORT = 65_535;
 const LOOPBACK = "127.0.0.1";
 /**
  * Where the gate for Chrome on the person's computer listens, inside the
@@ -204,18 +207,15 @@ export interface Gate {
   close(): Promise<void>;
 }
 
-const WORDS: Record<NotOpened, { status: string; says: string }> = {
-  home: {
-    status: "403 Forbidden",
-    says: "Broker Break didn't open this address: it's on this computer or the home network, and the agent's browser opens sites on the internet only.",
-  },
-  not_found: { status: "502 Bad Gateway", says: "This site wasn't found: its name has no address." },
-  no_answer: { status: "504 Gateway Timeout", says: "This site didn't answer." },
+const STATUS: Record<NotOpened, string> = {
+  home: "403 Forbidden",
+  not_found: "502 Bad Gateway",
+  no_answer: "504 Gateway Timeout",
 };
 
 class Unopened extends Error {
   constructor(readonly why: NotOpened) {
-    super(WORDS[why].says);
+    super(NOT_OPENED[why]);
   }
 }
 
@@ -225,7 +225,8 @@ const lookupAll = async (host: string) =>
 /** "example.com:443" or "[2001:db8::1]:443". */
 function hostAndPort(target: string) {
   const m = /^(?:\[([^\]]+)\]|([^:/]+)):(\d{1,5})$/.exec(target);
-  return m ? { host: (m[1] ?? m[2])!, port: Number(m[3]) } : null;
+  const port = Number(m?.[3]);
+  return m && port > 0 && port <= LAST_PORT ? { host: (m[1] ?? m[2])!, port } : null;
 }
 
 /** What a request to the proxy asks for, or null when it isn't one a browser sends a proxy. */
@@ -278,7 +279,7 @@ export async function startGate(opts: GateOptions = {}): Promise<Gate> {
     const file = join(notesIn, GATE_NOTE);
     try {
       if (existsSync(file) && statSync(file).size > MAX_NOTE_BYTES) return;
-      appendFileSync(file, `${why} ${host.replace(/[^\w.:-]/g, "?").slice(0, MAX_HOST)}\n`, { mode: 0o600 });
+      appendFileSync(file, noteLine(why, host.replace(/[^\w.:-]/g, "?").slice(0, MAX_HOST)), { mode: 0o600 });
     } catch (e) {
       console.error("home-network: couldn't note an address:", (e as Error).message);
     }
@@ -332,11 +333,11 @@ export async function startGate(opts: GateOptions = {}): Promise<Gate> {
     try {
       site = await siteFor(asked.host, asked.port);
     } catch (e) {
-      const { why, message } = e as Unopened;
+      const { why, message } = e instanceof Unopened ? e : new Unopened("no_answer");
       const seen = asked.host === LOOPBACK ? expected.get(asked.port) : undefined;
       if (seen) seen();
       else noteUnopened(why, asked.host);
-      client.end(answer(WORDS[why].status, message));
+      client.end(answer(STATUS[why], message));
       return;
     }
     client.once("close", () => site.destroy());
