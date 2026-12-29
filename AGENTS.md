@@ -86,6 +86,12 @@ If your agent prefers tools to a shell, `pd mcp` serves the same commands over M
 
 ## Part 2: Working on this codebase
 
+- **Set up once, turn it on, and it goes (the owner's standing rule).** A person sets Broker Break up one time and switches it on. From then on it finds, files, follows up and checks again by itself. No feature, existing or new, may need someone to log in and check, approve items one by one, or work through a queue. In practice:
+  - A choice the app needs from a person is asked once, during setup, and kept as a setting. It is never asked again per site, per letter or per listing.
+  - Anything that leaves the household (letters, forms, an ID copy) starts only from its setup choice. An update never switches it on for someone who hasn't chosen it, and one switch stops all of it.
+  - What the app does still shows in the dashboard, as a record of what happened and not as a to-do list. Errors show there too, with what the app does about them.
+  - When a site wants something only a person can do (a check no agent can pass, a code sent to a phone), that site never holds up the rest. The app skips it, tries again later or takes another route, such as a letter, and shows what happened.
+  - Automatic never means careless: claims stay true, nothing is sent twice, and sending keeps a sensible pace. Documents a person has to swear to are prepared and shown, never filed for them.
 - **Everything shows in the dashboard (the owner's standing rule).** Users only use the UI. Every feature must be fully visible in the dashboard and, where it can be, managed from it. Any error or failure, whether in the container, the scheduler, the helper on the computer, an install or update script or a terminal, must reach the dashboard in plain words with what to do about it. Never let something fail or stop silently, and never report a step as done or started unless it is. A change that adds a way to fail adds the way that failure shows in the UI.
 - **Stack:** TypeScript on Bun, Bun workspaces (`packages/core`, `packages/cli`, `packages/browser`, `packages/server` for the Hono API and scheduler, `packages/web` for the dashboard), SQLite encrypted with SQLite3 Multiple Ciphers (`better-sqlite3-multiple-ciphers`, aliased as `better-sqlite3`, not `bun:sqlite`) through Drizzle, libsodium for field encryption, Playwright for the agent browser, Zod for validation, Biome for lint and format. Spike findings are in `docs/spikes.md`.
 - **Checks before every PR:** `bun run typecheck && bun run lint && bun test && bun run catalog:check`.
