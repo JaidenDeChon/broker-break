@@ -15,6 +15,7 @@ import {
   Send,
   ShieldCheck,
   ShieldQuestion,
+  Zap,
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { providerName } from "../components/integrations";
@@ -25,6 +26,7 @@ import { Button } from "../components/ui/button";
 import { FormError, Label, Textarea, useFieldError } from "../components/ui/form";
 import { Segmented } from "../components/ui/segmented";
 import { api, type MailPage, type MailThread, type MailThreadSummary, useApi, useChange, useReveal } from "../lib/api";
+import { ACTION_LABEL, MEANING_LABEL } from "../lib/autopilot";
 import { threadKey } from "../lib/mail";
 import { useNames } from "../lib/people";
 import { cn, dateTime, shortDate } from "../lib/utils";
@@ -280,6 +282,13 @@ function MessageView({ m, site, person }: { m: MailThread["messages"][number]; s
       <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">
         <Body text={m.body} links={fromSite && m.signed} />
       </div>
+      {m.meaning ? (
+        <p className="flex flex-wrap items-center gap-x-2 rounded-md bg-primary-soft p-2 text-sm">
+          <Zap aria-hidden className="size-4 text-primary" />
+          <span className="font-medium">{MEANING_LABEL[m.meaning]}</span>
+          {m.action ? <span className="text-muted-foreground">{ACTION_LABEL[m.action]}</span> : null}
+        </p>
+      ) : null}
       {fromSite && !m.signed ? (
         <p className="rounded-md bg-muted/60 p-2 text-xs text-muted-foreground">
           This came from the site's address but its signature couldn't be checked, so its links aren't clickable. Don't

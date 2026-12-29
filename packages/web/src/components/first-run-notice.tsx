@@ -29,8 +29,8 @@ export function FirstRunNotice() {
         model is recommended whenever possible.
       </p>
       <p>
-        Some steps need a person, like a phone call or a puzzle meant to stop bots. You'll get a message, and you can
-        reply when it suits you.
+        Once it's turned on, it runs by itself. A site that only takes a phone call, or keeps a puzzle in the way, is
+        tried another way or again later, and you can always see what happened.
       </p>
       <p>This isn't legal advice.</p>
     </div>

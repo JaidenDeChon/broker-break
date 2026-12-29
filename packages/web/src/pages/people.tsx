@@ -7,6 +7,7 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { PersonStats } from "../components/widgets";
 import { type Jurisdiction, type Person, type PersonCard, type Setting, useApi } from "../lib/api";
+import { splitSettings } from "../lib/autopilot";
 import { useSetupWizard } from "../lib/setup";
 
 /** One person, with where their campaign stands. The whole card opens their page. */
@@ -105,7 +106,7 @@ export function PeoplePage() {
         </CardHeader>
         <CardContent>
           {settings.data ? (
-            settings.data.map((s) => <SettingRow key={s.key} s={s} />)
+            splitSettings(settings.data).schedule.map((s) => <SettingRow key={s.key} s={s} />)
           ) : (
             <Loading error={settings.error} />
           )}

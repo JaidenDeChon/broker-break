@@ -14,11 +14,14 @@ const buttonVariants = cva(
         outline: "border border-input bg-card shadow-xs hover:bg-muted",
         ghost: "hover:bg-muted",
         destructive: "border border-destructive bg-card text-destructive shadow-xs hover:bg-muted",
+        // A name in a table that opens its details: reads as a link, wraps like text.
+        link: "whitespace-normal text-left text-primary hover:underline",
       },
       size: {
         default: "h-9 px-4",
         sm: "h-8 px-3 text-xs",
         icon: "size-9",
+        inline: "h-auto p-0",
       },
     },
     defaultVariants: { variant: "default", size: "default" },

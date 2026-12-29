@@ -113,8 +113,22 @@ export const Label = ({ className, ...props }: ComponentProps<"label">) => (
   <label className={cn("text-sm font-medium", className)} {...props} />
 );
 
-export const Checkbox = ({ className, ...props }: Omit<ComponentProps<"input">, "type">) => (
-  <input type="checkbox" className={cn("size-4 accent-primary", className)} {...props} />
+/** While `busy` (its last change is being saved) it keeps the keyboard's focus and ignores presses. */
+export const Checkbox = ({
+  className,
+  busy = false,
+  onChange,
+  ...props
+}: Omit<ComponentProps<"input">, "type"> & { busy?: boolean }) => (
+  <input
+    type="checkbox"
+    aria-disabled={busy || undefined}
+    onChange={(e) => {
+      if (!busy) onChange?.(e);
+    }}
+    className={cn("size-4 accent-primary aria-disabled:opacity-60", className)}
+    {...props}
+  />
 );
 
 type FormErrorValue = { message: string; field?: string } | null | undefined;
