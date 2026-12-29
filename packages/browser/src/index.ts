@@ -18,3 +18,4 @@ export * from "./host";
 export * from "./live";
 export * from "./mcp";
 export * from "./person";
+export * from "./privacy-signal";

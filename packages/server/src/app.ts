@@ -38,6 +38,8 @@ import {
   clearCaptchaModel,
   clearPersonSetting,
   completeTask,
+  coverageByState,
+  coverageFor,
   createBackup,
   currentHostSettings,
   currentRun,
@@ -74,6 +76,7 @@ import {
   hostBrowserOn,
   householdOverview,
   installedVersion,
+  leftoverLinks,
   listBreaches,
   listBrokers,
   listingDetail,
@@ -81,6 +84,7 @@ import {
   listListings,
   listMailThreads,
   listMessages,
+  listOnceSteps,
   listPeople,
   listRuns,
   listTasks,
@@ -92,10 +96,13 @@ import {
   type MailSender,
   mailboxes,
   mailThreadKeys,
+  markOnceStep,
   markThread,
+  ONCE_MARKS,
   PdError,
   parseCredentialName,
   parseIdentifierKind,
+  passwordLeaks,
   personReport,
   profileInUse,
   pullCaptchaModel,
@@ -119,6 +126,7 @@ import {
   runSteps,
   saveCatalogEntry,
   saveCredential,
+  setAccounts,
   setAgentConfig,
   setBrowserEngine,
   setCaptchaModel,
@@ -132,6 +140,7 @@ import {
   setUserSetting,
   setupProgress,
   setVaultPassphrase,
+  shareableReport,
   showRecoveryCode,
   smsNumbers,
   status,
@@ -207,6 +216,8 @@ export interface AppOptions {
   checkForUpdate?: () => Promise<UpdateInfo>;
   /** How the Email page reads and sends mail; tests and previews pass stand-ins. IMAP and SMTP when not given. */
   mail?: { fetch?: MailFetcher; send?: MailSender };
+  /** Asks Have I Been Pwned about a password's fingerprint; tests pass a stand-in. */
+  passwordFetch?: typeof fetch;
   /** For an agent the person runs themselves: its MCP settings and instructions (pd agent mcp-config). */
   externalAgent?: {
     config: (composeFile?: string) => ExternalAgentConfig;
@@ -336,6 +347,15 @@ const VaultBody = z.object({ passphrase: z.string().max(1024).nullable(), passwo
 const ReplyBody = z.object({ text: z.string().max(MAX_REPLY) });
 const MailCheckBody = z.object({ person: z.string().max(64).optional() });
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
+
+const MAX_ACCOUNTS = 200;
+const AccountIds = z.array(z.string().max(64)).max(MAX_ACCOUNTS);
+const AccountsBody = z.object({ carriers: AccountIds.optional(), platforms: AccountIds.optional() });
+const OnceMarkBody = z.object({ mark: z.enum(ONCE_MARKS).nullable() });
+const PasswordCheckBody = z.object({ password: z.string().min(1).max(1024) });
+/** Password checks each ask an outside service, so there are only so many a minute. */
+const MAX_PASSWORD_CHECKS = 20;
+const PASSWORD_CHECK_WINDOW_MS = 60_000;
 
 /** Reads a JSON body, or answers 400 when it's missing or the wrong shape. */
 async function body<T>(c: HonoContext, schema: z.ZodType<T>, optional = false): Promise<T> {
@@ -1071,6 +1091,38 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     return c.json(helperProgress(ctx, c.req.param("id"), { state: state.data, log: await c.req.text() }));
   });
   app.route("/helper", helper);
+
+  /* One-time steps, removed listings in search, coverage and the report to share */
+
+  api.get("/people/:id/once-steps", (c) => c.json(listOnceSteps(ctx, c.req.param("id"))));
+  api.put("/people/:id/once-steps/accounts", async (c) =>
+    c.json(setAccounts(ctx, c.req.param("id"), await body(c, AccountsBody))),
+  );
+  api.put("/people/:id/once-steps/:step", async (c) => {
+    const { mark } = await body(c, OnceMarkBody);
+    return c.json(markOnceStep(ctx, c.req.param("id"), c.req.param("step"), mark));
+  });
+  // The removed pages' addresses, which hold names; each look is logged.
+  api.get("/people/:id/search-leftovers", (c) => c.json(leftoverLinks(ctx, c.req.param("id"))));
+  api.get("/people/:id/report/shareable", (c) => {
+    const { report, text } = shareableReport(ctx, c.req.param("id"), { anonymous: true });
+    return c.req.query("format") === "text" ? c.text(text) : c.json({ report, text });
+  });
+  api.get("/coverage", (c) => c.json(coverageByState(ctx)));
+  api.get("/coverage/:state", (c) => c.json(coverageFor(ctx, c.req.param("state"))));
+  // The password is checked and dropped: never stored, logged or sent anywhere (see password-check.ts).
+  let passwordChecks: number[] = [];
+  api.post("/password-check", async (c) => {
+    requirePerson(ctx.actor, "check a password");
+    const { password } = await body(c, PasswordCheckBody);
+    const now = Date.now();
+    passwordChecks = passwordChecks.filter((at) => at > now - PASSWORD_CHECK_WINDOW_MS);
+    if (passwordChecks.length >= MAX_PASSWORD_CHECKS) {
+      throw new PdError("too_many_checks", "That's a lot of checks at once. Wait a minute and try again.");
+    }
+    passwordChecks.push(now);
+    return c.json({ count: await passwordLeaks(password, opts.passwordFetch) });
+  });
 
   app.route("/api", api);
 

@@ -3,6 +3,7 @@ import { type BrowserEngine, readBrowserEngine } from "@broker-break/core/browse
 import { CAMOUFOX_SCREEN, camoufoxExecutable, camoufoxLaunch } from "./camoufox";
 import { startVirtualScreen } from "./live";
 import { browserLaunch } from "./mcp";
+import { withPrivacySignal } from "./privacy-signal";
 
 /** The browser runs use: the household's choice, when it's there to use (Camoufox is downloaded first). */
 export function agentEngine(dataDir: string): BrowserEngine {
@@ -23,6 +24,8 @@ export async function prepareBrowser(opts: {
   /** A throwaway folder for the page cache. */
   scratch: string;
   executablePath?: string;
+  /** Tell sites not to sell or share data, through Camoufox's own setting. Chromium's is added per job (privacy-signal.ts). */
+  privacySignal?: boolean;
 }) {
   const cacheDir = join(opts.scratch, "cache");
   const launch = browserLaunch({
@@ -39,17 +42,15 @@ export async function prepareBrowser(opts: {
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith("PD_LIVE_")) env[k] = v;
   if (screen) env.DISPLAY = screen.display;
   try {
-    const launchOptions =
-      opts.engine === "camoufox"
-        ? await camoufoxLaunch({
-            dataDir: opts.dataDir,
-            profile: opts.profile,
-            headless: launch.launchOptions.headless,
-            cacheDir,
-            env,
-          })
-        : { ...launch.launchOptions, env };
-    return { screen, env, launchOptions };
+    if (opts.engine !== "camoufox") return { screen, env, launchOptions: { ...launch.launchOptions, env } };
+    const camoufox = await camoufoxLaunch({
+      dataDir: opts.dataDir,
+      profile: opts.profile,
+      headless: launch.launchOptions.headless,
+      cacheDir,
+      env,
+    });
+    return { screen, env, launchOptions: opts.privacySignal ? withPrivacySignal(camoufox) : camoufox };
   } catch (e) {
     screen?.stop();
     throw e;

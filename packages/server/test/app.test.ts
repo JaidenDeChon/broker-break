@@ -1117,3 +1117,53 @@ describe("email page", () => {
     expect((await c.call("GET", `/api/mail/threads/${p.id}/nosuch`)).status).toBe(404);
   });
 });
+
+describe("one-time steps, coverage and the password check", () => {
+  const signedIn = async (app = createApp(ctx)) => {
+    await setPassword(ctx, "correct horse battery");
+    const c = client(app);
+    await c.call("POST", "/api/login", { password: "correct horse battery" });
+    return c;
+  };
+  const jane = () => addPerson(ctx, { displayName: "Jane", jurisdiction: "AZ", consent: true }).id;
+
+  test("lists the steps, keeps what's theirs, and ticks one off", async () => {
+    const c = await signedIn();
+    const id = jane();
+    const set = await c.json("PUT", `/api/people/${id}/once-steps/accounts`, { carriers: ["att"] });
+    expect(set.accounts.carriers).toEqual(["att"]);
+    const step = encodeURIComponent("carrier:att:call-records");
+    await c.json("PUT", `/api/people/${id}/once-steps/${step}`, { mark: "done" });
+    const { steps } = await c.json("GET", `/api/people/${id}/once-steps`);
+    expect(steps.find((s: { id: string }) => s.id === "carrier:att:call-records").state).toBe("done");
+    expect((await c.call("PUT", `/api/people/${id}/once-steps/${step}`, { mark: "later" })).status).toBe(400);
+    expect((await c.call("PUT", `/api/people/${id}/once-steps/nope`, { mark: "done" })).status).toBe(404);
+  });
+
+  test("gives coverage, leftover links and the report to share", async () => {
+    const c = await signedIn();
+    const id = jane();
+    syncCatalogIfChanged(ctx);
+    expect((await c.json("GET", "/api/coverage/AZ")).brokers.names).toEqual(["TestCo"]);
+    expect((await c.json("GET", "/api/coverage")).length).toBe(51);
+    expect((await c.json("GET", `/api/people/${id}/search-leftovers`)).pages).toEqual([]);
+    expect((await c.json("GET", `/api/people/${id}/report/shareable`)).report.totals.listings).toBe(0);
+    const text = await (await c.call("GET", `/api/people/${id}/report/shareable?format=text`)).text();
+    expect(text).toStartWith("Data broker removals");
+  });
+
+  test("a password check returns only a count, keeps nothing, and slows down after many", async () => {
+    let asked = 0;
+    const passwordFetch = (async () => {
+      asked++;
+      return new Response(`${"0".repeat(35)}:0`);
+    }) as unknown as typeof fetch;
+    const c = await signedIn(createApp(ctx, { passwordFetch }));
+    expect(await c.json("POST", "/api/password-check", { password: "not-a-real-password" })).toEqual({ count: 0 });
+    for (let i = 0; i < 25; i++) await c.call("POST", "/api/password-check", { password: "not-a-real-password" });
+    const refused = await c.call("POST", "/api/password-check", { password: "not-a-real-password" });
+    expect(await refused.json()).toMatchObject({ error: { code: "too_many_checks" } });
+    expect(asked).toBe(20);
+    expect(JSON.stringify(recentActivity(ctx))).not.toContain("not-a-real-password");
+  });
+});

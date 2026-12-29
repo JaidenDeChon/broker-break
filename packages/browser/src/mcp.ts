@@ -114,6 +114,8 @@ export function playwrightMcpServer(opts: {
    * aren't used then; Chrome keeps its own profile on that computer.
    */
   cdpEndpoint?: string;
+  /** Tell sites not to sell or share data for the whole run, in Camoufox (see privacy-signal.ts). */
+  privacySignal?: boolean;
 }) {
   const executablePath = opts.executablePath ?? process.env.PLAYWRIGHT_CHROMIUM;
   const keep = ["PATH", "PLAYWRIGHT_BROWSERS_PATH", "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"].flatMap((k) =>
@@ -132,6 +134,7 @@ export function playwrightMcpServer(opts: {
       ...(opts.dataDir ? ["--data-dir", opts.dataDir] : []),
       ...(opts.liveDir ? ["--live-dir", opts.liveDir] : []),
       ...(opts.liveDir && opts.run ? ["--run", opts.run] : []),
+      ...(opts.privacySignal ? ["--privacy-signal"] : []),
       ...(opts.cdpEndpoint
         ? ["--cdp-endpoint", opts.cdpEndpoint]
         : executablePath

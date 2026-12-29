@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { clearLiveOverlays, listLive } from "@broker-break/browser";
+import { clearLiveOverlays, listLive, signalForJob } from "@broker-break/browser";
 import {
   type Actor,
   addRunJob,
@@ -27,6 +27,7 @@ import {
   RunLog,
   reportJob,
   resolvePaths,
+  resolveSetting,
   SKIPPED_BLOCKS,
   status,
   waitForHandoff,
@@ -77,6 +78,16 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
           return { job: null, reason: `This run's limit of ${opts.maxJobs} jobs is reached.` };
         }
         const result = nextJob(ctx, { personId: person, kind, filesDir: opts.filesDir, pace: true });
+        if (opts.filesDir) {
+          try {
+            signalForJob(opts.filesDir, result.job?.kind, resolveSetting(ctx, "agent.privacy_signal"));
+          } catch (e) {
+            // The job is handed out either way.
+            const why = (e as Error).message;
+            console.error("mcp: couldn't set the privacy signal:", why);
+            if (opts.run) new RunLog(ctx, opts.run).note("Couldn't set the browser's privacy signal", why);
+          }
+        }
         if (result.job) {
           issued++;
           // The agent run that started this server counts the job; a failure to count it doesn't lose the job.

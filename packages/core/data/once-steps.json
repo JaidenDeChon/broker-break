@@ -1,0 +1,180 @@
+{
+  "about": "Adapted from f-ck_data_brokers (MIT), see THIRD_PARTY_NOTICES.md. One-time steps only a person can do, from their own account, browser or phone. A null checked date means nobody here has read the page on a known date. An empty states list means the step covers no US state.",
+  "steps": [
+    {
+      "id": "do_not_call",
+      "group": "calls_mail",
+      "title": "Join the National Do Not Call Registry",
+      "what": "Tells telemarketers not to call your number. It is free and never expires, but it doesn't stop scammers. Add each phone number.",
+      "link": "https://www.donotcall.gov/",
+      "source": "https://consumer.ftc.gov/articles/national-do-not-call-registry-faqs",
+      "checked": null
+    },
+    {
+      "id": "prescreened_offers",
+      "group": "calls_mail",
+      "title": "Stop prescreened credit and insurance offers",
+      "what": "Stops the credit bureaus from selling your name for credit card and insurance offers. It is free. Online lasts five years, and a mailed form makes it permanent. The site asks for your Social Security number and date of birth to find your file.",
+      "link": "https://www.optoutprescreen.com/",
+      "source": "https://consumer.ftc.gov/articles/what-know-about-prescreened-offers-credit-and-insurance",
+      "checked": null
+    },
+    {
+      "id": "global_privacy_control",
+      "group": "browser",
+      "title": "Turn on Global Privacy Control in your own browsers",
+      "what": "Tells every site you visit not to sell or share your data. Firefox, Brave and DuckDuckGo have it built in, and other browsers need an extension. Sites may ignore it where no law makes them follow it.",
+      "link": "https://globalprivacycontrol.org/",
+      "source": "https://oag.ca.gov/privacy/ccpa/gpc",
+      "checked": null,
+      "stateNotes": {
+        "CA": {
+          "note": "California says covered businesses must treat it as your request not to sell or share your data.",
+          "source": "https://oag.ca.gov/privacy/ccpa/gpc"
+        },
+        "CO": {
+          "note": "Colorado has required covered companies to follow it since July 1, 2024.",
+          "source": "https://leg.colorado.gov/sites/default/files/images/olls/crs2024-title-06.pdf"
+        },
+        "CT": {
+          "note": "Connecticut has required covered companies to follow opt-out signals since January 1, 2025.",
+          "source": "https://www.cga.ct.gov/2026/sup/chap_743jj.htm"
+        },
+        "DE": {
+          "note": "Delaware has required covered companies to follow opt-out signals since January 1, 2026.",
+          "source": "https://delcode.delaware.gov/title6/c012d/index.html"
+        },
+        "MN": {
+          "note": "Minnesota has required covered companies to follow opt-out signals since July 31, 2025.",
+          "source": "https://www.revisor.mn.gov/statutes/cite/325M.14"
+        },
+        "MT": {
+          "note": "Montana has required covered companies to follow opt-out signals since January 1, 2025.",
+          "source": "https://mca.legmt.gov/bills/mca/title_0300/chapter_0140/part_0280/section_0090/0300-0140-0280-0090.html"
+        },
+        "NH": {
+          "note": "New Hampshire has required covered companies to follow opt-out signals since January 1, 2025.",
+          "source": "https://gc.nh.gov/rsa/html/LII/507-H/507-H-6.htm"
+        },
+        "NJ": {
+          "note": "New Jersey has required covered companies to follow opt-out signals since July 15, 2025.",
+          "source": "https://pub.njleg.gov/bills/2022/PL23/266_.HTM"
+        },
+        "OR": {
+          "note": "Oregon has required covered companies to follow opt-out signals since January 1, 2026.",
+          "source": "https://www.oregonlegislature.gov/bills_laws/ors/ors646A.html"
+        }
+      }
+    },
+    {
+      "id": "results_about_you",
+      "group": "search",
+      "title": "Turn on Google's Results about you",
+      "what": "Google emails you when a search shows your phone number, address or email, and lets you ask to remove it. It needs your own Google account.",
+      "link": "https://myactivity.google.com/results-about-you",
+      "source": "https://myactivity.google.com/results-about-you",
+      "checked": null
+    },
+    {
+      "id": "ca_drop",
+      "group": "state",
+      "title": "File a California DROP request",
+      "what": "One free request tells every data broker registered in California to delete your data. The state checks that you live there.",
+      "link": "https://privacy.ca.gov/drop/",
+      "states": ["CA"],
+      "source": "https://privacy.ca.gov/drop/",
+      "checked": null
+    },
+    {
+      "id": "identity_theft",
+      "group": "identity",
+      "title": "Know where to go if your identity is stolen",
+      "what": "The FTC's site takes your report and gives you a free recovery plan with letters already filled in. There is nothing to do unless it happens.",
+      "link": "https://www.identitytheft.gov/",
+      "source": "https://consumer.ftc.gov/articles/what-know-about-identity-theft",
+      "checked": null
+    },
+    {
+      "id": "ad:alphonso",
+      "group": "ad_device",
+      "title": "Opt out your smart TV at Alphonso",
+      "what": "Stops Alphonso from selling what your smart TV reports by its internet address or device ID. Choose the sale opt-out.",
+      "link": "https://alphonso.tv/privacy/consumer/",
+      "source": "https://alphonso.tv/privacy/consumer/",
+      "checked": "2026-12-20"
+    },
+    {
+      "id": "ad:connatix",
+      "group": "ad_device",
+      "title": "Opt out your browsers at Connatix (JWX)",
+      "what": "Stops Connatix from tracking a browser for ads. Open the page in each browser you use. Its browser opt-out needs no email address.",
+      "link": "https://portal.connatix.com/data-rights-request",
+      "source": "https://portal.connatix.com/data-rights-request",
+      "checked": "2026-12-20"
+    },
+    {
+      "id": "ad:dstillery",
+      "group": "ad_device",
+      "title": "Opt out your browsers at Dstillery",
+      "what": "Stops Dstillery from building an ad profile of a browser. Use Global Opt-Out in each browser you use.",
+      "link": "https://dstillery.com/privacy-policy/",
+      "source": "https://dstillery.com/privacy-policy/",
+      "checked": "2026-12-20"
+    },
+    {
+      "id": "ad:hivestack",
+      "group": "ad_device",
+      "title": "Opt out your devices at Hivestack (Perion)",
+      "what": "Asks Perion to delete what it holds on a phone or browser. The form explains how to find the advertising ID it needs.",
+      "link": "https://perion.com/data-access-request/",
+      "source": "https://perion.com/data-access-request/",
+      "checked": "2026-12-20"
+    },
+    {
+      "id": "ad:kinesso",
+      "group": "ad_device",
+      "title": "Opt out at Kinesso (people in the UK)",
+      "what": "Asks Kinesso to stop using or delete your ad profile. It only takes requests from people in the UK.",
+      "link": "https://kinesso.com/privacy-rights/",
+      "source": "https://kinesso.com/privacy-rights/",
+      "checked": "2026-12-20",
+      "states": []
+    },
+    {
+      "id": "ad:magnite",
+      "group": "ad_device",
+      "title": "Opt out your browsers and devices at Magnite",
+      "what": "Stops Magnite from using a browser or device for targeted ads. Open the page on each one you use.",
+      "link": "https://www.magnite.com/legal/user-choice-portal/",
+      "source": "https://www.magnite.com/legal/user-choice-portal/",
+      "checked": "2026-12-20"
+    },
+    {
+      "id": "ad:pubmatic",
+      "group": "ad_device",
+      "title": "Opt out your browsers and phones at PubMatic",
+      "what": "Stops PubMatic from tracking a browser or phone for ads. Use Your Privacy Choices on each one.",
+      "link": "https://pubmatic.com/legal/your-privacy-choices/",
+      "source": "https://pubmatic.com/legal/your-privacy-choices/",
+      "checked": "2026-12-20"
+    },
+    {
+      "id": "ad:cuebiq",
+      "group": "ad_device",
+      "title": "Opt out your phones at Cuebiq",
+      "what": "Asks Cuebiq to delete the location data it holds on a phone. The form explains how to find the advertising ID it needs. Do it for each phone.",
+      "link": "https://cuebiq.com/privacy-request/",
+      "source": "https://cuebiq.com/privacy-request/",
+      "checked": "2026-12-24"
+    },
+    {
+      "id": "ad:vistar",
+      "group": "ad_device",
+      "title": "Opt out your phones at Vistar Media",
+      "what": "Takes a phone out of Vistar's ad targeting. The page explains how to find the advertising ID it needs. Do it for each phone.",
+      "link": "https://www.vistarmedia.com/privacy-choices",
+      "source": "https://www.vistarmedia.com/privacy-choices",
+      "checked": "2026-12-24"
+    }
+  ]
+}

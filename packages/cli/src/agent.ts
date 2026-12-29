@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { permissionNote, playwrightMcpServer, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
+import { permissionNote, playwrightMcpServer, privacySignalNote, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
 import {
   type AgentConfig,
   agentKey,
@@ -208,6 +208,8 @@ function agentServers(opts: {
   run?: string;
   /** Chrome on the person's computer, when the run drives that (see host-browser.ts). */
   cdpEndpoint?: string;
+  /** Tell sites not to sell or share data (the "agent.privacy_signal" setting). */
+  privacySignal?: boolean;
 }): Record<string, McpServer> {
   return {
     "broker-break": {
@@ -228,6 +230,7 @@ function agentServers(opts: {
       liveDir: liveBrowsersDir(resolvePaths().dataDir),
       run: opts.run,
       cdpEndpoint: opts.cdpEndpoint,
+      privacySignal: opts.privacySignal,
     }),
   };
 }
@@ -258,7 +261,7 @@ function workFolder(prefix: string) {
 function agentPlan(
   maxJobs: number,
   prefix: string,
-  opts: { wrap?: (s: McpServer) => McpServer; run?: string; cdpEndpoint?: string } = {},
+  opts: { wrap?: (s: McpServer) => McpServer; run?: string; cdpEndpoint?: string; privacySignal?: boolean } = {},
 ) {
   const wrap = opts.wrap ?? ((s: McpServer) => s);
   const { work, outputDir } = workFolder(prefix);
@@ -268,6 +271,7 @@ function agentPlan(
     maxJobs,
     run: opts.run,
     cdpEndpoint: opts.cdpEndpoint,
+    privacySignal: opts.privacySignal,
   });
   const mcp = { mcpServers: Object.fromEntries(Object.entries(servers).map(([k, s]) => [k, wrap(s)])) };
   const args = [
@@ -340,7 +344,10 @@ export async function planHostRun(ctx: Context, maxJobs: number) {
   const due = countDue(ctx);
   if (due === 0) return { due };
   // The host script sets COMPOSE_FILE, since Claude Code runs in an empty folder.
-  const plan = agentPlan(maxJobs, HOST_PREFIX, { wrap: (s) => viaCompose(s) });
+  const plan = agentPlan(maxJobs, HOST_PREFIX, {
+    wrap: (s) => viaCompose(s),
+    privacySignal: resolveSetting(ctx, "agent.privacy_signal"),
+  });
   writeFileSync(join(plan.work, PLAN_FILE), JSON.stringify(plan.parts), { mode: 0o600 });
   return { due, work: plan.work, parts: HOST_PARTS };
 }
@@ -445,7 +452,14 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
   try {
     host = await openHostBrowser(ctx, { minutes: timeLimit(opts) / 60_000, log });
     const summary = await runLoop({
-      servers: agentServers({ actor, outputDir, maxJobs: opts.maxJobs, run, cdpEndpoint: host?.endpoint }),
+      servers: agentServers({
+        actor,
+        outputDir,
+        maxJobs: opts.maxJobs,
+        run,
+        cdpEndpoint: host?.endpoint,
+        privacySignal: resolveSetting(ctx, "agent.privacy_signal"),
+      }),
       allowed: AGENT_TOOLS,
       system: agentInstructions(),
       prompt: runPrompt(opts.maxJobs, outputDir),
@@ -483,19 +497,18 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
   } finally {
     release();
     await host?.close();
-    notePermissions(log, outputDir);
+    noteBrowserTrouble(log, outputDir);
     rmSync(work, { recursive: true, force: true });
     endRun(ctx, run, log, { usage, outcome }, failure);
   }
 }
 
-/** Puts it in the run's log when the browser couldn't turn down sites' permission requests itself. */
-function notePermissions(log: RunLog | undefined, outputDir: string) {
+/** Puts it in the run's log when the browser couldn't turn down sites' permission requests, or send the privacy signal. */
+function noteBrowserTrouble(log: RunLog | undefined, outputDir: string) {
   try {
-    const n = permissionNote(outputDir);
-    if (n) log?.note(n.summary, n.body);
+    for (const n of [permissionNote(outputDir), privacySignalNote(outputDir)]) if (n) log?.note(n.summary, n.body);
   } catch (e) {
-    console.error("agent: couldn't read the browser's permissions note:", (e as Error).message);
+    console.error("agent: couldn't read the browser's notes:", (e as Error).message);
   }
 }
 
@@ -554,7 +567,11 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
     : beginRun(ctx, { actor: CLAUDE_CODE_ACTOR, provider: cfg.provider, model: cfg.model });
   // Opened before the servers are written, since the browser's server is told where Chrome is.
   const host = opts.dryRun ? null : await openHostBrowser(ctx, { minutes: timeLimit(opts) / 60_000, log });
-  const { work, parts } = agentPlan(opts.maxJobs, WORK_PREFIX, { run, cdpEndpoint: host?.endpoint });
+  const { work, parts } = agentPlan(opts.maxJobs, WORK_PREFIX, {
+    run,
+    cdpEndpoint: host?.endpoint,
+    privacySignal: resolveSetting(ctx, "agent.privacy_signal"),
+  });
   const files: Record<string, string> = { [SYSTEM_FILE]: join(work, "system.md"), [MCP_FILE]: join(work, "mcp.json") };
   writeFileSync(files[SYSTEM_FILE]!, parts.system);
   writeFileSync(files[MCP_FILE]!, parts.mcp);
@@ -621,7 +638,7 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
   } finally {
     release();
     await host?.close();
-    notePermissions(log, join(work, "evidence"));
+    noteBrowserTrouble(log, join(work, "evidence"));
     // Screenshots were sealed into the vault by report_job; anything left here is removed.
     rmSync(work, { recursive: true, force: true });
     endRun(ctx, run, log, { usage, costUsd, outcome }, failure);
