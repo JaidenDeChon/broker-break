@@ -113,12 +113,16 @@ import {
   MAX_REPLY,
   type MailFetcher,
   type MailSender,
+  type MonthlySenders,
   mailboxes,
   mailProviders,
   mailSignIn,
   mailThreadKeys,
   markOnceStep,
   markThread,
+  monthlyEmail,
+  monthlyPreview,
+  monthlyStatus,
   type OAuthDeps,
   ONCE_MARKS,
   PdError,
@@ -146,9 +150,11 @@ import {
   resetCatalogEntry,
   resumeConnection,
   retryBlockedSoon,
+  retryMonthlyMessage,
   runSteps,
   saveCatalogEntry,
   saveCredential,
+  schema,
   setAccounts,
   setAddressChoice,
   setAgentConfig,
@@ -162,6 +168,7 @@ import {
   setIdDocumentBytes,
   setMailbox,
   setMailboxCertificate,
+  setMonthlyChoice,
   setOptOutEmail,
   setSmsSetup,
   setUserSetting,
@@ -179,6 +186,7 @@ import {
   teachReply,
   testAgent,
   testDiscord,
+  testMonthlyMessage,
   tokenReport,
   type UpdateInfo,
   USAGE_RANGES,
@@ -246,6 +254,8 @@ export interface AppOptions {
   checkForUpdate?: () => Promise<UpdateInfo>;
   /** How the Email page reads and sends mail; tests and previews pass stand-ins. IMAP and SMTP when not given. */
   mail?: { fetch?: MailFetcher; send?: MailSender; oauth?: OAuthDeps };
+  /** How the monthly message is sent when a person presses Send a test or Try again; tests and previews pass stand-ins. */
+  monthly?: MonthlySenders;
   /** Asks Have I Been Pwned about a password's fingerprint; tests pass a stand-in. */
   passwordFetch?: typeof fetch;
   /** For an agent the person runs themselves: its MCP settings and instructions (pd agent mcp-config). */
@@ -320,6 +330,12 @@ const AgentBody = z.object({
 });
 const CredentialBody = z.object({ value: z.string().max(4096) });
 const DiscordBody = z.object({ channelId: z.string().max(30), allowedUserIds: z.array(z.string().max(30)).max(20) });
+const { MESSAGE_CHANNELS } = schema;
+const MonthlyBody = z.object({
+  channel: z.enum(MESSAGE_CHANNELS).nullable(),
+  email: z.string().max(320).optional(),
+  timeZone: z.string().max(100),
+});
 const SmsBody = z.object({ from: z.string().max(20), to: z.array(z.string().max(20)).max(10) });
 const MailboxBody = z.object({
   host: z.string().max(253),
@@ -1222,6 +1238,20 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     if (on) await opts.runNow?.();
     return c.json(status);
   });
+
+  /* The monthly results message */
+
+  api.get("/monthly", (c) => c.json(monthlyStatus(ctx)));
+  api.put("/monthly", async (c) => c.json(setMonthlyChoice(ctx, await body(c, MonthlyBody))));
+  // Where it's emailed, for the form to show. Logged, since it's personal.
+  api.get("/monthly/email", (c) => c.json(monthlyEmail(ctx)));
+  api.get("/monthly/preview", (c) => {
+    const channel = MESSAGE_CHANNELS.find((m) => m === c.req.query("channel")) ?? "email";
+    return c.json(monthlyPreview(ctx, channel, c.req.query("tz") ?? "UTC"));
+  });
+  api.post("/monthly/test", async (c) => c.json(await testMonthlyMessage(ctx, new Date(), opts.monthly)));
+  api.post("/monthly/retry", async (c) => c.json(await retryMonthlyMessage(ctx, new Date(), opts.monthly)));
+
   api.get("/companies", (c) =>
     c.json({ ...companyListState(ctx), companies: listCompanies(ctx), lettersPerDay: LETTERS_PER_DAY }),
   );

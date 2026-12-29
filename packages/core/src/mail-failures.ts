@@ -48,7 +48,7 @@ const DEFAULTS: Record<MailFailureCode, Omit<MailFailure, "code">> = {
     message: "The mail server asked to slow down. Broker Break waits and tries again by itself.",
     retry: true,
   },
-  sending_refused: { message: "The mail server refused to send this letter.", retry: false },
+  sending_refused: { message: "The mail server refused to send this email.", retry: false },
   other: { message: "Something went wrong with the mail server. Broker Break tries again by itself.", retry: true },
 };
 
@@ -131,10 +131,10 @@ export const passwordsOff = failure("needs_sign_in", {
 
 function sendingFailure(reply: number, said: string): MailFailure {
   if (MAILBOX_FULL.test(said) && !OWN_QUOTA.test(said)) {
-    return failure("sending_refused", { message: "The company's mailbox is full.", retry: true });
+    return failure("sending_refused", { message: "The mailbox it was going to is full.", retry: true });
   }
   if (NO_SUCH_ADDRESS.test(said)) {
-    return failure("sending_refused", { message: "The company's address doesn't take mail.", badAddress: true });
+    return failure("sending_refused", { message: "The address it was going to doesn't take mail.", badAddress: true });
   }
   return isTemporary(reply) || LIMIT_WORDS.test(said) ? failure("rate_limited") : failure("sending_refused");
 }

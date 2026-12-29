@@ -15,6 +15,7 @@ import { GAP_TEXT, splitSettings, useAutopilot } from "../lib/autopilot";
 import { useNames } from "../lib/people";
 import { useSetupWizard } from "../lib/setup";
 import { cn } from "../lib/utils";
+import { MonthlyChoice } from "./monthly";
 import { Loading } from "./page";
 import { SettingRow } from "./people-forms";
 import { Button } from "./ui/button";
@@ -173,6 +174,9 @@ export function AutopilotChoices() {
       {splitSettings(settings.data).choices.map((s) => (
         <SettingRow key={s.key} s={s} usage={false} />
       ))}
+      <div className="border-t">
+        <MonthlyChoice />
+      </div>
     </div>
   );
 }

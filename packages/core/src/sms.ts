@@ -5,7 +5,7 @@ import { readCredential } from "./credentials";
 import { message, task } from "./db/schema";
 import { PdError } from "./errors";
 import { answerTask, compose, recordMessage, unpostedTasks } from "./messaging";
-import { getSetting, setSetting } from "./settings";
+import { deleteSetting, getSetting, setSetting } from "./settings";
 
 /**
  * Human steps by text message, through Twilio (paid; optional). Each open
@@ -19,6 +19,8 @@ import { getSetting, setSetting } from "./settings";
 const API = "https://api.twilio.com/2010-04-01";
 const SETUP_KEY = "sms.setup";
 const STATE_KEY = "sms.state";
+/** Texts sent outside a pass, whose bodies the next pass takes on to remove. */
+const SENT_ELSEWHERE_KEY = "sms.sent_elsewhere";
 const E164 = /^\+[1-9]\d{6,14}$/;
 /** Twilio's limit for one message's body. */
 const MAX_BODY = 1600;
@@ -106,6 +108,24 @@ export function readTwilioCredentials(ctx?: Context): { sid: string; token: stri
   return { sid, token };
 }
 
+type SentText = SmsState["toRedact"][number];
+
+/**
+ * Has a text's body removed from Twilio's logs by the next pass. A pass keeps
+ * its state in memory while it runs, so anything else that texts leaves its
+ * ids here instead of in that state.
+ */
+export function redactLater(ctx: Context, sid: string, now: Date) {
+  const waiting = getSetting<SentText[]>(ctx.db, SENT_ELSEWHERE_KEY) ?? [];
+  setSetting(ctx.db, SENT_ELSEWHERE_KEY, [...waiting, { sid, at: now.toISOString() }]);
+}
+
+function takeSentElsewhere(ctx: Context): SentText[] {
+  const waiting = getSetting<SentText[]>(ctx.db, SENT_ELSEWHERE_KEY) ?? [];
+  if (waiting.length) deleteSetting(ctx.db, SENT_ELSEWHERE_KEY);
+  return waiting;
+}
+
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
 export function twilioApi(creds: { sid: string; token: string }, fetchImpl: typeof fetch = fetch): SmsApi {
@@ -119,7 +139,11 @@ export function twilioApi(creds: { sid: string; token: string }, fetchImpl: type
       headers: { Authorization: auth, ...(form ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
       ...(form ? { body: new URLSearchParams(form).toString() } : {}),
     });
-    if (!res.ok) throw new PdError("sms_error", `Twilio answered ${res.status} for ${method} ${path.split("?")[0]}.`);
+    if (!res.ok) {
+      throw new PdError("sms_error", `Twilio answered ${res.status} for ${method} ${path.split("?")[0]}.`, {
+        status: res.status,
+      });
+    }
     return res.json() as Promise<Record<string, unknown>>;
   };
   return {
@@ -258,6 +282,8 @@ export async function syncSms(ctx: Context, api: SmsApi, now = new Date()) {
     out.sent++;
   }
 
+  state.toRedact.push(...takeSentElsewhere(ctx));
+  save();
   // Bodies leave Twilio's logs once handled (replies) or delivered (texts); a failure is retried for a few days.
   const keep: SmsState["toRedact"] = [];
   for (const r of state.toRedact) {

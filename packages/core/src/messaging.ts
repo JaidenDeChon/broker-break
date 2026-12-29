@@ -202,6 +202,10 @@ export function listMessages(ctx: Context, limit = 200) {
       reply: m.replyTextSealed ? ctx.vault.open(m.replyTextSealed, "message.reply") : null,
       repliedAt: m.repliedAt,
       superseded: Boolean(m.supersededAt),
+      /** The monthly results message: the month it covers, whether it went out, and what went wrong. */
+      month: m.month,
+      sent: m.month === null || Boolean(m.externalId),
+      problem: m.problem,
     }));
 }
 

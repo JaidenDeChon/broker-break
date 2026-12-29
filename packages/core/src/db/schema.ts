@@ -143,6 +143,8 @@ export const listing = sqliteTable(
     status: text("status", { enum: LISTING_STATUSES }).notNull().default("found"),
     /** When the status last changed (null: unchanged since first seen). The board shows days in a lane from it. */
     statusChangedAt: text("status_changed_at"),
+    /** When it last came back after it was removed, kept as its status moves on. The monthly message counts these. */
+    reappearedAt: text("reappeared_at"),
   },
   (t) => [uniqueIndex("listing_person_url_idx").on(t.personId, t.urlHash)],
 );
@@ -466,6 +468,10 @@ export const message = sqliteTable("message", {
   repliedAt: text("replied_at"),
   /** Set when the task's message is sent again (resend, or a new channel); the row stays as history. */
   supersededAt: text("superseded_at"),
+  /** The monthly results message only: the month it covers, like "2026-12". One row a month, with no task. */
+  month: text("month").unique(),
+  /** The monthly message only: why it didn't go, or didn't reach everyone, in plain words. */
+  problem: text("problem"),
 });
 
 export const MAIL_DIRECTIONS = ["sent", "received"] as const;

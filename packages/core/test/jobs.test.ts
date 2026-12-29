@@ -234,6 +234,9 @@ describe("pd report", () => {
       day(31),
     );
     expect(r.listings[0]).toMatchObject({ id: listings[0]!.id, status: "reappeared", isNew: false });
+    // Kept for the monthly message, which counts it after its status has moved on.
+    const kept = ctx.db.$client.prepare("SELECT reappeared_at FROM listing WHERE id = ?").get(listings[0]!.id);
+    expect(kept).toEqual({ reappeared_at: day(31).toISOString() });
   });
 
   test("stores evidence encrypted", () => {

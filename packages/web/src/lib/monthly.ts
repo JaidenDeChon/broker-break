@@ -1,0 +1,23 @@
+import type { MonthlyChannel } from "./api";
+
+/** Where the monthly message can go, in the order it's offered. */
+export const CHANNEL_LABEL: Record<MonthlyChannel, string> = {
+  email: "Email",
+  discord: "Discord",
+  sms: "Text message",
+};
+
+/** The same places, at the end of "Your results go out on the 1st". */
+export const CHANNEL_WAY: Record<MonthlyChannel, string> = {
+  email: "by email",
+  discord: "on Discord",
+  sms: "by text message",
+};
+
+/** "2026-12" → "December". */
+export const monthName = (month: string) =>
+  new Date(`${month}-01T00:00:00Z`).toLocaleDateString(undefined, { month: "long", timeZone: "UTC" });
+
+/** "2027-01-01" → "January 1". A calendar day, so it's the same day everywhere. */
+export const monthDay = (day: string) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: "long", day: "numeric", timeZone: "UTC" });
