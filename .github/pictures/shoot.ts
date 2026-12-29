@@ -83,6 +83,7 @@ step("failed", async () => {
   await shot(p.locator("#run"), "settings-failed");
   await p.locator("#run").getByRole("button", { name: "Try now" }).click();
   await p.waitForTimeout(800);
+  await p.locator("#run").getByText("didn't go out").waitFor();
   const phone = await open(FAILED, { viewport: { width: 390, height: 844 } });
   await go(phone, "/settings");
   await shot(phone.locator("#run"), "settings-phone");

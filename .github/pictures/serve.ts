@@ -40,6 +40,7 @@ for (const [name, count] of people) {
     db.insert(schema.scan).values({ id: nid("scn"), personId: id, brokerSlug: slugs[i % slugs.length], agent: "demo", startedAt: at, finishedAt: at, result: "not_found" }).run();
   }
 }
+core.setUserSetting(ctx, "agent.on_host", "true");
 core.setAutopilot(ctx, true);
 core.finishSetup(ctx);
 const zone = "America/Phoenix";
