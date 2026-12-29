@@ -174,9 +174,7 @@ export function AutopilotChoices() {
       {splitSettings(settings.data).choices.map((s) => (
         <SettingRow key={s.key} s={s} usage={false} />
       ))}
-      <div className="border-t">
-        <MonthlyChoice />
-      </div>
+      <MonthlyChoice />
     </div>
   );
 }

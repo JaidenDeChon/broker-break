@@ -1,5 +1,5 @@
 import { and, eq, gte, inArray, isNotNull } from "drizzle-orm";
-import { describeAgent } from "./agent-config";
+import { agentProblem } from "./agent-config";
 import type { Context } from "./context";
 import {
   broker,
@@ -84,8 +84,8 @@ export interface MonthlyResults {
   companiesDone: number;
   /** Searches that got an answer, the sites they were on, and the ones that didn't get through. */
   searches: { done: number; sites: number; stopped: number };
-  /** Why the AI can't search right now, when it can't. */
-  agentProblem: string | null;
+  /** Whether the AI can search right now. Its problem isn't repeated in a message: the fix is on the Overview. */
+  agentReady: boolean;
 }
 
 const NAMED_SITES = 3;
@@ -172,7 +172,7 @@ export function monthlyResults(ctx: Context, month: Month, timeZone: string): Mo
       .all()
       .filter((c) => during(c.closedAt)).length,
     searches: { done: done.length, sites: new Set(done.map((s) => s.site)).size, stopped: scans.length - done.length },
-    agentProblem: describeAgent(ctx).current.problem ?? null,
+    agentReady: !agentProblem(ctx),
   };
 }
 
@@ -204,8 +204,10 @@ function headline(r: MonthlyResults): string {
 /** What happens to the listings that came back. */
 function refiling({ count, refiled, queued }: MonthlyResults["cameBack"]): string {
   const stuck = count - refiled - queued;
-  if (refiled === count)
-    return count === 1 ? "A new removal request went out." : "New removal requests went out for all.";
+  if (refiled === count) {
+    if (count === 1) return "A new removal request went out.";
+    return `New removal requests went out for ${count === 2 ? "both" : "all of them"}.`;
+  }
   return [
     ...(refiled ? [`${counted(refiled, "new removal request")} went out.`] : []),
     ...(queued ? [`${counted(queued, "new removal request")} ${queued === 1 ? "is" : "are"} next in line.`] : []),
@@ -213,20 +215,20 @@ function refiling({ count, refiled, queued }: MonthlyResults["cameBack"]): strin
   ].join(" ");
 }
 
-/** Whether searches got through that month: only then does the message say all is well. */
-const searched = (r: MonthlyResults) => r.searches.done > 0;
+/** Whether searches got through that month and still can: only then does the message say all is well. */
+const healthy = (r: MonthlyResults) => r.searches.done > 0 && r.agentReady;
 
+/** Whether Broker Break is still running, said only as far as it's true. */
 function running(r: MonthlyResults, month: string): string {
   const { done, sites, stopped } = r.searches;
-  if (searched(r)) {
-    return `Broker Break is still running. It finished ${counted(done, "search", "searches")} on ${counted(sites, "site")} in ${month}.`;
+  const finished = `finished ${counted(done, "search", "searches")} on ${counted(sites, "site")} in ${month}`;
+  if (healthy(r)) return `Broker Break is still running. It ${finished}.`;
+  const said = done ? `Broker Break ${finished}.` : `Broker Break is on, but no search finished in ${month}.`;
+  if (!r.agentReady) {
+    return `${said} Searches are on hold now, because the AI that does them isn't ready. The Overview in Broker Break says what it needs.`;
   }
-  const why = r.agentProblem
-    ? ` The AI that does the searching isn't ready: ${r.agentProblem}`
-    : stopped
-      ? ` ${counted(stopped, "search", "searches")} ${stopped === 1 ? "was" : "were"} stopped by the sites or an error. Each is tried again by itself.`
-      : "";
-  return `Broker Break is on, but no search finished in ${month}.${why}`;
+  if (!stopped) return said;
+  return `${said} ${counted(stopped, "search", "searches")} ${stopped === 1 ? "was" : "were"} stopped by the sites or an error. Each is tried again by itself.`;
 }
 
 /** The message, for the place it goes: a short text, or an email or Discord message with a line per person. */
@@ -242,9 +244,9 @@ export function monthlyMessage(r: MonthlyResults, channel: Channel): { subject: 
   }
   const removed = total(r);
   const unnamed = r.removed.slice(NAMED_PEOPLE);
-  const title = `Broker Break in ${nameOfMonth(r.month, true)}`;
   const blocks = [
-    channel === "discord" ? `**${title}**` : title,
+    // An email's subject already says this.
+    ...(channel === "discord" ? [`**Broker Break in ${nameOfMonth(r.month, true)}**`] : []),
     removed
       ? [
           `${counted(removed, "listing")} ${removed === 1 ? "was" : "were"} removed:`,
@@ -264,7 +266,7 @@ export function monthlyMessage(r: MonthlyResults, channel: Channel): { subject: 
           `${counted(r.companiesDone, "company", "companies")} answered that they deleted someone's details or stopped selling them.`,
         ]
       : []),
-    `${running(r, month)}${searched(r) ? " There's nothing for you to do." : ""}`,
+    `${running(r, month)}${healthy(r) ? " There's nothing for you to do." : ""}`,
   ];
   return { subject, text: blocks.join("\n\n") };
 }

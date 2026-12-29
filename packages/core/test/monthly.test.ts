@@ -199,7 +199,7 @@ describe("the words", () => {
     cameBack: { count: 2, refiled: 2, queued: 0, sites: { names: ["FindCo", "PeopleCo"], more: false } },
     companiesDone: 6,
     searches: { done: 212, sites: 87, stopped: 4 },
-    agentProblem: null,
+    agentReady: true,
     ...over,
   });
 
@@ -207,9 +207,8 @@ describe("the words", () => {
     expect(monthlyMessage(results(), "email")).toEqual({
       subject: "Broker Break in December: 10 listings removed, 2 came back",
       text: [
-        "Broker Break in December 2026",
         "10 listings were removed:\n- Jane: 9, on FindCo, PeopleCo, LookupCo and others\n- Sam: 1, on FindCo",
-        "2 listings came back, on FindCo and PeopleCo. New removal requests went out for all.",
+        "2 listings came back, on FindCo and PeopleCo. New removal requests went out for both.",
         "6 companies answered that they deleted someone's details or stopped selling them.",
         "Broker Break is still running. It finished 212 searches on 87 sites in December. There's nothing for you to do.",
       ].join("\n\n"),
@@ -219,7 +218,7 @@ describe("the words", () => {
   test("a text is short and names nobody", () => {
     const { text } = monthlyMessage(results(), "sms");
     expect(text).toBe(
-      "Broker Break in December: 10 listings removed, 2 came back. New removal requests went out for all. 6 companies deleted your details. Broker Break is still running. It finished 212 searches on 87 sites in December.",
+      "Broker Break in December: 10 listings removed, 2 came back. New removal requests went out for both. 6 companies deleted your details. Broker Break is still running. It finished 212 searches on 87 sites in December.",
     );
   });
 
@@ -235,11 +234,18 @@ describe("the words", () => {
   });
 
   test("never says all is well when no search got through", () => {
-    const stuck = results({ searches: { done: 0, sites: 0, stopped: 0 }, agentProblem: "Add a key." });
+    const stuck = results({ searches: { done: 0, sites: 0, stopped: 0 }, agentReady: false });
     const { text } = monthlyMessage(stuck, "discord");
-    expect(text).toContain("no search finished in December. The AI that does the searching isn't ready: Add a key.");
-    expect(text).not.toContain("nothing for you to do");
-    expect(text).not.toContain("still running");
+    expect(text).toContain("no search finished in December. Searches are on hold now");
+    const stopped = results({ searches: { done: 0, sites: 0, stopped: 3 } });
+    expect(monthlyMessage(stopped, "discord").text).toContain("3 searches were stopped by the sites or an error.");
+    // It searched that month, and then its sign-in ran out.
+    const since = monthlyMessage(results({ agentReady: false }), "email").text;
+    expect(since).toContain("finished 212 searches on 87 sites in December. Searches are on hold now");
+    for (const t of [text, since]) {
+      expect(t).not.toContain("nothing for you to do");
+      expect(t).not.toContain("still running");
+    }
   });
 
   test("a big household stays inside Discord's limit", () => {

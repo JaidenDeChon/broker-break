@@ -66,12 +66,10 @@ export function MonthlyChoice() {
   };
   const live = d.channel !== null && channel === d.channel;
   return (
-    <section aria-labelledby={`${uid}-label`} className="flex flex-col gap-3 py-4">
+    <div className="flex flex-col gap-3 py-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1 basis-64">
-          <Label id={`${uid}-label`} htmlFor={`${uid}-channel`}>
-            Send me the results once a month
-          </Label>
+          <Label htmlFor={`${uid}-channel`}>Send me the results once a month</Label>
           <p id={`${uid}-help`} className="text-sm text-muted-foreground">
             One message on the 1st: what was removed, what came back, and that Broker Break is still running. It never
             asks for anything.
@@ -129,7 +127,7 @@ export function MonthlyChoice() {
       {live ? (
         <>
           <div className="flex flex-wrap items-center gap-3">
-            <p className="text-sm" role="status">
+            <p className="text-sm empty:hidden" role="status">
               {d.paused
                 ? PAUSED[d.paused]
                 : d.next && !d.problem
@@ -148,7 +146,7 @@ export function MonthlyChoice() {
           <Preview channel={d.channel!} />
         </>
       ) : null}
-    </section>
+    </div>
   );
 }
 
@@ -196,8 +194,8 @@ export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
       <p className="min-w-0 flex-1 basis-64">
         <span className="font-medium">
           {d.failedMonth
-            ? `The message about ${monthName(d.failedMonth)} didn't go out.`
-            : "The monthly message can't go out."}
+            ? `Your monthly results for ${monthName(d.failedMonth)} didn't go out.`
+            : "Your monthly results can't go out."}
         </span>{" "}
         {d.problem} {d.failedMonth ? "It's tried again by itself every few hours. " : null}
         {boxed ? (
