@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { CircleAlert, Power, Zap } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { useId } from "react";
 import {
   api,
@@ -14,8 +14,7 @@ import {
 import { GAP_TEXT, splitSettings, useAutopilot } from "../lib/autopilot";
 import { useNames } from "../lib/people";
 import { useSetupWizard } from "../lib/setup";
-import { cn } from "../lib/utils";
-import { Loading } from "./page";
+import { Loading, PageNotice } from "./page";
 import { SettingRow } from "./people-forms";
 import { Button } from "./ui/button";
 import { Checkbox, FormError, Label } from "./ui/form";
@@ -27,54 +26,100 @@ import { Switch } from "./ui/switch";
  */
 
 const SAYS = {
-  on: {
-    title: "Broker Break is on",
-    text: "It searches, files opt-outs, writes to companies, answers them and tries again, all by itself.",
-  },
-  off: {
-    title: "Broker Break is switched off",
-    text: "Nothing is searched, filed or sent. What was in progress picks up where it was when you turn it on.",
-  },
-  unset: {
-    title: "Turn it on once, and it runs by itself",
-    text: "It then also writes to hundreds of data brokers, reads their answers and follows up, and stops asking you about steps along the way.",
-  },
+  on: "On. It searches, files opt-outs, writes to companies, answers them and tries again, all by itself.",
+  off: "Off. Nothing is searched, filed or sent. What was in progress picks up where it was when you turn it on.",
+  unset:
+    "Not turned on yet. A short setup comes first, once. From then on it also writes to hundreds of data brokers, reads their answers and follows up, and stops asking you about steps along the way.",
 } as const;
 
-/** What someone still lacks for everything to run, with the way to add it. */
-function Gaps() {
-  const { people } = useAutopilot();
-  const { personName } = useNames();
+/** The switch's state and what a press does. The first time, turning it on goes through setup, which asks what it may do. */
+export function useAgentSwitch() {
+  const { state, on, turn, error } = useAutopilot();
+  const wizard = useSetupWizard();
+  return {
+    state,
+    on,
+    busy: turn.isPending,
+    error,
+    flip: (next: boolean) => {
+      if (next && state === "unset") wizard.open();
+      else turn.mutate(next);
+    },
+  };
+}
+
+type AgentSwitchState = ReturnType<typeof useAgentSwitch>;
+
+/** In the header of every page. Its state is said aloud when it changes. */
+export function HeaderSwitch({ agent }: { agent: AgentSwitchState }) {
+  const uid = useId();
+  if (!agent.state) return null;
+  return (
+    <div className="flex items-center gap-3">
+      <span id={`${uid}-label`} className="text-sm font-medium">
+        Agent
+      </span>
+      <span id={`${uid}-says`} role="status" className="sr-only">
+        {SAYS[agent.state]}
+      </span>
+      <Switch
+        aria-labelledby={`${uid}-label`}
+        aria-describedby={`${uid}-says`}
+        title={SAYS[agent.state]}
+        checked={agent.on}
+        busy={agent.busy}
+        onCheckedChange={agent.flip}
+      />
+    </div>
+  );
+}
+
+/** Under the header of every page: the switch couldn't be read or flipped, or the AI it runs isn't ready. */
+export function AgentNotice({ agent }: { agent: AgentSwitchState }) {
   const status = useApi<Status>("/status");
-  const gaps = people.flatMap((p) => p.gaps.map((gap) => ({ personId: p.personId, gap })));
-  const noAgent = status.data?.agent?.problem;
-  if (!gaps.length && !noAgent) return null;
+  const problem = agent.on ? status.data?.agent?.problem : undefined;
+  return (
+    <>
+      {agent.error ? <PageNotice title="The Agent switch didn't work.">{agent.error.message}</PageNotice> : null}
+      {problem ? (
+        <PageNotice
+          title="The AI isn't ready, so nothing is searched and no forms are filled in."
+          actions={
+            <Button asChild size="sm" variant="outline">
+              <Link to="/settings">Open Settings</Link>
+            </Button>
+          }
+        >
+          Letters still go out. {problem}
+        </PageNotice>
+      ) : null}
+    </>
+  );
+}
+
+/** What someone still lacks for everything to run, with the way to add it. One person's, or everyone's. */
+export function Gaps({ personId }: { personId?: string }) {
+  const { on, people } = useAutopilot();
+  const { personName } = useNames();
+  const gaps = people
+    .filter((p) => !personId || p.personId === personId)
+    .flatMap((p) => p.gaps.map((gap) => ({ personId: p.personId, gap })));
+  if (!on || !gaps.length) return null;
   return (
     <ul className="flex flex-col gap-1 text-sm">
-      {noAgent ? (
-        <li className="flex items-start gap-2">
-          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-lane-needs" />
-          <span>
-            <Link to="/settings" className="font-medium text-primary underline">
-              The AI
-            </Link>{" "}
-            isn't ready, so nothing is searched and no forms are filled in. Letters still go out. {noAgent}
-          </span>
-        </li>
-      ) : null}
-      {gaps.map(({ personId, gap }) => (
-        <li key={`${personId}|${gap}`} className="flex items-start gap-2">
+      {gaps.map((g) => (
+        <li key={`${g.personId}|${g.gap}`} className="flex items-start gap-2">
           <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-lane-needs" />
           <span>
             <Link
               to="/people/$personId"
-              params={{ personId }}
-              hash={gap === "no_consent" ? undefined : "inbox"}
+              params={{ personId: g.personId }}
+              hash={g.gap === "no_consent" ? undefined : "inbox"}
               className="font-medium text-primary underline"
             >
-              {personName(personId)}
+              {personName(g.personId)}
             </Link>{" "}
-            {GAP_TEXT[gap]}.
+            {GAP_TEXT[g.gap]}.
           </span>
         </li>
       ))}
@@ -82,84 +127,32 @@ function Gaps() {
   );
 }
 
-/** At the top of the Overview: on or off, and the switch. */
-export function AutopilotCard() {
+/** The same switch as a row, for Settings. */
+export function AgentRow() {
   const uid = useId();
-  const { state, on, turn, error } = useAutopilot();
-  const wizard = useSetupWizard();
-  if (!state) return error ? <Loading error={error} /> : null;
-  const { title, text } = SAYS[state];
-  return (
-    <section
-      aria-labelledby={`${uid}-title`}
-      className={cn(
-        "flex flex-col gap-3 rounded-xl border bg-card p-5 shadow-sm",
-        state === "unset" && "border-primary/40 bg-primary-soft",
-      )}
-    >
-      <div className="flex flex-wrap items-center gap-4">
-        <span
-          aria-hidden
-          className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-lg",
-            on ? "bg-primary-soft text-primary" : "bg-muted text-muted-foreground",
-            state === "unset" && "bg-card text-primary",
-          )}
-        >
-          {on ? <Zap className="size-5" /> : <Power className="size-5" />}
-        </span>
-        {/* Said aloud when the switch is flipped. */}
-        <div className="min-w-0 flex-1 basis-64" role="status">
-          <h2 id={`${uid}-title`} className="font-semibold">
-            {title}
-          </h2>
-          <p className="text-sm text-muted-foreground">{text}</p>
-        </div>
-        {state === "unset" ? (
-          <Button onClick={() => wizard.open("run")}>
-            <Zap aria-hidden /> Set it up
-          </Button>
-        ) : (
-          <Switch
-            aria-label="Run Broker Break by itself"
-            checked={on}
-            busy={turn.isPending}
-            onCheckedChange={(v) => turn.mutate(v)}
-          />
-        )}
-      </div>
-      {on ? <Gaps /> : null}
-      <FormError error={turn.error} />
-    </section>
-  );
-}
-
-/** The same switch as a row, for Settings and the end of setup. */
-export function AutopilotRow() {
-  const uid = useId();
-  const { state, on, turn } = useAutopilot();
-  if (!state) return null;
+  const agent = useAgentSwitch();
+  if (!agent.state) return agent.error ? <Loading error={agent.error} /> : null;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-4">
         <div>
           <p id={`${uid}-label`} className="text-sm font-medium">
-            Run Broker Break by itself
+            Agent
           </p>
           <p id={`${uid}-help`} role="status" className="text-sm text-muted-foreground">
-            {on ? SAYS.on.text : SAYS.unset.text} Turn it off and everything stops at once.
+            {SAYS[agent.state]} {agent.on ? "Turn it off and everything stops at once." : null}
           </p>
         </div>
         <Switch
           aria-labelledby={`${uid}-label`}
           aria-describedby={`${uid}-help`}
-          checked={on}
-          busy={turn.isPending}
-          onCheckedChange={(v) => turn.mutate(v)}
+          checked={agent.on}
+          busy={agent.busy}
+          onCheckedChange={agent.flip}
         />
       </div>
-      {on ? <Gaps /> : null}
-      <FormError error={turn.error} />
+      <Gaps />
+      <FormError error={agent.error} />
     </div>
   );
 }

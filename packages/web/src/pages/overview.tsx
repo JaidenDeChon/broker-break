@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { BellRing, Clock3, Send, ShieldCheck, TriangleAlert, UserPlus, Wand2 } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { AutopilotCard } from "../components/autopilot";
+import { Gaps } from "../components/autopilot";
 import { CheckNowButton, CheckNowStatus, useCheckNow } from "../components/check-now";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { LiveRunBanner } from "../components/live-run";
@@ -101,7 +101,7 @@ function AgentChip() {
       className="text-xs text-muted-foreground hover:underline"
       title={`Sees job details: ${agent.sees}`}
     >
-      Agent: {agent.name}
+      AI: {agent.name}
       {agent.model ? ` · ${agent.model}` : ""}
       {agent.problem ? <span className="text-destructive"> · not ready</span> : null}
     </Link>
@@ -150,17 +150,25 @@ export function OverviewPage() {
   return <HouseholdOverview cards={cards} />;
 }
 
+/** Under the title: what's here, and what the Agent switch means while it isn't on. */
+const INTRO = {
+  on: "Where each person stands.",
+  off: "Where each person stands. The Agent is off, so nothing is searched, filed or sent.",
+  unset:
+    "Where each person stands, and anything that needs you. Turn on the Agent at the top right, once, and it does the rest by itself.",
+} as const;
+
 function HouseholdOverview({ cards }: { cards: ReturnType<typeof useApi<PersonCard[]>> }) {
   const tasks = useApi<Task[]>("/tasks?links=1");
   const stats = useApi<Stats>("/stats");
-  const { on } = useAutopilot();
+  const { on, state } = useAutopilot();
   const { personName } = useNames();
   const openListing = useOpenListing();
   const check = useCheckNow();
   return (
     <Page
       title="Overview"
-      intro={on ? "Where each person stands." : "Where each person stands, and anything that needs you."}
+      intro={INTRO[state ?? "on"]}
       actions={
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <AgentChip />
@@ -168,7 +176,6 @@ function HouseholdOverview({ cards }: { cards: ReturnType<typeof useApi<PersonCa
         </div>
       }
     >
-      <AutopilotCard />
       <CheckNowStatus check={check} />
       <LiveRunBanner />
       {!stats.data ? (
@@ -227,8 +234,9 @@ function HouseholdOverview({ cards }: { cards: ReturnType<typeof useApi<PersonCa
                   </CardTitle>
                   {!p.active ? <Badge className="self-start">Paused</Badge> : null}
                 </CardHeader>
-                <CardContent>
+                <CardContent className="flex flex-col gap-4">
                   <PersonStats card={p} />
+                  <Gaps personId={p.id} />
                 </CardContent>
               </Card>
             </li>

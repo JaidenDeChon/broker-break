@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { BookOpen, LogOut, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { AgentSetup } from "../components/agent-setup";
-import { AutopilotChoices, AutopilotRow } from "../components/autopilot";
+import { AgentRow, AutopilotChoices } from "../components/autopilot";
 import { Backups } from "../components/backups";
 import { BreachWatchFindings } from "../components/breach-watch";
 import { BrowserSettings } from "../components/browser-settings";
@@ -133,7 +133,7 @@ export function SettingsPage() {
           <CardDescription>The switch, and what it may do without asking.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
-          <AutopilotRow />
+          <AgentRow />
           <AutopilotChoices />
         </CardContent>
       </Card>

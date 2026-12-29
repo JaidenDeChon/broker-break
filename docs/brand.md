@@ -87,4 +87,5 @@ The shadcn layer in `packages/web/src/components/ui/` carries all of this; pages
 - `Badge`: fully round, faint muted fill, colored border and text from the lane.
 - `Table`: wrapped in a card; uppercase muted header row; rows tint on hover.
 - `Sheet`: card surface, `shadow-lg`, rounded left edge, slide and fade.
+- Header: on every page, sticky, with the wordmark on the left and the `Agent` switch on the right. Nothing else goes in it. What the switch means while it's off or something is wrong is said in the page, not in the header.
 - Nav: the current page gets `primary-soft`, bold text and a primary bar on its left edge, so it never depends on color alone.

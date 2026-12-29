@@ -75,7 +75,7 @@ Until someone is added, the **Overview** is empty except for **Start setup**, wh
 
 ## Turn it on
 
-You set Broker Break up once and turn it on, in the last step of the setup guide or with the switch at the top of the **Overview**. From then on it runs by itself: it searches, files opt-outs, writes to data brokers, reads their answers, does what each one calls for, reminds the ones that stay silent, and starts over when someone's details come back. Nobody is asked anything along the way, and there's nothing to check on.
+You set Broker Break up once and turn it on, in the last step of the setup guide or with the **Agent** switch at the top right of every page. The first time, the switch opens the setup guide. From then on it runs by itself: it searches, files opt-outs, writes to data brokers, reads their answers, does what each one calls for, reminds the ones that stay silent, and starts over when someone's details come back. Nobody is asked anything along the way, and there's nothing to check on.
 
 What it may do is asked once, in the setup guide's **What it may do** step, and can be changed under **Settings > Running by itself** (or per person, on their page):
 
@@ -88,7 +88,7 @@ Letters go out from each person's opt-out inbox, so it needs one that can send (
 
 If a company in a state with a privacy law misses its deadline, Broker Break writes down the facts for a complaint to that state's regulator. It never files one, since a complaint can be a sworn statement. It's there on the request if you ever want it.
 
-Turning the switch off stops everything at once: no searches, forms or letters. An install from before the switch works as it did until you turn it on.
+Turning the switch off stops everything at once: no searches, forms or letters. If someone still lacks something, like an opt-out inbox, their card on the **Overview** says so and what it leaves out, and every page says when the AI isn't ready. An install from before the switch works as it did until you turn it on.
 
 ## Add people
 
