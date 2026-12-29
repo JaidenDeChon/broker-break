@@ -8,6 +8,7 @@ import { EmailPage, type EmailSearch } from "./pages/email";
 import { FreezePage } from "./pages/freeze";
 import { ListingsPage } from "./pages/listings";
 import { MessagesPage } from "./pages/messages";
+import { OncePage } from "./pages/once";
 import { OverviewPage } from "./pages/overview";
 import { PeoplePage } from "./pages/people";
 import { PersonPage } from "./pages/person";
@@ -59,6 +60,7 @@ export const routeTree = root.addChildren([
     },
   }),
   page("/freeze", FreezePage),
+  page("/once", OncePage),
   page("/report", ReportPage),
   page("/runs", RunsPage),
   page("/runs/$runId", RunPage),
