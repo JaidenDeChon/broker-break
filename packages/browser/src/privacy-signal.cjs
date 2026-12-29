@@ -12,7 +12,7 @@
 // A failure never stops a tab. It says why in PD_SIGNAL_NOTE, which the run
 // puts in its log on the dashboard (privacySignalNote).
 "use strict";
-const { appendFileSync, existsSync, watchFile } = require("node:fs");
+const { appendFileSync, existsSync, unwatchFile, watchFile } = require("node:fs");
 
 const HEADERS = { "Sec-GPC": "1" };
 /** How often the file is looked at. An agent takes longer than this between getting a job and opening its page. */
@@ -35,9 +35,9 @@ function signalFor(context, fail) {
   const change = async (wanted) => {
     if (wanted === on) return;
     if (wanted) {
+      script = await context.addInitScript(tellPage);
       await context.setExtraHTTPHeaders(HEADERS);
       on = true;
-      script = await context.addInitScript(tellPage);
     } else {
       await context.setExtraHTTPHeaders({});
       await script?.dispose();
@@ -72,8 +72,8 @@ module.exports.default = async ({ page }) => {
     signals.set(context, set);
     const look = () => void set(existsSync(file));
     // Not persistent: nothing here keeps the browser's process alive.
-    const watcher = watchFile(file, { interval: WATCH_MS, persistent: false }, look);
-    context.on("close", () => watcher.removeListener("change", look));
+    watchFile(file, { interval: WATCH_MS, persistent: false }, look);
+    context.on("close", () => unwatchFile(file, look));
   }
   await set(existsSync(file));
 };

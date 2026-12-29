@@ -6,6 +6,7 @@ import type { Context } from "./context";
 import { broker, emailConfirmation, removalRequest, task } from "./db/schema";
 import { checkSince, keepReceived, recordMailCheck, type SpamCheck } from "./email-threads";
 import { PdError } from "./errors";
+import { caseLinks } from "./follow-ups";
 import { newId } from "./ids";
 import {
   type BrokerRow,
@@ -60,6 +61,8 @@ export interface InboxMessage {
   /** The Message-IDs it answers, so a reply finds its thread on the Email page. */
   inReplyTo?: string;
   references?: string[];
+  /** The few headers that tell a person's answer from an automatic one or a delivery report. */
+  headers?: Record<string, string>;
 }
 
 /**
@@ -180,6 +183,7 @@ async function readFolder(
         dkimPass: dkimPassDomains(auth),
         inReplyTo: mail.inReplyTo,
         references: [mail.references ?? []].flat(),
+        headers: telling(mail),
       });
     }
   } finally {
@@ -187,6 +191,15 @@ async function readFolder(
   }
   return out;
 }
+
+const TELLING_HEADERS = new Set(["auto-submitted", "x-autoreply", "x-failed-recipients", "content-type"]);
+
+const telling = (mail: ParsedMail) =>
+  Object.fromEntries(
+    mail.headerLines
+      .filter((h) => TELLING_HEADERS.has(h.key))
+      .map((h) => [h.key, h.line.slice(h.line.indexOf(":") + 1).trim()]),
+  );
 
 /** Where mail servers and SimpleLogin note the address a mail really arrived at, which To may not name. */
 const DELIVERED_TO = new Set(["delivered-to", "x-original-to", "envelope-to", "x-simplelogin-envelope-to"]);
@@ -321,6 +334,11 @@ async function checkMailNow(ctx: Context, now: Date, fetch: MailFetcher, opts: {
     } catch (e) {
       // Keeping mail for the Email page never stops confirmation links. The name only: the message can hold an address.
       console.error(`mail: couldn't keep emails for ${personId} (${(e as Error).name})`);
+    }
+    try {
+      result.linksFound += caseLinks(ctx, personId, messages, now);
+    } catch (e) {
+      console.error(`mail: couldn't look for companies' links for ${personId} (${(e as Error).name})`);
     }
     // Oldest request first: with two listings on one broker, each email confirms one of them,
     // and an email that already gave a link (this run or an earlier one) is never used again.

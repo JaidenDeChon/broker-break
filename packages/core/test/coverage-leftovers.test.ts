@@ -135,7 +135,7 @@ describe("the report to share", () => {
       } as never)
       .run();
 
-    const { report, text } = shareableReport(ctx, jane, { anonymous: true }, NOW);
+    const { report, text } = shareableReport(ctx, jane, NOW);
     expect(report).toEqual({
       generatedOn: "2026-12-29",
       totals: { companies: 1, listings: 3, removed: 1, requestsSent: 1 },

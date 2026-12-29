@@ -1,11 +1,13 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { audit } from "./audit";
+import { autopilotOn } from "./autopilot";
 import { botCheckWords, SKIPPED_BLOCKS } from "./captcha";
 import type { Context } from "./context";
 import { type BotCheck, broker, message, removalRequest, scan, task } from "./db/schema";
 import { PdError } from "./errors";
 import { newId } from "./ids";
 import { supersede } from "./messaging";
+import { resolveSetting } from "./settings-keys";
 
 /**
  * The agent hands a bot check to a person and waits, in the same browser:
@@ -40,6 +42,12 @@ export function askForHandoff(ctx: Context, opts: { job: string; run: string; bo
     throw new PdError(
       "not_for_a_person",
       `Don't wait for a person here: ${skip}, and nobody can get past that in your browser. Report the job blocked now with this botCheck and move on.`,
+    );
+  }
+  if (autopilotOn(ctx) && !resolveSetting(ctx, "captcha.ask_me")) {
+    throw new PdError(
+      "not_for_a_person",
+      "Don't wait for a person: this household has Broker Break run by itself. Report the job blocked now with this botCheck and move on; the site is tried again later.",
     );
   }
   if (openHandoff(ctx, opts.run)) throw new PdError("handoff_open", "This run is already waiting on a person.");

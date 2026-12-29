@@ -1,5 +1,6 @@
 import {
   audit,
+  autopilotOff,
   breachCheckDue,
   type Context,
   checkBreaches,
@@ -7,8 +8,11 @@ import {
   connectionPause,
   countDue,
   getSetting,
+  keepCompanies,
   queueHumanSteps,
   readCredential,
+  runLetters,
+  SWITCHED_OFF,
   sendEmailOptOuts,
   setSetting,
   syncCatalogIfChanged,
@@ -56,6 +60,8 @@ export interface LastCheck {
   startedAt: string;
   finishedAt: string;
   outcome: CheckOutcome;
+  /** Parts of the check that failed while the rest went on, in plain words. */
+  problems?: string[];
 }
 
 /** What runAgent answers. Read loosely, since the runner is passed in. */
@@ -67,6 +73,7 @@ interface AgentResult {
 }
 
 function describeTick(ctx: Context, result: Record<string, unknown>, opts: SchedulerOptions, now: Date): CheckOutcome {
+  if (result.off) return { kind: "idle", message: SWITCHED_OFF };
   if (result.error) return { kind: "problem", message: `The check stopped with an error: ${result.error}` };
   if (result.agentError) return { kind: "problem", message: `The agent couldn't run: ${result.agentError}` };
   if (result.due === 0) {
@@ -98,40 +105,65 @@ function describeTick(ctx: Context, result: Record<string, unknown>, opts: Sched
   return { kind: "ran", message: "The run finished." };
 }
 
+/** What each step of a tick is called when it fails. The step's own error text goes to the log only: it can hold an address. */
+const STEP_PROBLEMS = {
+  mail: "The opt-out inboxes couldn't be checked this time.",
+  emails: "Opt-out emails to sites couldn't be sent this time.",
+  companies: "The list of companies couldn't be updated this time.",
+  letters: "Letters to companies couldn't be sent this time.",
+  breaches: "Email addresses couldn't be checked for data breaches this time.",
+} as const;
+type Step = keyof typeof STEP_PROBLEMS;
+
+/** Runs one step of a tick. One that fails is noted in the result and never stops the ones after it. */
+async function step(result: Record<string, unknown>, name: Step, run: () => Promise<unknown>) {
+  try {
+    result[name] = await run();
+  } catch (e) {
+    console.error(`scheduler: ${name} failed:`, (e as Error).message);
+    result[name] = { error: (e as Error).message };
+  }
+}
+
+const problemsOf = (result: Record<string, unknown>) =>
+  Object.entries(STEP_PROBLEMS)
+    .filter(([name]) => (result[name] as { error?: string } | undefined)?.error)
+    .map(([, words]) => `${words} The next check tries again.`);
+
 /** The last tick's outcome, or null before the first one finishes. */
 export const lastCheck = (ctx: Context) => getSetting<LastCheck>(ctx.db, LAST_CHECK) ?? null;
+
+/** Everything one tick does. A step that fails never stops the ones after it. */
+async function work(ctx: Context, opts: SchedulerOptions, now: Date, result: Record<string, unknown>) {
+  result.catalogSynced = syncCatalogIfChanged(ctx);
+  await step(result, "mail", () => checkMail(ctx, now));
+  // Email opt-outs go from the person's own inbox, with no agent; before tasks are queued, so they aren't asked of anyone.
+  await step(result, "emails", () => sendEmailOptOuts(ctx, now));
+  // Letters to companies, their replies and reminders. Only while Broker Break is switched on.
+  await step(result, "companies", () => keepCompanies(ctx, now, opts.fetch));
+  await step(result, "letters", () => runLetters(ctx, now));
+  queueHumanSteps(ctx, now);
+  result.due = countDue(ctx, now);
+  if (opts.runAgent && (result.due as number) > 0) {
+    // An agent failure (no credential, a crash) doesn't fail the tick; the rest of it still ran.
+    try {
+      result.agent = await opts.runAgent(ctx, { maxJobs: opts.maxJobsPerRun ?? 10 });
+    } catch (e) {
+      result.agentError = (e as Error).message;
+    }
+  }
+  // After the agent, so opt-outs don't wait on a slow lookup. A failure waits RETRY_AFTER_HOURS.
+  const key = opts.hibpKey ?? readCredential(ctx, "hibp_key");
+  if (breachCheckDue(ctx, now, key)) {
+    await step(result, "breaches", () => checkBreaches(ctx, now, { key, fetch: opts.fetch }));
+  }
+}
 
 export async function tick(ctx: Context, opts: SchedulerOptions = {}, now = new Date()) {
   const result: Record<string, unknown> = { at: now.toISOString() };
   try {
-    result.catalogSynced = syncCatalogIfChanged(ctx);
-    result.mail = await checkMail(ctx, now).catch((e: Error) => {
-      console.error("scheduler: mail check failed:", e.message);
-      return { error: e.message };
-    });
-    // Email opt-outs go from the person's own inbox, with no agent; before tasks are queued, so they aren't asked of anyone.
-    result.emails = await sendEmailOptOuts(ctx, now).catch((e: Error) => {
-      console.error("scheduler: sending opt-out emails failed:", e.message);
-      return { error: e.message };
-    });
-    queueHumanSteps(ctx, now);
-    result.due = countDue(ctx, now);
-    if (opts.runAgent && (result.due as number) > 0) {
-      // An agent failure (no credential, a crash) doesn't fail the tick; the rest of it still ran.
-      try {
-        result.agent = await opts.runAgent(ctx, { maxJobs: opts.maxJobsPerRun ?? 10 });
-      } catch (e) {
-        result.agentError = (e as Error).message;
-      }
-    }
-    // After the agent, so opt-outs don't wait on a slow lookup. A failure waits RETRY_AFTER_HOURS.
-    const key = opts.hibpKey ?? readCredential(ctx, "hibp_key");
-    if (breachCheckDue(ctx, now, key)) {
-      result.breaches = await checkBreaches(ctx, now, { key, fetch: opts.fetch }).catch((e: Error) => {
-        console.error("scheduler: breach check failed:", e.message);
-        return { error: e.message };
-      });
-    }
+    if (autopilotOff(ctx)) result.off = true;
+    else await work(ctx, opts, now, result);
   } catch (e) {
     result.error = (e as Error).message;
   }
@@ -143,6 +175,7 @@ export async function tick(ctx: Context, opts: SchedulerOptions = {}, now = new 
       startedAt: now.toISOString(),
       finishedAt: new Date().toISOString(),
       outcome,
+      problems: problemsOf(result),
     } satisfies LastCheck);
     audit(ctx.db, ctx.actor, "scheduler.tick", "scheduler", null, {
       due: result.due ?? null,

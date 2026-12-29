@@ -31,6 +31,7 @@ export const REPLY_MEANINGS = [
 export type ReplyMeaning = (typeof REPLY_MEANINGS)[number];
 /** What a rule can say. "Unclear" is what's left when none matches. */
 export type RuleMeaning = Exclude<ReplyMeaning, "unclear">;
+export const RULE_MEANINGS = REPLY_MEANINGS.filter((m): m is RuleMeaning => m !== "unclear");
 
 /** Meanings that end a request. A wrong one costs far more than an "unclear", so they give way to any doubt. */
 export const CLOSING: readonly ReplyMeaning[] = ["done", "suppressed", "no_record"];

@@ -1,10 +1,20 @@
 import { rmSync } from "node:fs";
 import { resolve, sep } from "node:path";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { autopilotState } from "./autopilot";
 import type { BrokerEntry } from "./catalog/schema";
 import type { Context } from "./context";
 import type { Tx } from "./db";
-import { type broker, type IdentifierKind, identifier, type ListingStatus, listing, person, task } from "./db/schema";
+import {
+  type broker,
+  type IdentifierKind,
+  identifier,
+  type ListingStatus,
+  listing,
+  person,
+  type TaskKind,
+  task,
+} from "./db/schema";
 import { PdError } from "./errors";
 import { removeEvidence, storeEvidence } from "./evidence";
 import { newId } from "./ids";
@@ -219,13 +229,108 @@ export function removeIfInside(file: string, dir: string) {
   if (full.startsWith(resolve(dir) + sep)) rmSync(full, { force: true });
 }
 
-export function addTask(tx: Tx, stamp: string, values: Omit<typeof task.$inferInsert, "id" | "createdAt">): string {
+type NewTask = Omit<typeof task.$inferInsert, "id" | "createdAt">;
+
+/** `decision` of a step Broker Break settled itself while switched on: a record of what it couldn't do, never a question. */
+export const AUTO_DECISION = "auto";
+
+/** What happens instead of asking, in the words its record shows. */
+const INSTEAD: Record<TaskKind, string> = {
+  captcha:
+    "The agent couldn't get past this site's check. It tries again by itself, and writes to the site if it takes mail.",
+  phone: "This site only takes opt-outs by phone, which no agent does. Everything else goes on.",
+  id_upload: "This site wants a photo ID. Your setup choice decides whether it gets one.",
+  approve: "This site wants a photo ID. Your setup choice decides whether it gets one.",
+  payment: "This site wants money for an opt-out, so it was left.",
+  manual: "No agent can do this step. It's tried another way where there is one.",
+  review_match:
+    "This page might be someone else with the same name, so it was left alone. It's filed if a later search is sure.",
+  recheck: "Only a signed-in account can see whether this is gone, so it counts as sent.",
+  notice: "For the record.",
+  off_catalog: "This site isn't in the catalog yet. An agent works out its opt-out and then files it.",
+  setup: "A one-time step only you can do. It's under One-time steps.",
+  draft_review: "An agent worked out this site's opt-out, and it's in use now.",
+  search:
+    "This site turned the agent's search away. It tries again by itself, and writes to the site if it takes mail.",
+  new_broker: "An agent works out this site's opt-out and adds it.",
+  take_over: "The agent moved on and tries this site again later.",
+};
+
+/**
+ * Notes a step only a person could do. While Broker Break is switched on that's
+ * a closed record, one per step and place, and nobody is asked. Otherwise it's
+ * an open task, as before the switch.
+ */
+export function addTask(tx: Tx, stamp: string, values: NewTask): string {
+  if (autopilotState(tx) === "on") return recordStep(tx, stamp, values);
   const id = newId("tsk");
   tx.insert(task)
     .values({ ...values, id, createdAt: stamp })
     .run();
   return id;
 }
+
+/** The record of a step Broker Break settled itself, if there is one. */
+export const autoRecord = (tx: Tx, t: Pick<NewTask, "kind" | "personId" | "brokerSlug" | "listingId">) =>
+  tx
+    .select()
+    .from(task)
+    .where(
+      and(
+        eq(task.kind, t.kind),
+        eq(task.decision, AUTO_DECISION),
+        t.personId ? eq(task.personId, t.personId) : isNull(task.personId),
+        t.brokerSlug ? eq(task.brokerSlug, t.brokerSlug) : isNull(task.brokerSlug),
+        t.listingId ? eq(task.listingId, t.listingId) : isNull(task.listingId),
+      ),
+    )
+    .orderBy(desc(task.createdAt))
+    .limit(1)
+    .get();
+
+function recordStep(tx: Tx, stamp: string, values: NewTask): string {
+  const settled = { ...values, doneAt: stamp, decision: AUTO_DECISION, closedWhy: INSTEAD[values.kind] };
+  // A notice says something new each time; any other step that comes up again updates its record.
+  const before = values.kind === "notice" ? undefined : autoRecord(tx, values);
+  if (before) {
+    tx.update(task).set(settled).where(eq(task.id, before.id)).run();
+    return before.id;
+  }
+  const id = newId("tsk");
+  tx.insert(task)
+    .values({ ...settled, id, createdAt: stamp })
+    .run();
+  return id;
+}
+
+/** An open question from before the switch, settled the same way. */
+export const settleStep = (tx: Tx, t: Pick<typeof task.$inferSelect, "id" | "kind">, stamp: string) =>
+  tx
+    .update(task)
+    .set({ doneAt: stamp, decision: AUTO_DECISION, closedWhy: INSTEAD[t.kind] })
+    .where(eq(task.id, t.id))
+    .run();
+
+/**
+ * Pages on a site that just became one agents can use, now filed by
+ * themselves when the search was sure of them. The rest stay left alone.
+ */
+export function fileSureListings(tx: Tx, brokerSlug: string, stamp: string) {
+  if (autopilotState(tx) !== "on") return;
+  tx.update(listing)
+    .set({ status: "found", statusChangedAt: stamp })
+    .where(
+      and(
+        eq(listing.brokerSlug, brokerSlug),
+        eq(listing.status, "needs_human"),
+        gte(listing.matchConfidence, AUTO_MATCH_CONFIDENCE),
+      ),
+    )
+    .run();
+}
+
+/** At or above this, a new listing goes straight to "found". Below it, it may be someone else. */
+export const AUTO_MATCH_CONFIDENCE = 70;
 
 /** Moves a listing along, checking the transition. Does nothing without a listing or when it's already there. */
 export function setListingStatus(tx: Tx, listingId: string | null, to: ListingStatus, stamp: string) {

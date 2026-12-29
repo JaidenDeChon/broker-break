@@ -1,9 +1,12 @@
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
+import { autopilotOn } from "./autopilot";
+import { requestDraftTx } from "./catalog/manage";
 import { ensureOutsideSite, LOCAL_DRAFT_VERSION, OFF_CATALOG_VERSION } from "./catalog/sync";
+import { isCompany } from "./companies";
 import type { Context } from "./context";
 import { broker, listing, webJob } from "./db/schema";
-import { checkDraft, type DraftReport, saveDraft } from "./drafts";
+import { answerDraft, checkDraft, type DraftReport, saveDraft } from "./drafts";
 import { PdError } from "./errors";
 import { newId } from "./ids";
 import {
@@ -279,7 +282,8 @@ export function reportDiscover(ctx: Context, jobId: string, report: ScanReport, 
   const listings = checkFoundReport(report.result, report.listings, "listing", MAX_WEB_HITS);
   const brokers = ctx.db.select().from(broker).all();
   const catalog = brokers.filter((b) => b.inCatalog);
-  const offCatalog = brokers.filter((b) => !b.inCatalog);
+  // Companies that only get letters aren't sites with an opt-out worked out, so a page there starts a draft like any other.
+  const offCatalog = brokers.filter((b) => !b.inCatalog && !isCompany(b));
 
   type Hit = { l: PreparedListing; broker?: BrokerRow; site: string };
   const hits: Hit[] = [];
@@ -367,8 +371,11 @@ export function reportDraft(ctx: Context, jobId: string, report: DraftReport, no
     const current = tx.select().from(broker).where(eq(broker.slug, site.slug)).get();
     const open =
       current?.catalogVersion === OFF_CATALOG_VERSION && (!current.draftStatus || current.draftStatus === "requested");
-    if (entry && open) task = saveDraft(tx, site.slug, entry, stamp);
-    else if (open && current.draftStatus === "requested" && report.result === "not_found") {
+    if (entry && open) {
+      task = saveDraft(tx, site.slug, entry, stamp);
+      // checkDraft only lets through pages and addresses on the site itself, so it's used at once.
+      if (autopilotOn(ctx)) answerDraft(tx, site.slug, true, stamp);
+    } else if (open && current.draftStatus === "requested" && report.result === "not_found") {
       // The person asked for this one, so they hear that there was nothing to draft.
       tx.update(broker).set({ draftStatus: null, updatedAt: stamp }).where(eq(broker.slug, site.slug)).run();
       task = addTask(tx, stamp, {
@@ -420,6 +427,7 @@ export function reportWatch(ctx: Context, jobId: string, report: WatchReport, no
       // and a question: ask an agent to draft its entry, write it in the dashboard, or skip it.
       for (const b of fresh) {
         const slug = ensureOutsideSite(tx, b.domain, b.name);
+        if (autopilotOn(ctx)) requestDraftTx(tx, slug, stamp);
         tasks.push(
           addTask(tx, stamp, {
             kind: "new_broker",
@@ -464,6 +472,8 @@ const SETUP_STEPS: { setting: string; appliesTo: (p: { jurisdiction: string }) =
 ];
 
 export function queueSetupReminders(ctx: Context, now: Date) {
+  // While switched on, one-time steps are a list to look at (once-steps.ts), never something asked.
+  if (autopilotOn(ctx)) return;
   const stamp = now.toISOString();
   for (const p of searchablePeople(ctx).ready) {
     for (const step of SETUP_STEPS) {

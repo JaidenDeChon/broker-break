@@ -1,5 +1,6 @@
-import { and, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { audit } from "./audit";
+import { autopilotState } from "./autopilot";
 import {
   blockedBotCheck,
   blockedCaptcha,
@@ -19,7 +20,10 @@ import { PdError } from "./errors";
 import { removeEvidence } from "./evidence";
 import { newId } from "./ids";
 import {
+  AUTO_DECISION,
+  AUTO_MATCH_CONFIDENCE,
   addTask,
+  autoRecord,
   type BrokerRow,
   childrenOf,
   DAY,
@@ -53,8 +57,7 @@ import { parentCovers } from "./task-sweep";
  * brands after its opt-out went through.
  */
 
-/** At or above this, a new listing goes straight to "found"; below it, a person reviews it. */
-export const AUTO_MATCH_CONFIDENCE = 70;
+export { AUTO_MATCH_CONFIDENCE };
 /** After this many opt-outs that didn't stick, a listing is marked failed. */
 export const MAX_OPT_OUT_ATTEMPTS = 3;
 /** Brands re-searched after a parent company's opt-out is confirmed. */
@@ -519,6 +522,9 @@ export function recordListing(
         });
       }
     }
+    // A page that might have been someone else, and this time the search is sure.
+    if (!off && status === "needs_human" && l.confidence >= AUTO_MATCH_CONFIDENCE && neverFiled(tx, l.id))
+      status = "found";
     tx.update(listing)
       .set({
         lastSeen: stamp,
@@ -563,6 +569,16 @@ export function recordListing(
         });
   return { listing: { id: l.id, status, isNew: true }, ...(taskId ? { task: taskId } : {}) };
 }
+
+/** Broker Break left it alone by itself: no person is asked about it, and nothing was ever filed for it. */
+const neverFiled = (tx: Tx, listingId: string) =>
+  autopilotState(tx) === "on" &&
+  !tx
+    .select({ id: removalRequest.id })
+    .from(removalRequest)
+    .where(eq(removalRequest.listingId, listingId))
+    .limit(1)
+    .get();
 
 export function reportScan(ctx: Context, jobId: string, report: ScanReport, now: Date, opts: RunnerOptions = {}) {
   const job = ctx.db.select().from(scan).where(eq(scan.id, jobId)).get();
@@ -683,6 +699,14 @@ function askToSearchByHand(
     .from(task)
     .where(and(eq(task.kind, "search"), eq(task.personId, personId), eq(task.brokerSlug, b.slug), isNull(task.doneAt)))
     .get();
+  // While switched on there's only the record of the last block, which keeps the story of each.
+  const record =
+    autopilotState(tx) === "on" ? autoRecord(tx, { kind: "search", personId, brokerSlug: b.slug }) : undefined;
+  if (record) {
+    const unusedPicture = refreshBlockedTask(tx, record.id, fields, stamp);
+    tx.update(task).set({ doneAt: stamp }).where(eq(task.id, record.id)).run();
+    return { unusedPicture };
+  }
   // Tried again under this pipeline: the open task is up to date, so it isn't retried right away again.
   if (open) return { unusedPicture: refreshBlockedTask(tx, open.id, fields, stamp) };
   if (!opts.create) return { unusedPicture: opts.picture };
@@ -779,7 +803,12 @@ function closeSearchTasks(tx: Tx, personId: string, brokerSlug: string, stamp: s
   tx.update(task)
     .set({ doneAt: stamp, decision: "agent_searched" })
     .where(
-      and(eq(task.kind, "search"), eq(task.personId, personId), eq(task.brokerSlug, brokerSlug), isNull(task.doneAt)),
+      and(
+        eq(task.kind, "search"),
+        eq(task.personId, personId),
+        eq(task.brokerSlug, brokerSlug),
+        or(isNull(task.doneAt), eq(task.decision, AUTO_DECISION)),
+      ),
     )
     .run();
 }
@@ -823,7 +852,11 @@ export function queuePersonRechecks(ctx: Context, now: Date) {
       .where(and(eq(task.requestId, r.request.id), eq(task.kind, "recheck"), isNull(task.doneAt)))
       .get();
     if (open) continue;
-    ctx.db.transaction((tx) =>
+    ctx.db.transaction((tx) => {
+      // Nobody is asked, so there's nothing to come back for: the opt-out counts as sent.
+      if (autopilotState(tx) === "on") {
+        tx.update(removalRequest).set({ dueBy: null }).where(eq(removalRequest.id, r.request.id)).run();
+      }
       addTask(tx, stamp, {
         kind: "recheck",
         personId: r.request.personId,
@@ -831,7 +864,7 @@ export function queuePersonRechecks(ctx: Context, now: Date) {
         listingId: r.listing.id,
         requestId: r.request.id,
         notes: `An opt-out was filed for a record on ${b.name}, which only shows to signed-in accounts. Check whether it's gone, then answer removed or still_listed.`,
-      }),
-    );
+      });
+    });
   }
 }

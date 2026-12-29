@@ -1,0 +1,6029 @@
+[
+  {
+    "ids": ["ca-1000", "or-data-00368", "tx-20250024"],
+    "name": "01Advertising Inc.",
+    "kind": "advertising",
+    "domains": ["01advertising.com"],
+    "email": "privacy@01advertising.com",
+    "page": "https://www.01advertising.com/legal/dsar/"
+  },
+  {
+    "ids": ["ca-1461", "or-data-00241"],
+    "name": "33 Mile Radius LLC",
+    "kind": "marketing",
+    "domains": ["ignitevisibility.com", "33mileradius.com", "everconnect.com"],
+    "email": "legalcounsel@ignitevisibility.com",
+    "page": "https://www.everconnect.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1162", "or-data-00261", "tx-20250169"],
+    "name": "33Across, Inc.",
+    "kind": "advertising",
+    "domains": ["33across.com"],
+    "email": "privacy@33across.com",
+    "page": "https://udp.33across.com/udp_opt_out/submit_request?type=delete"
+  },
+  {
+    "ids": ["tx-20260085"],
+    "name": "365DataSolutions, LLC",
+    "kind": "risk",
+    "domains": ["365datasolutions.com"],
+    "email": "support@365datasolutions.com",
+    "page": "https://365datasolutions.com/privacy"
+  },
+  {
+    "ids": ["ca-1475", "or-data-00279", "tx-20260185"],
+    "name": "5x5 US, LLC",
+    "kind": "marketing",
+    "domains": ["5x5coop.com", "5x5data.com"],
+    "email": "privacy@5x5coop.com",
+    "page": "https://privacy.5x5data.com/5x5/opt-out"
+  },
+  {
+    "ids": ["ca-1065", "or-data-00209", "tx-20240047"],
+    "name": "6sense Insights, Inc.",
+    "kind": "work-contacts",
+    "domains": ["6sense.com"],
+    "email": "datasubjectrequests@6sense.com",
+    "page": "https://6sense.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1050", "or-data-00158"],
+    "name": "A Direct Marketing Inc",
+    "kind": "work-contacts",
+    "domains": ["bookyourdata.com"],
+    "email": "data@bookyourdata.com",
+    "page": "https://www.bookyourdata.com"
+  },
+  {
+    "ids": ["ca-1566", "or-data-00447"],
+    "name": "Above Data, Inc.",
+    "kind": "marketing",
+    "domains": ["abovedata.io"],
+    "email": "privacy@abovedata.io",
+    "page": "https://www.abovedata.io/opt-out/"
+  },
+  {
+    "ids": ["ca-1261", "tx-20240133"],
+    "name": "Accudata Integrated Marketing, LLC",
+    "kind": "marketing",
+    "domains": ["deepsync.com", "acculeads.com"],
+    "email": "legal@deepsync.com",
+    "page": "https://deepsync.com/accudata/"
+  },
+  {
+    "ids": ["ca-1247", "or-data-00387", "tx-20260047"],
+    "name": "Accurate Append Inc.",
+    "kind": "marketing",
+    "domains": ["accurateappend.com"],
+    "page": "https://clients.accurateappend.com/public/optout/capture"
+  },
+  {
+    "ids": ["ca-1055", "or-data-00126", "tx-20240079"],
+    "name": "ACH, Address Clearing House",
+    "kind": "marketing",
+    "domains": ["achcoop.com"],
+    "email": "privacy@achcoop.com",
+    "page": "https://www.achcoop.com/"
+  },
+  {
+    "ids": ["or-data-00428"],
+    "name": "ACREMAPS LLC",
+    "kind": "public-records",
+    "domains": ["acres.com"],
+    "email": "support@acres.com",
+    "page": "https://www.acres.com/"
+  },
+  {
+    "ids": ["ca-1002", "or-data-00341", "tx-20250074"],
+    "name": "Acronymix LLC",
+    "kind": "marketing",
+    "domains": ["acronymix.com"],
+    "email": "privacy@acronymix.com",
+    "page": "https://Acronymix.com"
+  },
+  {
+    "ids": ["ca-1383", "or-data-00260", "tx-20240250"],
+    "name": "ActivImpact, LLC",
+    "kind": "marketing",
+    "domains": ["activimpact.ai"],
+    "email": "privacy@activimpact.ai",
+    "page": "https://activimpact.ai/privacy-policy"
+  },
+  {
+    "ids": ["ca-1175", "more-acxiom", "or-data-00029", "tx-20240078"],
+    "name": "Acxiom LLC",
+    "kind": "marketing",
+    "domains": ["acxiom.com"],
+    "email": "askprivacy@acxiom.com",
+    "page": "https://www.acxiom.com/privacy"
+  },
+  {
+    "ids": ["ca-1163"],
+    "name": "Addapptation, Inc.",
+    "kind": "work-contacts",
+    "domains": ["propensity.com"],
+    "email": "infosec@propensity.com",
+    "page": "https://www.propensity.com/"
+  },
+  {
+    "ids": ["more-address-scoop"],
+    "name": "Address Scoop",
+    "kind": "people-search",
+    "domains": ["addressscoop.com"],
+    "email": "support@addressscoop.com",
+    "page": "https://www.addressscoop.com/opt-out/",
+    "source": "https://www.addressscoop.com/"
+  },
+  {
+    "ids": ["ca-1359", "or-data-00350", "tx-20250111"],
+    "name": "AdeptID, Inc.",
+    "kind": "other",
+    "domains": ["adept-id.com"],
+    "email": "privacy@adept-id.com",
+    "page": "https://www.adept-id.com/opt-out-preferences/"
+  },
+  {
+    "ids": ["ca-1509", "tx-20260149"],
+    "name": "Adprime Media LLC",
+    "kind": "health",
+    "domains": ["adprime.com"],
+    "email": "privacy@adprime.com",
+    "page": "https://www.adprime.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1037", "tx-20250017"],
+    "name": "adsquare GmbH",
+    "kind": "location",
+    "domains": ["adsquare.com"],
+    "email": "privacy@adsquare.com",
+    "page": "https://adsquare.com/"
+  },
+  {
+    "ids": ["ca-1260", "tx-20260055"],
+    "name": "Adstra LLC",
+    "kind": "marketing",
+    "domains": ["adstradata.com"],
+    "email": "privacy.officer@adstradata.com",
+    "page": "https://www.adstradata.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1780"],
+    "name": "AdSwapper Inc",
+    "kind": "marketing",
+    "domains": ["adswapper.co", "toptopleads.com"],
+    "email": "ops@adswapper.co",
+    "page": "https://www.toptopleads.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1546"],
+    "name": "AdsWizz, Inc.",
+    "kind": "advertising",
+    "domains": ["adswizz.com"],
+    "email": "ccpa-drop@adswizz.com",
+    "page": "https://www.adswizz.com"
+  },
+  {
+    "ids": ["ca-1239"],
+    "name": "Adttribution Inc",
+    "kind": "advertising",
+    "domains": ["adttribution.com"],
+    "email": "privacy@adttribution.com",
+    "page": "https://www.adttribution.com/opt-out/"
+  },
+  {
+    "ids": ["or-data-00246"],
+    "name": "ADVERTISE4SALES INC",
+    "kind": "marketing",
+    "domains": ["4legalleads.com"],
+    "email": "ccpa@4legalleads.com",
+    "page": "https://4legalleads.com/removal/"
+  },
+  {
+    "ids": ["ca-1554"],
+    "name": "AdvisorTarget, LLC",
+    "kind": "work-contacts",
+    "domains": ["broadridge.com", "finsum.com"],
+    "email": "privacy@broadridge.com",
+    "page": "https://www.finsum.com/what-we-do/your-privacy-choices"
+  },
+  {
+    "ids": ["ca-1290", "or-data-00226", "tx-20260158"],
+    "name": "Affinity Answers Corporation",
+    "kind": "advertising",
+    "domains": ["affinityanswers.com"],
+    "email": "dataprivacy@affinityanswers.com",
+    "page": "https://www.affinityanswers.com/your-privacy-choices/"
+  },
+  {
+    "ids": ["ca-1453", "tx-20240269"],
+    "name": "Affinity Solutions Inc.",
+    "kind": "marketing",
+    "domains": ["affinitysolutions.com", "affinity.solutions"],
+    "email": "privacy@affinitysolutions.com",
+    "page": "https://affinitysolutions-privacy.my.onetrust.com/webform/a564cfa1-53bf-4c10-bf95-cd907432d7e8/7e4e6bf3-6562-454e-8c73-6a7bd1f4b336"
+  },
+  {
+    "ids": ["more-aged-solar-leads"],
+    "name": "Aged Solar Leads",
+    "kind": "marketing",
+    "domains": ["agedsolarleads.com"],
+    "email": "info@agedsolarleads.com",
+    "page": "https://agedsolarleads.com",
+    "subject": "Privacy Rights Request",
+    "states": ["CA", "CO", "CT", "UT", "VA"],
+    "source": "https://agedsolarleads.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1005", "or-data-00475", "tx-20260013"],
+    "name": "AggKnowledge Inc.",
+    "kind": "work-contacts",
+    "domains": ["aggknowledge.ai"],
+    "email": "privacy@aggknowledge.ai",
+    "page": "https://www.aggknowledge.ai/privacypolicy"
+  },
+  {
+    "ids": ["ca-1501", "or-data-00432"],
+    "name": "Agile Education Marketing, LLC",
+    "kind": "work-contacts",
+    "domains": ["agile-ed.com"],
+    "email": "personal_data_opt_out@agile-ed.com",
+    "page": "https://personalinforequest.agile-ed.com/"
+  },
+  {
+    "ids": ["ca-1515", "tx-20260113"],
+    "name": "AGR Marketing Solutions LLC",
+    "kind": "marketing",
+    "domains": ["agrmarketingsolutions.com"],
+    "email": "info@agrmarketingsolutions.com",
+    "page": "https://www.agrmarketingsolutions.com"
+  },
+  {
+    "ids": ["ca-1017", "or-data-00287"],
+    "name": "Aidentified, Inc.",
+    "kind": "work-contacts",
+    "domains": ["aidentified.com"],
+    "email": "privacy@aidentified.com",
+    "page": "https://www.aidentified.com/privacy--policy"
+  },
+  {
+    "ids": ["ca-1357"],
+    "name": "Airlines Reporting Corporation",
+    "kind": "other",
+    "domains": ["arccorp.com"],
+    "email": "legalteam@arccorp.com",
+    "page": "https://www2.arccorp.com/site-privacy-policy/"
+  },
+  {
+    "ids": ["ca-1434", "or-data-00465", "tx-20260098"],
+    "name": "AlikeAudience Inc",
+    "kind": "advertising",
+    "domains": ["alikeaudience.com"],
+    "email": "privacy@alikeaudience.com",
+    "page": "https://www.alikeaudience.com/"
+  },
+  {
+    "ids": ["tx-20240055"],
+    "name": "All Web Leads, Inc.",
+    "kind": "marketing",
+    "domains": ["allwebleads.com", "awl.com"],
+    "email": "legal@allwebleads.com",
+    "page": "https://awl.com/privacy/"
+  },
+  {
+    "ids": ["ca-1140", "tx-20250206"],
+    "name": "Allant Group, LLC",
+    "kind": "marketing",
+    "domains": ["allantgroup.com"],
+    "email": "privacy@allantgroup.com",
+    "page": "https://allantgroup.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1057", "or-data-00076", "tx-20240134"],
+    "name": "Alliant Cooperative Data Solutions LLC",
+    "kind": "marketing",
+    "domains": ["alliantdata.com", "alliantinsight.com"],
+    "email": "compliance@alliantdata.com",
+    "page": "https://alliantinsight.com/alliant-privacy-policy/"
+  },
+  {
+    "ids": ["more-allpeople"],
+    "name": "AllPeople",
+    "kind": "work-contacts",
+    "domains": ["allpeople.com"],
+    "page": "https://allpeople.com/removal",
+    "source": "https://allpeople.com/"
+  },
+  {
+    "ids": ["ca-1923"],
+    "name": "Alpine Digital Group, Inc.",
+    "kind": "marketing",
+    "domains": ["alpinedigitalgroup.com"],
+    "email": "compliance@alpinedigitalgroup.com",
+    "page": "https://alpinedigitalgroup.com/privacy-rights"
+  },
+  {
+    "ids": ["ca-1096", "or-data-00280", "tx-20250079"],
+    "name": "Altair Data Resources, Inc",
+    "kind": "marketing",
+    "domains": ["altairci.com", "altairdata.com"],
+    "email": "privacy@altairci.com",
+    "page": "https://www.altairdata.com/consumer-info"
+  },
+  {
+    "ids": ["ca-1102", "or-data-00330", "tx-20250077"],
+    "name": "Altrata, Inc.",
+    "kind": "work-contacts",
+    "domains": ["altrata.com"],
+    "email": "piprivacy@altrata.com",
+    "page": "https://altrata.com/privacy-policy"
+  },
+  {
+    "ids": ["more-alumni-us"],
+    "name": "Alumni US",
+    "kind": "people-search",
+    "domains": ["alumnius.net"],
+    "page": "https://alumnius.net/opt-out",
+    "states": [
+      "AL",
+      "AR",
+      "AZ",
+      "CA",
+      "DC",
+      "FL",
+      "GA",
+      "IA",
+      "IL",
+      "IN",
+      "MA",
+      "MI",
+      "MN",
+      "NC",
+      "NJ",
+      "NM",
+      "NY",
+      "OH",
+      "OK",
+      "OR",
+      "PA",
+      "SC",
+      "TX",
+      "VA",
+      "WA"
+    ],
+    "source": "https://alumnius.net/opt-out"
+  },
+  {
+    "ids": ["tx-20260086"],
+    "name": "Aluum LLC d/b/a Gateway Data",
+    "kind": "marketing",
+    "domains": ["gatewaydata.io"],
+    "email": "systems@gatewaydata.io",
+    "page": "https://www.gatewaydata.io/privacy/privacy-policy"
+  },
+  {
+    "ids": ["tx-20260192"],
+    "name": "Always On Data LLC",
+    "kind": "advertising",
+    "domains": ["alwaysondata.com"],
+    "email": "privacy@alwaysondata.com",
+    "page": "https://alwaysondata.com/privacypolicy"
+  },
+  {
+    "ids": ["or-data-00273"],
+    "name": "AMERICAN SPIRIT DATA SOULTIONS LLC",
+    "kind": "marketing",
+    "domains": ["aspire-north.com", "americanspiritcorp.com"],
+    "email": "privacy@aspire-north.com",
+    "page": "https://www.americanspiritcorp.com/do-not-sell-my-personal-information--out-out-request-form.html"
+  },
+  {
+    "ids": ["tx-20240025"],
+    "name": "Amerilist Inc",
+    "kind": "marketing",
+    "domains": ["amerilist.com"],
+    "email": "privacy.compliance@amerilist.com",
+    "page": "https://www.amerilist.com/data-privacy-rights-request/"
+  },
+  {
+    "ids": ["ca-1053", "or-data-00096", "tx-20240166"],
+    "name": "AnalyticsIQ Inc",
+    "kind": "marketing",
+    "domains": ["analyticsiq.com", "analytics-iq.com"],
+    "email": "privacy@analyticsiq.com",
+    "page": "https://analytics-iq.com/privacy-policy/"
+  },
+  {
+    "ids": ["tx-20260004"],
+    "name": "Analyze Corporation",
+    "kind": "marketing",
+    "domains": ["analyzecorp.com"],
+    "email": "ed@analyzecorp.com",
+    "page": "https://www.analyzecorp.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1104", "or-data-00081", "tx-20250003"],
+    "name": "Anchor Computer Inc.",
+    "kind": "marketing",
+    "domains": ["anchorcomputer.com"],
+    "email": "privacyteam@anchorcomputer.com",
+    "page": "https://www.anchorcomputer.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1616"],
+    "name": "Aniline, Inc.",
+    "kind": "work-contacts",
+    "domains": ["aniline.io", "aniline.ai", "salesassistiq.ai"],
+    "email": "jen@aniline.io",
+    "page": "https://salesassistiq.ai/about"
+  },
+  {
+    "ids": ["ca-1531"],
+    "name": "Anne Lewis Strategies LLC",
+    "kind": "marketing",
+    "domains": ["missionwired.com"],
+    "email": "info@missionwired.com",
+    "page": "https://info.missionwired.com/coop-optout"
+  },
+  {
+    "ids": ["ca-1086", "or-data-00122", "tx-20250212"],
+    "name": "Anteriad, LLC",
+    "kind": "work-contacts",
+    "domains": ["anteriad.com"],
+    "email": "privacy@anteriad.com",
+    "page": "https://anteriad.com/"
+  },
+  {
+    "ids": ["ca-1161", "or-data-00296", "tx-20260191"],
+    "name": "Apollo Interactive, LLC",
+    "kind": "marketing",
+    "domains": ["apollointeractive.com"],
+    "email": "requests@apollointeractive.com",
+    "page": "https://www.apollointeractive.com/privacy-policy.php"
+  },
+  {
+    "ids": ["ca-1588"],
+    "name": "App Science, Inc",
+    "kind": "advertising",
+    "domains": ["appscience.inc", "appscience.ai"],
+    "email": "privacy@appscience.inc",
+    "page": "https://www.appscience.ai/"
+  },
+  {
+    "ids": ["ca-1703", "or-data-00491", "tx-20260165"],
+    "name": "AppLovin Corporation",
+    "kind": "advertising",
+    "domains": ["applovin.com"],
+    "email": "dataprotection@applovin.com",
+    "page": "https://legal.applovin.com/privacy/"
+  },
+  {
+    "ids": ["ca-1126", "or-data-00103", "tx-20240158", "tx-20260014"],
+    "name": "Aristotle International, Inc.",
+    "kind": "marketing",
+    "domains": ["aristotle.com"],
+    "email": "dpo@aristotle.com",
+    "page": "https://www.aristotle.com/privacy/addendum-for-california-residents/"
+  },
+  {
+    "ids": ["ca-1329", "tx-20240136"],
+    "name": "ASL Marketing",
+    "kind": "marketing",
+    "domains": ["deepsync.com"],
+    "email": "legal@deepsync.com",
+    "page": "https://deepsync.com"
+  },
+  {
+    "ids": ["ca-1349"],
+    "name": "Asset International, Inc.",
+    "kind": "other",
+    "domains": ["iss-stoxx.com", "issmarketintelligence.com", "issgovernance.com"],
+    "email": "dataprotectionofficer@iss-stoxx.com",
+    "page": "https://www.issgovernance.com/privacy-legal/ccpa/"
+  },
+  {
+    "ids": ["ca-1563", "tx-20260119"],
+    "name": "Astoria Company",
+    "kind": "marketing",
+    "domains": ["astoriacompany.com"],
+    "email": "bizdev@astoriacompany.com",
+    "page": "https://astoriacompany.com"
+  },
+  {
+    "ids": ["ca-1351", "or-data-00162", "tx-20250198"],
+    "name": "AtData, LLC",
+    "kind": "marketing",
+    "domains": ["atdata.com"],
+    "email": "privacy@atdata.com",
+    "page": "https://www.atdata.com"
+  },
+  {
+    "ids": ["tx-20260181"],
+    "name": "ATMOSPHERIK INC.",
+    "kind": "marketing",
+    "domains": ["atmospherik.ai"],
+    "email": "privacy@atmospherik.ai",
+    "page": "https://atmospherik.ai/privacy-choices"
+  },
+  {
+    "ids": ["or-data-00109", "tx-20240147"],
+    "name": "ATTOM DATA SOLUTIONS LLC",
+    "kind": "public-records",
+    "domains": ["attomdata.com"],
+    "email": "privacy@attomdata.com",
+    "page": "https://attomdata.com"
+  },
+  {
+    "ids": ["ca-1257", "or-data-00248"],
+    "name": "Attribits",
+    "kind": "marketing",
+    "domains": ["allgoodmediagroup.com", "attribits.com"],
+    "email": "compliance@allgoodmediagroup.com",
+    "page": "https://www.attribits.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1313", "or-data-00176", "tx-20250156"],
+    "name": "Audience Acuity LLC",
+    "kind": "marketing",
+    "domains": ["audienceacuity.com"],
+    "email": "privacy@audienceacuity.com",
+    "page": "https://audienceacuity.com/"
+  },
+  {
+    "ids": ["ca-1448", "or-data-00393", "tx-20250161"],
+    "name": "Audience Mix LLC",
+    "kind": "advertising",
+    "domains": ["audiencemix.net"],
+    "email": "privacy@audiencemix.net",
+    "page": "https://www.audiencemix.net/do-no-sell-or-share-my-personal-informat"
+  },
+  {
+    "ids": ["ca-1201", "or-data-00115", "tx-20240090"],
+    "name": "Austin Consolidated Holdings, Inc.",
+    "kind": "risk",
+    "domains": ["equifax.com"],
+    "email": "usprivacy@equifax.com",
+    "page": "https://www.equifax.com/personal/my-privacy/"
+  },
+  {
+    "ids": ["ca-1428", "or-data-00050", "tx-20260046"],
+    "name": "Autodata Solutions, Inc.",
+    "kind": "marketing",
+    "domains": ["jdpa.com", "jdpower.com"],
+    "email": "jdpowerprivacy@jdpa.com",
+    "page": "https://www.jdpower.com/privacy/california"
+  },
+  {
+    "ids": ["ca-1030", "or-data-00391", "tx-20250183"],
+    "name": "AutoWeb, Inc.",
+    "kind": "marketing",
+    "domains": ["autoweb.com"],
+    "email": "consumercare@autoweb.com",
+    "page": "https://www.autoweb.com"
+  },
+  {
+    "ids": ["ca-1391", "or-data-00369", "tx-20260044"],
+    "name": "AWL Holdings, LLC",
+    "kind": "marketing",
+    "domains": ["awl.com", "allwebleads.com"],
+    "email": "dncrequest@awl.com",
+    "page": "https://privacyportal-eu.onetrust.com/webform/031dc37f-2093-4055-9d04-22f83329fe9f/a4fb8ed6-8389-4a17-a3be-ca808c6b300e"
+  },
+  {
+    "ids": ["ca-1338", "tx-20240101"],
+    "name": "Azerion US Inc.",
+    "kind": "advertising",
+    "domains": ["azerion.com", "hybridtheory.com"],
+    "email": "dpo_hybridtheory@azerion.com",
+    "page": "https://www.hybridtheory.com/privacy-notice/"
+  },
+  {
+    "ids": ["ca-1046", "or-data-00134", "tx-20250084"],
+    "name": "Azira, LLC",
+    "kind": "location",
+    "domains": ["azira.com"],
+    "email": "privacy@azira.com",
+    "page": "https://azira.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1930"],
+    "name": "B.I Science (2009) Ltd",
+    "kind": "advertising",
+    "domains": ["biscience.com"],
+    "email": "privacy@biscience.com",
+    "page": "https://biscience.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1430", "or-data-00427", "tx-20260027"],
+    "name": "Babel Street, Inc.",
+    "kind": "risk",
+    "domains": ["babelstreet.com"],
+    "email": "privacy@babelstreet.com",
+    "page": "https://www.babelstreet.com/privacy"
+  },
+  {
+    "ids": ["ca-1004", "or-data-00396", "tx-20250148"],
+    "name": "Bachmanity, Inc.",
+    "kind": "work-contacts",
+    "domains": ["aviato.co"],
+    "email": "contact@aviato.co",
+    "page": "https://www.aviato.co/legal/privacy"
+  },
+  {
+    "ids": ["more-batchdata-entree"],
+    "name": "BatchData (Entree, LLC)",
+    "kind": "public-records",
+    "domains": ["batchdata.io"],
+    "page": "https://batchdata.io/your-privacy-choices",
+    "source": "https://batchdata.io/contact-enrichment"
+  },
+  {
+    "ids": ["more-bayparcels-com"],
+    "name": "BayParcels.com",
+    "kind": "public-records",
+    "domains": ["bayparcels.com"],
+    "page": "https://bayparcels.com/redact",
+    "source": "https://bayparcels.com/redact"
+  },
+  {
+    "ids": ["ca-1433"],
+    "name": "BB Direct Inc",
+    "kind": "marketing",
+    "domains": ["bbdirect.com"],
+    "email": "melodyrongstad@bbdirect.com",
+    "page": "https://www.bbdirect.com/about/privacy-compliance.html"
+  },
+  {
+    "ids": ["ca-1363", "or-data-00349", "tx-20250060"],
+    "name": "BDEX, LLC",
+    "kind": "advertising",
+    "domains": ["bdex.com"],
+    "email": "privacy@bdex.com",
+    "page": "https://www.bdex.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1101", "tx-20250135"],
+    "name": "BDO GCI, LLC",
+    "kind": "risk",
+    "domains": ["bdo-gci.com", "bdo.com"],
+    "email": "privacy@bdo-gci.com",
+    "page": "https://www.bdo.com"
+  },
+  {
+    "ids": ["tx-20260106"],
+    "name": "Beacon Territory Group LLC",
+    "kind": "marketing",
+    "domains": ["beaconterritory.com"],
+    "email": "david@beaconterritory.com",
+    "page": "https://www.beaconterritory.com/texas-privacy-rights/"
+  },
+  {
+    "ids": ["ca-1016", "tx-20260056"],
+    "name": "BECAUSAL, INC.",
+    "kind": "advertising",
+    "domains": ["becausal.com"],
+    "email": "privacy@becausal.com",
+    "page": "https://www.becausal.com/personal-information"
+  },
+  {
+    "ids": ["ca-1322", "or-data-00068", "tx-20240172"],
+    "name": "BeenVerified, LLC and its subsidiaries and affiliates",
+    "kind": "people-search",
+    "domains": ["beenverified.com"],
+    "email": "privacy@beenverified.com",
+    "page": "https://www.beenverified.com/svc/optout/search/comprehensive_optouts"
+  },
+  {
+    "ids": ["ca-1298"],
+    "name": "Beeswax",
+    "kind": "advertising",
+    "domains": ["beeswax.com"],
+    "email": "privacy@beeswax.com",
+    "page": "https://www.beeswax.com"
+  },
+  {
+    "ids": ["ca-1348", "tx-20250005"],
+    "name": "Belardi Ostroy, ALC, LLC",
+    "kind": "marketing",
+    "domains": ["belardiwong.com"],
+    "email": "privacy.officer@belardiwong.com",
+    "page": "https://belardiwong.com/"
+  },
+  {
+    "ids": ["ca-1490"],
+    "name": "Best Pick Reports, LLC",
+    "kind": "other",
+    "domains": ["ignitevisibility.com", "bestpickreports.com"],
+    "email": "operations@ignitevisibility.com",
+    "page": "https://www.bestpickreports.com"
+  },
+  {
+    "ids": ["ca-1158", "or-data-00236", "tx-20250107"],
+    "name": "BH Marketing Group LLC",
+    "kind": "marketing",
+    "domains": ["usmarketinggrp.com"],
+    "email": "privacy@usmarketinggrp.com",
+    "page": "https://usmarketinggrp.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1405", "or-data-00148", "tx-20250197"],
+    "name": "BIGDBM",
+    "kind": "marketing",
+    "domains": ["bigdbm.com"],
+    "email": "privacy@bigdbm.com",
+    "page": "https://optout.bigdbm.com/"
+  },
+  {
+    "ids": ["ca-1304"],
+    "name": "Biointelli Corporation",
+    "kind": "work-contacts",
+    "domains": ["biointelli.net", "biointelli.com"],
+    "email": "privacy@biointelli.net",
+    "page": "https://www.biointelli.com"
+  },
+  {
+    "ids": ["ca-1569"],
+    "name": "Biscred",
+    "kind": "work-contacts",
+    "domains": ["biscred.com"],
+    "email": "privacy@biscred.com",
+    "page": "https://www.biscred.com/do-not-sell-my-information"
+  },
+  {
+    "ids": ["ca-1208", "or-data-00129", "tx-20240046", "tx-20250192"],
+    "name": "Black Pearl Group Limited",
+    "kind": "marketing",
+    "domains": ["blackpearl.com"],
+    "email": "privacy@blackpearl.com",
+    "page": "https://www.blackpearl.com/your-privacy-choices"
+  },
+  {
+    "ids": ["ca-1149", "or-data-00034", "tx-20240142"],
+    "name": "Blackbaud, Inc",
+    "kind": "marketing",
+    "domains": ["blackbaud.com"],
+    "email": "privacy@blackbaud.com",
+    "page": "https://www.blackbaud.com/"
+  },
+  {
+    "ids": ["ca-1375", "or-data-00301", "tx-20240255"],
+    "name": "Blis Global Ltd",
+    "kind": "location",
+    "domains": ["blis.com"],
+    "email": "privacy@blis.com",
+    "page": "https://www.blis.com"
+  },
+  {
+    "ids": ["ca-1478"],
+    "name": "Blue Action Inc.",
+    "kind": "other",
+    "domains": ["blueaction.io"],
+    "email": "info@blueaction.io",
+    "page": "https://blueaction.io/do-not-sell/"
+  },
+  {
+    "ids": ["tx-20260184"],
+    "name": "BLUE DATA, LLC",
+    "kind": "marketing",
+    "domains": ["aol.com", "bluedatalead.com"],
+    "email": "abcms21@aol.com",
+    "page": "https://bluedatalead.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1130", "or-data-00398", "tx-20240037"],
+    "name": "Blue Hill Marketing Solutions, Inc",
+    "kind": "marketing",
+    "domains": ["liftbasedata.com"],
+    "email": "dataprivacy@liftbasedata.com",
+    "page": "https://www.liftbasedata.com/request-to-know/"
+  },
+  {
+    "ids": ["ca-1217", "or-data-00464", "tx-20260123"],
+    "name": "Blueprint Audiences",
+    "kind": "health",
+    "domains": ["blueprintaudiences.com"],
+    "email": "privacy@blueprintaudiences.com",
+    "page": "https://blueprintaudiences.com"
+  },
+  {
+    "ids": ["ca-1935"],
+    "name": "BMG Services, LLC",
+    "kind": "marketing",
+    "domains": ["bulldogmedia.com", "bulldogmediagroup.com"],
+    "email": "srumsey@bulldogmedia.com",
+    "page": "https://www.bulldogmediagroup.com"
+  },
+  {
+    "ids": ["ca-1172"],
+    "name": "Bombora, Inc.",
+    "kind": "advertising",
+    "domains": ["bombora.com"],
+    "email": "legal@bombora.com",
+    "page": "https://www.bombora.com"
+  },
+  {
+    "ids": ["ca-1119", "tx-20240053"],
+    "name": "Bridg, a division of Cardlytics, Inc.",
+    "kind": "marketing",
+    "domains": ["cardlytics.com", "bridg.com"],
+    "email": "legalnotices@cardlytics.com",
+    "page": "https://www.bridg.com/privacy-policy"
+  },
+  {
+    "ids": ["tx-20250105"],
+    "name": "BRIGHT POLICY, LLC",
+    "kind": "marketing",
+    "domains": ["quotefinders.com"],
+    "email": "privacy@quotefinders.com",
+    "page": "https://www.quotefinders.com/privacy"
+  },
+  {
+    "ids": ["ca-1864"],
+    "name": "Brightquery Inc",
+    "kind": "work-contacts",
+    "domains": ["brightquery.com"],
+    "email": "dnguyen@brightquery.com",
+    "page": "https://brightquery.com/pages/privacy"
+  },
+  {
+    "ids": ["ca-1003", "or-data-00380", "tx-20250149"],
+    "name": "Brooks Integrated Marketing, LLC",
+    "kind": "marketing",
+    "domains": ["brooksim.com"],
+    "email": "privacy@brooksim.com",
+    "page": "https://www.brooksim.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1356", "or-data-00039"],
+    "name": "Buildertrend Solutions, Inc.",
+    "kind": "other",
+    "domains": ["buildertrend.com"],
+    "email": "privacy@buildertrend.com",
+    "page": "https://buildertrend.com/privacy-notice/"
+  },
+  {
+    "ids": ["ca-1469"],
+    "name": "Bushwick Growbots LLC",
+    "kind": "work-contacts",
+    "domains": ["growbots.com"],
+    "email": "operations@growbots.com",
+    "page": "https://growbots.com"
+  },
+  {
+    "ids": ["or-data-00489", "tx-20260166"],
+    "name": "BUSINESSENTITYSEARCH.COM LLC",
+    "kind": "public-records",
+    "domains": ["businessregistry.com"],
+    "email": "optout@businessregistry.com",
+    "page": "https://businessregistry.com/opt-out"
+  },
+  {
+    "ids": ["ca-1267", "or-data-00365", "or-data-00370", "tx-20250153"],
+    "name": "Buxton Company, LLC",
+    "kind": "location",
+    "domains": ["buxtonco.com"],
+    "email": "consumerprivacy@buxtonco.com",
+    "page": "https://www.buxtonco.com/privacy"
+  },
+  {
+    "ids": ["ca-1027", "or-data-00392", "tx-20250168"],
+    "name": "Buyerlink Inc.",
+    "kind": "marketing",
+    "domains": ["buyerlink.com", "buyerlink.co"],
+    "email": "feedback@buyerlink.com",
+    "page": "https://www.buyerlink.co"
+  },
+  {
+    "ids": ["ca-1334"],
+    "name": "BuyersRoad, Inc",
+    "kind": "other",
+    "domains": ["experience.com"],
+    "email": "privacy@experience.com",
+    "page": "https://www.experience.com/privacy-notice"
+  },
+  {
+    "ids": ["ca-1575"],
+    "name": "BV Insights LLC",
+    "kind": "other",
+    "domains": ["brightmountainmedia.com", "big-village.com"],
+    "email": "jp.sardi@brightmountainmedia.com",
+    "page": "https://big-village.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1457", "tx-20260141"],
+    "name": "Cadent LLC",
+    "kind": "advertising",
+    "domains": ["cadent.tv"],
+    "email": "privacy@cadent.tv",
+    "page": "https://www.cadent.tv"
+  },
+  {
+    "ids": ["more-callapp-software"],
+    "name": "CallApp Software Ltd.",
+    "kind": "people-search",
+    "domains": ["callapp.com"],
+    "page": "https://callapp.com/how-to/unlist-phone-number",
+    "states": ["CA", "CT", "FL", "GA", "IN", "MA", "MI", "MN", "MS", "NC", "NH", "NJ", "NV", "NY", "OH", "VA"],
+    "source": "https://callapp.com/privacy"
+  },
+  {
+    "ids": ["more-callersmart"],
+    "name": "CallerSmart",
+    "kind": "people-search",
+    "domains": ["callersmart.com"],
+    "page": "https://www.callersmart.com/data",
+    "source": "https://www.callersmart.com/data"
+  },
+  {
+    "ids": ["ca-1556"],
+    "name": "Captify Technologies",
+    "kind": "advertising",
+    "domains": ["verve.com", "captifytechnologies.com"],
+    "email": "legal-captify@verve.com",
+    "page": "https://www.captifytechnologies.com/data-subject-rights-request/"
+  },
+  {
+    "ids": ["ca-1762"],
+    "name": "Captiv8 Inc.",
+    "kind": "other",
+    "domains": ["captiv8.io"],
+    "email": "privacy@captiv8.io",
+    "page": "https://captiv8.io/policy/"
+  },
+  {
+    "ids": ["or-data-00270"],
+    "name": "CARDLYTICS INC",
+    "kind": "advertising",
+    "domains": ["cardlytics.com"],
+    "email": "privacy@cardlytics.com",
+    "page": "https://www.cardlytics.com/privacy-policy"
+  },
+  {
+    "ids": ["tx-20240104"],
+    "name": "CareerBuilder, LLC",
+    "kind": "work-contacts",
+    "domains": ["careerbuilder.com"],
+    "email": "risk-and-compliance@careerbuilder.com",
+    "page": "https://www.careerbuilder.com"
+  },
+  {
+    "ids": ["ca-1076", "or-data-00133", "tx-20250140"],
+    "name": "Carry Technologies Inc.",
+    "kind": "advertising",
+    "domains": ["hightouch.com"],
+    "email": "legal@hightouch.com",
+    "page": "https://preferences.hightouch.com"
+  },
+  {
+    "ids": ["ca-1067", "or-data-00299", "tx-20250133"],
+    "name": "Catalina Marketing Corporation",
+    "kind": "marketing",
+    "domains": ["catalina.com"],
+    "email": "privacyteam@catalina.com",
+    "page": "https://www.catalina.com"
+  },
+  {
+    "ids": ["ca-1344", "or-data-00124", "tx-20240087"],
+    "name": "Catalist LLC",
+    "kind": "marketing",
+    "domains": ["catalist.us"],
+    "email": "privacy@catalist.us",
+    "page": "https://catalist.us/privacy-policy"
+  },
+  {
+    "ids": ["tx-20260178"],
+    "name": "Catchlight Insights LLC",
+    "kind": "marketing",
+    "domains": ["catchlight.ai"],
+    "email": "hello@catchlight.ai",
+    "page": "https://catchlight.ai/privacy"
+  },
+  {
+    "ids": ["ca-1204"],
+    "name": "CB Information Services, Inc.",
+    "kind": "work-contacts",
+    "domains": ["cbinsights.com"],
+    "email": "privacy@cbinsights.com",
+    "page": "https://www.cbinsights.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1584", "or-data-00322"],
+    "name": "CDK Global, LLC",
+    "kind": "other",
+    "domains": ["cdk.com", "cdkglobal.com"],
+    "email": "privacy@cdk.com",
+    "page": "https://cdkglobal.com"
+  },
+  {
+    "ids": ["ca-1036"],
+    "name": "Censia, Inc.",
+    "kind": "work-contacts",
+    "domains": ["censia.com"],
+    "email": "support@censia.com",
+    "page": "https://www.censia.com"
+  },
+  {
+    "ids": ["ca-1505"],
+    "name": "Chartboost, LLC",
+    "kind": "advertising",
+    "domains": ["loopme.com", "loopme.ai"],
+    "email": "privacy@loopme.com",
+    "page": "https://loopme.ai/chartboost/"
+  },
+  {
+    "ids": ["ca-1532", "tx-20260137"],
+    "name": "CHECKPEOPLE, LLC",
+    "kind": "people-search",
+    "domains": ["checkpeople.com"],
+    "email": "compliance@checkpeople.com",
+    "page": "https://checkpeople.com/privacy-rights"
+  },
+  {
+    "ids": ["ca-1209", "or-data-00041", "tx-20240218"],
+    "name": "Choreograph LLC",
+    "kind": "marketing",
+    "domains": ["choreograph.com"],
+    "email": "privacy@choreograph.com",
+    "page": "https://www.choreograph.com"
+  },
+  {
+    "ids": ["ca-1270", "or-data-00431", "tx-20260022"],
+    "name": "Circana, LLC",
+    "kind": "marketing",
+    "domains": ["circana.com"],
+    "email": "privacy@circana.com",
+    "page": "https://www.circana.com/the-circana-group-global-privacy-policy-and-notice"
+  },
+  {
+    "ids": ["ca-1048"],
+    "name": "Cision",
+    "kind": "work-contacts",
+    "domains": ["cision.com"],
+    "email": "dpo@cision.com",
+    "page": "https://portals.dporganizer.com/fa778b0e-817f-4c96-b13d-e2b614470033"
+  },
+  {
+    "ids": ["or-data-00190", "tx-20260060"],
+    "name": "CISION US INC",
+    "kind": "work-contacts",
+    "domains": ["cision.com"],
+    "email": "privacy@cision.com",
+    "page": "https://portals.dporganizer.com/fa778b0e-817f-4c96-b13d-e2b614470033"
+  },
+  {
+    "ids": ["ca-1589"],
+    "name": "CITYDATA Inc.",
+    "kind": "location",
+    "domains": ["citydata.ai"],
+    "email": "business@citydata.ai",
+    "page": "https://www.citydata.ai/privacy"
+  },
+  {
+    "ids": ["or-data-00454", "tx-20250187"],
+    "name": "CIVIC ELEMENT LLC",
+    "kind": "marketing",
+    "domains": ["civicelement.com"],
+    "page": "https://www.civicelement.com/privacy-policy-request"
+  },
+  {
+    "ids": ["ca-1553"],
+    "name": "Civil Data Research, LLC",
+    "kind": "people-search",
+    "domains": ["searchpublicrecords.com"],
+    "email": "privacyinfo@searchpublicrecords.com",
+    "page": "https://www.searchpublicrecords.com/help-center/privacy"
+  },
+  {
+    "ids": ["ca-1197", "or-data-00188", "tx-20250196"],
+    "name": "Civis Analytics, Inc.",
+    "kind": "marketing",
+    "domains": ["civisanalytics.com"],
+    "email": "dataprotectionmail@civisanalytics.com",
+    "page": "https://www.civisanalytics.com/legal-pages/supplemental-privacy-notice"
+  },
+  {
+    "ids": ["ca-1598", "or-data-00443", "tx-20250096"],
+    "name": "Claritas LLC",
+    "kind": "marketing",
+    "domains": ["claritas.com"],
+    "email": "privacyinfo@claritas.com",
+    "page": "https://www.claritas.com"
+  },
+  {
+    "ids": ["ca-1488"],
+    "name": "Clarivate",
+    "kind": "other",
+    "domains": ["clarivate.com"],
+    "email": "drgdsr@clarivate.com",
+    "page": "https://privacyportal.onetrust.com/webform/7636e208-dda4-4218-8026-e1bc155873fc/draft/8651c266-68d4-43a8-b7ca-7bd8398843d6"
+  },
+  {
+    "ids": ["or-data-00441"],
+    "name": "CLARIVATE ANALYTICS (US)",
+    "kind": "other",
+    "domains": ["clarivate.com"],
+    "email": "data.privacy@clarivate.com",
+    "page": "https://privacyportal.onetrust.com/webform/7636e208-dda4-4218-8026-e1bc155873fc/0927a3fa-add0-4dc4-8bb0-20d6e374b7cc"
+  },
+  {
+    "ids": ["ca-1249", "or-data-00202", "tx-20250134"],
+    "name": "Clay Labs, Inc.",
+    "kind": "work-contacts",
+    "domains": ["clay.com"],
+    "email": "privacy@clay.com",
+    "page": "https://privacy.clay.com/policies"
+  },
+  {
+    "ids": ["ca-1360", "or-data-00231"],
+    "name": "ClearCompany, LLC",
+    "kind": "other",
+    "domains": ["clearcompany.com"],
+    "email": "privacy@clearcompany.com",
+    "page": "https://www.clearcompany.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1071", "tx-20250011"],
+    "name": "Clearview AI, Inc.",
+    "kind": "risk",
+    "domains": ["clearview.ai"],
+    "email": "privacy-requests@clearview.ai",
+    "page": "https://www.clearview.ai/privacy-and-requests"
+  },
+  {
+    "ids": ["ca-1195", "or-data-00097", "tx-20240185"],
+    "name": "Clickagy LLC",
+    "kind": "advertising",
+    "domains": ["clickagy.com"],
+    "email": "privacy@clickagy.com",
+    "page": "https://www.clickagy.com/privacy-center/"
+  },
+  {
+    "ids": ["ca-1565"],
+    "name": "Coast Technology, LLC",
+    "kind": "marketing",
+    "domains": ["dealershiptoolkit.com", "coasttechnology.com"],
+    "email": "info@dealershiptoolkit.com",
+    "page": "https://coasttechnology.com/"
+  },
+  {
+    "ids": ["ca-1213", "or-data-00252", "tx-20240241", "tx-20250131"],
+    "name": "Cognism",
+    "kind": "work-contacts",
+    "domains": ["cognism.com"],
+    "email": "privacy@cognism.com",
+    "page": "https://www.cognism.com"
+  },
+  {
+    "ids": ["ca-1069", "or-data-00230", "tx-20250208"],
+    "name": "Collective Data Solutions, LLC",
+    "kind": "location",
+    "domains": ["collectivedata.io"],
+    "email": "privacy@collectivedata.io",
+    "page": "https://collectivedata.io"
+  },
+  {
+    "ids": ["or-data-00399", "tx-20250214"],
+    "name": "COLLECTORS DATASTORE LLC",
+    "kind": "marketing",
+    "domains": ["ludex.ai", "fanalyticsiq.com"],
+    "email": "hdenniston@ludex.ai",
+    "page": "https://fanalyticsiq.com/opt-out-request/"
+  },
+  {
+    "ids": ["more-colorado-resident-directory"],
+    "name": "Colorado Resident Directory",
+    "kind": "people-search",
+    "domains": ["coloradoresidentdirectory.com"],
+    "page": "https://www.coloradoresidentdirectory.com/opt-out",
+    "source": "https://www.coloradoresidentdirectory.com/"
+  },
+  {
+    "ids": ["ca-1231", "or-data-00339", "tx-20250147"],
+    "name": "Command Precision Inc.",
+    "kind": "marketing",
+    "domains": ["persistent.id"],
+    "email": "privacy@persistent.id",
+    "page": "https://persistent.id/privacy-policy"
+  },
+  {
+    "ids": ["ca-1410", "or-data-00416", "tx-20260063"],
+    "name": "Commerce Signals, Inc.",
+    "kind": "advertising",
+    "domains": ["commercesignals.com"],
+    "email": "info@commercesignals.com",
+    "page": "https://www.commercesignals.com"
+  },
+  {
+    "ids": ["ca-1879", "tx-20250053"],
+    "name": "Commercial Real Estate Exchange, Inc.",
+    "kind": "other",
+    "domains": ["crexi.com"],
+    "email": "privacy@crexi.com",
+    "page": "https://www.crexi.com"
+  },
+  {
+    "ids": ["ca-1890", "or-data-00492", "tx-20260174"],
+    "name": "Common Room, Inc.",
+    "kind": "work-contacts",
+    "domains": ["commonroom.io"],
+    "email": "support@commonroom.io",
+    "page": "https://www.commonroom.io/privacy-policy"
+  },
+  {
+    "ids": [
+      "ca-1009",
+      "or-data-00021",
+      "or-data-00022",
+      "or-data-00023",
+      "or-data-00024",
+      "tx-20240137",
+      "tx-20240138"
+    ],
+    "name": "Compact Information Systems, LLC",
+    "kind": "marketing",
+    "domains": ["accudata.com", "deepsync.com"],
+    "email": "privacy.compliance@accudata.com",
+    "page": "https://privacy.deepsync.com"
+  },
+  {
+    "ids": ["ca-1445", "or-data-00319", "tx-20240209"],
+    "name": "Complete Mailing Lists LLC",
+    "kind": "marketing",
+    "domains": ["completemailinglists.com"],
+    "email": "ewoolf@completemailinglists.com",
+    "page": "https://completemailinglists.com/do-not-sell-my-information"
+  },
+  {
+    "ids": ["ca-1305", "or-data-00326", "tx-20240207"],
+    "name": "Complete Medical Lists, Inc.",
+    "kind": "health",
+    "domains": ["completemedicallists.com"],
+    "email": "tburnell@completemedicallists.com",
+    "page": "https://www.completemedicallists.com/privacy.php"
+  },
+  {
+    "ids": ["ca-1376"],
+    "name": "Comscore, Inc",
+    "kind": "advertising",
+    "domains": ["comscore.com"],
+    "email": "privacy@comscore.com",
+    "page": "https://www.comscore.com/About/Privacy-Policy"
+  },
+  {
+    "ids": ["ca-1328", "or-data-00054"],
+    "name": "Connected Investors, LLC",
+    "kind": "public-records",
+    "domains": ["connectedinvestors.com"],
+    "email": "dataprivacy@connectedinvestors.com",
+    "page": "https://connectedinvestors.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1562"],
+    "name": "Connection Holdings",
+    "kind": "marketing",
+    "domains": ["connectionholdings.com"],
+    "email": "amanda@connectionholdings.com",
+    "page": "https://Connectionholdings.com"
+  },
+  {
+    "ids": ["ca-1142", "or-data-00328", "tx-20250048"],
+    "name": "Consumer Canvas, LLC",
+    "kind": "advertising",
+    "domains": ["consumercanvas.net"],
+    "email": "privacy@consumercanvas.net",
+    "page": "https://www.consumercanvas.net/privacy/"
+  },
+  {
+    "ids": ["ca-1025"],
+    "name": "Consumerbase, LLC",
+    "kind": "marketing",
+    "domains": ["exactdata.com"],
+    "email": "privacy@exactdata.com",
+    "page": "https://www.exactdata.com"
+  },
+  {
+    "ids": ["ca-1083"],
+    "name": "ContactOut Limited",
+    "kind": "work-contacts",
+    "domains": ["contactout.com"],
+    "page": "https://contactout.com/optout"
+  },
+  {
+    "ids": ["ca-1508"],
+    "name": "Converge Marketing LLC",
+    "kind": "advertising",
+    "domains": ["convergemarketing.com"],
+    "email": "privacy@convergemarketing.com",
+    "page": "https://www.convergemarketing.com/privacy/"
+  },
+  {
+    "ids": ["ca-1523", "or-data-00288", "tx-20260042"],
+    "name": "Convex Labs LLC",
+    "kind": "work-contacts",
+    "domains": ["convexlabs.io", "convex.com"],
+    "email": "support@convexlabs.io",
+    "page": "https://www.convex.com"
+  },
+  {
+    "ids": ["tx-20260143"],
+    "name": "CoreLogic Solutions, LLC",
+    "kind": "public-records",
+    "domains": ["cotality.com"],
+    "page": "https://www.cotality.com/legal/online-privacy-portal"
+  },
+  {
+    "ids": ["more-courtrec-com"],
+    "name": "CourtRec.com",
+    "kind": "public-records",
+    "domains": ["courtrec.com"],
+    "email": "support@courtrec.com",
+    "page": "https://www.courtrec.com",
+    "source": "https://www.courtrec.com/privacy"
+  },
+  {
+    "ids": ["ca-1753", "or-data-00471", "tx-20260133"],
+    "name": "Cox Automotive, Inc.",
+    "kind": "marketing",
+    "domains": ["coxautoinc.com"],
+    "email": "consumer-privacy-ops@coxautoinc.com",
+    "page": "https://www.coxautoinc.com/privacy-statement/"
+  },
+  {
+    "ids": ["more-criminalregistry-org"],
+    "name": "CriminalRegistry.org",
+    "kind": "public-records",
+    "domains": ["criminalregistry.org"],
+    "page": "https://criminalregistry.org/remove.php",
+    "source": "https://criminalregistry.org/"
+  },
+  {
+    "ids": ["ca-1049", "or-data-00312", "tx-20260061"],
+    "name": "Crimson Hexagon",
+    "kind": "other",
+    "domains": ["brandwatch.com"],
+    "email": "privacy@brandwatch.com",
+    "page": "https://portals.dporganizer.com/fa778b0e-817f-4c96-b13d-e2b614470033"
+  },
+  {
+    "ids": ["ca-1587"],
+    "name": "Crisil Irvena US LLC",
+    "kind": "other",
+    "domains": ["crisil.com", "greenwich.com"],
+    "email": "privacy1@crisil.com",
+    "page": "https://www.crisil.com/content/crisilcom/en/home/crisil-privacy-notice.html"
+  },
+  {
+    "ids": ["ca-1416", "tx-20260187"],
+    "name": "Criteo Corp.",
+    "kind": "advertising",
+    "domains": ["criteo.com"],
+    "email": "dpo@criteo.com",
+    "page": "https://www.criteo.com/privacy/"
+  },
+  {
+    "ids": ["ca-1425"],
+    "name": "Cross Pixel Media, Inc.",
+    "kind": "advertising",
+    "domains": ["rbarrel.com", "crosspixel.net", "crsspxl.com"],
+    "email": "privacy@rbarrel.com",
+    "page": "https://privacy.crsspxl.com/"
+  },
+  {
+    "ids": ["ca-1079", "or-data-00009"],
+    "name": "Crunchbase, Inc.",
+    "kind": "work-contacts",
+    "domains": ["crunchbase.com"],
+    "email": "privacy@crunchbase.com",
+    "page": "https://about.crunchbase.com/terms-of-service/privacy-policy"
+  },
+  {
+    "ids": ["ca-1176", "or-data-00094", "tx-20240113", "tx-20260006"],
+    "name": "CTAM LeadShare Corp.",
+    "kind": "marketing",
+    "domains": ["ctam.com", "smartmove.us"],
+    "email": "compliance@ctam.com",
+    "page": "https://www.smartmove.us/company/privacy"
+  },
+  {
+    "ids": ["ca-1422", "or-data-00407", "tx-20250177"],
+    "name": "Cybba Inc.",
+    "kind": "advertising",
+    "domains": ["cybba.com"],
+    "email": "privacy@cybba.com",
+    "page": "https://cybba.com"
+  },
+  {
+    "ids": ["tx-20250203"],
+    "name": "Dallas Computer Services, Inc",
+    "kind": "risk",
+    "domains": ["dcsinfosys.com"],
+    "email": "kgraves@dcsinfosys.com",
+    "page": "https://www.dcsinfosys.com"
+  },
+  {
+    "ids": ["ca-1024", "or-data-00087", "tx-20240192"],
+    "name": "Data Axle Inc.",
+    "kind": "marketing",
+    "domains": ["data-axle.com"],
+    "email": "privacyteam@data-axle.com",
+    "page": "https://www.data-axle.com"
+  },
+  {
+    "ids": ["ca-1167", "or-data-00306", "tx-20250029"],
+    "name": "Data Decisions Group",
+    "kind": "marketing",
+    "domains": ["datadecisionsgroup.com"],
+    "email": "privacy@datadecisionsgroup.com",
+    "page": "https://datadecisionsgroup.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1059", "or-data-00095"],
+    "name": "Data Partners, Inc.",
+    "kind": "marketing",
+    "domains": ["datapartners.com"],
+    "email": "info@datapartners.com",
+    "page": "https://datapartners.com/donotsellmyinformation/"
+  },
+  {
+    "ids": ["or-data-00487", "tx-20260157"],
+    "name": "DATA TO WIN LLC",
+    "kind": "marketing",
+    "domains": ["datatowin.com"],
+    "page": "https://www.datatowin.com/do-not-sell-or-share-my-personal-info"
+  },
+  {
+    "ids": ["ca-1228", "or-data-00211", "tx-20250052"],
+    "name": "DataDelivers, LLC",
+    "kind": "marketing",
+    "domains": ["datadelivers.com"],
+    "email": "privacy@datadelivers.com",
+    "page": "https://datadelivers.com"
+  },
+  {
+    "ids": ["ca-1341"],
+    "name": "Datadesk Inc.",
+    "kind": "advertising",
+    "domains": ["datadesk.io"],
+    "email": "privacy@datadesk.io",
+    "page": "https://datadesk.io/help/do-not-sell-my-personal-info"
+  },
+  {
+    "ids": ["tx-20240157"],
+    "name": "DataDojo CDP Inc.",
+    "kind": "marketing",
+    "domains": ["datadojo.ai"],
+    "email": "contact@datadojo.ai",
+    "page": "https://datadojo.ai"
+  },
+  {
+    "ids": ["ca-1365", "or-data-00382"],
+    "name": "Datafy, LLC",
+    "kind": "location",
+    "domains": ["datafy.com"],
+    "email": "opt-out@datafy.com",
+    "page": "https://www.datafy.com/opt-out"
+  },
+  {
+    "ids": ["more-datagma"],
+    "name": "Datagma",
+    "kind": "work-contacts",
+    "domains": ["datagma.com"],
+    "email": "gdpr@datagma.com",
+    "page": "https://datagma.com",
+    "source": "https://datagma.com/en"
+  },
+  {
+    "ids": ["ca-1280", "or-data-00099", "tx-20240088"],
+    "name": "Dataline, Inc.",
+    "kind": "marketing",
+    "domains": ["datalinedata.com"],
+    "email": "privacy.officer@datalinedata.com",
+    "page": "https://datalinedata.com/privacy-portal/"
+  },
+  {
+    "ids": ["ca-1413", "tx-20260068"],
+    "name": "Datalink Services, Inc",
+    "kind": "risk",
+    "domains": ["transunion.com"],
+    "email": "privacy@transunion.com",
+    "page": "https://www.transunion.com"
+  },
+  {
+    "ids": ["ca-1643", "tx-20260087"],
+    "name": "Dataman Group Inc",
+    "kind": "marketing",
+    "domains": ["datamangroup.com"],
+    "email": "dale@datamangroup.com",
+    "page": "https://www.datamangroup.com/privacy/"
+  },
+  {
+    "ids": ["ca-1269", "or-data-00092", "tx-20240165"],
+    "name": "Datamentors LLC",
+    "kind": "marketing",
+    "domains": ["porchgroupmedia.com"],
+    "email": "privacy@porchgroupmedia.com",
+    "page": "https://www.porchgroupmedia.com"
+  },
+  {
+    "ids": ["ca-1200", "or-data-00098", "tx-20240186"],
+    "name": "Datanyze LLC",
+    "kind": "work-contacts",
+    "domains": ["datanyze.com"],
+    "email": "privacy@datanyze.com",
+    "page": "https://www.datanyze.com/privacy-center"
+  },
+  {
+    "ids": ["or-data-00486", "tx-20260150"],
+    "name": "DATARATE LLC",
+    "kind": "location",
+    "domains": ["datarate.ai"],
+    "email": "privacy@datarate.ai",
+    "page": "https://datarate.ai/my-privacy-choices"
+  },
+  {
+    "ids": ["ca-1394", "or-data-00277", "tx-20240247"],
+    "name": "Datasys Group, Inc.",
+    "kind": "marketing",
+    "domains": ["datasys.com"],
+    "email": "support@datasys.com",
+    "page": "https://datasys.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1558", "or-data-00337"],
+    "name": "Date Detective Inc",
+    "kind": "people-search",
+    "domains": ["date-detective.app"],
+    "email": "privacy@date-detective.app",
+    "page": "https://www.date-detective.app/agreements/privacy-policy"
+  },
+  {
+    "ids": ["ca-1078", "or-data-00237", "tx-20250158"],
+    "name": "Datonics LLC",
+    "kind": "advertising",
+    "domains": ["datonics.com"],
+    "email": "data-broker-ca@datonics.com",
+    "page": "https://datonics.com/"
+  },
+  {
+    "ids": ["or-data-00421", "tx-20260021"],
+    "name": "DB SUB, LLC",
+    "kind": "marketing",
+    "domains": ["partech.com"],
+    "email": "privacy@partech.com",
+    "page": "https://partech.com/dbsubllc/"
+  },
+  {
+    "ids": ["ca-1010", "or-data-00010", "tx-20250122"],
+    "name": "DealerDirect LLC",
+    "kind": "marketing",
+    "domains": ["forddirect.com", "forddirectprivacy.com"],
+    "email": "dprivacy@forddirect.com",
+    "page": "https://www.forddirectprivacy.com"
+  },
+  {
+    "ids": ["ca-1452"],
+    "name": "DealerSocket, LLC (US)",
+    "kind": "other",
+    "domains": ["solera.com", "dealersocket.com"],
+    "email": "dealersocketprivacy@solera.com",
+    "page": "https://dealersocket.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1272", "tx-20260120"],
+    "name": "DealerX Partners LLC",
+    "kind": "advertising",
+    "domains": ["dealerx.com"],
+    "email": "privacy@dealerx.com",
+    "page": "https://dealerx.com/privacy-options/"
+  },
+  {
+    "ids": ["ca-1529", "tx-20260095"],
+    "name": "Dealfront Finland Oy",
+    "kind": "work-contacts",
+    "domains": ["leadfeeder.com"],
+    "email": "dpo@leadfeeder.com",
+    "page": "https://www.leadfeeder.com/privacy/privacy-notice/"
+  },
+  {
+    "ids": ["ca-1528", "tx-20260094"],
+    "name": "Dealfront Group GmbH",
+    "kind": "work-contacts",
+    "domains": ["dealfront.com", "leadfeeder.com"],
+    "email": "legal@dealfront.com",
+    "page": "https://www.leadfeeder.com/privacy/privacy-notice/"
+  },
+  {
+    "ids": ["ca-1746", "or-data-00497", "tx-20260134"],
+    "name": "DealMachine Operations Inc.",
+    "kind": "public-records",
+    "domains": ["dealmachine.com"],
+    "email": "privacy@dealmachine.com",
+    "page": "https://privacyrequest.dealmachine.com/remove",
+    "subject": "Privacy Rights Request"
+  },
+  {
+    "ids": ["ca-1429", "or-data-00106", "tx-20240024"],
+    "name": "Decide Technologies Inc.",
+    "kind": "advertising",
+    "domains": ["decide.co"],
+    "email": "privacy@decide.co",
+    "page": "https://decide.co/privacy"
+  },
+  {
+    "ids": ["ca-1070", "or-data-00327", "tx-20250209"],
+    "name": "DecisionLinks LLC",
+    "kind": "marketing",
+    "domains": ["decisionlinks.com"],
+    "email": "support@decisionlinks.com",
+    "page": "https://www.decisionlinks.com/legal-pages/your-privacy-choices"
+  },
+  {
+    "ids": ["ca-1571", "tx-20260109"],
+    "name": "Deep Root Analytics, LLC",
+    "kind": "advertising",
+    "domains": ["deeprootanalytics.com"],
+    "email": "notice@deeprootanalytics.com",
+    "page": "https://deeprootanalytics.com"
+  },
+  {
+    "ids": ["ca-1058", "or-data-00026"],
+    "name": "Definitive Healthcare LLC",
+    "kind": "health",
+    "domains": ["definitivehc.com"],
+    "email": "privacy@definitivehc.com",
+    "page": "https://www.definitivehc.com/privacy-center"
+  },
+  {
+    "ids": ["tx-20260126"],
+    "name": "Deimos Signals Pte. Ltd.",
+    "kind": "other",
+    "domains": ["deimos-signals.com"],
+    "email": "legal@deimos-signals.com",
+    "page": "https://www.deimos-signals.com/privacy-center"
+  },
+  {
+    "ids": ["ca-1782"],
+    "name": "Delivr.ai Inc.",
+    "kind": "advertising",
+    "domains": ["delivr.ai"],
+    "email": "gk@delivr.ai",
+    "page": "https://www.delivr.ai"
+  },
+  {
+    "ids": ["ca-1143", "or-data-00011", "tx-20240007"],
+    "name": "Deloitte Consulting LLP",
+    "kind": "other",
+    "domains": ["deloitte.com"],
+    "email": "usprivacyquestions@deloitte.com",
+    "page": "https://datasubject.deloitte.com/"
+  },
+  {
+    "ids": ["ca-1144", "or-data-00093", "tx-20240002"],
+    "name": "Deloitte Financial Advisory Services LLP",
+    "kind": "other",
+    "domains": ["deloitte.com"],
+    "email": "usprivacyquestions@deloitte.com",
+    "page": "https://datasubject.deloitte.com"
+  },
+  {
+    "ids": ["ca-1253", "or-data-00355"],
+    "name": "Demand Science US, LLC",
+    "kind": "work-contacts",
+    "domains": ["demandscience.com"],
+    "email": "legal@demandscience.com",
+    "page": "https://demandscience.com/"
+  },
+  {
+    "ids": ["ca-1034", "or-data-00213", "tx-20250188"],
+    "name": "Demandbase, Inc.",
+    "kind": "work-contacts",
+    "domains": ["demandbase.com"],
+    "email": "privacy@demandbase.com",
+    "page": "https://www.demandbase.com/privacy-center.html?ketch_preferences_tab=rightsTab"
+  },
+  {
+    "ids": ["ca-1212", "or-data-00476", "tx-20260136"],
+    "name": "Dice Career Solutions, Inc.",
+    "kind": "work-contacts",
+    "domains": ["dice.com"],
+    "email": "privacy@dice.com",
+    "page": "https://www.dice.com/about/ccpa"
+  },
+  {
+    "ids": ["ca-1220", "or-data-00175", "tx-20260176"],
+    "name": "Digital Media Solutions, LLC",
+    "kind": "marketing",
+    "domains": ["dmsgroup.com", "digitalmediasolutions.com", "dmsunsub.io"],
+    "email": "consumerinquiries@dmsgroup.com",
+    "page": "https://dmsunsub.io"
+  },
+  {
+    "ids": ["ca-1543"],
+    "name": "Digital Safety Products, LLC",
+    "kind": "people-search",
+    "domains": ["spyfly.com"],
+    "email": "privacyinfo@spyfly.com",
+    "page": "https://www.spyfly.com/help-center/privacy"
+  },
+  {
+    "ids": ["tx-20240044", "tx-20250100"],
+    "name": "Digital Segment, LLC",
+    "kind": "marketing",
+    "domains": ["digitalsegment.com"],
+    "email": "bschorer@digitalsegment.com",
+    "page": "https://www.digitalsegment.com"
+  },
+  {
+    "ids": ["ca-1179", "or-data-00060", "tx-20240081", "tx-20260009"],
+    "name": "Digital Viking Media Inc",
+    "kind": "marketing",
+    "domains": ["digitalvikingmedia.com"],
+    "email": "privacy@digitalvikingmedia.com",
+    "page": "https://www.digitalvikingmedia.com/privacy-policy"
+  },
+  {
+    "ids": ["tx-20260193"],
+    "name": "Direct Marketing Solutions, Inc.",
+    "kind": "marketing",
+    "domains": ["teamdms.com"],
+    "email": "dataanalytics@teamdms.com",
+    "page": "https://teamdms.com/state-privacy-notice#texas"
+  },
+  {
+    "ids": ["ca-1419", "or-data-00318", "tx-20250154"],
+    "name": "Disco Technology Inc",
+    "kind": "advertising",
+    "domains": ["disconetwork.com"],
+    "email": "privacy@disconetwork.com",
+    "page": "https://disconetwork.com"
+  },
+  {
+    "ids": ["tx-20260107"],
+    "name": "DisplayLogix LLC",
+    "kind": "advertising",
+    "domains": ["display-logix.com"],
+    "email": "brandon@display-logix.com",
+    "page": "https://app.termly.io/policy-viewer/policy.html?policyUUID=e1b589c9-c7f6-47c3-a7b4-e57e3c79f883"
+  },
+  {
+    "ids": ["ca-1502", "tx-20240106"],
+    "name": "Disqus",
+    "kind": "advertising",
+    "domains": ["disqus.com"],
+    "email": "privacy@disqus.com",
+    "page": "https://www.Disqus.com"
+  },
+  {
+    "ids": ["ca-1029"],
+    "name": "DonorBase, Inc.",
+    "kind": "marketing",
+    "domains": ["donorbase.com"],
+    "email": "doba_privacy@donorbase.com",
+    "page": "https://donorbase.com"
+  },
+  {
+    "ids": ["ca-1539"],
+    "name": "DonorBureau LLC",
+    "kind": "marketing",
+    "domains": ["donorbureau.com"],
+    "email": "ccpa@donorbureau.com",
+    "page": "https://donorbureau.com/california-privacy-rights-for-california-residents-only/"
+  },
+  {
+    "ids": ["ca-1564", "or-data-00442"],
+    "name": "DR Decision Resources, LLC",
+    "kind": "health",
+    "domains": ["clarivate.com"],
+    "email": "data.privacy@clarivate.com",
+    "page": "https://privacyportal.onetrust.com/webform/7636e208-dda4-4218-8026-e1bc155873fc/draft/c3eedb35-4568-4772-87fb-4d8ae17ac233"
+  },
+  {
+    "ids": ["ca-1653"],
+    "name": "Draup, Inc.",
+    "kind": "work-contacts",
+    "domains": ["draup.com"],
+    "email": "privacy@draup.com",
+    "page": "https://www.draup.com"
+  },
+  {
+    "ids": ["ca-1403"],
+    "name": "Dresden Direct inc.",
+    "kind": "other",
+    "domains": ["dresdendirect.com"],
+    "email": "phil@dresdendirect.com",
+    "page": "http://dresdendirect.com"
+  },
+  {
+    "ids": ["ca-1412", "tx-20260066"],
+    "name": "Drivers History Information Sales, LLC",
+    "kind": "risk",
+    "domains": ["transunion.com"],
+    "email": "privacy@transunion.com",
+    "page": "https://www.transunion.com"
+  },
+  {
+    "ids": ["more-drunk-drivers-drunkdrivers-org"],
+    "name": "Drunk Drivers (drunkdrivers.org)",
+    "kind": "public-records",
+    "domains": ["drunkdrivers.org"],
+    "page": "https://drunkdrivers.org/remove-my-info/",
+    "states": [
+      "AL",
+      "AR",
+      "AZ",
+      "CA",
+      "CO",
+      "FL",
+      "GA",
+      "IA",
+      "ID",
+      "IL",
+      "IN",
+      "KS",
+      "KY",
+      "LA",
+      "MD",
+      "ME",
+      "MI",
+      "MN",
+      "MO",
+      "MS",
+      "MT",
+      "NC",
+      "ND",
+      "NE",
+      "NH",
+      "NJ",
+      "NM",
+      "NV",
+      "OH",
+      "OK",
+      "OR",
+      "PA",
+      "SC",
+      "TN",
+      "TX",
+      "UT",
+      "VA",
+      "WI",
+      "WV",
+      "WY"
+    ],
+    "source": "https://drunkdrivers.org/remove-my-info/"
+  },
+  {
+    "ids": ["ca-1224"],
+    "name": "DSPolitical, LLC",
+    "kind": "advertising",
+    "domains": ["dspolitical.com"],
+    "email": "privacy@dspolitical.com",
+    "page": "https://www.dspolitical.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1317", "tx-20260182"],
+    "name": "DT Client Services, LLC",
+    "kind": "marketing",
+    "domains": ["thedatatrust.com"],
+    "email": "info@thedatatrust.com",
+    "page": "https://thedatatrust.com/do-not-sell-my-personal-information/"
+  },
+  {
+    "ids": ["ca-1177", "or-data-00143"],
+    "name": "DTN, LLC",
+    "kind": "work-contacts",
+    "domains": ["dtn.com"],
+    "email": "legal@dtn.com",
+    "page": "https://www.dtn.com"
+  },
+  {
+    "ids": ["ca-1507", "or-data-00042", "tx-20250004"],
+    "name": "Dun and Bradstreet Inc.",
+    "kind": "work-contacts",
+    "domains": ["dnb.com"],
+    "email": "privacyofficer@dnb.com",
+    "page": "https://www.dnb.com/en-us/why-dnb/data-transparency.html"
+  },
+  {
+    "ids": ["ca-1377", "or-data-00152"],
+    "name": "e.Republic, LLC",
+    "kind": "work-contacts",
+    "domains": ["erepublic.com"],
+    "email": "privacy@erepublic.com",
+    "page": "https://erepublic.my.salesforce-sites.com/PrivacyRequest/"
+  },
+  {
+    "ids": ["ca-1007", "or-data-00262", "tx-20240156"],
+    "name": "EAB Global, Inc.",
+    "kind": "marketing",
+    "domains": ["eab.com"],
+    "email": "privacy@eab.com",
+    "page": "https://eab.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1468", "or-data-00376", "tx-20250128"],
+    "name": "eContext.ai LLC",
+    "kind": "location",
+    "domains": ["complementics.com"],
+    "email": "privacy@complementics.com",
+    "page": "https://www.complementics.com/optout-donotsell"
+  },
+  {
+    "ids": ["ca-1225", "or-data-00044"],
+    "name": "Edvisors Network, Inc.",
+    "kind": "marketing",
+    "domains": ["edvisors.com"],
+    "email": "customerservice@edvisors.com",
+    "page": "https://www.edvisors.com/your-privacy-choices/"
+  },
+  {
+    "ids": ["ca-1262", "or-data-00394"],
+    "name": "Effyis, Inc.",
+    "kind": "other",
+    "domains": ["socialgist.com", "socialgist.ai"],
+    "email": "privacy@socialgist.com",
+    "page": "https://www.socialgist.ai/privacy-and-terms"
+  },
+  {
+    "ids": ["ca-1315", "or-data-00311", "tx-20240252"],
+    "name": "El Toro.com, LLC",
+    "kind": "advertising",
+    "domains": ["eltoro.com"],
+    "email": "privacy@eltoro.com",
+    "page": "https://eltoro.com/your-privacy-choices/"
+  },
+  {
+    "ids": ["ca-1456", "or-data-00192", "tx-20250065"],
+    "name": "Electronic Voice Services, Inc.",
+    "kind": "marketing",
+    "domains": ["evs7.com", "telephonelists.biz"],
+    "email": "richard@evs7.com",
+    "page": "https://www.telephonelists.biz/privacy-notice-for-residents-of-california"
+  },
+  {
+    "ids": ["ca-1333", "tx-20250114"],
+    "name": "Elevar, LLC",
+    "kind": "marketing",
+    "domains": ["getelevar.com"],
+    "email": "privacy@getelevar.com",
+    "page": "https://getelevar.com"
+  },
+  {
+    "ids": ["ca-1606"],
+    "name": "eLocal USA, LLC",
+    "kind": "marketing",
+    "domains": ["elocal.com"],
+    "email": "privacy@elocal.com",
+    "page": "https://www.elocal.com"
+  },
+  {
+    "ids": ["or-data-00334"],
+    "name": "EMERGES.COM INCORPORATED",
+    "kind": "marketing",
+    "domains": ["emerges.com"],
+    "page": "https://www.emerges.com/Government-Record-Opt-Out_ep_51-1.html"
+  },
+  {
+    "ids": ["ca-1123"],
+    "name": "Endgame Labs, Inc.",
+    "kind": "work-contacts",
+    "domains": ["endgame.io"],
+    "email": "privacy@endgame.io",
+    "page": "https://www.endgame.io/privacy",
+    "subject": "Forget me"
+  },
+  {
+    "ids": ["ca-1245", "or-data-00065", "tx-20240180"],
+    "name": "Enformion, LLC",
+    "kind": "risk",
+    "domains": ["enformion.com"],
+    "email": "support@enformion.com",
+    "page": "https://www.enformion.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1578"],
+    "name": "Enigma Technologies, Inc.",
+    "kind": "risk",
+    "domains": ["enigma.com"],
+    "email": "privacy@enigma.com",
+    "page": "https://enigma.com/company/privacy-policy"
+  },
+  {
+    "ids": ["ca-1622"],
+    "name": "Enlyft Inc.",
+    "kind": "work-contacts",
+    "domains": ["enlyft.com"],
+    "email": "chirag@enlyft.com",
+    "page": "https://enlyft.com/tech/check-email"
+  },
+  {
+    "ids": ["tx-20240042"],
+    "name": "EproDirect LLC",
+    "kind": "work-contacts",
+    "domains": ["eprodirect.com"],
+    "email": "tracy.fairman@eprodirect.com",
+    "page": "https://eprodirect.com"
+  },
+  {
+    "ids": ["ca-1026", "or-data-00064", "tx-20240161"],
+    "name": "Epsilon Data Management, LLC",
+    "kind": "marketing",
+    "domains": ["epsilon.com"],
+    "page": "https://legal.epsilon.com/dsr/"
+  },
+  {
+    "ids": ["ca-1424", "or-data-00120", "tx-20240028"],
+    "name": "Equifax Information Services LLC",
+    "kind": "risk",
+    "domains": ["equifax.com"],
+    "email": "usprivacy@equifax.com",
+    "page": "https://www.equifax.com/personal/my-privacy/"
+  },
+  {
+    "ids": ["ca-1381"],
+    "name": "Equifax Workforce Solutions LLC",
+    "kind": "risk",
+    "domains": ["equifax.com", "theworknumber.com"],
+    "email": "usprivacy@equifax.com",
+    "page": "https://www.equifax.com/personal/my-privacy/"
+  },
+  {
+    "ids": ["ca-1460"],
+    "name": "EquiMine Inc.",
+    "kind": "public-records",
+    "domains": ["equimine.com", "batchleads.io"],
+    "email": "ops@equimine.com",
+    "page": "https://www.batchleads.io"
+  },
+  {
+    "ids": ["ca-1486", "tx-20260030"],
+    "name": "EverView HoldCo, Inc",
+    "kind": "marketing",
+    "domains": ["evertrue.com"],
+    "email": "privacy@evertrue.com",
+    "page": "https://www.evertrue.com/privacy-policy/"
+  },
+  {
+    "ids": ["tx-20260194"],
+    "name": "Evolve Commercial Development Group, Inc",
+    "kind": "work-contacts",
+    "domains": ["dogfooddev.com", "reqev.com"],
+    "email": "lyt@dogfooddev.com",
+    "page": "https://www.reqev.com/privacy-choices"
+  },
+  {
+    "ids": ["ca-1207"],
+    "name": "Evorra Ltd",
+    "kind": "advertising",
+    "domains": ["evorra.com"],
+    "email": "privacy@evorra.com",
+    "page": "https://evorra.com/privacy-data-policies/product-privacy-policy/"
+  },
+  {
+    "ids": ["ca-1285", "or-data-00440"],
+    "name": "Exa Labs Inc.",
+    "kind": "other",
+    "domains": ["exa.ai"],
+    "email": "hello@exa.ai",
+    "page": "https://exa.ai"
+  },
+  {
+    "ids": ["ca-1477"],
+    "name": "Exact Match Marketing Inc",
+    "kind": "marketing",
+    "domains": ["exactmatch.io", "exactmatchmarketing.com"],
+    "email": "datarequest@exactmatch.io",
+    "page": "https://exactmatchmarketing.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1238", "or-data-00172", "tx-20260072"],
+    "name": "Exact Opco, LLC",
+    "kind": "marketing",
+    "domains": ["exactcustomer.com"],
+    "email": "info@exactcustomer.com",
+    "page": "https://www.exactcustomer.com"
+  },
+  {
+    "ids": ["ca-1520", "or-data-00315", "tx-20250039"],
+    "name": "eXelate, Inc.",
+    "kind": "advertising",
+    "domains": ["nielsen.com"],
+    "email": "privacy.department@nielsen.com",
+    "page": "https://www.nielsen.com"
+  },
+  {
+    "ids": ["ca-1400"],
+    "name": "ExlService.com, LLC",
+    "kind": "marketing",
+    "domains": ["exlservice.com"],
+    "email": "privacy@exlservice.com",
+    "page": "https://www.exlservice.com/privacy-policy"
+  },
+  {
+    "ids": ["or-data-00018", "tx-20240175"],
+    "name": "EXPERIAN HEALTH INC",
+    "kind": "health",
+    "domains": ["experian.com"],
+    "email": "optout@experian.com",
+    "page": "https://consumerprivacy.experian.com"
+  },
+  {
+    "ids": ["ca-1094", "or-data-00017", "tx-20240012"],
+    "name": "Experian Information Solutions, Inc",
+    "kind": "risk",
+    "domains": ["experian.com"],
+    "email": "optout@experian.com",
+    "page": "https://www.experian.com/privacy/us-consumer-data-privacy-policy"
+  },
+  {
+    "ids": ["ca-1335", "or-data-00016", "tx-20240011"],
+    "name": "Experian Marketing Solutions, LLC",
+    "kind": "marketing",
+    "domains": ["experian.com"],
+    "email": "optout@experian.com",
+    "page": "https://consumerprivacy.experian.com"
+  },
+  {
+    "ids": ["ca-1527"],
+    "name": "Eyeota Pte Ltd",
+    "kind": "advertising",
+    "domains": ["eyeota.com"],
+    "email": "privacy@eyeota.com",
+    "page": "https://www.eyeota.com/"
+  },
+  {
+    "ids": ["or-data-00457", "tx-20260111"],
+    "name": "FACTEUS, INC.",
+    "kind": "other",
+    "domains": ["facteus.com"],
+    "email": "info@facteus.com",
+    "page": "https://www.facteus.com"
+  },
+  {
+    "ids": ["tx-20260083"],
+    "name": "Factori Technologies Pte Ltd.",
+    "kind": "location",
+    "domains": ["factori.ai"],
+    "email": "privacy@factori.ai",
+    "page": "https://factori.ai/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1347", "or-data-00325", "tx-20250046"],
+    "name": "Family Tree Now, LLC",
+    "kind": "people-search",
+    "domains": ["familytreenow.com"],
+    "email": "privacy@familytreenow.com",
+    "page": "https://www.familytreenow.com/privacy"
+  },
+  {
+    "ids": ["ca-1312"],
+    "name": "Famous Birthdays LLC",
+    "kind": "other",
+    "domains": ["famousbirthdays.com"],
+    "email": "privacy@famousbirthdays.com",
+    "page": "https://www.famousbirthdays.com/privacy/"
+  },
+  {
+    "ids": ["ca-1283", "or-data-00340", "tx-20250099"],
+    "name": "Faraday, Inc.",
+    "kind": "marketing",
+    "domains": ["faraday.io", "faraday.ai"],
+    "email": "ccpa@faraday.io",
+    "page": "https://faraday.ai/privacy-options"
+  },
+  {
+    "ids": ["ca-1894"],
+    "name": "Feedzai, Inc.",
+    "kind": "risk",
+    "domains": ["feedzai.com"],
+    "email": "privacy@feedzai.com",
+    "page": "https://www.feedzai.com/legal/privacy-policy"
+  },
+  {
+    "ids": ["ca-1373"],
+    "name": "Fetch Rewards, LLC",
+    "kind": "advertising",
+    "domains": ["fetch.com"],
+    "email": "privacy@fetch.com",
+    "page": "https://fetch.com/privacy-policy."
+  },
+  {
+    "ids": ["ca-1572", "or-data-00474", "tx-20260135"],
+    "name": "FI Navigator Corporation",
+    "kind": "work-contacts",
+    "domains": ["fi-navigator.com"],
+    "email": "privacy@fi-navigator.com",
+    "page": "https://www.fi-navigator.com/remove/"
+  },
+  {
+    "ids": ["ca-1199", "or-data-00110", "tx-20240076"],
+    "name": "Fideo Intelligence, Inc.",
+    "kind": "risk",
+    "domains": ["fideo.ai"],
+    "email": "privacy@fideo.ai",
+    "page": "https://app.fideo.ai/your-privacy-choices"
+  },
+  {
+    "ids": ["ca-1577"],
+    "name": "Fifty Technology Ltd",
+    "kind": "advertising",
+    "domains": ["fifty.io"],
+    "email": "privacy@fifty.io",
+    "page": "https://fifty.io/privacy-policy"
+  },
+  {
+    "ids": ["ca-1286"],
+    "name": "Findem, Inc.",
+    "kind": "work-contacts",
+    "domains": ["findem.ai"],
+    "email": "privacy@findem.ai",
+    "page": "https://www.findem.ai/privacy-policy-platform"
+  },
+  {
+    "ids": ["more-findmugshots"],
+    "name": "FindMugshots",
+    "kind": "public-records",
+    "domains": ["findmugshots.com"],
+    "page": "https://www.findmugshots.com/optout",
+    "source": "https://www.findmugshots.com/"
+  },
+  {
+    "ids": ["ca-1236", "or-data-00224"],
+    "name": "FinThrive Healthcare, Inc.",
+    "kind": "health",
+    "domains": ["finthrive.com"],
+    "email": "tuhc@finthrive.com",
+    "page": "https://finthrive.com/privacy-policy-overview"
+  },
+  {
+    "ids": ["or-data-00477", "tx-20260140"],
+    "name": "FIRMABLE INC",
+    "kind": "work-contacts",
+    "domains": ["firmable.com"],
+    "email": "privacy@firmable.com",
+    "page": "https://www.trustsuperset.com/dsrs'orgId=4392fc55-6b3f-4b3d-82ca-b424aa96eb2a"
+  },
+  {
+    "ids": ["ca-1109", "or-data-00309", "tx-20240038"],
+    "name": "First Direct, Inc.",
+    "kind": "marketing",
+    "domains": ["firstdirectmarketing.com"],
+    "email": "privacy@firstdirectmarketing.com",
+    "page": "https://compliance.firstdirectmarketing.com/"
+  },
+  {
+    "ids": ["or-data-00272"],
+    "name": "FIRST MOVERS ADVANTAGE LLC",
+    "kind": "marketing",
+    "domains": ["fmadata.com"],
+    "page": "https://www.fmadata.com/opt-out-requests/new"
+  },
+  {
+    "ids": ["more-floridaparcels-com"],
+    "name": "FloridaParcels.com",
+    "kind": "public-records",
+    "domains": ["floridaparcels.com"],
+    "page": "https://floridaparcels.com/redaction",
+    "source": "https://floridaparcels.com/"
+  },
+  {
+    "ids": ["ca-1062", "or-data-00187", "tx-20240115"],
+    "name": "Focus USA, Inc.",
+    "kind": "marketing",
+    "domains": ["focus-usa.com"],
+    "email": "privacy@focus-usa.com",
+    "page": "https://www.focus-usa.com/your-privacy-choices/"
+  },
+  {
+    "ids": ["ca-1683"],
+    "name": "Fog Data Science LLC",
+    "kind": "location",
+    "domains": ["fogdatascience.com"],
+    "email": "privacy@fogdatascience.com",
+    "page": "https://www.fogdatascience.com/opt-out"
+  },
+  {
+    "ids": ["ca-1133", "or-data-00244"],
+    "name": "Foo Monk, LLC",
+    "kind": "work-contacts",
+    "domains": ["instantly.ai"],
+    "email": "privacy@instantly.ai",
+    "page": "https://app.instantly.ai/privacy/info"
+  },
+  {
+    "ids": ["ca-1136", "or-data-00321", "tx-20250021"],
+    "name": "Forager.ai, LLC",
+    "kind": "work-contacts",
+    "domains": ["forager.ai"],
+    "email": "privacy@forager.ai",
+    "page": "https://app.forager.ai/privacy"
+  },
+  {
+    "ids": ["tx-20240074"],
+    "name": "FOREWARN, LLC",
+    "kind": "risk",
+    "domains": ["forewarn.com"],
+    "email": "statebasedprivacy@forewarn.com",
+    "page": "https://www.forewarn.com/"
+  },
+  {
+    "ids": ["tx-20260177"],
+    "name": "Forian Holdings, LLC",
+    "kind": "health",
+    "domains": ["forian.com"],
+    "email": "dan.pagliarello@forian.com",
+    "page": "https://forian.com/privacy-notice/"
+  },
+  {
+    "ids": ["ca-1540"],
+    "name": "Four Corner Media Corp",
+    "kind": "marketing",
+    "domains": ["fourcornerhome.com"],
+    "email": "john@fourcornerhome.com",
+    "page": "https://fourcornerhome.com/data-privacy-form/"
+  },
+  {
+    "ids": ["ca-1202", "or-data-00249", "tx-20240270"],
+    "name": "Fourleaf LLC",
+    "kind": "marketing",
+    "domains": ["thefourleaf.com", "fourleafdata.com"],
+    "email": "privacy@thefourleaf.com",
+    "page": "https://www.fourleafdata.com/"
+  },
+  {
+    "ids": ["ca-1129", "or-data-00020", "tx-20240253"],
+    "name": "Foursquare Labs, Inc.",
+    "kind": "location",
+    "domains": ["foursquare.com"],
+    "email": "privacy@foursquare.com",
+    "page": "https://foursquare.com"
+  },
+  {
+    "ids": ["ca-1108"],
+    "name": "FourthWall Media, Inc.",
+    "kind": "advertising",
+    "domains": ["fourthwall.tv"],
+    "email": "californiadrop@fourthwall.tv",
+    "page": "https://www.fourthwall.tv/privacy-fourthwall"
+  },
+  {
+    "ids": ["ca-1124", "or-data-00084"],
+    "name": "Fraiser LLC",
+    "kind": "marketing",
+    "domains": ["fraiser.org"],
+    "email": "privacy@fraiser.org",
+    "page": "https://fraiser.org"
+  },
+  {
+    "ids": ["ca-1346", "or-data-00324", "tx-20250056"],
+    "name": "Free Data Services, LLC",
+    "kind": "people-search",
+    "domains": ["truepeoplesearch.com"],
+    "email": "privacy@truepeoplesearch.com",
+    "page": "https://www.truepeoplesearch.com/privacy"
+  },
+  {
+    "ids": ["ca-1535"],
+    "name": "FREEPEOPLESEARCH.COM, LLC",
+    "kind": "people-search",
+    "domains": ["freepeoplesearch.com"],
+    "email": "compliance@freepeoplesearch.com",
+    "page": "https://freepeoplesearch.com/privacy-rights/"
+  },
+  {
+    "ids": ["ca-1297", "tx-20250190"],
+    "name": "FreeWheel Media Inc",
+    "kind": "advertising",
+    "domains": ["freewheel.com"],
+    "email": "legalnotices@freewheel.com",
+    "page": "https://www.freewheel.com"
+  },
+  {
+    "ids": ["or-data-00482", "tx-20260147"],
+    "name": "FULLENRICH CORP",
+    "kind": "work-contacts",
+    "domains": ["fullenrich.com"],
+    "email": "support@fullenrich.com",
+    "page": "https://fullenrich.com/optout"
+  },
+  {
+    "ids": ["ca-1302"],
+    "name": "Fushia Media, LLC",
+    "kind": "other",
+    "domains": ["fushiamedia.com"],
+    "email": "lgold@fushiamedia.com",
+    "page": "https://www.fushiamedia.com/request-delete"
+  },
+  {
+    "ids": ["or-data-00450", "tx-20260091"],
+    "name": "GATHER ANALYTICS LLC",
+    "kind": "advertising",
+    "domains": ["gatheranalytics.co"],
+    "email": "privacy@gatheranalytics.co",
+    "page": "https://dsr.trustsuperset.com/?orgId=ddc3f557-7e66-4af0-96f3-b581b4249285"
+  },
+  {
+    "ids": ["ca-1330", "or-data-00356"],
+    "name": "General Motors LLC",
+    "kind": "advertising",
+    "domains": ["gm.com"],
+    "email": "privacy@gm.com",
+    "page": "https://www.gm.com/consumer-privacy"
+  },
+  {
+    "ids": ["ca-1120", "or-data-00238", "tx-20250164"],
+    "name": "GETEMAILS LLC",
+    "kind": "marketing",
+    "domains": ["retention.com"],
+    "email": "support@retention.com",
+    "page": "https://www.retention.com"
+  },
+  {
+    "ids": ["ca-1440"],
+    "name": "GetVector, Inc.",
+    "kind": "work-contacts",
+    "domains": ["vector.co"],
+    "email": "security@vector.co",
+    "page": "https://www.vector.co/opt-out"
+  },
+  {
+    "ids": ["ca-1444", "or-data-00137", "tx-20250139"],
+    "name": "Giant Partners, Inc.",
+    "kind": "marketing",
+    "domains": ["giantpartners.com"],
+    "email": "sheldon@giantpartners.com",
+    "page": "https://www.giantpartners.com"
+  },
+  {
+    "ids": ["ca-1196", "or-data-00420", "tx-20260016"],
+    "name": "Gigabite Inc",
+    "kind": "work-contacts",
+    "domains": ["boam.ai"],
+    "email": "privacy@boam.ai",
+    "page": "https://boam.ai/"
+  },
+  {
+    "ids": ["more-gladiknow"],
+    "name": "GladIKnow",
+    "kind": "people-search",
+    "domains": ["gladiknow.com"],
+    "page": "https://gladiknow.com/opt-out",
+    "source": "https://gladiknow.com/opt-out"
+  },
+  {
+    "ids": ["ca-1006", "or-data-00413", "tx-20260018"],
+    "name": "Global Source Data Solutions Inc",
+    "kind": "marketing",
+    "domains": ["gsdsi.com"],
+    "email": "privacy@gsdsi.com",
+    "page": "https://gsdsi.com/privacy"
+  },
+  {
+    "ids": ["ca-1250"],
+    "name": "Globicom Inc",
+    "kind": "people-search",
+    "domains": ["recordsfinder.com"],
+    "email": "aregsakanyan@gmail.com",
+    "page": "https://recordsfinder.com/optout/"
+  },
+  {
+    "ids": ["or-data-00484", "tx-20260151"],
+    "name": "GRAPH8 INC",
+    "kind": "work-contacts",
+    "domains": ["graph8.com"],
+    "email": "compliance@graph8.com",
+    "page": "https://www.trustsuperset.com/dsrs?orgId=408c45e6-e16c-4fdd-b6ac-876e2e3f9d8f"
+  },
+  {
+    "ids": ["ca-1517", "or-data-00232", "tx-20260159"],
+    "name": "Grassroots Analytics",
+    "kind": "marketing",
+    "domains": ["grassrootsanalytics.com"],
+    "email": "compliance@grassrootsanalytics.com",
+    "page": "https://www.grassrootsanalytics.com/california-consumer-privacy-act-ccpa"
+  },
+  {
+    "ids": ["ca-1300", "tx-20250170"],
+    "name": "GrayHair Software LLC",
+    "kind": "marketing",
+    "domains": ["grayhairsoftware.com"],
+    "email": "privacy@grayhairsoftware.com",
+    "page": "https://grayhairsoftware.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1511", "or-data-00372"],
+    "name": "Graze Social PBC",
+    "kind": "other",
+    "domains": ["graze.social"],
+    "email": "legal@graze.social",
+    "page": "https://www.graze.social/privacy-policy"
+  },
+  {
+    "ids": ["ca-1513", "or-data-00284"],
+    "name": "Great Lakes List, Inc.",
+    "kind": "marketing",
+    "domains": ["greatlakeslists.com"],
+    "email": "ccpa@greatlakeslists.com",
+    "page": "https://greatlakeslists.com/privacy-policy"
+  },
+  {
+    "ids": ["tx-20260168"],
+    "name": "Greenstein Property Tax LLC",
+    "kind": "other",
+    "domains": ["atxteaparty.com"],
+    "email": "alex@atxteaparty.com",
+    "page": "https://www.atxteaparty.com/privacy"
+  },
+  {
+    "ids": ["ca-1342", "tx-20250085"],
+    "name": "Growing Libraries, LLC",
+    "kind": "other",
+    "domains": ["growinglibraries.com"],
+    "email": "ian@growinglibraries.com",
+    "page": "https://www.growinglibraries.com"
+  },
+  {
+    "ids": ["ca-1633", "or-data-00466", "tx-20260124"],
+    "name": "GrowthCode, LLC",
+    "kind": "advertising",
+    "domains": ["growthcode.io"],
+    "email": "privacy@growthcode.io",
+    "page": "https://growthcode.io/do-not-sell-or-share-my-personal-information"
+  },
+  {
+    "ids": ["ca-1134", "or-data-00154", "tx-20250166"],
+    "name": "Guidestar Direct, Corp.",
+    "kind": "marketing",
+    "domains": ["carneydirect.com"],
+    "email": "privacy@carneydirect.com",
+    "page": "https://www.carneydirect.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1595"],
+    "name": "H1 Insights, Inc.",
+    "kind": "health",
+    "domains": ["h1.co"],
+    "email": "inquiries@h1.co",
+    "page": "https://www.h1.co"
+  },
+  {
+    "ids": ["ca-1907"],
+    "name": "Haines & Co.",
+    "kind": "marketing",
+    "domains": ["haines.com"],
+    "email": "awilliams@haines.com",
+    "page": "https://www.haines.com"
+  },
+  {
+    "ids": ["ca-1114"],
+    "name": "Health Union, LLC",
+    "kind": "health",
+    "domains": ["health-union.com"],
+    "email": "privacy@health-union.com",
+    "page": "https://privacyportal.onetrust.com/webform/c402d2db-7536-4212-a23d-ed4a33c1b3b2/e3aec736-7c0a-4313-a3e7-132ff601397a"
+  },
+  {
+    "ids": ["ca-1254"],
+    "name": "Healthcare Inc",
+    "kind": "marketing",
+    "domains": ["healthcare.com"],
+    "email": "security@healthcare.com",
+    "page": "https://www.healthcare.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1098", "or-data-00282"],
+    "name": "HealthLink Dimensions",
+    "kind": "health",
+    "domains": ["healthlinkdimensions.com"],
+    "email": "privacy@healthlinkdimensions.com",
+    "page": "https://healthlinkdimensions.com/consumerprivacyrights"
+  },
+  {
+    "ids": ["ca-1008", "or-data-00012", "tx-20240001"],
+    "name": "HealthWise Data",
+    "kind": "health",
+    "domains": ["healthwisedata.com"],
+    "email": "privacy@healthwisedata.com",
+    "page": "https://www.healthwisedata.com"
+  },
+  {
+    "ids": ["ca-1294", "or-data-00105", "tx-20240019"],
+    "name": "Heartbeat.AI Inc",
+    "kind": "health",
+    "domains": ["heartbeat.ai"],
+    "email": "contact@heartbeat.ai",
+    "page": "https://heartbeat.ai/policy"
+  },
+  {
+    "ids": ["ca-1264", "or-data-00383", "tx-20250087"],
+    "name": "Helix Campaigns LLC",
+    "kind": "marketing",
+    "domains": ["helixcampaigns.com"],
+    "email": "info@helixcampaigns.com",
+    "page": "https://www.helixcampaigns.com/privacy"
+  },
+  {
+    "ids": ["tx-20260093"],
+    "name": "HGOnline, LLC",
+    "kind": "work-contacts",
+    "domains": ["tripwiredata.com"],
+    "email": "shane@tripwiredata.com",
+    "page": "https://www.tripwiredata.com/texas-data-broker-notice"
+  },
+  {
+    "ids": ["ca-1131", "or-data-00153", "tx-20240016"],
+    "name": "HireTeamMate, Inc.",
+    "kind": "work-contacts",
+    "domains": ["hireez.com"],
+    "email": "privacy@hireez.com",
+    "page": "https://app.hireez.com/ownyourdata"
+  },
+  {
+    "ids": ["ca-1491"],
+    "name": "Home Contractors Review, LLC",
+    "kind": "marketing",
+    "domains": ["ignitevisibility.com", "fivestarrated.com"],
+    "email": "operations@ignitevisibility.com",
+    "page": "https://www.fivestarrated.com"
+  },
+  {
+    "ids": ["ca-1074"],
+    "name": "HubSpot, Inc.",
+    "kind": "work-contacts",
+    "domains": ["hubspot.com"],
+    "email": "privacy@hubspot.com",
+    "page": "https://legal.hubspot.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1336"],
+    "name": "Huge Legal Technology Company, Inc",
+    "kind": "other",
+    "domains": ["hugelegaltech.com", "trustandwill.com"],
+    "email": "privacy@hugelegaltech.com",
+    "page": "https://trustandwill.com/security/privacy-policy"
+  },
+  {
+    "ids": ["ca-1251"],
+    "name": "Hunt Club Inc",
+    "kind": "other",
+    "domains": ["huntclub.com", "exploreatlas.io"],
+    "email": "scott@huntclub.com",
+    "page": "https://www.huntclub.com/privacy"
+  },
+  {
+    "ids": ["ca-1194"],
+    "name": "Hunter Web Services, Inc",
+    "kind": "work-contacts",
+    "domains": ["hunter.io"],
+    "email": "privacy@hunter.io",
+    "page": "https://hunter.io/claim"
+  },
+  {
+    "ids": ["ca-1181", "or-data-00138", "tx-20240013"],
+    "name": "i360, LLC",
+    "kind": "marketing",
+    "domains": ["i-360.com"],
+    "email": "privacy@i-360.com",
+    "page": "https://www.i-360.com/ccpa"
+  },
+  {
+    "ids": ["ca-1464"],
+    "name": "ID5 Technology Ltd",
+    "kind": "advertising",
+    "domains": ["id5.io"],
+    "email": "privacy@id5.io",
+    "page": "https://id5.io"
+  },
+  {
+    "ids": ["ca-1407", "or-data-00426", "tx-20260020"],
+    "name": "IDMAP Inc",
+    "kind": "marketing",
+    "domains": ["idmap.ai"],
+    "email": "michael.belsky@idmap.ai",
+    "page": "https://idmap.ai/privacy-policy.html"
+  },
+  {
+    "ids": ["ca-1388"],
+    "name": "iLeads.com, LLC",
+    "kind": "marketing",
+    "domains": ["ileads.com"],
+    "email": "remove@ileads.com",
+    "page": "https://ileads.com/submitrequest/"
+  },
+  {
+    "ids": ["ca-1106"],
+    "name": "illumin Inc.",
+    "kind": "advertising",
+    "domains": ["illumin.com"],
+    "email": "itops@illumin.com",
+    "page": "https://illumin.com/legalcenter/"
+  },
+  {
+    "ids": ["ca-1471", "tx-20260148"],
+    "name": "Inbound Insight, LLC",
+    "kind": "marketing",
+    "domains": ["inboundinsight.com"],
+    "email": "privacy@inboundinsight.com",
+    "page": "https://inboundinsight.com/ccpa"
+  },
+  {
+    "ids": ["ca-1310", "tx-20260031"],
+    "name": "Index Exchange Inc.",
+    "kind": "advertising",
+    "domains": ["indexexchange.com"],
+    "email": "privacy@indexexchange.com",
+    "page": "https://www.indexexchange.com/privacy/exchange-platform-privacy-policy/"
+  },
+  {
+    "ids": ["ca-1218", "or-data-00397", "tx-20240213"],
+    "name": "Infinite Media Concepts, Inc.",
+    "kind": "marketing",
+    "domains": ["mailinglists.com"],
+    "email": "mail@mailinglists.com",
+    "page": "https://mailinglists.com/about/privacy-policy"
+  },
+  {
+    "ids": ["ca-1397", "or-data-00214"],
+    "name": "Infomatics LLC",
+    "kind": "people-search",
+    "domains": ["privatereports.com"],
+    "email": "support@privatereports.com",
+    "page": "https://privatereports.com"
+  },
+  {
+    "ids": ["ca-1020", "or-data-00308", "tx-20250146"],
+    "name": "InfoPay, Inc",
+    "kind": "public-records",
+    "domains": ["infopay.com"],
+    "email": "compliance@infopay.com",
+    "page": "https://www.infopay.com/privacy"
+  },
+  {
+    "ids": ["ca-1171"],
+    "name": "Informa Group Limited",
+    "kind": "other",
+    "domains": ["informa.com"],
+    "email": "groupdpo@informa.com",
+    "page": "https://privacy.informa.com/policies/en/"
+  },
+  {
+    "ids": ["ca-1551"],
+    "name": "Information Data Resources, LLC",
+    "kind": "people-search",
+    "domains": ["publicinfoservices.com"],
+    "email": "privacyinfo@publicinfoservices.com",
+    "page": "https://www.publicinfoservices.com/help-center/privacy"
+  },
+  {
+    "ids": ["ca-1533", "tx-20260138"],
+    "name": "INFORMATION.COM, LLC",
+    "kind": "people-search",
+    "domains": ["information.com"],
+    "email": "compliance@information.com",
+    "page": "https://information.com/privacy-rights/"
+  },
+  {
+    "ids": ["ca-1542", "or-data-00429", "tx-20260032"],
+    "name": "Inmar Brand Solutions, Inc.",
+    "kind": "marketing",
+    "domains": ["inmar.com"],
+    "email": "privacy@inmar.com",
+    "page": "https://www.inmar.com/about/privacy-policy"
+  },
+  {
+    "ids": ["ca-1384"],
+    "name": "Inmar-OIQ, LLC",
+    "kind": "advertising",
+    "domains": ["inmar.com"],
+    "email": "databroker@inmar.com",
+    "page": "https://www.inmar.com/about/privacy-policy/owneriq"
+  },
+  {
+    "ids": ["ca-1248"],
+    "name": "InMarket Media, LLC",
+    "kind": "advertising",
+    "domains": ["inmarket.com"],
+    "page": "https://preferences.inmarket.com/form/deletion"
+  },
+  {
+    "ids": ["ca-1487", "or-data-00406", "tx-20250200"],
+    "name": "Innovation Brands Corp",
+    "kind": "advertising",
+    "domains": ["proxima.ai"],
+    "email": "privacy@proxima.ai",
+    "page": "https://www.proxima.ai"
+  },
+  {
+    "ids": ["or-data-00480", "tx-20260125"],
+    "name": "INNOVATIVE DATA SERVICES INC",
+    "kind": "marketing",
+    "domains": ["specialistsdata.com"],
+    "email": "privacy@specialistsdata.com",
+    "page": "https://www.specialistsdata.com"
+  },
+  {
+    "ids": ["ca-1421"],
+    "name": "Innovative Database Solutions, Inc.",
+    "kind": "marketing",
+    "domains": ["idatabasesolutions.com"],
+    "email": "compliance@idatabasesolutions.com",
+    "page": "https://idatabasesolutions.com/privacy/"
+  },
+  {
+    "ids": ["ca-1387"],
+    "name": "Insightbridge LLC",
+    "kind": "people-search",
+    "domains": ["mylife.com"],
+    "email": "membersupport@mylife.com",
+    "page": "https://www.mylife.com"
+  },
+  {
+    "ids": ["ca-1243", "or-data-00070"],
+    "name": "Instant Checkmate LLC",
+    "kind": "people-search",
+    "domains": ["instantcheckmate.com"],
+    "email": "privacy@instantcheckmate.com",
+    "page": "https://www.instantcheckmate.com/privacy-center"
+  },
+  {
+    "ids": ["tx-20260035"],
+    "name": "Institute for Police Conduct",
+    "kind": "public-records",
+    "domains": ["policeconduct.org"],
+    "email": "hello@policeconduct.org",
+    "page": "https://policeconduct.org/legal-notice/privacy"
+  },
+  {
+    "ids": ["ca-1343", "or-data-00336"],
+    "name": "Institutional Shareholder Services Inc.",
+    "kind": "other",
+    "domains": ["issgovernance.com"],
+    "email": "dataprotectionofficer@issgovernance.com",
+    "page": "https://www.issgovernance.com/privacy-legal/ccpa/"
+  },
+  {
+    "ids": ["ca-1504"],
+    "name": "Intalytics, Inc.",
+    "kind": "location",
+    "domains": ["kalibrate.com", "intalytics.com"],
+    "email": "privacy@kalibrate.com",
+    "page": "https://kalibrate.com/data-subject-access-request-form/"
+  },
+  {
+    "ids": ["ca-1500"],
+    "name": "Integrated Direct Marketing, LLC",
+    "kind": "marketing",
+    "domains": ["us.com"],
+    "email": "ccpa@idm.us.com",
+    "page": "https://www.idm.us.com/do-not-sell-my-personal-information/"
+  },
+  {
+    "ids": ["ca-1242", "or-data-00071"],
+    "name": "Intelius, LLC",
+    "kind": "people-search",
+    "domains": ["intelius.com"],
+    "email": "support@mailer.intelius.com",
+    "page": "https://www.intelius.com/privacy-center"
+  },
+  {
+    "ids": ["ca-1147", "or-data-00278", "tx-20260023"],
+    "name": "Intent IQ LLC",
+    "kind": "advertising",
+    "domains": ["intentiq.com"],
+    "email": "privacy@intentiq.com",
+    "page": "https://www.intentiq.com/opt-out/"
+  },
+  {
+    "ids": ["ca-1474", "or-data-00333", "tx-20260179"],
+    "name": "Intentsify, LLC",
+    "kind": "work-contacts",
+    "domains": ["intentsify.io"],
+    "email": "legal@intentsify.io",
+    "page": "https://intentsify.io/privacy-policy/consumer-data-privacy-policy/"
+  },
+  {
+    "ids": ["ca-1370", "or-data-00045", "tx-20240069", "tx-20260041"],
+    "name": "Interactive Data, LLC",
+    "kind": "risk",
+    "domains": ["ididata.com"],
+    "email": "statebasedprivacy@ididata.com",
+    "page": "https://www.ididata.com/idis-privacy-statement/"
+  },
+  {
+    "ids": ["ca-1237"],
+    "name": "Intermedia Ventures, LLC",
+    "kind": "public-records",
+    "domains": ["intermedia.team", "staterecords.org"],
+    "email": "compliance@intermedia.team",
+    "page": "https://staterecords.org/optout"
+  },
+  {
+    "ids": ["ca-1411", "tx-20260065"],
+    "name": "iovation Inc.",
+    "kind": "risk",
+    "domains": ["transunion.com"],
+    "email": "privacy@transunion.com",
+    "page": "https://www.transunion.com"
+  },
+  {
+    "ids": ["ca-1266", "or-data-00415", "tx-20260017"],
+    "name": "IQVIA Digital Inc.",
+    "kind": "health",
+    "domains": ["iqvia.com", "iqviadigital.com"],
+    "email": "privacyofficer@iqvia.com",
+    "page": "https://privacyportal.onetrust.com/webform/07e8dc4d-6686-403e-9b11-39fe7347d2f4/2f999bd2-c826-498c-a504-894eaf543b6f"
+  },
+  {
+    "ids": ["ca-1291", "or-data-00395", "tx-20250217"],
+    "name": "Irys, Inc",
+    "kind": "location",
+    "domains": ["irys.us"],
+    "email": "privacy@irys.us",
+    "page": "https://irys.us/do-not-sell-ccpa"
+  },
+  {
+    "ids": ["ca-1549", "or-data-00451", "tx-20250098"],
+    "name": "iSpot.tv, Inc.",
+    "kind": "advertising",
+    "domains": ["ispot.tv"],
+    "email": "privacy+ispot@ispot.tv",
+    "page": "https://www.ispot.tv/privacy"
+  },
+  {
+    "ids": ["ca-1087"],
+    "name": "iWave Information Systems",
+    "kind": "marketing",
+    "domains": ["iwave.com", "kindsight.io"],
+    "email": "privacy+california@iwave.com",
+    "page": "https://kindsight.io/privacy-policy/#iwave"
+  },
+  {
+    "ids": ["ca-1379", "or-data-00118", "tx-20240089"],
+    "name": "IXI Corporation",
+    "kind": "marketing",
+    "domains": ["equifax.com"],
+    "email": "usprivacy@equifax.com",
+    "page": "https://www.equifax.com/personal/my-privacy/"
+  },
+  {
+    "ids": ["ca-1244", "or-data-00255", "tx-20250181"],
+    "name": "J2 Global Canada Inc.",
+    "kind": "other",
+    "domains": ["ziffdavis.com", "campaigner.com"],
+    "email": "privacy@ziffdavis.com",
+    "page": "https://www.campaigner.com/legal/privacy-policy"
+  },
+  {
+    "ids": ["ca-1390", "or-data-00254", "tx-20250180"],
+    "name": "J2 Martech Corp",
+    "kind": "marketing",
+    "domains": ["ziffdavis.com", "fullcontact.com"],
+    "email": "privacy@ziffdavis.com",
+    "page": "https://platform.fullcontact.com/your-privacy-choices"
+  },
+  {
+    "ids": ["ca-1284", "or-data-00331"],
+    "name": "JDM LIST SERVICES",
+    "kind": "marketing",
+    "domains": ["jdmlistservices.com"],
+    "email": "chrissy@jdmlistservices.com",
+    "page": "https://jdmlistservices.com/privacy-policy"
+  },
+  {
+    "ids": ["tx-20260080"],
+    "name": "JG Media, Inc.",
+    "kind": "advertising",
+    "domains": ["communityimpact.com"],
+    "email": "dev@communityimpact.com",
+    "page": "https://communityimpact.com/consumer-rights"
+  },
+  {
+    "ids": ["ca-1462", "or-data-00243", "tx-20260050"],
+    "name": "JMR Media Consulting, Inc.",
+    "kind": "marketing",
+    "domains": ["jmr-media.com"],
+    "email": "privacy@jmr-media.com",
+    "page": "https://jmr-media.com/privacy-notice"
+  },
+  {
+    "ids": ["more-judyrecords"],
+    "name": "judyrecords",
+    "kind": "public-records",
+    "domains": ["judyrecords.com"],
+    "email": "removal@judyrecords.com",
+    "page": "https://www.judyrecords.com",
+    "source": "https://www.judyrecords.com/info"
+  },
+  {
+    "ids": ["ca-1045", "or-data-00377", "tx-20250092"],
+    "name": "Juicebox App, Inc.",
+    "kind": "work-contacts",
+    "domains": ["juicebox.work", "juicebox.ai"],
+    "email": "privacy@juicebox.work",
+    "page": "https://juicebox.ai/"
+  },
+  {
+    "ids": ["ca-1544"],
+    "name": "Jun Group Productions, LLC",
+    "kind": "advertising",
+    "domains": ["jungroup.com"],
+    "email": "ccpa@jungroup.com",
+    "page": "https://jungroup.com"
+  },
+  {
+    "ids": ["ca-1232"],
+    "name": "Kargo Global LLC",
+    "kind": "advertising",
+    "domains": ["kargo.com"],
+    "email": "ccparequest@kargo.com",
+    "page": "https://kargo.com"
+  },
+  {
+    "ids": ["more-kaspr"],
+    "name": "Kaspr",
+    "kind": "work-contacts",
+    "domains": ["kaspr.io"],
+    "email": "privacy@kaspr.io",
+    "page": "https://www.kaspr.io",
+    "source": "https://www.kaspr.io/privacy-policy"
+  },
+  {
+    "ids": ["ca-1516"],
+    "name": "KB Synergy Inc",
+    "kind": "other",
+    "domains": ["kbsynergy.com"],
+    "email": "info@kbsynergy.com",
+    "page": "https://kbsynergy.com/privacy-policy-ccpa-do-not-sell-my-information/#do-not-sell"
+  },
+  {
+    "ids": ["ca-1022", "or-data-00346", "tx-20260011"],
+    "name": "Key Marketing Advantage",
+    "kind": "marketing",
+    "domains": ["keymarketingadvantage.com"],
+    "email": "privacy@keymarketingadvantage.com",
+    "page": "https://keymarketingadvantage.com/do_not_use_my_personal_information"
+  },
+  {
+    "ids": ["ca-1492", "or-data-00242"],
+    "name": "Keyword Connects LLC",
+    "kind": "marketing",
+    "domains": ["keywordconnects.com"],
+    "email": "privacy@keywordconnects.com",
+    "page": "https://keywordconnects.com/"
+  },
+  {
+    "ids": ["ca-1751"],
+    "name": "Kind Skiptracing, Inc",
+    "kind": "risk",
+    "domains": ["kindskiptracing.com"],
+    "email": "compliance@kindskiptracing.com",
+    "page": "https://kindskiptracing.com"
+  },
+  {
+    "ids": ["tx-20250165"],
+    "name": "Klarifi ApS",
+    "kind": "work-contacts",
+    "domains": ["klarifi.io"],
+    "email": "soren@klarifi.io",
+    "page": "https://klarifi.io/privacy-center"
+  },
+  {
+    "ids": ["ca-1369", "or-data-00195", "tx-20260173"],
+    "name": "Kloudend, Inc.",
+    "kind": "risk",
+    "domains": ["kloudend.com", "ipapi.co"],
+    "email": "privacy@kloudend.com",
+    "page": "https://ipapi.co/donotsell/"
+  },
+  {
+    "ids": ["ca-1380", "or-data-00119", "tx-20240035"],
+    "name": "Knowledge Works, Inc.",
+    "kind": "risk",
+    "domains": ["equifax.com", "paynetonline.com"],
+    "email": "usprivacy@equifax.com",
+    "page": "https://www.equifax.com/personal/my-privacy/"
+  },
+  {
+    "ids": ["ca-1481"],
+    "name": "Koddi, Inc",
+    "kind": "advertising",
+    "domains": ["koddi.com"],
+    "email": "dataprivacy@koddi.com",
+    "page": "https://koddi.com"
+  },
+  {
+    "ids": ["ca-1321", "or-data-00291"],
+    "name": "Komodo Health, Inc.",
+    "kind": "health",
+    "domains": ["komodohealth.com"],
+    "email": "trust-and-safety@komodohealth.com",
+    "page": "https://www.komodohealth.com/"
+  },
+  {
+    "ids": ["more-kompass-international-sasu"],
+    "name": "Kompass International SASU",
+    "kind": "work-contacts",
+    "domains": ["kompass.com"],
+    "email": "dpo@kompass.com",
+    "page": "https://www.kompass.com",
+    "source": "https://www.solutions.kompass.com/general-policy-of-personal-data-use/"
+  },
+  {
+    "ids": ["ca-1605"],
+    "name": "Kontext Data",
+    "kind": "advertising",
+    "domains": ["kontextdata.com"],
+    "email": "info@kontextdata.com",
+    "page": "https://www.kontextdata.com"
+  },
+  {
+    "ids": ["ca-1047"],
+    "name": "L.S Mobile Apps Holdings LTD",
+    "kind": "people-search",
+    "domains": ["lsmapps.com"],
+    "email": "guy.hamawi@lsmapps.com",
+    "page": "https://www.lsmapps.com/ccpa"
+  },
+  {
+    "ids": ["ca-1211", "or-data-00150", "tx-20240061"],
+    "name": "Labels & Lists, Inc",
+    "kind": "marketing",
+    "domains": ["l2political.com", "l2-data.com"],
+    "email": "privacy@l2political.com",
+    "page": "https://www.l2-data.com/wp-content/uploads/2025/08/L2-Privacy-Notice-19Aug25v3.pdf"
+  },
+  {
+    "ids": ["ca-1757"],
+    "name": "LEAD ENHANCE LLC",
+    "kind": "marketing",
+    "domains": ["lead-enhance.com", "bathroom-remodel-today.com"],
+    "email": "info@lead-enhance.com",
+    "page": "https://bathroom-remodel-today.com/privacy/"
+  },
+  {
+    "ids": ["ca-1154", "or-data-00013", "tx-20240030"],
+    "name": "Lead Intelligence Inc.",
+    "kind": "marketing",
+    "domains": ["infutor.com"],
+    "email": "privacy@infutor.com",
+    "page": "https://infutor.com/privacy-center/"
+  },
+  {
+    "ids": ["ca-1586", "or-data-00256"],
+    "name": "Lead Me Media LLC",
+    "kind": "marketing",
+    "domains": ["leadmemedia.com"],
+    "email": "californiaregistry@leadmemedia.com",
+    "page": "https://leadmemedia.com"
+  },
+  {
+    "ids": ["ca-1476", "or-data-00107", "tx-20250155"],
+    "name": "Lead411 Corporation",
+    "kind": "work-contacts",
+    "domains": ["l4mail.com", "lead411.com"],
+    "email": "lead411_privacy@l4mail.com",
+    "page": "https://www.lead411.com/your-privacy-choices/"
+  },
+  {
+    "ids": ["ca-1278"],
+    "name": "LeadCrunch",
+    "kind": "work-contacts",
+    "domains": ["getrev.ai"],
+    "email": "privacy@getrev.ai",
+    "page": "https://getrev.ai"
+  },
+  {
+    "ids": ["ca-1064", "or-data-00165", "tx-20240066"],
+    "name": "LeadIQ, Inc",
+    "kind": "work-contacts",
+    "domains": ["leadiq.com"],
+    "email": "privacy@leadiq.com",
+    "page": "https://leadiq.com/privacy-center"
+  },
+  {
+    "ids": ["ca-1153", "or-data-00183", "tx-20250018"],
+    "name": "LeadPost LLC",
+    "kind": "marketing",
+    "domains": ["leadpost.com"],
+    "email": "amanda@leadpost.com",
+    "page": "https://leadpost.com/privacy-policy/"
+  },
+  {
+    "ids": ["more-leadsblue-leadsblue-com"],
+    "name": "LeadsBlue (leadsblue.com)",
+    "kind": "marketing",
+    "domains": ["leadsblue.com"],
+    "email": "contact@leadsblue.com",
+    "page": "https://leadsblue.com",
+    "source": "https://leadsblue.com/sales-leads/buy-consumer-email-list-and-sales-leads/"
+  },
+  {
+    "ids": ["ca-1229", "or-data-00147", "tx-20250109"],
+    "name": "Leadspace Inc",
+    "kind": "work-contacts",
+    "domains": ["leadspace.com"],
+    "email": "compliance_privacy@leadspace.com",
+    "page": "https://www.leadspace.com/do-not-sell-form"
+  },
+  {
+    "ids": ["ca-1537", "tx-20260156"],
+    "name": "LearnMore, LLC",
+    "kind": "people-search",
+    "domains": ["learnmore.com"],
+    "email": "compliance@learnmore.com",
+    "page": "https://learnmore.com/privacy-rights/"
+  },
+  {
+    "ids": ["ca-1483"],
+    "name": "Leidos Digital Solutions, Inc.",
+    "kind": "marketing",
+    "domains": ["leidos.com", "leidosiq.com"],
+    "email": "privacy@leidos.com",
+    "page": "https://www.leidosiq.com"
+  },
+  {
+    "ids": ["ca-1869", "tx-20260170"],
+    "name": "Lempire SAS",
+    "kind": "work-contacts",
+    "domains": ["lempire.co", "lemlist.com"],
+    "email": "privacy@lempire.co",
+    "page": "https://www.lemlist.com/legal/privacy-policy"
+  },
+  {
+    "ids": ["or-data-00478", "tx-20260145"],
+    "name": "LEVERAGE DIGITAL LLC",
+    "kind": "marketing",
+    "domains": ["leveragedigital.ai"],
+    "email": "privacy@leveragedigital.ai",
+    "page": "https://www.trustsuperset.com/dsrs'orgId=b46e7184-11fe-4a94-a0b4-1dce265848b0"
+  },
+  {
+    "ids": ["ca-1427", "or-data-00019", "tx-20260059"],
+    "name": "LexisNexis Risk Solutions FL Inc.",
+    "kind": "risk",
+    "domains": ["lexisnexis.com"],
+    "page": "https://consumer.risk.lexisnexis.com/privacy"
+  },
+  {
+    "ids": ["more-licensedata"],
+    "name": "LicenseData",
+    "kind": "public-records",
+    "domains": ["licensedata.org", "californialicensing.org"],
+    "email": "removals@licensedata.org",
+    "page": "https://californialicensing.org",
+    "states": ["CA"],
+    "source": "https://www.californialicensing.org/privacy"
+  },
+  {
+    "ids": ["ca-1077", "or-data-00362", "tx-20260077"],
+    "name": "LightBox Parent, L.P.",
+    "kind": "public-records",
+    "domains": ["lightboxre.com"],
+    "email": "privacyinfo@lightboxre.com",
+    "page": "https://www.lightboxre.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1259", "or-data-00233"],
+    "name": "Lightcast, LLC",
+    "kind": "work-contacts",
+    "domains": ["lightcast.io"],
+    "email": "privacy@lightcast.io",
+    "page": "https://privacyportal.onetrust.com/webform/0f61f895-d08d-410f-b96d-ecfd34fd42e3/8d4dfe0d-998d-4c1d-ab6d-4357670fa8e9"
+  },
+  {
+    "ids": ["ca-1378", "or-data-00317"],
+    "name": "LionShare Marketing, Inc",
+    "kind": "health",
+    "domains": ["lionsharemarketing.com"],
+    "email": "ap@lionsharemarketing.com",
+    "page": "https://www.lionsharemarketing.com"
+  },
+  {
+    "ids": ["ca-1518", "or-data-00351", "tx-20250078"],
+    "name": "ListKit LLC",
+    "kind": "work-contacts",
+    "domains": ["listkit.io"],
+    "email": "support@listkit.io",
+    "page": "https://www.listkit.io/privacy"
+  },
+  {
+    "ids": ["ca-1525"],
+    "name": "ListsOnline.com, Inc.",
+    "kind": "work-contacts",
+    "domains": ["everleads.com"],
+    "email": "privacy@everleads.com",
+    "page": "https://www.everleads.com/privacy"
+  },
+  {
+    "ids": ["ca-1169", "or-data-00400", "tx-20250175"],
+    "name": "Live Data Technologies, Inc.",
+    "kind": "work-contacts",
+    "domains": ["livedatatechnologies.com"],
+    "email": "support@livedatatechnologies.com",
+    "page": "https://www.livedatatechnologies.com/opt-out"
+  },
+  {
+    "ids": ["ca-1277", "tx-20250137"],
+    "name": "LiveIntent",
+    "kind": "advertising",
+    "domains": ["zetaglobal.com", "liveintent.com"],
+    "email": "privacy@zetaglobal.com",
+    "page": "https://www.liveintent.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1089", "or-data-00072", "tx-20240003"],
+    "name": "LiveRamp Holdings, Inc.",
+    "kind": "advertising",
+    "domains": ["liveramp.com"],
+    "email": "consumercare@liveramp.com",
+    "page": "https://www.liveramp.com"
+  },
+  {
+    "ids": ["or-data-00504"],
+    "name": "LIVEWIRE US INC.",
+    "kind": "advertising",
+    "domains": ["livewire.group"],
+    "email": "enquiries@livewire.group",
+    "page": "https://livewire.group/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1524"],
+    "name": "LizDev,Inc",
+    "kind": "marketing",
+    "domains": ["lizdev.com"],
+    "email": "privacyanddatacompliancereview@lizdev.com",
+    "page": "https://lizdev.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1215", "or-data-00361"],
+    "name": "Lob.com, Inc.",
+    "kind": "marketing",
+    "domains": ["lob.com"],
+    "email": "privacy.inbox@lob.com",
+    "page": "https://www.lob.com/privacy"
+  },
+  {
+    "ids": ["more-local-crime-news-united-reporting"],
+    "name": "Local Crime News (United Reporting)",
+    "kind": "public-records",
+    "domains": ["localcrimenews.com"],
+    "page": "https://www.localcrimenews.com/welcome/faq",
+    "states": ["CA"],
+    "source": "https://www.localcrimenews.com/welcome/faq"
+  },
+  {
+    "ids": ["ca-1585"],
+    "name": "LocateSmarter, LLC",
+    "kind": "risk",
+    "domains": ["locatesmarter.com"],
+    "email": "teri.ettelson@locatesmarter.com",
+    "page": "https://locatesmarter.com/"
+  },
+  {
+    "ids": ["ca-1874", "tx-20260161"],
+    "name": "LogicTree, Inc.",
+    "kind": "marketing",
+    "domains": ["logictree.com", "data247.com"],
+    "email": "marc@logictree.com",
+    "page": "https://www.data247.com/privacy"
+  },
+  {
+    "ids": ["ca-1018", "or-data-00193", "tx-20250182"],
+    "name": "Lookify.io",
+    "kind": "people-search",
+    "domains": ["lookify.io"],
+    "email": "support@lookify.io",
+    "page": "https://lookify.io/ccpa-privacy-statement"
+  },
+  {
+    "ids": ["ca-1436", "or-data-00347", "tx-20250008"],
+    "name": "LoopMe Ltd",
+    "kind": "advertising",
+    "domains": ["loopme.com"],
+    "email": "privacy@loopme.com",
+    "page": "https://loopme.com"
+  },
+  {
+    "ids": ["or-data-00473", "tx-20260142"],
+    "name": "LP BROKERING LLC",
+    "kind": "other",
+    "domains": ["lpbrokering.com"],
+    "page": "https://privacy.lpbrokering.com/"
+  },
+  {
+    "ids": ["ca-1052", "or-data-00036"],
+    "name": "Lusha Systems, Inc",
+    "kind": "work-contacts",
+    "domains": ["lusha.com"],
+    "email": "privacy@lusha.com",
+    "page": "https://www.lusha.com/legal/privacy-notice/"
+  },
+  {
+    "ids": ["ca-1276", "or-data-00073"],
+    "name": "M&R Strategic Services, Inc.",
+    "kind": "marketing",
+    "domains": ["mrss.com"],
+    "email": "privacy@mrss.com",
+    "page": "https://www.mrss.com"
+  },
+  {
+    "ids": ["ca-1056", "tx-20260001"],
+    "name": "M1 Data & Analytics, LLC",
+    "kind": "marketing",
+    "domains": ["m1-data.com"],
+    "email": "service@m1-data.com",
+    "page": "https://m1-data.com/unsubscribe/"
+  },
+  {
+    "ids": ["ca-1122", "tx-20250178"],
+    "name": "Madhive, Inc.",
+    "kind": "advertising",
+    "domains": ["madhive.com"],
+    "email": "privacy@madhive.com",
+    "page": "https://www.madhive.com/legal/privacy-policy"
+  },
+  {
+    "ids": ["ca-1489"],
+    "name": "Malvern Media Inc.",
+    "kind": "marketing",
+    "domains": ["malvernmedia.com"],
+    "email": "info@malvernmedia.com",
+    "page": "https://www.malvernmedia.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1279"],
+    "name": "Marketing Architects, Inc.",
+    "kind": "advertising",
+    "domains": ["markarch.com", "marketingarchitects.com"],
+    "email": "privacy@markarch.com",
+    "page": "https://www.marketingarchitects.com/privacy-policy-ProductAndService"
+  },
+  {
+    "ids": ["ca-1273", "tx-20250143"],
+    "name": "MarketOps LLC",
+    "kind": "advertising",
+    "domains": ["marketops.com"],
+    "email": "privacy@marketops.com",
+    "page": "https://marketops.com/privacy-options/"
+  },
+  {
+    "ids": ["ca-1496", "tx-20260062"],
+    "name": "MarketShare Partners, LLC",
+    "kind": "other",
+    "domains": ["transunion.com"],
+    "email": "ns_privacy@transunion.com",
+    "page": "https://www.transunion.com"
+  },
+  {
+    "ids": ["ca-1198", "tx-20260092"],
+    "name": "Marriott International, Inc.",
+    "kind": "other",
+    "domains": ["marriott.com"],
+    "email": "privacy@marriott.com",
+    "page": "https://www.marriott.com/about/privacy.mi"
+  },
+  {
+    "ids": ["ca-1097", "or-data-00182", "tx-20250172"],
+    "name": "Matchbook Data, LLC",
+    "kind": "advertising",
+    "domains": ["matchbookdata.com"],
+    "email": "privacy@matchbookdata.com",
+    "page": "https://www.matchbookdata.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1080", "or-data-00151", "tx-20240093"],
+    "name": "MaxMind, Inc.",
+    "kind": "risk",
+    "domains": ["maxmind.com"],
+    "email": "privacy@maxmind.com",
+    "page": "https://www.maxmind.com/en/privacy-policy"
+  },
+  {
+    "ids": ["or-data-00338", "tx-20250113"],
+    "name": "MEDIA RESOURCE GROUP LLC",
+    "kind": "marketing",
+    "domains": ["mrginc.com"],
+    "email": "info@mrginc.com",
+    "page": "https://mrginc.com"
+  },
+  {
+    "ids": ["ca-1288"],
+    "name": "Media.net Advertising FZ, LLC",
+    "kind": "advertising",
+    "domains": ["media.net"],
+    "email": "privacy@media.net",
+    "page": "https://www.media.net/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1233", "or-data-00156"],
+    "name": "MediaWallah Inc",
+    "kind": "advertising",
+    "domains": ["mediawallah.com"],
+    "email": "privacy@mediawallah.com",
+    "page": "https://www.mediawallah.com"
+  },
+  {
+    "ids": ["tx-20240080"],
+    "name": "MediaZod LLC dba LeadZod",
+    "kind": "marketing",
+    "domains": ["leadzod.com"],
+    "email": "brian@leadzod.com",
+    "page": "HTTP://leadzod.com"
+  },
+  {
+    "ids": ["ca-1011", "or-data-00354"],
+    "name": "MedPro Systems, LLC",
+    "kind": "health",
+    "domains": ["medprosystems.com"],
+    "email": "privacy@medprosystems.com",
+    "page": "https://www.medprosystems.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1035", "or-data-00111", "tx-20260144"],
+    "name": "Melissa Data Corporation",
+    "kind": "marketing",
+    "domains": ["melissa.com"],
+    "email": "compliance+ccpa@melissa.com",
+    "page": "https://www.melissa.com/privacy"
+  },
+  {
+    "ids": ["ca-1155"],
+    "name": "Meltwater News US, Inc.",
+    "kind": "other",
+    "domains": ["meltwater.com"],
+    "email": "privacy@meltwater.com",
+    "page": "https://meltwater.com/privacy"
+  },
+  {
+    "ids": ["ca-1127", "or-data-00032", "tx-20240149"],
+    "name": "Merkle Inc.",
+    "kind": "marketing",
+    "domains": ["merkleinc.com", "merkle.com"],
+    "email": "dpous@merkleinc.com",
+    "page": "https://www.merkle.com/en/privacy-policy.html"
+  },
+  {
+    "ids": ["ca-1023", "or-data-00302", "tx-20250016"],
+    "name": "Message Digital LLC",
+    "kind": "marketing",
+    "domains": ["messagedigital.com"],
+    "email": "privacy@messagedigital.com",
+    "page": "https://messagedigital.com/my-data"
+  },
+  {
+    "ids": ["ca-1472"],
+    "name": "MH Sub I, LLC",
+    "kind": "marketing",
+    "domains": ["internetbrands.com"],
+    "email": "privacy@internetbrands.com",
+    "page": "https://www.internetbrands.com"
+  },
+  {
+    "ids": ["ca-1450", "or-data-00229"],
+    "name": "Milestone Marketing Solutions",
+    "kind": "marketing",
+    "domains": ["milestonemarketingsolutions.com"],
+    "email": "privacy@milestonemarketingsolutions.com",
+    "page": "https://www.milestonemarketingsolutions.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1219", "or-data-00028", "tx-20260114"],
+    "name": "Minerva BI Inc",
+    "kind": "marketing",
+    "domains": ["minerva.io"],
+    "email": "privacy@minerva.io",
+    "page": "https://preferences.minerva.io/"
+  },
+  {
+    "ids": ["ca-1366", "or-data-00320", "tx-20250041"],
+    "name": "Mississippi Tornado Alley, LLC",
+    "kind": "people-search",
+    "domains": ["advancedbackgroundchecks.com"],
+    "email": "privacy@mtalley.zendesk.com",
+    "page": "https://www.advancedbackgroundchecks.com/privacy"
+  },
+  {
+    "ids": ["ca-1872"],
+    "name": "MMS Inc",
+    "kind": "health",
+    "domains": ["mmslists.com"],
+    "email": "privacy@mmslists.com",
+    "page": "https://www.mmslists.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1103", "or-data-00412", "tx-20250213"],
+    "name": "Mobile Technology Corporation",
+    "kind": "location",
+    "domains": ["onspotdata.com"],
+    "email": "optout@onspotdata.com",
+    "page": "https://www.onspotdata.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1631", "or-data-00449", "tx-20260089"],
+    "name": "MobileFuse LLC",
+    "kind": "advertising",
+    "domains": ["mobilefuse.com"],
+    "email": "compliance@mobilefuse.com",
+    "page": "https://mobilefuse.com"
+  },
+  {
+    "ids": ["ca-1861"],
+    "name": "MobileMonkey, Inc",
+    "kind": "marketing",
+    "domains": ["customers.ai"],
+    "email": "invoices@customers.ai",
+    "page": "https://customers.ai/privacy-policy"
+  },
+  {
+    "ids": ["ca-1512", "or-data-00177"],
+    "name": "Mobilewalla, Inc.",
+    "kind": "location",
+    "domains": ["mobilewalla.com"],
+    "email": "privacy@mobilewalla.com",
+    "page": "https://www.mobilewalla.com/global-opt-out-request"
+  },
+  {
+    "ids": ["ca-1132"],
+    "name": "ModFx Labs Pvt Ltd",
+    "kind": "location",
+    "domains": ["modfxlabs.com"],
+    "email": "mandeep@modfxlabs.com",
+    "page": "https://modfxlabs.com/privacy"
+  },
+  {
+    "ids": ["ca-1039"],
+    "name": "Modigie Inc",
+    "kind": "work-contacts",
+    "domains": ["modigie.com"],
+    "email": "kleclaire@modigie.com",
+    "page": "https://modigie.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1582"],
+    "name": "Mogean, Inc.",
+    "kind": "location",
+    "domains": ["mogean.com"],
+    "email": "reid@mogean.com",
+    "page": "https://mogean.com"
+  },
+  {
+    "ids": ["ca-1730"],
+    "name": "Monocl AB",
+    "kind": "health",
+    "domains": ["definitivehc.com", "monocl.com"],
+    "email": "monocldrop@definitivehc.com",
+    "page": "https://account.monocl.com"
+  },
+  {
+    "ids": ["ca-1296", "or-data-00218"],
+    "name": "Moody's Corporation",
+    "kind": "risk",
+    "domains": ["moodys.com"],
+    "email": "privacy@moodys.com",
+    "page": "https://www.moodys.com/web/en/us/legal/privacy-policy.html"
+  },
+  {
+    "ids": ["more-mugshots-org"],
+    "name": "Mugshots.org",
+    "kind": "public-records",
+    "domains": ["mugshots.org"],
+    "page": "https://www.mugshots.org/remove",
+    "states": ["AL", "AZ", "CA", "FL", "IL", "NC", "NY", "PA", "TX"],
+    "source": "https://www.mugshots.org/remove"
+  },
+  {
+    "ids": ["ca-1081", "or-data-00342", "tx-20260108"],
+    "name": "MULTIMEDIA LISTS, INC.",
+    "kind": "marketing",
+    "domains": ["multimedialists.com"],
+    "email": "optout@multimedialists.com",
+    "page": "https://www.multimedialists.com"
+  },
+  {
+    "ids": ["ca-1503", "or-data-00438", "tx-20260048"],
+    "name": "MV Digital Group, LLC",
+    "kind": "advertising",
+    "domains": ["cinqdi.com"],
+    "email": "support@cinqdi.com",
+    "page": "https://www.cinqdi.com/privacy-policy/#section-rights"
+  },
+  {
+    "ids": ["tx-20260180"],
+    "name": "My Lead Hawk, LLC",
+    "kind": "marketing",
+    "domains": ["meadleybrothers.com"],
+    "email": "privacy@meadleybrothers.com",
+    "page": "https://meadleybrothers.com/privacy"
+  },
+  {
+    "ids": ["ca-1561", "or-data-00434", "tx-20260043"],
+    "name": "Nachal Inc.",
+    "kind": "marketing",
+    "domains": ["getliminal.com"],
+    "email": "privacy@getliminal.com",
+    "page": "https://getliminal.com/privacypolicy"
+  },
+  {
+    "ids": ["ca-1331", "or-data-00234", "tx-20250015"],
+    "name": "Narvar, Inc",
+    "kind": "other",
+    "domains": ["narvar.com"],
+    "email": "legal@narvar.com",
+    "page": "https://corp.narvar.com/legal/privacy-policy"
+  },
+  {
+    "ids": ["ca-1548"],
+    "name": "National Data Analytics, LLC",
+    "kind": "people-search",
+    "domains": ["publicdatacheck.com"],
+    "email": "privacyinfo@publicdatacheck.com",
+    "page": "https://publicdatacheck.com"
+  },
+  {
+    "ids": ["ca-1182", "or-data-00409", "tx-20260028"],
+    "name": "National Opinion Institute, LLC",
+    "kind": "other",
+    "domains": ["nationalopinioninstitute.com"],
+    "email": "privacy@nationalopinioninstitute.com",
+    "page": "https://nationalopinioninstitute.com/ca-privacy"
+  },
+  {
+    "ids": ["ca-1115", "or-data-00433", "tx-20260053"],
+    "name": "Neptune Ops LLC",
+    "kind": "marketing",
+    "domains": ["neptuneops.com", "neptuneaii.com"],
+    "email": "privacy@neptuneops.com",
+    "page": "https://neptuneaii.com/legal/privacy-policy"
+  },
+  {
+    "ids": ["tx-20260099"],
+    "name": "Netunim, LLC dba DataShark",
+    "kind": "other",
+    "domains": ["datashark.net", "countshark.net"],
+    "email": "monica@datashark.net",
+    "page": "http://www.countshark.net/grid_privacy/"
+  },
+  {
+    "ids": ["ca-1526"],
+    "name": "NetWise Data, LLC",
+    "kind": "work-contacts",
+    "domains": ["dnb.com", "netwisedata.com"],
+    "email": "privacyofficer@dnb.com",
+    "page": "https://www.netwisedata.com"
+  },
+  {
+    "ids": ["ca-1721"],
+    "name": "Networx Systems Inc.",
+    "kind": "marketing",
+    "domains": ["networx.com"],
+    "email": "privacy@networx.com",
+    "page": "https://www.networx.com/privacy"
+  },
+  {
+    "ids": ["ca-1494", "or-data-00031", "tx-20260052"],
+    "name": "Neustar Information Services, Inc.",
+    "kind": "marketing",
+    "domains": ["transunion.com"],
+    "email": "ns_privacy@transunion.com",
+    "page": "https://www.transunion.com"
+  },
+  {
+    "ids": ["ca-1497", "tx-20260079"],
+    "name": "NEUSTAR IP INTELLIGENCE, INC.",
+    "kind": "risk",
+    "domains": ["transunion.com"],
+    "email": "ns_privacy@transunion.com",
+    "page": "https://www.transunion.com"
+  },
+  {
+    "ids": ["ca-1625", "tx-20260130"],
+    "name": "New Mexico Data Insights",
+    "kind": "public-records",
+    "domains": ["eleris.com", "newmexicodatainsights.com"],
+    "email": "privacy@eleris.com",
+    "page": "https://newmexicodatainsights.com"
+  },
+  {
+    "ids": ["ca-1368"],
+    "name": "NEXT WAVE MARKETING STRATEGIES, INC",
+    "kind": "marketing",
+    "domains": ["nextwavemarketingstrategies.com", "agedleadstore.com"],
+    "email": "privacy_requests@nextwavemarketingstrategies.com",
+    "page": "https://agedleadstore.com"
+  },
+  {
+    "ids": ["ca-1113", "tx-20240071"],
+    "name": "NextRoll, Inc.",
+    "kind": "advertising",
+    "domains": ["nextroll.com"],
+    "email": "legal@nextroll.com",
+    "page": "https://www.nextroll.com/privacy"
+  },
+  {
+    "ids": ["or-data-00206", "tx-20240168"],
+    "name": "NEXXA GROUP INC",
+    "kind": "marketing",
+    "domains": ["nexxagroup.com"],
+    "email": "consumerchoice@nexxagroup.com",
+    "page": "https://www.nexxagroup.com/consumer-optout/"
+  },
+  {
+    "ids": ["ca-1295", "or-data-00359", "tx-20250083"],
+    "name": "Nexxen Inc",
+    "kind": "advertising",
+    "domains": ["nexxen.com"],
+    "email": "privacyrights@nexxen.com",
+    "page": "https://nexxen.com"
+  },
+  {
+    "ids": ["ca-1274", "or-data-00113", "tx-20260082"],
+    "name": "NFocus Consulting, Inc.",
+    "kind": "marketing",
+    "domains": ["n-focus.com"],
+    "email": "consumer@n-focus.com",
+    "page": "https://www.n-focus.com/privacy-policy/"
+  },
+  {
+    "ids": ["more-nkreeger-com"],
+    "name": "NKReeGer.com",
+    "kind": "public-records",
+    "domains": ["nkreeger.com"],
+    "page": "https://nkreeger.com/page/privacy",
+    "source": "https://nkreeger.com/page/about"
+  },
+  {
+    "ids": ["ca-1306"],
+    "name": "Nordic Data Resources AS",
+    "kind": "advertising",
+    "domains": ["nordicdataresources.com"],
+    "email": "privacy@nordicdataresources.com",
+    "page": "https://www.nordicdataresources.com/netprivacypolicy"
+  },
+  {
+    "ids": ["ca-1455", "or-data-00446"],
+    "name": "NumLookup LLC.",
+    "kind": "people-search",
+    "domains": ["numlookup.com"],
+    "email": "hello@numlookup.com",
+    "page": "https://www.numlookup.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1042", "or-data-00037", "tx-20260003"],
+    "name": "Nuwber Inc",
+    "kind": "people-search",
+    "domains": ["nuwber.com"],
+    "email": "support@nuwber.com",
+    "page": "https://nuwber.com/policy"
+  },
+  {
+    "ids": ["tx-20260104"],
+    "name": "Nyne.ai Corp",
+    "kind": "other",
+    "domains": ["nyne.ai"],
+    "email": "michael@nyne.ai",
+    "page": "https://nyne.ai/privacy-choices/"
+  },
+  {
+    "ids": ["ca-1776"],
+    "name": "Obra, Inc.",
+    "kind": "other",
+    "domains": ["obrajobs.com", "obra.co"],
+    "email": "hello@obrajobs.com",
+    "page": "https://www.obra.co"
+  },
+  {
+    "ids": ["tx-20260131"],
+    "name": "Occulytics Inc.",
+    "kind": "marketing",
+    "domains": ["occulytics.com"],
+    "email": "rahul@occulytics.com",
+    "page": "https://www.occulytics.com/dnspd"
+  },
+  {
+    "ids": ["ca-1191"],
+    "name": "Ocean Global Inc",
+    "kind": "work-contacts",
+    "domains": ["ocean.io"],
+    "email": "global@ocean.io",
+    "page": "https://www.ocean.io/privacy"
+  },
+  {
+    "ids": ["ca-1652"],
+    "name": "Ogury Ltd",
+    "kind": "advertising",
+    "domains": ["ogury.co", "ogury.com"],
+    "email": "legal@ogury.co",
+    "page": "https://privacy.ogury.com/"
+  },
+  {
+    "ids": ["more-ohio-resident-database"],
+    "name": "Ohio Resident Database",
+    "kind": "people-search",
+    "domains": ["ohioresidentdatabase.com"],
+    "page": "https://www.ohioresidentdatabase.com/opt-out",
+    "source": "https://www.ohioresidentdatabase.com/"
+  },
+  {
+    "ids": ["ca-1352"],
+    "name": "ONAUDIENCE LTD",
+    "kind": "advertising",
+    "domains": ["onaudience.com"],
+    "email": "privacy@onaudience.com",
+    "page": "https://onaudience.com/do-not-sell-my-personal-info/"
+  },
+  {
+    "ids": ["ca-1710"],
+    "name": "Onfocus SAS",
+    "kind": "advertising",
+    "domains": ["adagio.io"],
+    "email": "dpo@adagio.io",
+    "page": "https://adagio.io"
+  },
+  {
+    "ids": ["ca-1287"],
+    "name": "Online Advertising Network sp. z o.o.",
+    "kind": "advertising",
+    "domains": ["oan.pl"],
+    "email": "privacy@oan.pl",
+    "page": "https://oan.pl/do-not-sell-my-personal-info/"
+  },
+  {
+    "ids": ["ca-1099"],
+    "name": "Online Media Group Inc.",
+    "kind": "work-contacts",
+    "domains": ["omginc.xyz"],
+    "email": "privacy@omginc.xyz",
+    "page": "https://www.omginc.xyz"
+  },
+  {
+    "ids": ["more-onpoint-data-strategy"],
+    "name": "OnPoint Data Strategy",
+    "kind": "marketing",
+    "domains": ["onpointdatastrategy.com"],
+    "page": "https://onpointdatastrategy.com/opt-out/",
+    "source": "https://onpointdatastrategy.com/"
+  },
+  {
+    "ids": ["more-openpeoplesearch"],
+    "name": "OpenPeopleSearch",
+    "kind": "people-search",
+    "domains": ["openpeoplesearch.com"],
+    "page": "https://openpeoplesearch.com/Consumer",
+    "source": "https://openpeoplesearch.com/Consumer"
+  },
+  {
+    "ids": ["ca-1618", "or-data-00444", "tx-20260075"],
+    "name": "Opensend Inc",
+    "kind": "marketing",
+    "domains": ["opensend.com"],
+    "email": "privacy@opensend.com",
+    "page": "https://opensend.com/privacy-polic"
+  },
+  {
+    "ids": ["ca-1374"],
+    "name": "OpenX Technologies, Inc.",
+    "kind": "advertising",
+    "domains": ["openx.com"],
+    "email": "privacy@openx.com",
+    "page": "https://www.openx.com/privacy-center/"
+  },
+  {
+    "ids": ["ca-1110", "or-data-00389", "tx-20250210"],
+    "name": "Optable Technologies US Inc.",
+    "kind": "advertising",
+    "domains": ["optable.co"],
+    "email": "legal@optable.co",
+    "page": "https://terms.optable.co/privacy/privacy-policies/products-and-services"
+  },
+  {
+    "ids": ["ca-1579", "or-data-00159", "tx-20260127"],
+    "name": "Orgio, Inc.",
+    "kind": "work-contacts",
+    "domains": ["theorg.com"],
+    "email": "privacy@theorg.com",
+    "page": "https://theorg.com/do-not-sell"
+  },
+  {
+    "ids": ["tx-20260015"],
+    "name": "Outkeep LLC",
+    "kind": "work-contacts",
+    "domains": ["outkeep.com"],
+    "email": "george.linville@outkeep.com",
+    "page": "https://outkeep.com/legal/"
+  },
+  {
+    "ids": ["ca-1095", "or-data-00181", "tx-20250171"],
+    "name": "Outlogic, LLC",
+    "kind": "location",
+    "domains": ["outlogic.io"],
+    "email": "privacy@outlogic.io",
+    "page": "https://outlogic.io/opt-out-form/"
+  },
+  {
+    "ids": ["ca-1332", "or-data-00445"],
+    "name": "Outward Media Inc.",
+    "kind": "work-contacts",
+    "domains": ["outwardmedia.com"],
+    "email": "privacy@outwardmedia.com",
+    "page": "https://outwardmedia.com/privacypolicy"
+  },
+  {
+    "ids": ["ca-1015", "or-data-00448", "tx-20260002"],
+    "name": "OWMN, LTD.",
+    "kind": "advertising",
+    "domains": ["thebridgecorp.com"],
+    "email": "privacy@thebridgecorp.com",
+    "page": "https://www.thebridgecorp.com/our-approach-to-data-privacy/"
+  },
+  {
+    "ids": ["ca-1021", "or-data-00423", "tx-20250058"],
+    "name": "Ownco, LLC",
+    "kind": "risk",
+    "domains": ["monitorbase.com"],
+    "email": "privacy@monitorbase.com",
+    "page": "https://my.monitorbase.com/privacypolicy"
+  },
+  {
+    "ids": ["ca-1075", "or-data-00184"],
+    "name": "Pacific East Research Inc",
+    "kind": "marketing",
+    "domains": ["pacificeast.com"],
+    "email": "privacy@pacificeast.com",
+    "page": "https://www.pacificeast.com"
+  },
+  {
+    "ids": ["ca-1431", "or-data-00456", "tx-20240056", "tx-20250162"],
+    "name": "PaeDae, Inc.",
+    "kind": "advertising",
+    "domains": ["infillion.com"],
+    "email": "privacy@infillion.com",
+    "page": "https://infillion.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1510", "or-data-00285"],
+    "name": "Paramount Lists, Inc.",
+    "kind": "marketing",
+    "domains": ["paramountdirectmarketing.com"],
+    "email": "ccpa@paramountdirectmarketing.com",
+    "page": "https://www.paramountdirectmarketing.com/privacy-policy.php"
+  },
+  {
+    "ids": ["ca-1339", "or-data-00046", "tx-20240155"],
+    "name": "Path2Response, LLC",
+    "kind": "marketing",
+    "domains": ["path2response.com"],
+    "email": "privacy@path2response.com",
+    "page": "https://privacyportal-cdn.onetrust.com/dsarwebform/2de26f06-de6f-45a7-8e1d-7d1148a3f301/draft/7a5dc7d1-cc7e-43a8-9f24-702807deb65b.html"
+  },
+  {
+    "ids": ["ca-1827"],
+    "name": "Peanuts SaaS Studio SAS",
+    "kind": "work-contacts",
+    "domains": ["findymail.com"],
+    "email": "valentin@findymail.com",
+    "page": "https://www.findymail.com/ccpa/"
+  },
+  {
+    "ids": ["or-data-00461", "tx-20260121"],
+    "name": "PEBBLEPOST INC",
+    "kind": "marketing",
+    "domains": ["verastance.com", "pebbepost.com", "pebblepost.com"],
+    "email": "privacy@verastance.com",
+    "page": "https://www.pebblepost.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1454", "or-data-00439", "tx-20260073"],
+    "name": "Pen-Link, Ltd.",
+    "kind": "risk",
+    "domains": ["penlink.com"],
+    "email": "privacy@penlink.com",
+    "page": "https://www.penlink.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1028", "or-data-00066", "tx-20250063"],
+    "name": "People Data Labs",
+    "kind": "work-contacts",
+    "domains": ["peopledatalabs.com"],
+    "email": "privacy@peopledatalabs.com",
+    "page": "https://privacy.peopledatalabs.com/policies?name=privacy-policy"
+  },
+  {
+    "ids": ["ca-1180", "or-data-00061", "tx-20240183"],
+    "name": "Peoplefinders, LLC",
+    "kind": "people-search",
+    "domains": ["peoplefinders.com"],
+    "email": "customercare@peoplefinders.com",
+    "page": "https://www.peoplefinders.com/about/privacy"
+  },
+  {
+    "ids": ["ca-1371"],
+    "name": "PeoplefindersDaaS",
+    "kind": "marketing",
+    "domains": ["peoplefindersdaas.com"],
+    "email": "bryce@peoplefindersdaas.com",
+    "page": "https://www.peoplefindersdaas.com"
+  },
+  {
+    "ids": ["ca-1385"],
+    "name": "Peoplewhiz, Inc",
+    "kind": "people-search",
+    "domains": ["peoplewhiz.com"],
+    "email": "cyrus@peoplewhiz.com",
+    "page": "https://www.peoplewhiz.com"
+  },
+  {
+    "ids": ["or-data-00500", "tx-20260190"],
+    "name": "PHANTOM DATA LLC",
+    "kind": "marketing",
+    "domains": ["phantomdata.io"],
+    "email": "support@phantomdata.io",
+    "page": "https://app.phantomdata.io/"
+  },
+  {
+    "ids": ["more-phonelookup"],
+    "name": "PhoneLookup",
+    "kind": "people-search",
+    "domains": ["phonelookup.com"],
+    "page": "https://www.phonelookup.com/opt",
+    "source": "https://www.phonelookup.com/opt"
+  },
+  {
+    "ids": ["ca-1156", "or-data-00169", "tx-20260040"],
+    "name": "Pipl, Inc.",
+    "kind": "risk",
+    "domains": ["pipl.com"],
+    "email": "privacy@pipl.com",
+    "page": "https://pipl.com"
+  },
+  {
+    "ids": ["ca-1139"],
+    "name": "PitchBook Data Inc",
+    "kind": "work-contacts",
+    "domains": ["pitchbook.com"],
+    "email": "legal@pitchbook.com",
+    "page": "https://pitchbook.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1402", "tx-20260045"],
+    "name": "Place Exchange, Inc.",
+    "kind": "advertising",
+    "domains": ["placeexchange.com"],
+    "email": "privacy@placeexchange.com",
+    "page": "https://www.placeexchange.com/privacy"
+  },
+  {
+    "ids": ["ca-1168", "or-data-00343", "tx-20240094"],
+    "name": "PlaceIQ, Inc.",
+    "kind": "location",
+    "domains": ["precisely.com"],
+    "email": "placeiq.privacy@precisely.com",
+    "page": "https://www.precisely.com/legal/placeiq-california-notice-at-collection-and-privacy-notice"
+  },
+  {
+    "ids": ["ca-1309"],
+    "name": "Pludo Inc",
+    "kind": "marketing",
+    "domains": ["cashmereai.com"],
+    "email": "privacy@cashmereai.com",
+    "page": "https://cashmereai.com"
+  },
+  {
+    "ids": ["ca-1597", "or-data-00402", "tx-20260026"],
+    "name": "Plug Chargers LLC",
+    "kind": "marketing",
+    "domains": ["plug-industries.com"],
+    "email": "blakehogan@plug-industries.com",
+    "page": "https://www.plug-industries.com"
+  },
+  {
+    "ids": ["ca-1389", "or-data-00437", "tx-20250038"],
+    "name": "Plunge, LLC",
+    "kind": "marketing",
+    "domains": ["plungedigital.com"],
+    "email": "privacy@plungedigital.com",
+    "page": "https://www.plungedigital.com"
+  },
+  {
+    "ids": ["ca-1480"],
+    "name": "PMG Worldwide, LLC",
+    "kind": "advertising",
+    "domains": ["pmg.com"],
+    "email": "dataprivacy@pmg.com",
+    "page": "https://www.pmg.com"
+  },
+  {
+    "ids": ["ca-1607"],
+    "name": "Podible Inc",
+    "kind": "advertising",
+    "domains": ["podscribe.com"],
+    "email": "privacy@podscribe.com",
+    "page": "https://podscribe.com/privacy"
+  },
+  {
+    "ids": ["ca-1420"],
+    "name": "Pop Acta Media, LLC",
+    "kind": "marketing",
+    "domains": ["popacta.com"],
+    "email": "legal@popacta.com",
+    "page": "https://popacta.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1728"],
+    "name": "Populi LLC",
+    "kind": "health",
+    "domains": ["definitivehc.com"],
+    "email": "populidrop@definitivehc.com",
+    "page": "https://www.definitivehc.com"
+  },
+  {
+    "ids": ["ca-1107", "or-data-00329", "tx-20250062"],
+    "name": "PossibleNOW, Inc.",
+    "kind": "marketing",
+    "domains": ["possiblenowmarketing.com", "possiblenow.com"],
+    "email": "californiadrop@possiblenowmarketing.com",
+    "page": "https://www.possiblenow.com/privacy-statement-california"
+  },
+  {
+    "ids": ["tx-20260167"],
+    "name": "Postalytics, Inc.",
+    "kind": "marketing",
+    "domains": ["postalytics.com"],
+    "email": "andyb@postalytics.com",
+    "page": "https://www.postalytics.com/legal/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1386", "or-data-00173", "tx-20260029"],
+    "name": "Postie, Inc",
+    "kind": "marketing",
+    "domains": ["postie.com"],
+    "email": "info@postie.com",
+    "page": "https://postie.com/your-privacy-choices/"
+  },
+  {
+    "ids": ["ca-1414", "or-data-00335", "tx-20250163"],
+    "name": "PostPilot, Inc.",
+    "kind": "marketing",
+    "domains": ["postpilot.com"],
+    "email": "operations@postpilot.com",
+    "page": "https://www.postpilot.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1041", "or-data-00167", "tx-20250066"],
+    "name": "Precisely Software Incorporated",
+    "kind": "other",
+    "domains": ["precisely.com"],
+    "email": "privacy@precisely.com",
+    "page": "https://www.precisely.com/legal/california-notice-at-collection-and-privacy-notice"
+  },
+  {
+    "ids": ["ca-1100"],
+    "name": "Predactiv",
+    "kind": "advertising",
+    "domains": ["predactiv.com", "predactiv.cm"],
+    "email": "privacy@predactiv.com",
+    "page": "https://www.predactiv.cm"
+  },
+  {
+    "ids": ["ca-1166"],
+    "name": "Predictive Pop, Inc.",
+    "kind": "advertising",
+    "domains": ["experian.com", "audigent.com"],
+    "email": "ca_drop_audigent@experian.com",
+    "page": "https://audigent.com/privacy-center"
+  },
+  {
+    "ids": ["ca-1417", "tx-20240257"],
+    "name": "Preqin Ltd",
+    "kind": "work-contacts",
+    "domains": ["blackrock.com", "preqin.com"],
+    "email": "preqin.dp@blackrock.com",
+    "page": "https://www.preqin.com"
+  },
+  {
+    "ids": ["ca-1399", "or-data-00212"],
+    "name": "Private Records LLC",
+    "kind": "people-search",
+    "domains": ["privaterecords.net"],
+    "email": "support@privaterecords.net",
+    "page": "https://www.privaterecords.net"
+  },
+  {
+    "ids": ["ca-1627", "tx-20250075"],
+    "name": "PrivCo Holding Inc",
+    "kind": "work-contacts",
+    "domains": ["privco.com"],
+    "email": "legal@privco.com",
+    "page": "https://www.privco.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1221", "or-data-00363"],
+    "name": "Project Affinity, Inc.",
+    "kind": "work-contacts",
+    "domains": ["affinity.co"],
+    "email": "privacy@affinity.co",
+    "page": "https://www.affinity.co/legal/privacy-policy"
+  },
+  {
+    "ids": ["tx-20260081"],
+    "name": "Propbot LLC",
+    "kind": "public-records",
+    "domains": ["propbotusa.com"],
+    "email": "support@propbotusa.com",
+    "page": "https://propbotusa.com/consumer-rights"
+  },
+  {
+    "ids": ["ca-1206", "or-data-00063", "tx-20240179"],
+    "name": "Property Reach, L.P.",
+    "kind": "public-records",
+    "domains": ["propertyreach.com"],
+    "email": "compliance@propertyreach.com",
+    "page": "https://www.propertyreach.com/privacy"
+  },
+  {
+    "ids": ["ca-1311", "or-data-00049", "tx-20240167"],
+    "name": "PropertyRadar, Inc.",
+    "kind": "public-records",
+    "domains": ["propertyradar.com"],
+    "email": "privacy@propertyradar.com",
+    "page": "https://www.propertyradar.com/privacy-policy"
+  },
+  {
+    "ids": ["more-propertyrec"],
+    "name": "PropertyRec",
+    "kind": "public-records",
+    "domains": ["propertyrec.com"],
+    "page": "https://dashboard.propertyrec.com/opt-out",
+    "source": "https://www.propertyrec.com/"
+  },
+  {
+    "ids": ["more-propertyrecord"],
+    "name": "PropertyRecord",
+    "kind": "public-records",
+    "domains": ["propertyrecord.com"],
+    "email": "support@propertyrecord.com",
+    "page": "https://www.propertyrecord.com",
+    "source": "https://www.propertyrecord.com/"
+  },
+  {
+    "ids": ["more-propertyrecs"],
+    "name": "PropertyRecs",
+    "kind": "public-records",
+    "domains": ["propertyrecs.com", "mypropertyrecs.com"],
+    "page": "https://dashboard.mypropertyrecs.com/opt-out",
+    "source": "https://www.propertyrecs.com/"
+  },
+  {
+    "ids": ["ca-1084"],
+    "name": "ProspectBase UK Limited",
+    "kind": "work-contacts",
+    "domains": ["prospectbase.com"],
+    "email": "privacy@prospectbase.com",
+    "page": "https://www.prospectbase.com"
+  },
+  {
+    "ids": ["ca-1545"],
+    "name": "PublicRecordCom, LLC",
+    "kind": "people-search",
+    "domains": ["publicrecord.com"],
+    "email": "compliance@publicrecord.com",
+    "page": "https://publicrecord.com/privacy-rights/"
+  },
+  {
+    "ids": ["more-publicrecords-info"],
+    "name": "PublicRecords.info",
+    "kind": "people-search",
+    "domains": ["publicrecords.info"],
+    "email": "support@publicrecords.info",
+    "page": "https://www.publicrecords.info",
+    "source": "https://www.publicrecords.info/"
+  },
+  {
+    "ids": ["more-publicrecords-us"],
+    "name": "PublicRecords.us",
+    "kind": "people-search",
+    "domains": ["publicrecords.us", "mypublicrecords.us"],
+    "email": "support@publicrecords.us",
+    "page": "https://dashboard.mypublicrecords.us/opt-out",
+    "source": "https://www.publicrecords.us/privacy"
+  },
+  {
+    "ids": ["ca-1473"],
+    "name": "PulsePoint, Inc.",
+    "kind": "health",
+    "domains": ["pulsepoint.com"],
+    "email": "dataprivacy@pulsepoint.com",
+    "page": "https://www.pulsepoint.com/legal/platform-privacy-policy"
+  },
+  {
+    "ids": ["ca-1073", "or-data-00310", "tx-20250030"],
+    "name": "Quad Graphics, Inc.",
+    "kind": "marketing",
+    "domains": ["quad.com"],
+    "email": "databroker@quad.com",
+    "page": "https://www.quad.com/legal/privacy-policy"
+  },
+  {
+    "ids": ["ca-1268"],
+    "name": "Quadrant Global Pte. Ltd.",
+    "kind": "location",
+    "domains": ["quadrant.io"],
+    "email": "privacy@quadrant.io",
+    "page": "https://www.quadrant.io/manage-my-data"
+  },
+  {
+    "ids": ["ca-1439"],
+    "name": "Qualfon",
+    "kind": "marketing",
+    "domains": ["qualfon.com"],
+    "page": "https://www.qualfon.com/privacy-policy/consumer-privacy-choices/"
+  },
+  {
+    "ids": ["ca-1666"],
+    "name": "Quorum Analytics, LLC",
+    "kind": "work-contacts",
+    "domains": ["quorum.us"],
+    "email": "ccpa@quorum.us",
+    "page": "https://www.quorum.us/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1752", "or-data-00472", "tx-20260132"],
+    "name": "Quorum Data, Inc",
+    "kind": "location",
+    "domains": ["quorum.inc"],
+    "email": "privacy@quorum.inc",
+    "page": "https://quorum.inc/privacy"
+  },
+  {
+    "ids": ["ca-1465"],
+    "name": "Qurium Solutions, Inc.",
+    "kind": "other",
+    "domains": ["supplier.io"],
+    "email": "dj.merino@supplier.io",
+    "page": "https://supplier.io/privacy-policy"
+  },
+  {
+    "ids": ["ca-1660", "or-data-00455", "tx-20250086", "tx-20260112"],
+    "name": "R.L. Polk & Co.",
+    "kind": "marketing",
+    "domains": ["mobilityglobal.com", "mobiityglobal.com"],
+    "email": "privacy@mobilityglobal.com",
+    "page": "https://www.mobiityglobal.com"
+  },
+  {
+    "ids": ["ca-1325", "or-data-00469", "tx-20250121"],
+    "name": "Rainbarrel USA LLC",
+    "kind": "advertising",
+    "domains": ["rbarrel.com", "knowertech.com"],
+    "email": "privacy@rbarrel.com",
+    "page": "https://www.rbarrel.com/opt-out"
+  },
+  {
+    "ids": ["ca-1187", "or-data-00344", "tx-20250186"],
+    "name": "RampedUp",
+    "kind": "work-contacts",
+    "domains": ["rampedup.io"],
+    "email": "contact@rampedup.io",
+    "page": "https://basic.rampedup.io/app/donotsell"
+  },
+  {
+    "ids": ["ca-1441", "or-data-00371"],
+    "name": "Randall-Reilly, LLC",
+    "kind": "work-contacts",
+    "domains": ["fusable.com"],
+    "email": "privacy@fusable.com",
+    "page": "https://fusable.com/legal/website-terms-and-privacy-notice/"
+  },
+  {
+    "ids": ["ca-1148"],
+    "name": "Ray CDP, Inc.",
+    "kind": "marketing",
+    "domains": ["raycdp.com", "rayinsights.com"],
+    "email": "privacy@raycdp.com",
+    "page": "https://www.rayinsights.com"
+  },
+  {
+    "ids": ["ca-1040"],
+    "name": "REAL INTENT INC",
+    "kind": "marketing",
+    "domains": ["realintent.co"],
+    "email": "privacy@realintent.co",
+    "page": "https://www.realintent.co/privacy-policy"
+  },
+  {
+    "ids": ["ca-1252", "or-data-00247"],
+    "name": "Realeflow LLC",
+    "kind": "public-records",
+    "domains": ["realeflow.com"],
+    "email": "privacy@realeflow.com",
+    "page": "https://www.realeflow.com"
+  },
+  {
+    "ids": ["ca-1307"],
+    "name": "ReallyGreatRate, Inc",
+    "kind": "marketing",
+    "domains": ["rgrmarketing.com"],
+    "email": "drop@rgrmarketing.com",
+    "page": "https://www.rgrmarketing.com/"
+  },
+  {
+    "ids": ["ca-1185", "tx-20240116"],
+    "name": "RealSource, Inc",
+    "kind": "marketing",
+    "domains": ["realsourcedata.com"],
+    "email": "privacy@realsourcedata.com",
+    "page": "https://www.realsourcedata.com/privacy-policy"
+  },
+  {
+    "ids": ["more-recentlybooked-com"],
+    "name": "RecentlyBooked.com",
+    "kind": "public-records",
+    "domains": ["recentlybooked.com"],
+    "email": "info@recentlybooked.com",
+    "page": "https://recentlybooked.com/mugshot-removal-policy",
+    "source": "https://recentlybooked.com/mugshot-removal-policy"
+  },
+  {
+    "ids": ["ca-1337", "tx-20260057"],
+    "name": "RecruitBot",
+    "kind": "work-contacts",
+    "domains": ["recruitbot.com"],
+    "email": "privacy@recruitbot.com",
+    "page": "https://recruitbot.com/request-for-removal-form/"
+  },
+  {
+    "ids": ["ca-1314", "or-data-00245", "tx-20240265"],
+    "name": "Redi-Data Inc",
+    "kind": "health",
+    "domains": ["redidata.com"],
+    "email": "privacy@redidata.com",
+    "page": "https://www.redidata.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1145", "or-data-00300", "tx-20250051"],
+    "name": "Redmob LLC",
+    "kind": "advertising",
+    "domains": ["redmob.io"],
+    "email": "privacy@redmob.io",
+    "page": "https://redmob.io/"
+  },
+  {
+    "ids": ["ca-1226", "or-data-00323", "tx-20250026"],
+    "name": "Reklaim Ltd.",
+    "kind": "marketing",
+    "domains": ["reklaimyours.com"],
+    "email": "privacy@reklaimyours.com",
+    "page": "https://www.reklaimyours.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1466", "or-data-00268", "tx-20260153"],
+    "name": "RelPro, Inc.",
+    "kind": "work-contacts",
+    "domains": ["relpro.com"],
+    "email": "info@relpro.com",
+    "page": "https://relpro.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1165", "or-data-00075", "tx-20240010"],
+    "name": "RELX Inc.",
+    "kind": "risk",
+    "domains": ["lexisnexis.com"],
+    "email": "privacy.inquiries@lexisnexis.com",
+    "page": "https://www.lexisnexis.com/global/privacy/en/privacy-center-us.page"
+  },
+  {
+    "ids": ["ca-1493", "or-data-00240"],
+    "name": "Remodeling.com, LLC",
+    "kind": "marketing",
+    "domains": ["remodeling.com"],
+    "email": "privacy@remodeling.com",
+    "page": "https://remodeling.com"
+  },
+  {
+    "ids": ["ca-1164", "tx-20250160"],
+    "name": "Resonate",
+    "kind": "marketing",
+    "domains": ["resonate.com"],
+    "email": "ca-drop@resonate.com",
+    "page": "https://www.resonate.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1292", "or-data-00430", "tx-20260012"],
+    "name": "Response America, Inc.",
+    "kind": "marketing",
+    "domains": ["responseamerica.net"],
+    "email": "ncoa@responseamerica.net",
+    "page": "https://responseamerica.net/privacy_dec.html"
+  },
+  {
+    "ids": ["ca-1506"],
+    "name": "RevContent, LLC",
+    "kind": "advertising",
+    "domains": ["revcontent.com"],
+    "email": "privacy@revcontent.com",
+    "page": "https://www.revcontent.com/policy/privacy-policy#your-privacy-rights-and-choices"
+  },
+  {
+    "ids": ["ca-1308", "or-data-00163", "tx-20250193"],
+    "name": "Reveal Mobile, Inc.",
+    "kind": "location",
+    "domains": ["revealmobile.com"],
+    "email": "optout@revealmobile.com",
+    "page": "https://revealmobile.com/privacy/"
+  },
+  {
+    "ids": ["more-reveal-phone-owner"],
+    "name": "Reveal Phone Owner",
+    "kind": "people-search",
+    "domains": ["revealphoneowner.com"],
+    "page": "https://www.revealphoneowner.com/data-removal/",
+    "source": "https://www.revealphoneowner.com/"
+  },
+  {
+    "ids": ["ca-1423", "tx-20260049"],
+    "name": "Revelio Labs, Inc.",
+    "kind": "work-contacts",
+    "domains": ["reveliolabs.com"],
+    "email": "hannah@reveliolabs.com",
+    "page": "https://www.reveliolabs.com/privacy/"
+  },
+  {
+    "ids": ["ca-1092"],
+    "name": "Revenue Roll Inc.",
+    "kind": "marketing",
+    "domains": ["meettie.com"],
+    "email": "info@meettie.com",
+    "page": "https://meettie.com"
+  },
+  {
+    "ids": ["ca-1664"],
+    "name": "RevenueBase, Inc",
+    "kind": "work-contacts",
+    "domains": ["revenuebase.ai"],
+    "email": "privacy@revenuebase.ai",
+    "page": "https://revenuebase.ai/privacy-policy"
+  },
+  {
+    "ids": ["ca-1323", "or-data-00274", "tx-20240063"],
+    "name": "RevOptimal, LLC",
+    "kind": "advertising",
+    "domains": ["revoptimal.com"],
+    "email": "privacy@revoptimal.com",
+    "page": "https://revoptimal.com/privacy/"
+  },
+  {
+    "ids": ["ca-1484", "or-data-00265"],
+    "name": "Rich Media LLC",
+    "kind": "advertising",
+    "domains": ["richmediallc.com"],
+    "email": "privacy@richmediallc.com",
+    "page": "https://richmediallc.com/privacy-policy/"
+  },
+  {
+    "ids": ["tx-20260025"],
+    "name": "Rickenbacher Data LLC",
+    "kind": "marketing",
+    "domains": ["datamasters.org"],
+    "page": "https://www.datamasters.org/opt-out/"
+  },
+  {
+    "ids": ["ca-1184"],
+    "name": "Ripple Effect Strategies",
+    "kind": "other",
+    "domains": ["ripple-fx.com", "ripple-roi.com"],
+    "email": "dylan@ripple-fx.com",
+    "page": "https://www.ripple-roi.com/privacy-policy"
+  },
+  {
+    "ids": ["tx-20260195"],
+    "name": "RMT Labs",
+    "kind": "advertising",
+    "domains": ["rmtlabs.ai"],
+    "email": "stefan.maris@rmtlabs.ai",
+    "page": "https://rmtlabs.ai/privacy"
+  },
+  {
+    "ids": ["ca-1178", "or-data-00375", "tx-20240248"],
+    "name": "RocketReach LLC",
+    "kind": "work-contacts",
+    "domains": ["rocketreach.co"],
+    "email": "privacy@rocketreach.co",
+    "page": "https://rocketreach.co/privacy"
+  },
+  {
+    "ids": ["ca-1362", "tx-20260162"],
+    "name": "Roq.ad Inc.",
+    "kind": "advertising",
+    "domains": ["roq.ad"],
+    "email": "contact@roq.ad",
+    "page": "https://www.roq.ad/white-papers/#optout"
+  },
+  {
+    "ids": ["ca-1157", "or-data-00404", "tx-20250207"],
+    "name": "ROR Partners, LLC",
+    "kind": "marketing",
+    "domains": ["rorpartners.com"],
+    "email": "privacy@rorpartners.com",
+    "page": "https://rorpartners.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1459"],
+    "name": "Round Sky, Inc.",
+    "kind": "marketing",
+    "domains": ["roundsky.com"],
+    "email": "legal@roundsky.com",
+    "page": "https://www.roundsky.com/supplemental-privacy-notice/"
+  },
+  {
+    "ids": ["ca-1183", "or-data-00411", "tx-20250220"],
+    "name": "Rushmore Labs, LLC",
+    "kind": "marketing",
+    "domains": ["rushmorelabs.com"],
+    "email": "privacy@rushmorelabs.com",
+    "page": "https://rushmorelabs.com/california-privacy-notice"
+  },
+  {
+    "ids": ["ca-1594", "or-data-00082"],
+    "name": "S&P Global Inc",
+    "kind": "marketing",
+    "domains": ["spglobal.com"],
+    "email": "privacy@spglobal.com",
+    "page": "https://www.spglobal.com/en"
+  },
+  {
+    "ids": ["ca-1581"],
+    "name": "Sabio Inc",
+    "kind": "advertising",
+    "domains": ["sabio.inc", "sabioctv.com"],
+    "email": "privacy@sabio.inc",
+    "page": "https://www.sabioctv.com/"
+  },
+  {
+    "ids": ["tx-20240256"],
+    "name": "saleSEER, Inc.",
+    "kind": "health",
+    "domains": ["saleseer.com"],
+    "email": "jean.vansoelen@saleseer.com",
+    "page": "https://www.saleseer.com"
+  },
+  {
+    "ids": ["ca-1012", "or-data-00479", "tx-20260128"],
+    "name": "SalesIntel Research, Inc.",
+    "kind": "work-contacts",
+    "domains": ["salesintel.io"],
+    "email": "data@salesintel.io",
+    "page": "https://www.salesintel.io"
+  },
+  {
+    "ids": ["ca-1189", "tx-20250108"],
+    "name": "Salutary Data LLC.",
+    "kind": "work-contacts",
+    "domains": ["salutarydata.com"],
+    "email": "privacy@salutarydata.com",
+    "page": "https://salutarydata.com"
+  },
+  {
+    "ids": ["ca-1044", "tx-20240153"],
+    "name": "Samba TV, Inc.",
+    "kind": "advertising",
+    "domains": ["samba.tv"],
+    "email": "jagdip.sekhon@samba.tv",
+    "page": "https://www.samba.tv/users/privacy-policy?lang=en"
+  },
+  {
+    "ids": ["ca-1327"],
+    "name": "SBFE, LLC",
+    "kind": "risk",
+    "domains": ["sbfe.org"],
+    "email": "info@sbfe.org",
+    "page": "https://www.sbfe.org/connect/ccpa"
+  },
+  {
+    "ids": ["ca-1522"],
+    "name": "Scalable Commerce LLC",
+    "kind": "people-search",
+    "domains": ["kidslivesafe.com"],
+    "email": "privacyinfo@kidslivesafe.com",
+    "page": "https://www.kidslivesafe.com/help-center/privacy"
+  },
+  {
+    "ids": ["ca-1530"],
+    "name": "SciLeads Ltd",
+    "kind": "work-contacts",
+    "domains": ["scileads.com"],
+    "email": "privacy@scileads.com",
+    "page": "https://scileads.com/privacy-policy/"
+  },
+  {
+    "ids": ["tx-20260097"],
+    "name": "Scout Data Inc.",
+    "kind": "marketing",
+    "domains": ["scoutdata.com"],
+    "email": "compliance@scoutdata.com",
+    "page": "https://store.scoutdata.com/privacy-rights"
+  },
+  {
+    "ids": ["ca-1072", "or-data-00130", "tx-20240162"],
+    "name": "Seamless Contacts, Inc.",
+    "kind": "work-contacts",
+    "domains": ["seamlessleads.com", "seamless.ai"],
+    "email": "privacy@seamlessleads.com",
+    "page": "https://preferences.seamless.ai/"
+  },
+  {
+    "ids": ["ca-1271", "tx-20260033"],
+    "name": "SEMANTIQ INC",
+    "kind": "health",
+    "domains": ["semantiqhealth.com"],
+    "email": "privacy-inbox@semantiqhealth.com",
+    "page": "https://semantiqhealth.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1118", "or-data-00145", "tx-20240043", "tx-20260183"],
+    "name": "Semasio GmbH",
+    "kind": "advertising",
+    "domains": ["semasio.com"],
+    "email": "privacy@semasio.com",
+    "page": "https://www.semasio.com/legal/semasio-privacy-policy"
+  },
+  {
+    "ids": ["ca-1281", "or-data-00316", "tx-20250031"],
+    "name": "Semcasting, Inc.",
+    "kind": "advertising",
+    "domains": ["semcasting.com", "privacychoice.com"],
+    "email": "privacychoice@semcasting.com",
+    "page": "https://privacychoice.com/"
+  },
+  {
+    "ids": ["ca-1880"],
+    "name": "SenioROI, LLC",
+    "kind": "marketing",
+    "domains": ["senioroi.com"],
+    "email": "jack.marks@senioroi.com",
+    "page": "https://senioroi.com/privacy-request/"
+  },
+  {
+    "ids": ["ca-1160", "or-data-00305"],
+    "name": "Share Local Media, Inc.",
+    "kind": "marketing",
+    "domains": ["sharelocalmedia.com"],
+    "email": "privacy-team@sharelocalmedia.com",
+    "page": "https://www.sharelocalmedia.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1438", "or-data-00378"],
+    "name": "Sharethrough",
+    "kind": "advertising",
+    "domains": ["sharethrough.com"],
+    "email": "dataprotection@sharethrough.com",
+    "page": "https://www.sharethrough.com/"
+  },
+  {
+    "ids": ["ca-1111", "or-data-00100", "tx-20240029"],
+    "name": "SheerID, Inc.",
+    "kind": "risk",
+    "domains": ["sheerid.com"],
+    "email": "privacy@sheerid.com",
+    "page": "https://www.sheerid.com/global-privacy-policy/"
+  },
+  {
+    "ids": ["ca-1192", "tx-20250037"],
+    "name": "Similarweb Ltd.",
+    "kind": "marketing",
+    "domains": ["similarweb.com"],
+    "email": "legal@similarweb.com",
+    "page": "https://similarweb.com/"
+  },
+  {
+    "ids": ["ca-1068", "or-data-00078", "tx-20240023"],
+    "name": "Simio Cloud, LLC",
+    "kind": "marketing",
+    "domains": ["simiocloud.com"],
+    "email": "privacy@simiocloud.com",
+    "page": "https://simiocloud.com/simiocloud-products-services-privacy-policy/"
+  },
+  {
+    "ids": ["ca-1150"],
+    "name": "Site Impact LLC",
+    "kind": "marketing",
+    "domains": ["siteimpact.com"],
+    "email": "dataprivacy@siteimpact.com",
+    "page": "https://www.siteimpact.com/privacypolicy.php"
+  },
+  {
+    "ids": ["ca-1619", "tx-20260169"],
+    "name": "Skydeo Inc.",
+    "kind": "advertising",
+    "domains": ["skydeo.com"],
+    "email": "privacy@skydeo.com",
+    "page": "https://skydeo.com"
+  },
+  {
+    "ids": ["ca-1190"],
+    "name": "Slashdot Media, LLC",
+    "kind": "work-contacts",
+    "domains": ["slashdotmedia.com"],
+    "email": "roger.abbott@slashdotmedia.com",
+    "page": "https://slashdotmedia.com/privacy-statement/"
+  },
+  {
+    "ids": ["ca-1576"],
+    "name": "SMARTe Inc",
+    "kind": "work-contacts",
+    "domains": ["smarteprivacy.com", "smarte.pro"],
+    "email": "privacy@smarteprivacy.com",
+    "page": "https://www.smarte.pro"
+  },
+  {
+    "ids": ["ca-1415", "or-data-00047", "tx-20250050"],
+    "name": "Snovio Inc",
+    "kind": "work-contacts",
+    "domains": ["snov.io"],
+    "email": "help@snov.io",
+    "page": "https://snov.io/do-not-sell-my-personal-information"
+  },
+  {
+    "ids": ["ca-1766", "or-data-00074"],
+    "name": "Social Catfish, LLC",
+    "kind": "people-search",
+    "domains": ["socialcatfish.com"],
+    "email": "ccparequest@socialcatfish.com",
+    "page": "https://socialcatfish.com"
+  },
+  {
+    "ids": ["ca-1738", "tx-20260152"],
+    "name": "Sojern, Inc",
+    "kind": "advertising",
+    "domains": ["sojern.com"],
+    "email": "sojernprivacy@sojern.com",
+    "page": "https://www.sojern.com/privacy/privacy-policy"
+  },
+  {
+    "ids": ["ca-1763", "tx-20260155"],
+    "name": "Solar Connect, LLC",
+    "kind": "marketing",
+    "domains": ["homeupgradepros.us", "bluefireleads.com"],
+    "email": "legal@homeupgradepros.us",
+    "page": "https://www.bluefireleads.com/privacy-policy.php"
+  },
+  {
+    "ids": ["ca-1467"],
+    "name": "Source Path Digital",
+    "kind": "marketing",
+    "domains": ["sourcepathdigital.com"],
+    "email": "privacy@sourcepathdigital.com",
+    "page": "https://sourcepathdigital.com"
+  },
+  {
+    "ids": ["tx-20260172"],
+    "name": "Sovra AI, Inc.",
+    "kind": "risk",
+    "domains": ["sovra.ai", "sovrainsight.com"],
+    "email": "minh@sovra.ai",
+    "page": "https://app.sovra.ai/privacy-policy"
+  },
+  {
+    "ids": ["ca-1038"],
+    "name": "Sovrn, Inc.",
+    "kind": "advertising",
+    "domains": ["sovrn.com"],
+    "email": "privacy@sovrn.com",
+    "page": "https://www.sovrn.com/privacy-policy/policy-center/"
+  },
+  {
+    "ids": ["ca-1235"],
+    "name": "Specialists Marketing Services, Inc.",
+    "kind": "marketing",
+    "domains": ["sms-inc.com"],
+    "email": "dataprivacyteam@sms-inc.com",
+    "page": "https://sms-inc.com/privacy-notice/"
+  },
+  {
+    "ids": ["ca-1151", "or-data-00135", "tx-20250142"],
+    "name": "Speedeon Data LLC",
+    "kind": "marketing",
+    "domains": ["speedeondata.com"],
+    "page": "https://optout.speedeondata.com/"
+  },
+  {
+    "ids": ["ca-1361", "or-data-00053", "tx-20240084"],
+    "name": "Spokeo, Inc.",
+    "kind": "people-search",
+    "domains": ["spokeo.com"],
+    "email": "customercare@spokeo.com",
+    "page": "https://www.spokeo.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1263"],
+    "name": "Sports Innovation Lab, inc.",
+    "kind": "advertising",
+    "domains": ["sportsilab.com"],
+    "email": "privacy@sportsilab.com",
+    "page": "https://www.sportsilab.com/privacy-choices"
+  },
+  {
+    "ids": ["ca-1733", "tx-20260171"],
+    "name": "Sprout Social, Inc.",
+    "kind": "other",
+    "domains": ["sproutsocial.com"],
+    "email": "dpo@sproutsocial.com",
+    "page": "https://sproutsocial.com/legal/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1393", "or-data-00419", "tx-20260034"],
+    "name": "Spy Labs AdCo, LLC",
+    "kind": "people-search",
+    "domains": ["spydialer.com"],
+    "email": "info@spydialer.com",
+    "page": "https://spydialer.com/privacy.aspx"
+  },
+  {
+    "ids": ["ca-1152"],
+    "name": "SpyCloud Inc.",
+    "kind": "risk",
+    "domains": ["spycloud.com"],
+    "email": "privacy@spycloud.com",
+    "page": "https://spycloud.com/legal/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1117", "or-data-00289", "tx-20250117"],
+    "name": "StackAdapt Inc.",
+    "kind": "advertising",
+    "domains": ["stackadapt.com"],
+    "email": "privacy@stackadapt.com",
+    "page": "https://stackadapt.com"
+  },
+  {
+    "ids": ["ca-1775"],
+    "name": "Start.io Inc.",
+    "kind": "advertising",
+    "domains": ["start.io"],
+    "email": "omer@start.io",
+    "page": "https://www.start.io/policy/privacy-policy-site/"
+  },
+  {
+    "ids": ["ca-1060", "or-data-00102", "tx-20260005"],
+    "name": "Statara Solutions LLC",
+    "kind": "marketing",
+    "domains": ["statara.com"],
+    "email": "privacy@statara.com",
+    "page": "https://statara.com/privacy/"
+  },
+  {
+    "ids": ["ca-1255"],
+    "name": "StatSocial",
+    "kind": "advertising",
+    "domains": ["statsocial.com"],
+    "email": "privacy@statsocial.com",
+    "page": "https://www.statsocial.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1580", "or-data-00178", "tx-20250118"],
+    "name": "Steppingblocks, Inc.",
+    "kind": "work-contacts",
+    "domains": ["steppingblocks.com"],
+    "email": "privacy@steppingblocks.com",
+    "page": "https://www.steppingblocks.com/privacy-ccpa"
+  },
+  {
+    "ids": ["ca-1246", "or-data-00314", "tx-20250023"],
+    "name": "Sterling Data Company LLC",
+    "kind": "marketing",
+    "domains": ["sterling.ai"],
+    "email": "privacy@sterling.ai",
+    "page": "https://sterling.ai"
+  },
+  {
+    "ids": ["ca-1105", "or-data-00264", "tx-20240092", "tx-20250204"],
+    "name": "Stirista, LLC",
+    "kind": "marketing",
+    "domains": ["stirista.com"],
+    "email": "privacy@stirista.com",
+    "page": "https://www.stirista.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1482"],
+    "name": "Strategic Data Intelligence, LLC",
+    "kind": "marketing",
+    "domains": ["sdintelligence.com", "strategicdataintelligence.com"],
+    "email": "m.curtis@sdintelligence.com",
+    "page": "https://www.strategicdataintelligence.com"
+  },
+  {
+    "ids": ["ca-1499", "tx-20250129"],
+    "name": "Subdirect LLC",
+    "kind": "marketing",
+    "domains": ["360mediadirect.com", "www360mediadirect.com"],
+    "email": "privacy@360mediadirect.com",
+    "page": "https://360-media-direct.privacy.saymine.io/360_Media_Direct"
+  },
+  {
+    "ids": ["ca-1205", "or-data-00488", "tx-20260122"],
+    "name": "Subgraph, Inc",
+    "kind": "work-contacts",
+    "domains": ["subgraph.tech"],
+    "email": "privacy@subgraph.tech",
+    "page": "https://subgraph.tech/privacy-rights"
+  },
+  {
+    "ids": ["ca-1223", "or-data-00373", "tx-20250179"],
+    "name": "Summit Resources, LLC",
+    "kind": "marketing",
+    "domains": ["clientcommand.com"],
+    "email": "legal@clientcommand.com",
+    "page": "https://clientcommand.com/client-command-privacy-notice/"
+  },
+  {
+    "ids": ["tx-20260164"],
+    "name": "SuSea, Inc",
+    "kind": "work-contacts",
+    "domains": ["you.com"],
+    "email": "legal@you.com",
+    "page": "https://you.com/privacy-requests"
+  },
+  {
+    "ids": ["ca-1001", "or-data-00385", "tx-20250150"],
+    "name": "Swarm Holdings, Inc.",
+    "kind": "work-contacts",
+    "domains": ["theswarm.com"],
+    "email": "privacy@theswarm.com",
+    "page": "https://www.theswarm.com/privacy"
+  },
+  {
+    "ids": ["or-data-00481", "tx-20260146"],
+    "name": "SWIPEJOBS LLC",
+    "kind": "work-contacts",
+    "domains": ["swipejobs.com"],
+    "email": "privacy@swipejobs.com",
+    "page": "https://www.swipejobs.com/privacy-center"
+  },
+  {
+    "ids": ["ca-1258", "or-data-00502"],
+    "name": "Swoop.com Inc",
+    "kind": "health",
+    "domains": ["swoop.com"],
+    "email": "privacyrights@swoop.com",
+    "page": "https://swoop.com/your-privacy-choices/"
+  },
+  {
+    "ids": ["ca-1293", "or-data-00166", "tx-20240018"],
+    "name": "Swordfish AI Inc",
+    "kind": "work-contacts",
+    "domains": ["swordfish.ai"],
+    "email": "contact@swordfish.ai",
+    "page": "https://swordfish.ai/policy"
+  },
+  {
+    "ids": ["or-data-00405"],
+    "name": "SYNC.ME LTD.",
+    "kind": "people-search",
+    "domains": ["sync.me"],
+    "email": "support@sync.me",
+    "page": "https://sync.me/unsubscribe/"
+  },
+  {
+    "ids": ["ca-1418", "or-data-00180"],
+    "name": "T-Mobile USA, Inc.",
+    "kind": "phone-company",
+    "domains": ["t-mobile.com"],
+    "email": "mmp-privacy@t-mobile.com",
+    "page": "https://www.t-mobile.com/advertising-solutions"
+  },
+  {
+    "ids": ["ca-1354", "or-data-00160"],
+    "name": "Taboola, Inc.",
+    "kind": "advertising",
+    "domains": ["taboola.com"],
+    "email": "privacy@taboola.com",
+    "page": "https://www.taboola.com/"
+  },
+  {
+    "ids": ["ca-1090", "or-data-00422", "tx-20250042"],
+    "name": "Tagis Inc",
+    "kind": "work-contacts",
+    "domains": ["amplemarket.com"],
+    "email": "privacy@amplemarket.com",
+    "page": "https://portal.usepylon.com/amplemarket/forms/privacy-request-form"
+  },
+  {
+    "ids": ["ca-1340"],
+    "name": "Tapad",
+    "kind": "advertising",
+    "domains": ["experian.com", "tapad.com"],
+    "email": "ca_drop_tapad@experian.com",
+    "page": "https://tapad.com/global-privacy-notice"
+  },
+  {
+    "ids": ["ca-1061", "tx-20260007"],
+    "name": "TargetSmart Communications LLC",
+    "kind": "marketing",
+    "domains": ["targetsmart.com"],
+    "email": "privacy@targetsmart.com",
+    "page": "https://privacy.targetsmart.com/"
+  },
+  {
+    "ids": ["ca-1265", "or-data-00146", "tx-20240059"],
+    "name": "Task Genie, Inc.",
+    "kind": "work-contacts",
+    "domains": ["datalane.com"],
+    "email": "admin@datalane.com",
+    "page": "https://www.datalane.com"
+  },
+  {
+    "ids": ["ca-1470"],
+    "name": "Tauxbe Data Inc.",
+    "kind": "risk",
+    "domains": ["tauxbe.com"],
+    "email": "sourcing@tauxbe.com",
+    "page": "https://www.tauxbe.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1319", "tx-20260102"],
+    "name": "Teads Holding Co",
+    "kind": "advertising",
+    "domains": ["teads.com", "outbrain.com"],
+    "email": "ob-privacy@teads.com",
+    "page": "https://www.outbrain.com/privacy/"
+  },
+  {
+    "ids": ["ca-1318", "tx-20260101"],
+    "name": "Teads Inc",
+    "kind": "advertising",
+    "domains": ["teads.com"],
+    "email": "dpo@teads.com",
+    "page": "https://privacy-policy.teads.com"
+  },
+  {
+    "ids": ["ca-1085", "or-data-00171", "tx-20240102"],
+    "name": "TechTarget, Inc",
+    "kind": "work-contacts",
+    "domains": ["techtarget.com", "informatechtarget.com"],
+    "email": "privacy@techtarget.com",
+    "page": "https://techtarget.zendesk.com/hc/en-us/requests/new?ticket_form_id=360004852434"
+  },
+  {
+    "ids": ["ca-1299"],
+    "name": "Telesign Corporation",
+    "kind": "risk",
+    "domains": ["telesign.com"],
+    "email": "california-opt-out@telesign.com",
+    "page": "https://www.telesign.com/privacy-requests"
+  },
+  {
+    "ids": ["ca-1135", "or-data-00108", "tx-20240145"],
+    "name": "The Alesco Group LLC",
+    "kind": "marketing",
+    "domains": ["alescodata.com"],
+    "email": "info@alescodata.com",
+    "page": "https://www.alescodata.com"
+  },
+  {
+    "ids": ["ca-1193", "tx-20250173"],
+    "name": "The Data Group, LLC",
+    "kind": "marketing",
+    "domains": ["thedatagroup.com"],
+    "email": "jhenson@thedatagroup.com",
+    "page": "https://thedatagroup.com/california-consumer-privacy-act/"
+  },
+  {
+    "ids": ["ca-1301"],
+    "name": "THE LINEA 1 MKT SL",
+    "kind": "advertising",
+    "domains": ["tl1mkt.com"],
+    "email": "privacy@tl1mkt.com",
+    "page": "https://Www.tl1mkt.com"
+  },
+  {
+    "ids": ["ca-1552", "tx-20250040"],
+    "name": "The Nielsen Company, LLC",
+    "kind": "advertising",
+    "domains": ["nielsen.com"],
+    "email": "nielsenprivacy@nielsen.com",
+    "page": "https://www.nielsen.com"
+  },
+  {
+    "ids": ["ca-1396", "or-data-00216"],
+    "name": "The People Searchers LLC",
+    "kind": "people-search",
+    "domains": ["peoplesearcher.com"],
+    "email": "support@peoplesearcher.com",
+    "page": "https://www.peoplesearcher.com/api/helper/optOutLight/search?type=removal"
+  },
+  {
+    "ids": ["ca-1093", "or-data-00352", "tx-20260188"],
+    "name": "The Segerdahl LLC",
+    "kind": "marketing",
+    "domains": ["sg360.com"],
+    "email": "charlesg@sg360.com",
+    "page": "https://sg360.com/do-not-sell-my-info/"
+  },
+  {
+    "ids": ["more-trade-desk"],
+    "name": "The Trade Desk",
+    "kind": "advertising",
+    "domains": ["thetradedesk.com"],
+    "page": "https://submit-irm.trustarc.com/services/validation/short/d9f1fb99/?brandId=9cbf55ca-6676-48dc-8e9f-ff1f056f80a5",
+    "states": ["CA"],
+    "source": "https://www.thetradedesk.com/legal/privacy"
+  },
+  {
+    "ids": ["ca-1567"],
+    "name": "Think Data Group Inc",
+    "kind": "marketing",
+    "domains": ["thinkdatagroup.com"],
+    "email": "barry.gold@thinkdatagroup.com",
+    "page": "https://thinkdatagroup.com"
+  },
+  {
+    "ids": ["or-data-00040"],
+    "name": "THROTLE INC",
+    "kind": "health",
+    "domains": ["throtle.io"],
+    "email": "privacy@throtle.io",
+    "page": "https://www.throtle.io"
+  },
+  {
+    "ids": ["tx-20260008"],
+    "name": "Titan Locators",
+    "kind": "other",
+    "domains": ["secondchanceapartments.com"],
+    "email": "benlarocca626@gmail.com",
+    "page": "https://secondchanceapartments.com/privacy-policy/"
+  },
+  {
+    "ids": ["tx-20260189"],
+    "name": "Torus Voter Systems, Inc.",
+    "kind": "marketing",
+    "domains": ["torusvotersystems.com"],
+    "email": "info@torusvotersystems.com",
+    "page": "https://optout.torusvotersystems.com/"
+  },
+  {
+    "ids": ["ca-1583"],
+    "name": "Traackr, Inc.",
+    "kind": "other",
+    "domains": ["traackr.com"],
+    "email": "legal@traackr.com",
+    "page": "https://www.traackr.com/legal/privacy-policy"
+  },
+  {
+    "ids": ["ca-1940", "or-data-00507", "tx-20260186"],
+    "name": "Tracerfy LLC",
+    "kind": "risk",
+    "domains": ["tracerfy.com"],
+    "email": "compliance@tracerfy.com",
+    "page": "https://www.tracerfy.com"
+  },
+  {
+    "ids": ["ca-1316", "or-data-00030", "or-data-00275", "tx-20250081", "tx-20250138"],
+    "name": "Trans Union LLC",
+    "kind": "risk",
+    "domains": ["transunion.com"],
+    "email": "privacy@transunion.com",
+    "page": "https://www.transunion.com"
+  },
+  {
+    "ids": ["ca-1408", "tx-20260051"],
+    "name": "TransUnion Digital LLC",
+    "kind": "advertising",
+    "domains": ["transunion.com"],
+    "email": "privacy@transunion.com",
+    "page": "https://www.transunion.com"
+  },
+  {
+    "ids": ["ca-1409", "tx-20260064"],
+    "name": "TransUnion Interactive, Inc.",
+    "kind": "risk",
+    "domains": ["transunion.com"],
+    "email": "privacy@transunion.com",
+    "page": "https://www.transunion.com"
+  },
+  {
+    "ids": ["ca-1353", "tx-20250080"],
+    "name": "TransUnion Risk and Alternative Data Solutions, Inc.",
+    "kind": "risk",
+    "domains": ["transunion.com"],
+    "email": "privacy@transunion.com",
+    "page": "https://www.transunion.com"
+  },
+  {
+    "ids": ["tx-20260076"],
+    "name": "Trelize, LLC",
+    "kind": "public-records",
+    "domains": ["trelize.com"],
+    "email": "support@trelize.com",
+    "page": "https://trelize.com/data-rights"
+  },
+  {
+    "ids": ["or-data-00485"],
+    "name": "TRENDING FAMILY INC",
+    "kind": "work-contacts",
+    "domains": ["creatorwizard.com"],
+    "email": "support@creatorwizard.com",
+    "page": "https://mole.creatorwizard.com/opt-out"
+  },
+  {
+    "ids": ["ca-1392", "or-data-00222"],
+    "name": "Trestle Solutions, Inc.",
+    "kind": "risk",
+    "domains": ["trestleiq.com"],
+    "email": "privacy@trestleiq.com",
+    "page": "https://trestleiq.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1054", "or-data-00408", "tx-20250091"],
+    "name": "TripleLift, Inc.",
+    "kind": "advertising",
+    "domains": ["triplelift.com"],
+    "email": "platformprivacy@triplelift.com",
+    "page": "https://triplelift.com/user-rights-policy-and-opt-out/"
+  },
+  {
+    "ids": ["ca-1014", "or-data-00271", "tx-20240262", "tx-20250218"],
+    "name": "True Blue Analytics LLC",
+    "kind": "marketing",
+    "domains": ["trueblueanalytics.org"],
+    "email": "privacy@trueblueanalytics.org",
+    "page": "https://trueblueanalytics.org/"
+  },
+  {
+    "ids": ["ca-1401", "or-data-00384", "tx-20250130"],
+    "name": "TrueData Solutions, Inc.",
+    "kind": "advertising",
+    "domains": ["twinedata.com", "truedata.co"],
+    "email": "privacy@twinedata.com",
+    "page": "https://twinedata.com"
+  },
+  {
+    "ids": ["ca-1495", "tx-20260067"],
+    "name": "TRUSTID, Inc.",
+    "kind": "risk",
+    "domains": ["transunion.com"],
+    "email": "ns_privacy@transunion.com",
+    "page": "https://www.transunion.com"
+  },
+  {
+    "ids": ["ca-1398", "or-data-00217"],
+    "name": "Truth Now LLC",
+    "kind": "people-search",
+    "domains": ["checksecrets.com"],
+    "email": "support@checksecrets.com",
+    "page": "https://checksecrets.com"
+  },
+  {
+    "ids": ["ca-1159"],
+    "name": "Truthed, Inc",
+    "kind": "people-search",
+    "domains": ["truthed.com"],
+    "email": "anita@truthed.com",
+    "page": "https://www.truthed.com/optout"
+  },
+  {
+    "ids": ["ca-1241", "or-data-00069"],
+    "name": "TruthFinder, LLC",
+    "kind": "people-search",
+    "domains": ["truthfinder.com"],
+    "email": "privacy@truthfinder.com",
+    "page": "https://www.truthfinder.com/privacy-center/"
+  },
+  {
+    "ids": ["more-truthviewer"],
+    "name": "TruthViewer",
+    "kind": "people-search",
+    "domains": ["truthviewer.com"],
+    "page": "https://www.truthviewer.com/api/helper/optOutLight/search",
+    "source": "https://www.truthviewer.com/api/helper/optOutLight/search"
+  },
+  {
+    "ids": ["ca-1570", "or-data-00364", "tx-20260110"],
+    "name": "Tunnl, LLC",
+    "kind": "advertising",
+    "domains": ["tunnldata.com"],
+    "email": "notice@tunnldata.com",
+    "page": "https://tunnldata.com"
+  },
+  {
+    "ids": ["ca-1364", "or-data-00436", "tx-20260036"],
+    "name": "Unacast, Inc.",
+    "kind": "location",
+    "domains": ["unacast.com"],
+    "email": "privacy@unacast.com",
+    "page": "https://www.unacast.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1033", "or-data-00250", "tx-20250059"],
+    "name": "Unearth Campaigns LLC",
+    "kind": "advertising",
+    "domains": ["unearthcampaigns.com"],
+    "email": "privacy@unearthcampaigns.com",
+    "page": "https://www.unearthcampaigns.com/privacy-policy/#ca"
+  },
+  {
+    "ids": ["or-data-00458", "tx-20260115"],
+    "name": "UNIFY AI BUSINESS CORPORATION",
+    "kind": "work-contacts",
+    "domains": ["unifygtm.com"],
+    "email": "privacy@unifygtm.com",
+    "page": "https://privacy.unifygtm.com"
+  },
+  {
+    "ids": ["ca-1534", "tx-20260139"],
+    "name": "UNMASK, LLC",
+    "kind": "people-search",
+    "domains": ["unmask.com"],
+    "email": "compliance@unmask.com",
+    "page": "https://unmask.com/privacy-rights/"
+  },
+  {
+    "ids": ["ca-1063", "or-data-00390", "tx-20250144"],
+    "name": "upcell, LLC",
+    "kind": "work-contacts",
+    "domains": ["upcell.io"],
+    "email": "privacy@upcell.io",
+    "page": "https://www.upcell.io/data-claim"
+  },
+  {
+    "ids": ["ca-1210", "or-data-00267", "tx-20240251"],
+    "name": "Uplead LLC",
+    "kind": "work-contacts",
+    "domains": ["uplead.com"],
+    "email": "techteam@uplead.com",
+    "page": "https://www.uplead.com/opt-out/"
+  },
+  {
+    "ids": ["ca-1214", "or-data-00015"],
+    "name": "UPS Capital Corporation",
+    "kind": "risk",
+    "domains": ["ups.com", "upscapital.com"],
+    "email": "upscapitalitprivacy@ups.com",
+    "page": "https://upscapital.com"
+  },
+  {
+    "ids": ["ca-1860"],
+    "name": "Upwork, Inc.",
+    "kind": "other",
+    "domains": ["upwork.com"],
+    "page": "https://privacy.upwork.com/"
+  },
+  {
+    "ids": ["ca-1931"],
+    "name": "Urban Cyber Security Inc.",
+    "kind": "other",
+    "domains": ["urban-vpn.com"],
+    "email": "privacy@urban-vpn.com",
+    "page": "https://www.urban-vpn.com/about-us/privacy"
+  },
+  {
+    "ids": ["ca-1629", "or-data-00463", "tx-20260105"],
+    "name": "Urban Science Applications, Inc.",
+    "kind": "marketing",
+    "domains": ["urbanscience.com"],
+    "email": "usdatabroker@urbanscience.com",
+    "page": "https://www.urbanscience.com/privacy/"
+  },
+  {
+    "ids": ["ca-1121", "or-data-00131", "tx-20240096"],
+    "name": "US Data Corporation",
+    "kind": "marketing",
+    "domains": ["usdatacorporation.com"],
+    "email": "privacy@usdatacorporation.com",
+    "page": "https://www.usdatacorporation.com/do-not-sell-my-info/?utm_source=google_ads&utm_medium=ppc&utm_term=us&gclid=undefined"
+  },
+  {
+    "ids": ["ca-1230", "tx-20260084"],
+    "name": "USADATA, Inc",
+    "kind": "marketing",
+    "domains": ["usadata.com"],
+    "email": "support@usadata.com",
+    "page": "https://www.usadata.com/ccpa"
+  },
+  {
+    "ids": ["ca-1536"],
+    "name": "USPeopleSearch.com, LLC",
+    "kind": "people-search",
+    "domains": ["uspeoplesearch.com"],
+    "email": "compliance@uspeoplesearch.com",
+    "page": "https://uspeoplesearch.com/privacy-rights/"
+  },
+  {
+    "ids": ["or-data-00462"],
+    "name": "V P DATA LLC",
+    "kind": "marketing",
+    "domains": ["valpakintelligence.com"],
+    "email": "privacy@valpakintelligence.com",
+    "page": "https://valpakintelligence.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1031", "or-data-00048", "tx-20240169"],
+    "name": "Valassis Communications, Inc.",
+    "kind": "marketing",
+    "domains": ["rrd.com"],
+    "email": "valassisprivacy.request@rrd.com",
+    "page": "https://www.rrd.com/privacy-policy/valassis"
+  },
+  {
+    "ids": ["tx-20250184"],
+    "name": "VANGUARD AI LLC",
+    "kind": "marketing",
+    "domains": ["vanguardai.net", "electhq.net"],
+    "email": "dee@vanguardai.net",
+    "page": "https://electhq.net/privacy.html"
+  },
+  {
+    "ids": ["ca-1032", "or-data-00091", "tx-20250194"],
+    "name": "Veeva Systems Inc.",
+    "kind": "health",
+    "domains": ["veeva.com"],
+    "email": "privacy@veeva.com",
+    "page": "https://veeva.com/privacy"
+  },
+  {
+    "ids": ["ca-1458", "or-data-00483", "tx-20260103"],
+    "name": "Vendelux, Inc.",
+    "kind": "work-contacts",
+    "domains": ["vendelux.com"],
+    "email": "privacy@vendelux.com",
+    "page": "https://vendelux.com/privacy-center/"
+  },
+  {
+    "ids": ["ca-1382", "or-data-00424", "tx-20260037"],
+    "name": "Venntel, Inc.",
+    "kind": "location",
+    "domains": ["venntel.com"],
+    "email": "privacy@venntel.com",
+    "page": "https://www.venntel.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1051", "or-data-00452", "tx-20250185"],
+    "name": "VentiveIQ LLC",
+    "kind": "marketing",
+    "domains": ["ventiveiq.com"],
+    "email": "privacy@ventiveiq.com",
+    "page": "https://ventiveiq.com"
+  },
+  {
+    "ids": ["ca-1557", "or-data-00101", "tx-20260100"],
+    "name": "Veraset, LLC",
+    "kind": "location",
+    "domains": ["veraset.com"],
+    "email": "privacy@veraset.com",
+    "page": "https://www.veraset.com/legal/do-not-sell-request#consumer-opt-out-do-not-sell-request"
+  },
+  {
+    "ids": ["ca-1367", "or-data-00112", "tx-20240233"],
+    "name": "Versar Data Solutions Inc",
+    "kind": "marketing",
+    "domains": ["versium.com"],
+    "email": "optout@versium.com",
+    "page": "https://versium.com/california-privacy-policy/"
+  },
+  {
+    "ids": ["ca-1082"],
+    "name": "Vertical Int, Inc.",
+    "kind": "work-contacts",
+    "domains": ["enrichlayer.com"],
+    "email": "privacy@enrichlayer.com",
+    "page": "https://enrichlayer.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1514", "tx-20260039"],
+    "name": "Vi Technologies, Inc.",
+    "kind": "health",
+    "domains": ["vi.co"],
+    "email": "privacy@vi.co",
+    "page": "https://www.vi.co"
+  },
+  {
+    "ids": ["ca-1519"],
+    "name": "Viant US LLC",
+    "kind": "advertising",
+    "domains": ["viantinc.com"],
+    "email": "privacy@viantinc.com",
+    "page": "https://www.viantinc.com"
+  },
+  {
+    "ids": ["or-data-00494", "tx-20260160"],
+    "name": "VICTORY WAVES CO",
+    "kind": "marketing",
+    "domains": ["victorywaves.com"],
+    "email": "info@victorywaves.com",
+    "page": "https://www.victorywaves.com/legal/privacy-choices"
+  },
+  {
+    "ids": ["ca-1432", "or-data-00292", "tx-20250034"],
+    "name": "VideoAmp, Inc.",
+    "kind": "advertising",
+    "domains": ["videoamp.com"],
+    "email": "privacy@videoamp.com",
+    "page": "https://www.videoamp.com"
+  },
+  {
+    "ids": ["or-data-00501", "tx-20260088"],
+    "name": "VINTORY LLC",
+    "kind": "marketing",
+    "domains": ["vintory.com"],
+    "email": "info@vintory.com",
+    "page": "https://www.vintory.com"
+  },
+  {
+    "ids": ["ca-1355", "or-data-00435", "tx-20250219"],
+    "name": "Virtual Marketing LLC",
+    "kind": "marketing",
+    "domains": ["fusion92.com"],
+    "email": "privacy@fusion92.com",
+    "page": "https://www.fusion92.com/privacy-policy"
+  },
+  {
+    "ids": ["ca-1443"],
+    "name": "VisitIQ LLC",
+    "kind": "advertising",
+    "domains": ["visitiq.io"],
+    "email": "james.dunay@visitiq.io",
+    "page": "https://visitiq.io/opt-out/"
+  },
+  {
+    "ids": ["tx-20260058"],
+    "name": "VISTAVIEW REALTY SERVICES LLC",
+    "kind": "public-records",
+    "domains": ["vistaview.ai"],
+    "email": "vamshi@vistaview.ai",
+    "page": "https://www.vistaview.ai/privacy/consumer-rights"
+  },
+  {
+    "ids": ["ca-1406", "or-data-00348", "tx-20260019"],
+    "name": "Visual Visitor L.L.C.",
+    "kind": "marketing",
+    "domains": ["visualvisitor.com"],
+    "email": "privacy@visualvisitor.com",
+    "page": "https://www.visualvisitor.com/legal-agreements/"
+  },
+  {
+    "ids": ["ca-1758"],
+    "name": "VIZIO Services, LLC",
+    "kind": "advertising",
+    "domains": ["vizio.com"],
+    "email": "privacy@vizio.com",
+    "page": "https://privacyportal-cdn.onetrust.com/dsarwebform/41aebd10-58ee-4c98-9dd5-aa66c9be664a/0099df9c-c0aa-4bf7-bd5f-7f4ff46768f6.html"
+  },
+  {
+    "ids": ["ca-1715"],
+    "name": "Voxtur Data Services",
+    "kind": "public-records",
+    "domains": ["benutech.com"],
+    "email": "chad.brown@benutech.com",
+    "page": "https://www.benutech.com"
+  },
+  {
+    "ids": ["ca-1125"],
+    "name": "VRTCAL Markets Inc.",
+    "kind": "advertising",
+    "domains": ["vrtcal.com"],
+    "email": "privacy@vrtcal.com",
+    "page": "https://www.vrtcal.com/docs/PrivacyPolicy-Advertising.pdf"
+  },
+  {
+    "ids": ["or-data-00453", "tx-20260069"],
+    "name": "WALLA MEDIA LLC",
+    "kind": "other",
+    "domains": ["consumerdataprotect.com"],
+    "email": "privacyofficer@consumerdataprotect.com",
+    "page": "https://consumerdataprotect.com"
+  },
+  {
+    "ids": ["ca-1289", "tx-20240231", "tx-20260090"],
+    "name": "Warmly, Inc.",
+    "kind": "work-contacts",
+    "domains": ["warmly.ai"],
+    "email": "privacy@warmly.ai",
+    "page": "https://www.warmly.ai/p/privacy-policy"
+  },
+  {
+    "ids": ["or-data-00470"],
+    "name": "WAYPOINT METRICS LLC",
+    "kind": "other",
+    "domains": ["waypointmetrics.com"],
+    "email": "privacy@waypointmetrics.com",
+    "page": "https://www.waypointmetrics.com"
+  },
+  {
+    "ids": ["ca-1395", "or-data-00215"],
+    "name": "We Inform LLC",
+    "kind": "people-search",
+    "domains": ["weinform.org"],
+    "email": "support@weinform.org",
+    "page": "https://www.weinform.org"
+  },
+  {
+    "ids": ["ca-1426", "or-data-00251", "tx-20250205"],
+    "name": "WealthFeed, Inc.",
+    "kind": "marketing",
+    "domains": ["wealthfeed.com"],
+    "email": "privacy@wealthfeed.com",
+    "page": "https://www.wealthfeed.com"
+  },
+  {
+    "ids": ["ca-1188", "or-data-00191", "tx-20240050"],
+    "name": "Webbula, LLC",
+    "kind": "marketing",
+    "domains": ["webbula.com"],
+    "email": "legal@webbula.com",
+    "page": "https://webbula.com/privacy-center/"
+  },
+  {
+    "ids": ["tx-20260074"],
+    "name": "Wednesday LLC",
+    "kind": "work-contacts",
+    "domains": ["wednes.day"],
+    "email": "jamal@wednes.day",
+    "page": "https://wednes.day/privacy/texas"
+  },
+  {
+    "ids": ["ca-1112", "or-data-00259", "tx-20250132"],
+    "name": "West Publishing Corp",
+    "kind": "risk",
+    "domains": ["thomsonreuters.com"],
+    "email": "privacy.enquiries@thomsonreuters.com",
+    "page": "https://www.thomsonreuters.com/en/privacy-statement"
+  },
+  {
+    "ids": ["ca-1170", "or-data-00132", "tx-20240174"],
+    "name": "Whitepages, Inc",
+    "kind": "people-search",
+    "domains": ["whitepages.com"],
+    "email": "privacyrequest@whitepages.com",
+    "page": "https://www.whitepages.com/privacy/consumer-rights"
+  },
+  {
+    "ids": ["ca-1222", "or-data-00189", "tx-20240127", "tx-20260054"],
+    "name": "Wiland, Inc.",
+    "kind": "marketing",
+    "domains": ["wiland.com"],
+    "email": "privacy@wiland.com",
+    "page": "https://wiland.com/privacy-choices/"
+  },
+  {
+    "ids": ["ca-1227", "or-data-00142", "tx-20260129"],
+    "name": "Windfall Data, Inc.",
+    "kind": "marketing",
+    "domains": ["windfall.com"],
+    "email": "privacy@windfall.com",
+    "page": "https://www.windfall.com/your-privacy-choices"
+  },
+  {
+    "ids": ["ca-1173", "or-data-00467", "or-data-00468", "tx-20260117", "tx-20260118"],
+    "name": "WINR Data Pty Ltd",
+    "kind": "marketing",
+    "domains": ["winrdata.com"],
+    "email": "privacy@winrdata.com",
+    "page": "https://www.winrdata.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1320", "or-data-00401"],
+    "name": "Wiza, Inc.",
+    "kind": "work-contacts",
+    "domains": ["wiza.com", "wiza.co"],
+    "page": "https://wiza.co/optout-contact-info"
+  },
+  {
+    "ids": ["tx-20260078"],
+    "name": "Worldwide Information, LLC",
+    "kind": "risk",
+    "domains": ["worldwideinformation.com"],
+    "email": "srusso@worldwideinformation.com",
+    "page": "https://worldwideinformation.com/privacy-rights/"
+  },
+  {
+    "ids": ["ca-1326"],
+    "name": "Wunderkind Corporation",
+    "kind": "advertising",
+    "domains": ["wunderkind.co"],
+    "email": "legal@wunderkind.co",
+    "page": "https://www.wunderkind.co/privacy/"
+  },
+  {
+    "ids": ["ca-1744"],
+    "name": "WURL, LLC",
+    "kind": "advertising",
+    "domains": ["wurl.com"],
+    "email": "dataprotection@wurl.com",
+    "page": "https://www.wurl.com/"
+  },
+  {
+    "ids": ["ca-1138"],
+    "name": "xAd, Inc.",
+    "kind": "location",
+    "domains": ["groundtruth.com"],
+    "email": "legal@groundtruth.com",
+    "page": "https://www.groundtruth.com/privacy-policy/"
+  },
+  {
+    "ids": ["ca-1573", "tx-20250211"],
+    "name": "Xcelerated Data LLC",
+    "kind": "marketing",
+    "domains": ["xcelerated.com"],
+    "email": "privacy@xcelerated.com",
+    "page": "https://xcelerated.com"
+  },
+  {
+    "ids": ["ca-1632"],
+    "name": "Yieldmo, Inc.",
+    "kind": "advertising",
+    "domains": ["yieldmo.com"],
+    "email": "privacy@yieldmo.com",
+    "page": "https://yieldmo.com"
+  },
+  {
+    "ids": ["ca-1091", "or-data-00460", "tx-20250141"],
+    "name": "Yobi Ventures, Inc.",
+    "kind": "advertising",
+    "domains": ["yobi.ai"],
+    "email": "privacy@yobi.ai",
+    "page": "https://www.yobi.ai/opt-out"
+  },
+  {
+    "ids": ["or-data-00459", "tx-20260116"],
+    "name": "ZEETOGROUP LLC",
+    "kind": "marketing",
+    "domains": ["zeetogroup.com", "zeeto.io"],
+    "email": "support@zeetogroup.com",
+    "page": "https://privacyportal.onetrust.com/webform/06e3ef68-7a5d-49e9-8d24-7d52841ec504/6ba3bd2d-d4eb-41d5-b97e-554ff093fe0d"
+  },
+  {
+    "ids": ["tx-20260154"],
+    "name": "ZEIL Limited",
+    "kind": "work-contacts",
+    "domains": ["zeil.com"],
+    "email": "zeiladmin@zeil.com",
+    "page": "https://zeil.com/privacy"
+  },
+  {
+    "ids": ["ca-1088", "or-data-00283", "tx-20240271"],
+    "name": "Zenleads, Inc.",
+    "kind": "work-contacts",
+    "domains": ["apollo.io"],
+    "email": "privacy@apollo.io",
+    "page": "https://www.apollo.io/"
+  },
+  {
+    "ids": ["ca-1659"],
+    "name": "ZeroToOne.AI Inc.",
+    "kind": "advertising",
+    "domains": ["zerotoone.ai"],
+    "email": "legal@zerotoone.ai",
+    "page": "https://www.zerotoone.ai/privacy-policy"
+  },
+  {
+    "ids": ["ca-1442", "or-data-00205", "tx-20260096"],
+    "name": "Zeta Global",
+    "kind": "marketing",
+    "domains": ["zetaglobal.com"],
+    "email": "privacy@zetaglobal.com",
+    "page": "https://www.zetaglobal.com"
+  },
+  {
+    "ids": ["ca-1754", "tx-20260163"],
+    "name": "Ziff Davis LLC",
+    "kind": "advertising",
+    "domains": ["ziffdavis.com"],
+    "email": "legal@ziffdavis.com",
+    "page": "https://www.ziffdavis.com"
+  },
+  {
+    "ids": ["ca-1599", "or-data-00210"],
+    "name": "ZipStorm, Inc.",
+    "kind": "work-contacts",
+    "domains": ["seekout.com"],
+    "email": "privacy@seekout.com",
+    "page": "https://www.seekout.com/privacy/choices"
+  },
+  {
+    "ids": ["more-zlookup"],
+    "name": "ZLOOKUP",
+    "kind": "people-search",
+    "domains": ["zlookup.com"],
+    "page": "https://www.zlookup.com/opt_out",
+    "source": "https://www.zlookup.com/opt_out"
+  },
+  {
+    "ids": ["or-data-00493", "tx-20260175"],
+    "name": "ZOOM COMMUNICATIONS INC",
+    "kind": "other",
+    "domains": ["zoom.us"],
+    "email": "privacy@zoom.us",
+    "page": "https://privacyportal.onetrust.com/webform/65962359-ef0d-4399-9db4-572d06de08aa/f277f9f7-bfee-4233-815e-80e290139bc2"
+  },
+  {
+    "ids": ["ca-1137", "or-data-00077", "tx-20240187"],
+    "name": "ZoomInfo Technologies, LLC",
+    "kind": "work-contacts",
+    "domains": ["zoominfo.com"],
+    "email": "privacy@zoominfo.com",
+    "page": "https://www.zoominfo.com/trust-center/your-privacy"
+  },
+  {
+    "ids": ["ca-1128", "or-data-00258"],
+    "name": "ZS Associates, Inc.",
+    "kind": "health",
+    "domains": ["zs.com"],
+    "email": "dataprivacy@zs.com",
+    "page": "https://www.zs.com"
+  }
+]

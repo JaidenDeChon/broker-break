@@ -6,7 +6,7 @@ import type { Context } from "./context";
 import type { Tx } from "./db";
 import { broker } from "./db/schema";
 import { PdError } from "./errors";
-import { addTask, onDomain, siteOf } from "./job-common";
+import { addTask, fileSureListings, onDomain, siteOf } from "./job-common";
 
 /**
  * Drafts for sites outside the catalog. When a web search finds someone on a
@@ -162,6 +162,7 @@ export function answerDraft(tx: Tx, slug: string | null, use: boolean, stamp: st
     .where(eq(broker.slug, b.slug))
     .run();
   reopenAsMatchReview(tx, b.slug, `${entry.name} now has an opt-out agents can use.`);
+  fileSureListings(tx, b.slug, stamp);
 }
 
 /**

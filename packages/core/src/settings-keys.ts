@@ -23,10 +23,17 @@ export const USER_SETTINGS = {
   "frequency.breach_check_days": { type: "days", default: 7, household: true },
   /** Send the redacted ID on file to sites that ask for one, without asking each time. */
   "optout.send_id_without_asking": { type: "boolean", default: false },
+  /** Give a company the address, phone or date of birth it asks for when a name and email found nothing. */
+  "letters.share_details": { type: "boolean", default: false, unlisted: true },
   /** Claude Code runs on the person's computer (scripts/host-agent.sh) instead of in the container. */
   "agent.on_host": { type: "boolean", default: false, household: true },
   /** The agent tries a simple picture CAPTCHA twice before handing it to a person (AGENTS.md rule 3). */
   "captcha.agent_tries": { type: "boolean", default: true, household: true },
+  /**
+   * While Broker Break is switched on, still ask a person to pass a check in the
+   * agent's browser. Off: the agent moves on at once, and the site is tried again later.
+   */
+  "captcha.ask_me": { type: "boolean", default: false, household: true, unlisted: true },
   /**
    * The agent's browser tells sites not to sell or share what they see (Global
    * Privacy Control). Chromium does so only during opt-outs, since the extra
@@ -36,7 +43,7 @@ export const USER_SETTINGS = {
 } as const;
 
 /** Settings only a person may change: they decide what is sent, and where. */
-const PERSON_ONLY = ["optout.", "agent.", "captcha."];
+const PERSON_ONLY = ["optout.", "agent.", "captcha.", "letters."];
 
 export type UserSettingKey = keyof typeof USER_SETTINGS;
 type ValueOf<K extends UserSettingKey> = (typeof USER_SETTINGS)[K]["type"] extends "days" ? number : boolean;
