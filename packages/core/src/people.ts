@@ -15,10 +15,11 @@ import {
 import { forField, PdError } from "./errors";
 import { readEvidence, removeEvidence, removeEvidenceFor, storeEvidence, storeEvidenceBytes } from "./evidence";
 import { newId } from "./ids";
-import { requireEnabledJurisdiction } from "./jurisdictions";
+import { requireHome } from "./jurisdictions";
 import { companyAddresses } from "./mail-aliases";
 import { checkCertificate, describeCertificate } from "./mail-certificate";
 import { MAIL_PROVIDERS, type MailLogin, type MailProvider, mailboxLogin } from "./mail-oauth";
+import { isAbroad } from "./places";
 import { getSetting, setSetting } from "./settings";
 
 /** Context strings bind each sealed value to its column. */
@@ -44,7 +45,11 @@ export interface NewPerson {
   identifiers?: IdentifierInput[];
 }
 
-export function normalizeIdentifier(kind: IdentifierKind, raw: string): string {
+/** An international number: a plus, then up to 15 digits. */
+const INTERNATIONAL_PHONE = /^\+[1-9]\d{7,14}$/;
+
+/** One spelling for each detail. Someone outside the US has a phone number with its country code, and a city with its country. */
+export function normalizeIdentifier(kind: IdentifierKind, raw: string, abroad = false): string {
   const value = raw.trim();
   if (!value) throw new PdError("invalid_identifier", `The ${kind} can't be empty.`);
   switch (kind) {
@@ -54,6 +59,14 @@ export function normalizeIdentifier(kind: IdentifierKind, raw: string): string {
       }
       return value.toLowerCase();
     case "phone": {
+      const international = value.replace(/[\s().-]/g, "");
+      if (abroad && INTERNATIONAL_PHONE.test(international)) return international;
+      if (abroad) {
+        throw new PdError(
+          "invalid_identifier",
+          'Start the phone number with its country code, like "+44 20 7946 0000".',
+        );
+      }
       const digits = value.replace(/\D/g, "");
       const us = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
       if (us.length !== 10) throw new PdError("invalid_identifier", "Phone numbers need 10 digits (US).");
@@ -66,6 +79,11 @@ export function normalizeIdentifier(kind: IdentifierKind, raw: string): string {
       return value;
     }
     case "city": {
+      if (abroad) {
+        const place = value.match(/^(.+?),\s*(\D{2,})$/);
+        if (!place) throw new PdError("invalid_identifier", 'Cities use "City, Country", like "Berlin, Germany".');
+        return `${place[1]!.trim()}, ${place[2]!.trim()}`.replace(/\s+/g, " ");
+      }
       const m = value.match(/^(.+?),\s*([A-Za-z]{2})$/);
       if (!m) throw new PdError("invalid_identifier", 'Cities use "City, ST", like "Tempe, AZ".');
       return `${m[1]!.trim().replace(/\s+/g, " ")}, ${m[2]!.toUpperCase()}`;
@@ -83,10 +101,10 @@ export function parseIdentifierKind(kind: string): IdentifierKind {
 export function addPerson(ctx: Context, input: NewPerson) {
   const displayName = input.displayName.trim();
   if (!displayName) throw new PdError("invalid_person", "A person needs a display name.", { field: "displayName" });
-  const jurisdiction = requireEnabledJurisdiction(input.jurisdiction);
+  const jurisdiction = requireHome(input.jurisdiction);
   const identifiers = (input.identifiers ?? []).map((i, n) => ({
     ...i,
-    value: forField(`identifiers.${n}`, () => normalizeIdentifier(i.kind, i.value)),
+    value: forField(`identifiers.${n}`, () => normalizeIdentifier(i.kind, i.value, isAbroad(jurisdiction))),
   }));
   const id = newId("per");
   const now = new Date().toISOString();
@@ -125,6 +143,8 @@ export interface PersonSummary {
   id: string;
   displayName: string;
   jurisdiction: string;
+  /** They live outside the US. */
+  abroad: boolean;
   active: boolean;
   consentGivenAt: string | null;
   identifierCounts: Partial<Record<IdentifierKind, number>>;
@@ -156,6 +176,7 @@ export function listPeople(ctx: Context): PersonSummary[] {
     id: p.id,
     displayName: ctx.vault.open(p.displayNameSealed, CTX.displayName),
     jurisdiction: p.jurisdiction,
+    abroad: isAbroad(p.jurisdiction),
     active: p.active,
     consentGivenAt: p.consentGivenAt,
     identifierCounts: Object.fromEntries(counts.filter((c) => c.personId === p.id).map((c) => [c.kind, c.n])),
@@ -205,7 +226,7 @@ export function editPerson(
     }
     update.displayNameSealed = ctx.vault.seal(changes.displayName.trim(), CTX.displayName);
   }
-  if (changes.jurisdiction !== undefined) update.jurisdiction = requireEnabledJurisdiction(changes.jurisdiction);
+  if (changes.jurisdiction !== undefined) update.jurisdiction = requireHome(changes.jurisdiction);
   if (changes.consent === true && !existing.consentGivenAt) update.consentGivenAt = new Date().toISOString();
   if (changes.consent === false) {
     update.consentGivenAt = null;
@@ -229,8 +250,8 @@ export function editPerson(
 }
 
 export function addIdentifier(ctx: Context, personId: string, input: IdentifierInput) {
-  getPerson(ctx, personId, { reveal: false });
-  const value = forField("value", () => normalizeIdentifier(input.kind, input.value));
+  const { jurisdiction } = getPerson(ctx, personId, { reveal: false });
+  const value = forField("value", () => normalizeIdentifier(input.kind, input.value, isAbroad(jurisdiction)));
   const id = newId("idf");
   ctx.db
     .insert(identifier)

@@ -60,6 +60,7 @@ export * from "./messaging";
 export * from "./once-steps";
 export * from "./password-check";
 export * from "./people";
+export * from "./places";
 export * from "./reply-reader";
 export * from "./report";
 export * from "./run-log";

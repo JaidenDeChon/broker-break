@@ -213,6 +213,12 @@ Nevada has no full privacy law, but its residents can tell a data broker not to 
 
 In every other state, brokers don't have to remove anyone. Most do when asked under their own published policy, and that's what the app asks for.
 
+### Outside the US
+
+Someone can live in any country: pick it under **Where they live**. Their phone number starts with its country code, and their city is written with its country, like "Berlin, Germany".
+
+The agent's people-search sites only list people in the US, so it doesn't search those for them; the web search still runs. While Broker Break is on, letters go to the companies known to hold data about people in that country. A letter cites the country's own privacy law, like the GDPR, where it has one, and otherwise asks under the company's own policy. In Germany, Austria, Switzerland, Portugal, Brazil, Turkey, China, Hong Kong, Macao and Taiwan, a letter to a local company is in its language with the English under it.
+
 ### California
 
 Each California resident also gets a one-time step to file a request through [DROP](https://privacy.ca.gov/drop/), the state's free Delete Request and Opt-out Platform. One DROP request reaches every data broker registered in California. They must delete the person's data and check again every 45 days, and the request stays on until it's cancelled. Filing it needs the person: the state checks California residency through its Identity Gateway or Login.gov. Keep the 8-digit DROP ID it gives you to check the status, and update the request when an email, phone number or car changes. A family member can file for someone with their permission.

@@ -1,4 +1,5 @@
 import { PdError } from "./errors";
+import { findPlace, lawAbroad, PLACES, placeOf } from "./places";
 
 /** US states and DC. All are enabled; the ones with a privacy law are in PRIVACY_LAWS. */
 export const JURISDICTIONS = {
@@ -196,6 +197,8 @@ const ENFORCERS: Partial<Record<JurisdictionCode, [regulator: string, page: stri
  * state without a law has nobody to complain to under one.
  */
 export function enforcementOf(jurisdiction: string): Enforcement | undefined {
+  const abroad = placeOf(jurisdiction)?.regulator;
+  if (abroad) return { regulator: abroad.name, page: abroad.page, answerDays: abroad.answerDays };
   const found = ENFORCERS[jurisdiction as JurisdictionCode];
   return (
     found && {
@@ -216,15 +219,40 @@ export const ENABLED_JURISDICTIONS: ReadonlySet<JurisdictionCode> = new Set(
 );
 
 export const privacyLawOf = (jurisdiction: string): PrivacyLaw | undefined =>
-  PRIVACY_LAWS[jurisdiction as JurisdictionCode];
+  PRIVACY_LAWS[jurisdiction as JurisdictionCode] ?? lawAbroad(jurisdiction);
 
+/** Everywhere someone can live: the US states first, then other countries. */
 export function listJurisdictions() {
-  return Object.entries(JURISDICTIONS).map(([code, name]) => ({
-    code,
-    name,
-    enabled: ENABLED_JURISDICTIONS.has(code as JurisdictionCode),
-    privacyLaw: PRIVACY_LAWS[code as JurisdictionCode]?.name ?? null,
-  }));
+  return [
+    ...Object.entries(JURISDICTIONS).map(([code, name]) => ({
+      code,
+      name,
+      abroad: false,
+      enabled: ENABLED_JURISDICTIONS.has(code as JurisdictionCode),
+      privacyLaw: PRIVACY_LAWS[code as JurisdictionCode]?.name ?? null,
+    })),
+    ...PLACES.map(({ code, name, law }) => ({
+      code,
+      name,
+      abroad: true,
+      enabled: true,
+      privacyLaw: law?.name ?? null,
+    })),
+  ];
+}
+
+/** Where someone lives, as a code or name: a US state, or a country. A name both have, like Georgia, is the state. */
+export function requireHome(input: string): string {
+  try {
+    return requireEnabledJurisdiction(input);
+  } catch (e) {
+    const place = findPlace(input);
+    if (place) return place.code;
+    if (e instanceof PdError && e.code === "unknown_jurisdiction") {
+      throw new PdError(e.code, `"${input}" is not a US state, DC or a country on the list.`);
+    }
+    throw e;
+  }
 }
 
 /** Accepts a code ("az") or a name ("Arizona") and returns an enabled code. */

@@ -1,8 +1,8 @@
 // Adapted from f-ck_data_brokers (MIT), see THIRD_PARTY_NOTICES.md
 
 /**
- * The rules `reply-reader.ts` reads a company's answer with. English for now:
- * another language is more entries in `REPLY_RULES`.
+ * The rules `reply-reader.ts` reads a company's answer with. These
+ * read English; reply-languages.ts reads the few answers that matter most in others.
  *
  * Every pattern is matched against the reply on one line, in lower case, with
  * plain quote marks. The rules are checked in order and the first match wins,

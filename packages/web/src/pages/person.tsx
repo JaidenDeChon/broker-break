@@ -16,6 +16,7 @@ import { PersonInbox } from "../components/integrations";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { Loading, Page } from "../components/page";
 import { filledRows, IdentifierInputs, identifierSummary, kindLabel, SettingRow } from "../components/people-forms";
+import { PlaceOptions } from "../components/place-options";
 import { RedactedIdPanel } from "../components/redacted-id/redacted-id-panel";
 import { TaskCard } from "../components/task-card";
 import { Badge } from "../components/ui/badge";
@@ -73,13 +74,11 @@ function Basics({ p, jurisdictions }: { p: Person; jurisdictions: Jurisdiction[]
         <div className="flex flex-col gap-1">
           <Label htmlFor="person-state">Where they live</Label>
           <Select id="person-state" value={state} onChange={(e) => setState(e.target.value)}>
-            {jurisdictions.map((j) => (
-              <option key={j.code} value={j.code} disabled={!j.enabled}>
-                {j.name}
-              </option>
-            ))}
+            <PlaceOptions places={jurisdictions} />
           </Select>
-          <span className="text-xs text-muted-foreground">In a state with a privacy law, opt-outs cite it.</span>
+          <span className="text-xs text-muted-foreground">
+            Where a privacy law covers them, letters and opt-outs cite it.
+          </span>
         </div>
       </div>
       <Button type="submit" size="sm" className="self-start" disabled={!changed || save.isPending}>
@@ -148,6 +147,7 @@ function Identifiers({ p }: { p: Person }) {
         </ul>
       ) : null}
       <IdentifierInputs
+        abroad={p.abroad}
         rows={rows}
         onChange={(r) => {
           // An error names a row by its place, so it goes once the rows change.

@@ -5,9 +5,10 @@ import { audit, requirePerson } from "./audit";
 import { autopilotOn } from "./autopilot";
 import type { Context } from "./context";
 import type { Tx } from "./db";
-import { broker, mailMessage, privacyCase, removalRequest } from "./db/schema";
+import { broker, mailMessage, person, privacyCase, removalRequest } from "./db/schema";
 import { PdError } from "./errors";
 import { type BrokerRow, DAY, entryOf, onDomain, siteOf } from "./job-common";
+import { isAbroad } from "./places";
 import { REQUEST_PLATFORMS } from "./reply-reader";
 import { getSetting, setSetting } from "./settings";
 
@@ -81,8 +82,10 @@ export interface Company {
   page?: string;
   /** A subject line it asks for. */
   subject?: string;
-  /** Set when it holds people of some states only. */
+  /** Set when it holds people of some US states only. Empty for a company that holds nobody in the US. */
   states?: string[];
+  /** Places outside the US it is known to hold people of (places.ts). */
+  places?: string[];
   /** Where a company on no registry was read about. */
   source?: string;
 }
@@ -109,6 +112,12 @@ const isRetired = (b: BrokerRow) => Boolean(companyEntryOf(b).retired);
 export const companySlug = (c: Pick<Company, "ids">) => `co-${c.ids[0]}`;
 /** On a state's official registry of data brokers. */
 export const isRegistered = (c: Pick<Company, "ids">) => c.ids.some((id) => /^(ca|or|tx)-/.test(id));
+
+/** A company with nobody in the US. Only US states keep registries, so it can't be on one. */
+export const onlyAbroad = (c: Pick<Company, "states">) => c.states?.length === 0;
+/** Whether a company may hold someone who lives there. Outside the US that takes evidence, so nobody writes to hundreds of US companies for nothing. */
+export const holdsPeopleOf = (c: Pick<Company, "states" | "places">, home: string) =>
+  isAbroad(home) ? Boolean(c.places?.includes(home)) : !c.states || c.states.includes(home);
 
 /** Mail and form hosts many companies share, so the domain says nothing about who it is. */
 const SHARED = new Set([
@@ -377,7 +386,8 @@ export function syncCompanies(ctx: Context, list = bundled as Company[]) {
   }
   const inCatalog = (c: Company) => c.domains.some((d) => covered.has(d) || [...covered].some((x) => onDomain(x, d)));
   const wanted = withRegistry(list, rows)
-    .filter((c) => !inCatalog(c))
+    // The catalog's sites are searched for people in the US only.
+    .filter((c) => onlyAbroad(c) || !inCatalog(c))
     .map(rowFor);
   const result = { companies: wanted.length, added: 0, updated: 0, retired: 0 };
   ctx.db.transaction((tx) => {
@@ -475,8 +485,8 @@ export function chosenCompanies(ctx: Context, jurisdiction?: string): BrokerRow[
         !isRetired(b) &&
         !skip.has(b.slug) &&
         !choice.skipKinds.includes(c.kind) &&
-        (!choice.registeredOnly || isRegistered(c)) &&
-        (!jurisdiction || !c.states || c.states.includes(jurisdiction))
+        (!choice.registeredOnly || isRegistered(c) || onlyAbroad(c)) &&
+        (!jurisdiction || holdsPeopleOf(c, jurisdiction))
       );
     })
     .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
@@ -490,7 +500,10 @@ export function listCompanies(ctx: Context) {
   const known = rows.length
     ? rows.filter((b) => !isRetired(b)).map((b) => ({ slug: b.slug, c: companyOf(b) }))
     : (bundled as Company[]).map((c) => ({ slug: companySlug(c), c }));
+  // Companies in other countries are only listed for a household with someone there.
+  const homes = ctx.db.selectDistinct({ home: person.jurisdiction }).from(person).all();
   return known
+    .filter(({ c }) => !onlyAbroad(c) || homes.some(({ home }) => holdsPeopleOf(c, home)))
     .map(({ slug, c }) => ({
       slug,
       name: c.name,
@@ -500,8 +513,9 @@ export function listCompanies(ctx: Context) {
       /** How it's asked: by letter, by an agent on its form, or not at all when it gives neither. */
       by: c.email ? ("letter" as const) : c.page ? ("form" as const) : null,
       registered: isRegistered(c),
-      states: c.states ?? null,
-      skipped: skip.includes(slug) || skipKinds.includes(c.kind) || (registeredOnly && !isRegistered(c)),
+      states: c.states?.length ? c.states : null,
+      skipped:
+        skip.includes(slug) || skipKinds.includes(c.kind) || (registeredOnly && !isRegistered(c) && !onlyAbroad(c)),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }

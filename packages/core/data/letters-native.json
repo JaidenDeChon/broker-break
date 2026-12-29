@@ -1,0 +1,132 @@
+{
+  "de": {
+    "subject": "Antrag auf Löschung meiner Daten und Widerspruch gegen Direktwerbung",
+    "greeting": "Sehr geehrte Damen und Herren,",
+    "request": [
+      "Bitte löschen Sie die personenbezogenen Daten, die Sie über mich gespeichert haben. Bitte verkaufen, vermieten oder veröffentlichen Sie sie nicht mehr und geben Sie sie nicht weiter. Der Nutzung meiner Daten für Werbung widerspreche ich."
+    ],
+    "byPlace": {
+      "eea": [
+        "hiermit mache ich als betroffene Person meine Rechte nach der Datenschutz-Grundverordnung (DSGVO) geltend.",
+        "Ich widerspreche gemäß Art. 21 Abs. 2 DSGVO der Verarbeitung meiner personenbezogenen Daten für Zwecke der Direktwerbung, einschließlich des damit verbundenen Profilings. Nach Art. 21 Abs. 3 DSGVO dürfen meine Daten danach „nicht mehr für diese Zwecke verarbeitet“ werden. Soweit Ihre Verarbeitung auf meiner Einwilligung beruht, widerrufe ich diese gemäß Art. 7 Abs. 3 DSGVO mit Wirkung für die Zukunft.",
+        "Ich verlange gemäß Art. 17 Abs. 1 DSGVO, dass Sie alle personenbezogenen Daten, die Sie über mich verarbeiten, „unverzüglich“ löschen, insbesondere nach Art. 17 Abs. 1 lit. c DSGVO aufgrund meines Widerspruchs. Bitte stellen Sie auch jede Veröffentlichung, jeden Verkauf und jede Weitergabe meiner Daten ein. Mein Antrag umfasst alle Einträge, die mich betreffen. Bitte achten Sie darauf, keine Daten namensgleicher Personen zu löschen oder zu verändern. Soweit Sie für eine dauerhafte Werbesperre Angaben über mich aufbewahren müssen, beschränken Sie diese bitte auf das unbedingt Notwendige und verwenden Sie sie ausschließlich für diesen Zweck.",
+        "Bitte teilen Sie die Löschung gemäß Art. 19 DSGVO „allen Empfängern“ mit, denen Sie meine Daten offengelegt haben, es sei denn, dies erweist sich als unmöglich oder ist mit einem unverhältnismäßigen Aufwand verbunden, und nennen Sie mir diese Empfänger. Falls Sie meine Daten öffentlich gemacht haben und zur Löschung verpflichtet sind, ergreifen Sie bitte nach Art. 17 Abs. 2 DSGVO „angemessene Maßnahmen“, um andere Verantwortliche darüber zu informieren, dass ich die Löschung aller Links zu diesen Daten sowie von Kopien oder Replikationen verlange."
+      ],
+      "int-ch": [
+        "Ich widerspreche nach Art. 30 Abs. 2 lit. b des Bundesgesetzes über den Datenschutz (DSG) ausdrücklich jeder weiteren Bearbeitung meiner Personendaten, auch ihrer Bekanntgabe an Dritte und ihrer Nutzung für Werbung. Bitte löschen Sie meine Personendaten, geben Sie sie nicht mehr weiter und teilen Sie dies allen mit, denen Sie sie bekannt gegeben haben (Art. 32 DSG)."
+      ]
+    },
+    "find": "Damit Sie meine Daten finden, nenne ich Ihnen folgende Angaben. Bitte verwenden Sie diese ausschließlich zur Bearbeitung meines Antrags.",
+    "labels": {
+      "name": "Name",
+      "alias": "Weitere Namen",
+      "city": "Wohnort",
+      "email": "E-Mail-Adresse"
+    },
+    "answer": "Bitte teilen Sie mir mit, was Sie wann getan haben, oder nennen Sie mir die Gründe, falls Sie meinem Antrag nicht nachkommen. Falls Sie keine Daten über mich gespeichert haben, genügt eine kurze Bestätigung.",
+    "ref": "Referenz",
+    "closing": "Mit freundlichen Grüßen"
+  },
+  "pt": {
+    "subject": "Pedido de eliminação dos meus dados e oposição à sua venda",
+    "greeting": "Exmos. Senhores,",
+    "request": [
+      "Peço que deixem de utilizar ou partilhar os meus dados pessoais para fins de marketing, incluindo publicidade personalizada. Retiro o consentimento que possa ter dado para esses fins.",
+      "Ao abrigo da vossa política de privacidade, peço que retirem o meu registo dos directórios públicos, cessem a venda ou divulgação dos meus dados e apaguem o respectivo perfil sempre que possível. Conservem apenas o registo mínimo de oposição necessário para evitar novos contactos comerciais ou a republicação dos dados."
+    ],
+    "byPlace": {
+      "int-mo": [
+        "Nos termos do n.º 2 do artigo 12.º da Lei n.º 8/2005 de Macau (Lei da Protecção de Dados Pessoais), oponho-me ao tratamento dos meus dados pessoais para fins de marketing directo ou de qualquer outra forma de prospecção comercial. Oponho-me também à comunicação dos meus dados a terceiros ou à sua utilização por conta de terceiros para esses fins. Peço que cessem esses contactos e dêem seguimento à minha oposição sem encargos.",
+        "Se o tratamento não respeitar a lei, nomeadamente por os dados estarem incompletos ou inexactos, solicito o seu apagamento, bloqueio ou rectificação, consoante o caso, ao abrigo da alínea 4) do n.º 1 do artigo 11.º. Peço ainda que notifiquem os terceiros a quem tenham comunicado esses dados, nos termos e com as ressalvas da alínea 5) do mesmo número. Solicito também que retirem dos directórios públicos os dados que já não sejam necessários."
+      ],
+      "int-br": [
+        "Peço que parem de usar ou compartilhar meus dados pessoais para fins de marketing, inclusive publicidade personalizada. Revogo qualquer consentimento que eu tenha dado para esses fins.",
+        "Com base na sua política de privacidade e, onde se aplicar, no artigo 18 da Lei Geral de Proteção de Dados (Lei nº 13.709/2018), peço que removam meu cadastro, parem de vender ou divulgar meus dados e apaguem o perfil correspondente."
+      ]
+    },
+    "find": "Para encontrar os meus dados, indico o seguinte. Peço que usem estas informações apenas para este pedido.",
+    "labels": {
+      "name": "Nome",
+      "alias": "Outros nomes",
+      "city": "Cidade",
+      "email": "E-mail"
+    },
+    "answer": "Peço que respondam a este endereço indicando o que fizeram e quando, ou o motivo de uma eventual recusa. Se não tiverem dados sobre mim, basta uma breve confirmação.",
+    "ref": "Referência",
+    "closing": "Com os melhores cumprimentos,"
+  },
+  "tr": {
+    "subject": "Kişisel verilerimin silinmesi talebi",
+    "greeting": "Merhaba,",
+    "request": [
+      "6698 sayılı Kişisel Verilerin Korunması Kanunu'nun (KVKK) 11 inci maddesinin birinci fıkrasının (e) bendi uyarınca, hakkımda işlediğiniz kişisel verilerin 7 nci madde çerçevesinde silinmesini veya yok edilmesini, (f) bendi uyarınca da bu işlemin kişisel verilerimin aktarıldığı üçüncü kişilere bildirilmesini talep ediyorum. (a), (b) ve (ç) bentleri uyarınca kişisel verilerimi işleyip işlemediğinizi ve yurt içinde veya yurt dışında hangi üçüncü kişilere aktardığınızı bildirmenizi de istiyorum. Kanunun 13 üncü maddesinin ikinci fıkrası bu talebi en kısa sürede ve en geç otuz gün içinde ücretsiz olarak sonuçlandırmanızı, üçüncü fıkrası ise talebi kabul etmenizi veya gerekçesini açıklayarak reddetmenizi ve cevabınızı bana yazılı olarak veya elektronik ortamda bildirmenizi gerektirir."
+    ],
+    "byPlace": {},
+    "find": "Kayıtlarımı bulabilmeniz için bilgilerim aşağıdadır. Lütfen bunları yalnızca bu talep için kullanın.",
+    "labels": {
+      "name": "Ad soyad",
+      "alias": "Diğer adlar",
+      "city": "Şehir",
+      "email": "E-posta"
+    },
+    "answer": "Lütfen ne yaptığınızı ve ne zaman yaptığınızı bu adrese yanıt olarak bildirin. Hakkımda kaydınız yoksa bunu kısaca yazmanız yeterlidir.",
+    "ref": "Referans",
+    "closing": "Saygılarımla,"
+  },
+  "zh-Hans": {
+    "subject": "请删除我的个人信息并停止出售",
+    "greeting": "您好：",
+    "request": [
+      "请停止使用或向他人提供我的个人信息用于营销，包括个性化广告。我撤回此前为这些用途可能作出的同意。",
+      "请按贵方的隐私政策移除我的公开条目，停止出售或传播我的个人信息，并尽可能删除相关档案。若需保留拒收记录，请仅保留避免再次营销或发布所需的最少信息。"
+    ],
+    "byPlace": {
+      "int-cn": [
+        "我明确拒绝贵方使用我的个人信息进行商业营销，或为此向他人提供我的个人信息。就这些用途，我撤回此前可能作出的同意。请停止向我发送营销信息、拨打营销电话，并关闭针对我的个性化营销推送。在《中华人民共和国个人信息保护法》适用的范围内，我依据第十五条、第二十四条和第四十四条提出上述请求。",
+        "对于贵方从公开渠道取得的我的个人信息，我依据第二十七条明确拒绝贵方为建立商业档案、发布名录或营销而继续处理。请停止展示、出售或向他人提供相关信息。符合第四十七条规定的删除条件时，请删除相关信息。如法定保存期限未届满，或从技术上难以删除，请仅予存储并采取必要的安全保护措施。如拒绝全部或部分请求，请依据第五十条说明理由。"
+      ]
+    },
+    "find": "以下信息仅用于查找我的记录，请勿用于其他用途。",
+    "labels": {
+      "name": "姓名",
+      "alias": "其他姓名",
+      "city": "城市",
+      "email": "电子邮箱"
+    },
+    "answer": "请回复此邮箱，告知处理结果和日期；如拒绝，请说明理由。如贵方没有我的信息，简短回复确认即可。",
+    "ref": "编号",
+    "closing": "谢谢！"
+  },
+  "zh-Hant": {
+    "subject": "請刪除我的個人資料並停止出售",
+    "greeting": "您好：",
+    "request": [
+      "請停止使用或向他人提供我的個人資料作推廣用途，包括個人化廣告。我撤回過往就這些用途可能給予的同意。",
+      "請按貴機構的私隱政策移除我的公開條目，停止出售或散布我的個人資料，並盡可能刪除相關檔案。如須保留拒收紀錄，請只保留避免再次推廣或發布所需的最少資料。"
+    ],
+    "byPlace": {
+      "int-hk": [
+        "根據香港《個人資料（私隱）條例》（第486章）第35G及35L條，無論我過往是否曾經同意，現要求貴機構立即停止使用我的個人資料作直接促銷，並停止向其他人提供我的資料作直接促銷。如曾為此目的提供我的資料，請以書面通知每一位接收者停止使用該等資料作直接促銷。請免費辦理。",
+        "另請按貴機構的私隱政策移除載有我個人資料的公開條目，並刪除已無需要保留的促銷及名錄資料。如須保留拒收紀錄，請只保留避免再次促銷所需的最少資料。這項移除要求與上述拒收直銷訊息的要求分開處理。"
+      ],
+      "int-mo": [
+        "依據澳門第8/2005號法律《個人資料保護法》第十二條第二款，我反對貴機構為直接促銷或其他形式的商業考察而處理我的個人資料。我亦反對貴機構為直接促銷而將我的個人資料通告第三人，或為第三人的利益作此用途。請免費辦理並停止有關促銷。",
+        "如有關資料的處理不符合該法律的規定，尤其是資料不完整或不準確，請依第十一條第一款（四）項按情況刪除、封存或更正。如曾向第三人通告該等資料，請按同款（五）項的規定，在適用範圍內通知有關第三人。另請移除不再需要的公開名錄資料。"
+      ],
+      "int-tw": [
+        "本人拒絕接受行銷。依臺灣《個人資料保護法》第20條第2項，請貴單位立即停止利用本人的個人資料行銷。請一併停止為行銷目的將本人的資料提供給其他業者。",
+        "另依第3條及第11條，如蒐集資料的特定目的已消失或期限已屆滿，除有法定例外外，請刪除相關資料，或停止處理或利用。如有違法蒐集、處理或利用的情形，請刪除或停止相關的蒐集、處理或利用。請依第13條就第11條的請求於受理後30日內作成准駁決定。必要時得延長至多30日，並請以書面通知延長理由。請立即停止行銷，無須等待上述決定。"
+      ]
+    },
+    "find": "以下資料僅用於查找我的紀錄，請勿用於其他用途。",
+    "labels": {
+      "name": "姓名",
+      "alias": "其他姓名",
+      "city": "城市",
+      "email": "電子郵箱"
+    },
+    "answer": "請回覆此郵箱，告知處理結果及日期；如拒絕，請說明理由。如貴機構沒有我的資料，簡短回覆確認即可。",
+    "ref": "編號",
+    "closing": "謝謝！"
+  }
+}
