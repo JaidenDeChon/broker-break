@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { audit } from "./audit";
+import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import {
   IDENTIFIER_KINDS,
@@ -16,6 +16,9 @@ import { forField, PdError } from "./errors";
 import { readEvidence, removeEvidence, removeEvidenceFor, storeEvidence, storeEvidenceBytes } from "./evidence";
 import { newId } from "./ids";
 import { requireEnabledJurisdiction } from "./jurisdictions";
+import { companyAddresses } from "./mail-aliases";
+import { checkCertificate, describeCertificate } from "./mail-certificate";
+import { MAIL_PROVIDERS, type MailLogin, type MailProvider, mailboxLogin } from "./mail-oauth";
 import { getSetting, setSetting } from "./settings";
 
 /** Context strings bind each sealed value to its column. */
@@ -402,11 +405,24 @@ export function removeIdDocument(ctx: Context, personId: string) {
   return { personId, hasIdDocument: false };
 }
 
-/** IMAP login for the person's opt-out inbox. Only that inbox is ever read. */
+/** How the app gets into the inbox. Mailboxes saved before there was a choice have no `auth`: a password. */
+export type MailAuth =
+  | { type: "password" }
+  | {
+      type: "oauth";
+      provider: MailProvider;
+      refreshToken: string;
+      /** The short-lived token both servers take, kept until shortly before `expiresAt`. */
+      accessToken?: string;
+      expiresAt?: string;
+    };
+
+/** IMAP login for the person's opt-out inbox. Only that inbox and its spam folder are ever read. */
 export interface Mailbox {
   host: string;
   port: number;
   user: string;
+  /** Empty with a Microsoft or Google sign-in. */
   password: string;
   /** TLS from the start (port 993). False uses STARTTLS. */
   secure: boolean;
@@ -415,13 +431,26 @@ export interface Mailbox {
    * doesn't send mail for this person, and email opt-outs become tasks.
    */
   send?: { host: string; port: number; secure: boolean } | null;
+  auth?: MailAuth;
+  /** The server's own certificate, or its authority's (PEM), when no public one vouches for it. */
+  certificate?: string;
+  /** Never stored. Set by getMailbox for a Microsoft or Google sign-in: a token that works now, renewed when due. */
+  login?: () => Promise<MailLogin>;
 }
 
 const MAILBOX_KEY = "optout.mailbox";
 
 export function getMailbox(ctx: Context, personId: string): Mailbox | undefined {
   const sealed = getSetting<string>(ctx.db, MAILBOX_KEY, personId);
-  return sealed ? (JSON.parse(ctx.vault.open(sealed, CTX.mailbox)) as Mailbox) : undefined;
+  if (!sealed) return undefined;
+  const box = JSON.parse(ctx.vault.open(sealed, CTX.mailbox)) as Mailbox;
+  if (box.auth?.type === "oauth") box.login = () => mailboxLogin(ctx, personId, box);
+  return box;
+}
+
+/** Seals the mailbox as given. The callers check it and write the audit log. */
+export function storeMailbox(ctx: Context, personId: string, box: Mailbox) {
+  setSetting(ctx.db, MAILBOX_KEY, ctx.vault.seal(JSON.stringify(box), CTX.mailbox), personId);
 }
 
 export const hasMailbox = (ctx: Context, personId: string) => Boolean(getSetting(ctx.db, MAILBOX_KEY, personId));
@@ -440,7 +469,7 @@ export const canSendMail = (ctx: Context, personId: string) => Boolean(getMailbo
 
 /**
  * What the dashboard's inbox form shows: the opt-out address and where the
- * inbox is, never its password. Decrypting them is logged, like a reveal.
+ * inbox is, never its password or tokens. Decrypting them is logged, like a reveal.
  */
 export function getInbox(ctx: Context, personId: string) {
   getPerson(ctx, personId, { reveal: false });
@@ -449,25 +478,48 @@ export function getInbox(ctx: Context, personId: string) {
   return {
     optOutEmail: getOptOutEmail(ctx, personId) ?? null,
     mailbox: box
-      ? { host: box.host, port: box.port, user: box.user, secure: box.secure, send: box.send ?? null }
+      ? {
+          host: box.host,
+          port: box.port,
+          user: box.user,
+          secure: box.secure,
+          send: box.send ?? null,
+          /** Null: a password. Else who the person signs in with. */
+          signedInWith: box.auth?.type === "oauth" ? box.auth.provider : null,
+          certificate: box.certificate ? describeCertificate(box.certificate) : null,
+        }
       : null,
   };
 }
 
+/** What the inbox form sends. The sign-in and the certificate are saved separately. */
+export type MailboxInput = Pick<Mailbox, "host" | "port" | "user" | "secure" | "send"> & { password?: string };
+
 /**
- * Saves the inbox. Without a password, the saved one is kept (the form never
- * has it), but only for the same server and user: it's never sent somewhere new.
+ * Saves the inbox. Without a password, the saved one (or the Microsoft or
+ * Google sign-in) is kept, since the form never has it, but only for the same
+ * server and user: it's never sent somewhere new.
  */
-export function setMailbox(ctx: Context, personId: string, input: Omit<Mailbox, "password"> & { password?: string }) {
+export function setMailbox(ctx: Context, personId: string, input: MailboxInput) {
   getPerson(ctx, personId, { reveal: false });
   const before = getMailbox(ctx, personId);
   // Left out (as from the CLI), sending stays as it was for the same inbox; a new inbox starts with it off.
   const sameInbox = before?.host.toLowerCase() === input.host.toLowerCase() && before.user === input.user;
   const send = input.send === undefined ? (sameInbox ? (before?.send ?? null) : null) : input.send;
+  const signIn = !input.password && sameInbox && before.auth?.type === "oauth" ? before.auth : undefined;
   // The password is kept only for the same servers and user: a new place to send it needs it typed again
   // (turning sending off sends it nowhere new).
   const same = sameInbox && (!send || before?.send?.host.toLowerCase() === send.host.toLowerCase());
-  const mailbox: Mailbox = { ...input, send, password: input.password || (same ? before?.password : "") };
+  const mailbox: Mailbox = {
+    host: input.host,
+    port: input.port,
+    user: input.user,
+    secure: input.secure,
+    send,
+    password: input.password || (same ? (before?.password ?? "") : ""),
+    ...(signIn ? { auth: signIn } : {}),
+    ...(sameInbox && before.certificate ? { certificate: before.certificate } : {}),
+  };
   const bad = (field: keyof Mailbox, message: string) => new PdError("invalid_mailbox", message, { field });
   if (!/^[a-z0-9.-]+$/i.test(mailbox.host)) throw bad("host", "The IMAP host should be a hostname.");
   if (!Number.isInteger(mailbox.port) || mailbox.port < 1 || mailbox.port > 65535) {
@@ -480,18 +532,44 @@ export function setMailbox(ctx: Context, personId: string, input: Omit<Mailbox, 
       throw bad("send", "The sending port should be a number like 465 or 587.");
     }
   }
-  if (!mailbox.password) {
+  if (signIn && send && !providerServer(signIn.provider, send.host)) {
+    const { name } = MAIL_PROVIDERS[signIn.provider];
+    throw bad("send", `With a ${name} sign-in, letters can only go out through ${name}'s own server.`);
+  }
+  if (!signIn && !mailbox.password) {
     throw bad(
       "password",
       before ? "Enter the password again for a new server or user." : "The mailbox needs a password.",
     );
   }
-  setSetting(ctx.db, MAILBOX_KEY, ctx.vault.seal(JSON.stringify(mailbox), CTX.mailbox), personId);
+  storeMailbox(ctx, personId, mailbox);
   audit(ctx.db, ctx.actor, "person.mailbox.set", "person", personId, {
     host: mailbox.host,
     sendHost: mailbox.send?.host ?? null,
   });
   return { personId, hasMailbox: true };
+}
+
+/** A sign-in's token goes only to that provider's sending servers. */
+const providerServer = (provider: MailProvider, host: string) =>
+  MAIL_PROVIDERS[provider].sendHosts.includes(host.toLowerCase());
+
+/** Saves (or with null, removes) the certificate of a mail server no public authority vouches for. */
+export function setMailboxCertificate(ctx: Context, personId: string, pem: string | null) {
+  requirePerson(ctx.actor, "choose which mail server to trust");
+  getPerson(ctx, personId, { reveal: false });
+  const box = getMailbox(ctx, personId);
+  if (!box) throw new PdError("mailbox_not_found", "Save the inbox first, then its certificate.");
+  const certificate = pem === null ? undefined : checkCertificate(pem);
+  storeMailbox(ctx, personId, { ...box, certificate });
+  audit(
+    ctx.db,
+    ctx.actor,
+    certificate ? "person.mailbox.certificate" : "person.mailbox.certificate_remove",
+    "person",
+    personId,
+  );
+  return { personId, certificate: certificate ? describeCertificate(certificate) : null };
 }
 
 export function removeMailbox(ctx: Context, personId: string) {
@@ -515,6 +593,10 @@ export function householdValues(ctx: Context): { kind: IdentifierKind; value: st
     out.push({ kind: "name", value: ctx.vault.open(p.name, CTX.displayName) });
     const email = getOptOutEmail(ctx, p.id);
     if (email) out.push({ kind: "email", value: email });
+    // Addresses made for one company each. At the household's own domain, the domain is the personal part.
+    for (const a of companyAddresses(ctx, p.id)) {
+      out.push({ kind: "email", value: a.mode === "catch_all" ? a.address.split("@")[1]! : a.address });
+    }
   }
   for (const r of ctx.db.select({ kind: identifier.kind, value: identifier.valueSealed }).from(identifier).all()) {
     out.push({ kind: r.kind, value: ctx.vault.open(r.value, CTX.identifier(r.kind)) });
