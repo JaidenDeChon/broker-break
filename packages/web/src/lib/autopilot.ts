@@ -26,21 +26,27 @@ export function useAutopilot() {
   };
 }
 
-/** What "Needs you" is called while nobody is asked for anything. */
-const LEFT_ALONE = "Left alone";
+/** What the two stages that ask for something are called while nobody is asked for anything. */
+const UNASKED = { needs_human: "Left alone", pending_approval: "Opt-out queued" };
 
-const stages = (needs: string | null) => ({
-  lanes: LANES.map((l) => ({ ...l, title: l.id === "needs" && needs ? needs : (l.title as string) })),
-  label: { ...STATUS_LABEL, ...(needs ? { needs_human: needs } : {}) } satisfies Record<ListingStatus, string>,
+const stages = (unasked: Partial<typeof UNASKED>) => ({
+  lanes: LANES.map((l) => ({ ...l, title: (l.id === "needs" && unasked.needs_human) || (l.title as string) })),
+  label: { ...STATUS_LABEL, ...unasked } satisfies Record<ListingStatus, string>,
 });
-const STAGES_ON = stages(LEFT_ALONE);
-const STAGES_OFF = stages(null);
+const STAGES_ON = stages(UNASKED);
+const STAGES_OFF = stages({});
 
 /** The board's lanes and each status's words. While Broker Break runs by itself, nothing "needs you". */
-export const useStages = () => (useAutopilot().on ? STAGES_ON : STAGES_OFF);
+export const stagesWhen = (on: boolean) => (on ? STAGES_ON : STAGES_OFF);
+export const useStages = () => stagesWhen(useAutopilot().on);
 
 /** Yes-or-no choices for the whole household, asked once. A person can have their own on their page. */
-const CHOICE_KEYS = ["letters.share_details", "optout.send_id_without_asking", "captcha.ask_me"];
+const CHOICE_KEYS = [
+  "letters.share_details",
+  "optout.send_id_without_asking",
+  "captcha.ask_me",
+  "agent.privacy_signal",
+];
 
 /** Settings, split into those choices and how often things run. */
 export const splitSettings = (all: Setting[]) => ({

@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test";
 import { REPLY_ACTIONS, REPLY_MEANINGS, schema } from "@broker-break/core";
 import type { Task } from "../src/lib/api";
-import { ACTION_LABEL, CASE_LABEL, caseLabel, MEANING_LABEL, meaningInText, settledSteps } from "../src/lib/autopilot";
+import {
+  ACTION_LABEL,
+  CASE_LABEL,
+  caseLabel,
+  MEANING_LABEL,
+  meaningInText,
+  settledSteps,
+  stagesWhen,
+} from "../src/lib/autopilot";
 
 test("every state, outcome, meaning and action has words", () => {
   for (const s of [...schema.CASE_STATES, ...schema.CASE_OUTCOMES]) expect(CASE_LABEL[s].says).toEndWith(".");
@@ -29,4 +37,13 @@ test("settled steps are only the ones nobody was asked about, newest first", () 
     t("d", null, null),
   ];
   expect(settledSteps(list).map((x) => x.id)).toEqual(["c", "a"]);
+});
+
+test("while it runs by itself, no stage says it's waiting for someone", () => {
+  const words = (on: boolean) => {
+    const { lanes, label } = stagesWhen(on);
+    return [...lanes.map((l) => l.title), ...Object.values(label)].filter((w) => /\byour?\b/i.test(w));
+  };
+  expect(words(false)).toEqual(["Needs you", "Waiting for your OK", "Needs you"]);
+  expect(words(true)).toEqual([]);
 });

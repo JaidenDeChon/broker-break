@@ -367,7 +367,7 @@ function ComplaintText({ id }: { id: string }) {
     <section className="flex flex-col gap-2">
       <h3 className="font-semibold">A complaint, if you ever want one</h3>
       <p className="text-muted-foreground">
-        State law gave this company a deadline, and it passed. Broker Break wrote the facts down but never files a
+        The law gives this company a deadline, and it passed. Broker Break wrote the facts down but never files a
         complaint: some are sworn statements, so that's only yours to do. You can leave it.
       </p>
       {!open ? (

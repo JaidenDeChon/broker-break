@@ -194,7 +194,9 @@ function nextStep(l: Listing, asked: boolean): string {
     case "found":
       return `Found ${shortDate(l.firstSeen)}. An opt-out is queued.`;
     case "pending_approval":
-      return "Found. Waiting for your OK before opting out.";
+      return asked
+        ? "Found. Waiting for your OK before opting out."
+        : `Found ${shortDate(l.firstSeen)}. An opt-out is queued.`;
     case "reappeared":
       return `Reappeared ${since} after being removed. It'll be opted out again.`;
     case "submitted":
@@ -270,10 +272,13 @@ function Summary({ name, listings, tasks }: { name: string; listings: Listing[];
 /** Listings in their groups. Each row opens the listing's drawer; the removed ones start folded away. */
 function Sites({ listings }: { listings: Listing[] }) {
   const { lanes } = useStages();
+  const { on } = useAutopilot();
+  // While nobody is asked, a listing that waited for an OK is one more that's still up.
+  const stageOf = (l: Listing) => (on && l.status === "pending_approval" ? "found" : l.status);
   const groups = GROUPS.map((g) => ({
     ...g,
     title: g.id === "needs" ? lanes.find((l) => l.id === "needs")!.title : g.title,
-    rows: listings.filter((l) => (g.statuses as readonly ListingStatus[]).includes(l.status)),
+    rows: listings.filter((l) => (g.statuses as readonly ListingStatus[]).includes(stageOf(l))),
   })).filter((g) => g.rows.length);
   if (!groups.length) return null;
   return (
