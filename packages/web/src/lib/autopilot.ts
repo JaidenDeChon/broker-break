@@ -4,6 +4,9 @@ import {
   api,
   type CaseView,
   type ListingStatus,
+  type ReplyAction,
+  type ReplyMeaning,
+  type Setting,
   type Task,
   useApi,
   useChange,
@@ -26,15 +29,24 @@ export function useAutopilot() {
 /** What "Needs you" is called while nobody is asked for anything. */
 const LEFT_ALONE = "Left alone";
 
+const stages = (needs: string | null) => ({
+  lanes: LANES.map((l) => ({ ...l, title: l.id === "needs" && needs ? needs : (l.title as string) })),
+  label: { ...STATUS_LABEL, ...(needs ? { needs_human: needs } : {}) } satisfies Record<ListingStatus, string>,
+});
+const STAGES_ON = stages(LEFT_ALONE);
+const STAGES_OFF = stages(null);
+
 /** The board's lanes and each status's words. While Broker Break runs by itself, nothing "needs you". */
-export function useStages() {
-  const { on } = useAutopilot();
-  if (!on) return { lanes: LANES.map((l) => ({ ...l, title: l.title as string })), label: STATUS_LABEL };
-  return {
-    lanes: LANES.map((l) => ({ ...l, title: l.id === "needs" ? LEFT_ALONE : (l.title as string) })),
-    label: { ...STATUS_LABEL, needs_human: LEFT_ALONE } satisfies Record<ListingStatus, string>,
-  };
-}
+export const useStages = () => (useAutopilot().on ? STAGES_ON : STAGES_OFF);
+
+/** Yes-or-no choices for the whole household, asked once. A person can have their own on their page. */
+const CHOICE_KEYS = ["letters.share_details", "optout.send_id_without_asking", "captcha.ask_me"];
+
+/** Settings, split into those choices and how often things run. */
+export const splitSettings = (all: Setting[]) => ({
+  choices: all.filter((s) => CHOICE_KEYS.includes(s.key)),
+  schedule: all.filter((s) => !CHOICE_KEYS.includes(s.key)),
+});
 
 /** Said once, where the switch is: what someone still lacks, and what that leaves out. */
 export const GAP_TEXT: Record<AutopilotGap, string> = {
@@ -94,10 +106,12 @@ export const CASE_LABEL: Record<
   },
 };
 export const caseLabel = (c: Pick<CaseView, "state" | "outcome">) => CASE_LABEL[c.outcome ?? c.state];
+/** Whether a request ended with the company holding or selling nothing, as far as it says. */
+export const isDone = (outcome: CaseView["outcome"]) => outcome !== null && CASE_LABEL[outcome].tone === "removed";
 export const caseTone = (c: Pick<CaseView, "state" | "outcome">) => TONE[caseLabel(c).tone];
 
 /** What a company's reply said, in a few words. */
-export const MEANING_LABEL: Record<string, string> = {
+export const MEANING_LABEL: Record<ReplyMeaning, string> = {
   done: "Says it's deleted",
   suppressed: "Says it's opted out",
   no_record: "Says it has nothing",
@@ -113,7 +127,7 @@ export const MEANING_LABEL: Record<string, string> = {
 };
 
 /** What Broker Break did about a reply. */
-export const ACTION_LABEL: Record<string, string> = {
+export const ACTION_LABEL: Record<ReplyAction, string> = {
   closed: "Request closed",
   noted: "Noted",
   answered: "Answered",
@@ -128,8 +142,8 @@ export const ACTION_LABEL: Record<string, string> = {
 };
 
 /** The same words inside a sentence. */
-export const meaningInText = (meaning: string | null) => {
-  const words = MEANING_LABEL[meaning ?? "unclear"] ?? "Unclear";
+export const meaningInText = (meaning: ReplyMeaning | null) => {
+  const words = MEANING_LABEL[meaning ?? "unclear"];
   return words.charAt(0).toLowerCase() + words.slice(1);
 };
 

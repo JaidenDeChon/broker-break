@@ -65,7 +65,7 @@ function TaughtPhrases() {
           <Select id={`${uid}-meaning`} value={meaning} onChange={(e) => setMeaning(e.target.value)}>
             {data.data.meanings.map((m) => (
               <option key={m} value={m}>
-                {MEANING_LABEL[m] ?? m}
+                {MEANING_LABEL[m]}
               </option>
             ))}
           </Select>

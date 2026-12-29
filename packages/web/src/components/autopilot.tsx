@@ -11,7 +11,7 @@ import {
   useApi,
   useChange,
 } from "../lib/api";
-import { GAP_TEXT, useAutopilot } from "../lib/autopilot";
+import { GAP_TEXT, splitSettings, useAutopilot } from "../lib/autopilot";
 import { useNames } from "../lib/people";
 import { useSetupWizard } from "../lib/setup";
 import { cn } from "../lib/utils";
@@ -102,13 +102,14 @@ export function AutopilotCard() {
           aria-hidden
           className={cn(
             "grid size-10 shrink-0 place-items-center rounded-lg",
-            on ? "bg-lane-removed/15 text-lane-removed" : "bg-muted text-muted-foreground",
+            on ? "bg-primary-soft text-primary" : "bg-muted text-muted-foreground",
             state === "unset" && "bg-card text-primary",
           )}
         >
           {on ? <Zap className="size-5" /> : <Power className="size-5" />}
         </span>
-        <div className="min-w-0 flex-1 basis-64">
+        {/* Said aloud when the switch is flipped. */}
+        <div className="min-w-0 flex-1 basis-64" role="status">
           <h2 id={`${uid}-title`} className="font-semibold">
             {title}
           </h2>
@@ -122,7 +123,7 @@ export function AutopilotCard() {
           <Switch
             aria-label="Run Broker Break by itself"
             checked={on}
-            disabled={turn.isPending}
+            busy={turn.isPending}
             onCheckedChange={(v) => turn.mutate(v)}
           />
         )}
@@ -145,7 +146,7 @@ export function AutopilotRow() {
           <p id={`${uid}-label`} className="text-sm font-medium">
             Run Broker Break by itself
           </p>
-          <p id={`${uid}-help`} className="text-sm text-muted-foreground">
+          <p id={`${uid}-help`} role="status" className="text-sm text-muted-foreground">
             {on ? SAYS.on.text : SAYS.unset.text} Turn it off and everything stops at once.
           </p>
         </div>
@@ -153,7 +154,7 @@ export function AutopilotRow() {
           aria-labelledby={`${uid}-label`}
           aria-describedby={`${uid}-help`}
           checked={on}
-          disabled={turn.isPending}
+          busy={turn.isPending}
           onCheckedChange={(v) => turn.mutate(v)}
         />
       </div>
@@ -163,20 +164,15 @@ export function AutopilotRow() {
   );
 }
 
-/** Yes-or-no choices for the whole household, asked once. A person can have their own on their page. */
-export const CHOICE_KEYS = ["letters.share_details", "optout.send_id_without_asking", "captcha.ask_me"];
-
 export function AutopilotChoices() {
   const settings = useApi<Setting[]>("/settings");
   if (!settings.data) return <Loading error={settings.error} />;
   return (
     <div className="flex flex-col">
       <CompanyChoices />
-      {settings.data
-        .filter((s) => CHOICE_KEYS.includes(s.key))
-        .map((s) => (
-          <SettingRow key={s.key} s={s} usage={false} />
-        ))}
+      {splitSettings(settings.data).choices.map((s) => (
+        <SettingRow key={s.key} s={s} usage={false} />
+      ))}
     </div>
   );
 }

@@ -27,7 +27,7 @@ import {
   useChange,
   useReveal,
 } from "../lib/api";
-import { ACTION_LABEL, caseLabel, caseTone, meaningInText, settledSteps, useAutopilot } from "../lib/autopilot";
+import { ACTION_LABEL, caseLabel, caseTone, isDone, meaningInText, settledSteps, useAutopilot } from "../lib/autopilot";
 import { useNames } from "../lib/people";
 import { shortDate } from "../lib/utils";
 
@@ -169,8 +169,7 @@ const STANDING = [
   ["stuck", "Didn't work"],
 ] as const;
 type Standing = (typeof STANDING)[number][0];
-const standingOf = (c: CaseView): Standing =>
-  !c.outcome ? "open" : caseLabel(c).tone === "removed" ? "done" : "stuck";
+const standingOf = (c: CaseView): Standing => (!c.outcome ? "open" : isDone(c.outcome) ? "done" : "stuck");
 
 const REQUEST_ORDER = [
   ["moved", "Latest news"],
@@ -222,7 +221,7 @@ function RequestList({ onOpen }: { onOpen: (id: string) => void }) {
         <PickOne label="Where it stands" value={standing} onChange={setStanding} options={STANDING} />
         <PickOne label="Sort by" value={order} onChange={setOrder} options={REQUEST_ORDER} />
       </Tools>
-      <Table>
+      <Table label="Requests to companies">
         <thead>
           <tr>
             <Th>Company</Th>
@@ -236,13 +235,9 @@ function RequestList({ onOpen }: { onOpen: (id: string) => void }) {
           {rows.slice(0, shown).map((c) => (
             <tr key={c.id}>
               <Td>
-                <button
-                  type="button"
-                  onClick={() => onOpen(c.id)}
-                  className="cursor-pointer text-left font-medium text-primary hover:underline"
-                >
+                <Button variant="link" size="inline" onClick={() => onOpen(c.id)}>
                   {c.company}
-                </button>
+                </Button>
                 <span className="block text-xs text-muted-foreground">
                   {c.domain}
                   {c.alsoFor ? ` · and ${c.alsoFor} more at the same address` : ""}
@@ -258,11 +253,18 @@ function RequestList({ onOpen }: { onOpen: (id: string) => void }) {
           ))}
         </tbody>
       </Table>
-      {rows.length === 0 ? <p className="text-sm text-muted-foreground">Nothing matches.</p> : null}
+      <Matches n={rows.length} what="requests" />
       {more}
     </>
   );
 }
+
+/** How many rows the search and filters leave, said aloud when it changes. */
+const Matches = ({ n, what }: { n: number; what: string }) => (
+  <p role="status" className="text-sm text-muted-foreground">
+    {n ? `${n} ${what} shown` : "Nothing matches."}
+  </p>
+);
 
 function nextOf(c: CaseView) {
   if (c.outcome) return `Closed ${shortDate(c.closedAt)}`;
@@ -342,9 +344,7 @@ function RequestDrawer({ id, onClose }: { id: string | undefined; onClose: () =>
                   ) : (
                     <span>
                       They wrote back: {meaningInText(h.meaning)}
-                      {h.action ? (
-                        <span className="text-muted-foreground"> · {ACTION_LABEL[h.action] ?? h.action}</span>
-                      ) : null}
+                      {h.action ? <span className="text-muted-foreground"> · {ACTION_LABEL[h.action]}</span> : null}
                     </span>
                   )}
                 </li>
@@ -437,7 +437,7 @@ function CompanyList() {
         />
         <PickOne label="Sort by" value={order} onChange={setOrder} options={COMPANY_ORDER} />
       </Tools>
-      <Table>
+      <Table label="Companies">
         <thead>
           <tr>
             <Th>Company</Th>
@@ -458,7 +458,7 @@ function CompanyList() {
           ))}
         </tbody>
       </Table>
-      {rows.length === 0 ? <p className="text-sm text-muted-foreground">Nothing matches.</p> : null}
+      <Matches n={rows.length} what="companies" />
       {more}
       <CompanyDrawer c={open} kind={open ? (labels.get(open.kind) ?? open.kind) : ""} onClose={() => setOpen(null)} />
     </>
@@ -478,19 +478,19 @@ function CompanyRow({
   choice: Companies["choice"];
   onOpen: () => void;
 }) {
-  const save = useChange((skip: string[]) => api("/companies/choice", { method: "PUT", body: { skip } }));
+  const uid = useId();
+  // Only this company's own change goes out, so two quick clicks can't undo each other.
+  const save = useChange((ask: boolean) =>
+    api(`/companies/${encodeURIComponent(c.slug)}/ask`, { method: "PUT", body: { ask } }),
+  );
   // Left out with its whole kind, or by the registry choice: this row's box can't bring it back.
   const byKind = c.skipped && !choice.skip.includes(c.slug);
   return (
     <tr>
       <Td>
-        <button
-          type="button"
-          onClick={onOpen}
-          className="cursor-pointer text-left font-medium text-primary hover:underline"
-        >
+        <Button variant="link" size="inline" onClick={onOpen}>
           {c.name}
-        </button>
+        </Button>
         <span className="block text-xs text-muted-foreground">
           {c.domain}
           {c.states ? ` · only for ${c.states.join(", ")}` : ""}
@@ -503,11 +503,14 @@ function CompanyRow({
           aria-label={`Ask ${c.name}`}
           checked={!c.skipped && Boolean(c.by)}
           disabled={save.isPending || byKind || !c.by}
-          title={byKind ? "Left out by a choice in Settings" : undefined}
-          onChange={(e) =>
-            save.mutate(e.target.checked ? choice.skip.filter((s) => s !== c.slug) : [...choice.skip, c.slug])
-          }
+          aria-describedby={byKind ? `${uid}-why` : undefined}
+          onChange={(e) => save.mutate(e.target.checked)}
         />
+        {byKind ? (
+          <span id={`${uid}-why`} className="block text-xs text-muted-foreground">
+            Left out in Settings
+          </span>
+        ) : null}
         <FormError error={save.error} />
       </Td>
     </tr>

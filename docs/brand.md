@@ -62,7 +62,7 @@ Every raised surface has a lit top edge (the inset highlight), so things read as
 
 ## Motion
 
-- **Easing:** `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`). **Durations:** 120–200ms (exits: the overlay fades in 120ms, the drawer slides out in 200ms), 200ms (hover, color), 320ms (entrances).
+- **Easing:** `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`). **Durations:** 120–200ms (exits: the overlay fades in 120ms, the drawer slides out in 200ms), 200ms (hover, color), 320ms (entrances). A new control that moves takes 300ms, and its color changes and fades 100ms (the on/off switch).
 - **Patterns:** pages rise in 6px while fading in; the drawer slides in from the right over a blurred backdrop; interactive cards lift 2px on hover; buttons press down 1px.
 - **Reduced motion:** with `prefers-reduced-motion: reduce`, every animation and transition is cut to nothing. The "last check" pulse is hidden.
 - Charts don't animate: numbers should be readable the moment they appear.

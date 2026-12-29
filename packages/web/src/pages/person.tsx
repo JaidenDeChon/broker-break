@@ -12,7 +12,6 @@ import {
   Trash2,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { CHOICE_KEYS } from "../components/autopilot";
 import { PersonInbox } from "../components/integrations";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { Loading, Page } from "../components/page";
@@ -41,7 +40,7 @@ import {
   useReveal,
   withField,
 } from "../lib/api";
-import { useAutopilot, useStages } from "../lib/autopilot";
+import { splitSettings, useAutopilot, useStages } from "../lib/autopilot";
 import { LANES } from "../lib/lanes";
 import { useNames } from "../lib/people";
 import { cn, shortDate } from "../lib/utils";
@@ -594,20 +593,16 @@ function PersonSettings({
         title="What it may do"
         description={`Each follows the household's choice until you change it for ${p.displayName}.`}
       >
-        {settings.data
-          ?.filter((s) => CHOICE_KEYS.includes(s.key))
-          .map((s) => (
-            <SettingRow key={s.key} s={s} person={p.id} usage={false} />
-          ))}
+        {splitSettings(settings.data ?? []).choices.map((s) => (
+          <SettingRow key={s.key} s={s} person={p.id} usage={false} />
+        ))}
       </Section>
       <Section
         title="How often to check"
         description={`Each follows the household's setting until you change it for ${p.displayName}.`}
       >
         {settings.data ? (
-          settings.data
-            .filter((s) => !CHOICE_KEYS.includes(s.key))
-            .map((s) => <SettingRow key={s.key} s={s} person={p.id} />)
+          splitSettings(settings.data).schedule.map((s) => <SettingRow key={s.key} s={s} person={p.id} />)
         ) : (
           <Loading error={settings.error} />
         )}

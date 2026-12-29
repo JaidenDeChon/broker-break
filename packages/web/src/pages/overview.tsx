@@ -12,7 +12,7 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { AgentHealth, KpiTile, PersonStats, Pipeline, Rechecks, TopBrokers, Widget } from "../components/widgets";
 import { type Cases, type PersonCard, type Stats, type Status, type Task, type Trend, useApi } from "../lib/api";
-import { useAutopilot } from "../lib/autopilot";
+import { isDone, useAutopilot } from "../lib/autopilot";
 import { useNames } from "../lib/people";
 import { useSetupWizard } from "../lib/setup";
 
@@ -23,22 +23,20 @@ const WeeklyChart = lazy(() => import("../components/charts").then((m) => ({ def
 /** Data brokers asked to delete someone, and how many said it's done. */
 function CompaniesTile() {
   const cases = useApi<Cases>("/cases");
-  const { total = 0, by = {} } = cases.data?.counts ?? {};
-  const done = SETTLED.reduce((n, outcome) => n + (by[outcome] ?? 0), 0);
+  const all = cases.data?.cases ?? [];
+  const total = all.length;
+  const done = all.filter((c) => isDone(c.outcome)).length;
   return (
     <Link to="/requests" className="contents">
       <KpiTile
         label="Companies asked"
         icon={Send}
         value={total}
-        sub={total ? `${done} say it's done` : "The first letters go out at the next check"}
+        sub={total ? `${done} done` : "The first letters go out at the next check"}
       />
     </Link>
   );
 }
-/** Outcomes that mean a company has nothing left to sell. */
-const SETTLED = ["deleted", "opted_out", "no_record"];
-
 /** The household's headline numbers. The exposure tile's sparkline is everyone's open listings per day. */
 function Kpis({ stats }: { stats: Stats }) {
   const { on } = useAutopilot();

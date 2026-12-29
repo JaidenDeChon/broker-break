@@ -2,11 +2,11 @@ import { Link } from "@tanstack/react-router";
 import { Check, ChevronLeft, ChevronRight, Zap } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { api, type Jurisdiction, type Person, type Setting, type SetupProgress, useApi, useChange } from "../lib/api";
-import { useAutopilot } from "../lib/autopilot";
+import { splitSettings, useAutopilot } from "../lib/autopilot";
 import { SETUP_STEPS, type SetupStep, useSetupWizard } from "../lib/setup";
 import { cn } from "../lib/utils";
 import { AgentSetup } from "./agent-setup";
-import { AutopilotChoices, CHOICE_KEYS } from "./autopilot";
+import { AutopilotChoices } from "./autopilot";
 import { FirstRunNotice } from "./first-run-notice";
 import { BreachWatchSetup, Done, PersonInbox } from "./integrations";
 import { Loading } from "./page";
@@ -207,11 +207,9 @@ function ScheduleStep() {
   const settings = useApi<Setting[]>("/settings");
   return settings.data ? (
     <div>
-      {settings.data
-        .filter((s) => !CHOICE_KEYS.includes(s.key))
-        .map((s) => (
-          <SettingRow key={s.key} s={s} />
-        ))}
+      {splitSettings(settings.data).schedule.map((s) => (
+        <SettingRow key={s.key} s={s} />
+      ))}
     </div>
   ) : (
     <Loading error={settings.error} />

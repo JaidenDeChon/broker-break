@@ -21,6 +21,7 @@ import {
   addPerson,
   addressChoice,
   applyHostSettings,
+  askCompany,
   audit,
   auditRunReveal,
   autopilotStatus,
@@ -396,6 +397,7 @@ const CompanyChoiceBody = z.object({
   registeredOnly: z.boolean().optional(),
   skip: z.array(z.string().max(80)).max(MAX_SKIPPED_COMPANIES).optional(),
 });
+const AskCompanyBody = z.object({ ask: z.boolean() });
 const ReplyRuleBody = z.object({ meaning: z.string().max(40), phrase: z.string().max(400) });
 const PhraseBody = z.object({ phrase: z.string().max(400) });
 const PasswordCheckBody = z.object({ password: z.string().min(1).max(1024) });
@@ -1222,6 +1224,9 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   });
   api.get("/companies", (c) =>
     c.json({ ...companyListState(ctx), companies: listCompanies(ctx), lettersPerDay: LETTERS_PER_DAY }),
+  );
+  api.put("/companies/:slug/ask", async (c) =>
+    c.json(askCompany(ctx, c.req.param("slug"), (await body(c, AskCompanyBody)).ask)),
   );
   api.put("/companies/choice", async (c) => c.json(setCompanyChoice(ctx, await body(c, CompanyChoiceBody))));
   api.get("/cases", (c) => {
