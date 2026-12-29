@@ -9,11 +9,11 @@ import { Card, CardContent } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
 import { api, type Message, type Messages, type Monthly, useApi, useChange } from "../lib/api";
 import { useAutopilot } from "../lib/autopilot";
-import { CHANNEL_LABEL, CHANNEL_WAY, monthDay, monthName } from "../lib/monthly";
+import { CHANNEL_LABEL, CHANNEL_WAY, monthDay, monthName, PAUSED } from "../lib/monthly";
 import { useNames } from "../lib/people";
 import { dateTime } from "../lib/utils";
 
-function MessageCard({ m }: { m: Message }) {
+function MessageCard({ m, failing }: { m: Message; failing: boolean }) {
   const { personName } = useNames();
   const resend = useChange((taskId: string) => api(`/tasks/${taskId}/resend`, { method: "POST" }));
   const canResend = m.taskId && !m.taskDone && !m.superseded;
@@ -31,7 +31,8 @@ function MessageCard({ m }: { m: Message }) {
             {m.taskDone ? <Badge className="text-lane-removed border-lane-removed">Done</Badge> : null}
             {m.superseded ? <Badge>Sent again later</Badge> : null}
           </div>
-          {m.problem ? <p className="text-sm text-lane-needs">{m.problem}</p> : null}
+          {/* The one still being tried can be sent now; an older one only says why it didn't go. */}
+          {failing ? <MonthlyProblem /> : m.problem ? <p className="text-sm text-lane-needs">{m.problem}</p> : null}
           {/* Discord markdown is shown as plain text. */}
           <p className="whitespace-pre-wrap text-sm">{m.body?.replace(/\*\*/g, "")}</p>
           {m.reply ? (
@@ -58,9 +59,7 @@ function MessageCard({ m }: { m: Message }) {
 }
 
 /** Whether a monthly message is on, where it goes and when, with the way to change it. */
-function MonthlyLine() {
-  const { data: d } = useApi<Monthly>("/monthly");
-  if (!d) return null;
+function MonthlyLine({ d }: { d: Monthly }) {
   const change = (
     <Link to="/settings" hash="run" className="text-primary underline">
       {d.channel ? "Change it in Settings" : "Turn it on in Settings"}
@@ -72,12 +71,14 @@ function MonthlyLine() {
         <p>
           {!d.channel
             ? "One message a month can say what was removed and what came back. It's off."
-            : d.next && !d.paused
-              ? `Your results go out on the 1st ${CHANNEL_WAY[d.channel]}. Next: ${monthDay(d.next.on)}, about ${monthName(d.next.month)}.`
-              : "The monthly results message is on, but nothing goes out right now."}{" "}
+            : d.paused
+              ? PAUSED[d.paused]
+              : `Your results go out on the 1st ${CHANNEL_WAY[d.channel]}.${
+                  d.next && !d.problem ? ` Next: ${monthDay(d.next.on)}, about ${monthName(d.next.month)}.` : ""
+                }`}{" "}
           {change}.
         </p>
-        <MonthlyProblem />
+        {d.failedMonth ? null : <MonthlyProblem />}
       </CardContent>
     </Card>
   );
@@ -85,6 +86,7 @@ function MonthlyLine() {
 
 export function MessagesPage() {
   const data = useApi<Messages>("/messages");
+  const monthly = useApi<Monthly>("/monthly").data;
   const { on } = useAutopilot();
   return (
     <Page
@@ -95,7 +97,7 @@ export function MessagesPage() {
         <Loading error={data.error} />
       ) : (
         <>
-          <MonthlyLine />
+          {monthly ? <MonthlyLine d={monthly} /> : null}
           {!data.data.discord && !data.data.sms ? (
             <Card>
               <CardContent className="pt-4 text-sm">
@@ -119,7 +121,7 @@ export function MessagesPage() {
           ) : (
             <ul className="flex flex-col gap-3">
               {data.data.messages.map((m) => (
-                <MessageCard key={m.id} m={m} />
+                <MessageCard key={m.id} m={m} failing={m.month !== null && m.month === monthly?.failedMonth} />
               ))}
             </ul>
           )}

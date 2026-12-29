@@ -14,6 +14,12 @@ export const CHANNEL_WAY: Record<MonthlyChannel, string> = {
   sms: "by text message",
 };
 
+/** Why nothing goes out though it's turned on. */
+export const PAUSED = {
+  switched_off: "Nothing goes out while Broker Break is switched off.",
+  nobody: "Nothing goes out until someone is being protected.",
+} as const;
+
 /** "2026-12" → "December". */
 export const monthName = (month: string) =>
   new Date(`${month}-01T00:00:00Z`).toLocaleDateString(undefined, { month: "long", timeZone: "UTC" });

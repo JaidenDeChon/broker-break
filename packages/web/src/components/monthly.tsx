@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, CircleAlert, RotateCw, Send } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { api, type Monthly, type MonthlyChannel, type MonthlyPreview, useApi, useChange, useReveal } from "../lib/api";
-import { CHANNEL_LABEL, monthDay, monthName } from "../lib/monthly";
+import { CHANNEL_LABEL, monthDay, monthName, PAUSED } from "../lib/monthly";
 import { Loading } from "./page";
 import { Button } from "./ui/button";
 import { FormError, Input, Label, Select, useFieldError } from "./ui/form";
@@ -15,11 +15,6 @@ import { FormError, Input, Label, Select, useFieldError } from "./ui/form";
 const OFF = "off";
 const CHANNELS = Object.keys(CHANNEL_LABEL) as MonthlyChannel[];
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-const PAUSED = {
-  switched_off: "Nothing goes out while Broker Break is switched off.",
-  nobody: "Nothing goes out until someone is being protected.",
-} as const;
 
 export function MonthlyChoice() {
   const uid = useId();
