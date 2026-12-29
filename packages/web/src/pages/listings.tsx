@@ -69,6 +69,8 @@ export function ListingsPage() {
     state: { sorting, globalFilter: search },
     onSortingChange: setSorting,
     onGlobalFilterChange: setSearch,
+    // The rows are new on every render. Without this, each render resets a page number nothing here uses, which renders again, forever.
+    autoResetPageIndex: false,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
