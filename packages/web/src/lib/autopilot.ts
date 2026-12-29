@@ -41,12 +41,7 @@ export const stagesWhen = (on: boolean) => (on ? STAGES_ON : STAGES_OFF);
 export const useStages = () => stagesWhen(useAutopilot().on);
 
 /** Yes-or-no choices for the whole household, asked once. A person can have their own on their page. */
-const CHOICE_KEYS = [
-  "letters.share_details",
-  "optout.send_id_without_asking",
-  "captcha.ask_me",
-  "agent.privacy_signal",
-];
+const CHOICE_KEYS = ["letters.share_details", "optout.send_id_without_asking", "captcha.ask_me"];
 
 /** Settings, split into those choices and how often things run. */
 export const splitSettings = (all: Setting[]) => ({

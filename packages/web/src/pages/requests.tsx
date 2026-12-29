@@ -37,14 +37,17 @@ import { shortDate } from "../lib/utils";
  * to look at; nothing here waits for anyone.
  */
 
-export type RequestsSearch = { person?: string; request?: string; show?: "companies" | "settled" };
-
 const VIEWS = [
   { id: "requests", label: "Requests" },
   { id: "companies", label: "Companies" },
   { id: "settled", label: "Settled without you" },
 ] as const;
 type View = (typeof VIEWS)[number]["id"];
+/** The first view has no `show` in the address. */
+type OtherView = Exclude<View, "requests">;
+export type RequestsSearch = { person?: string; request?: string; show?: OtherView };
+export const isOtherView = (show: unknown): show is OtherView =>
+  VIEWS.some((v) => v.id === show && v.id !== "requests");
 
 export function RequestsPage() {
   const { show, request } = useSearch({ strict: false }) as RequestsSearch;

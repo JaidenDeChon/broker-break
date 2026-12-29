@@ -12,7 +12,7 @@ import { OverviewPage } from "./pages/overview";
 import { PeoplePage } from "./pages/people";
 import { PersonPage } from "./pages/person";
 import { ReportPage } from "./pages/report";
-import { RequestsPage, type RequestsSearch } from "./pages/requests";
+import { isOtherView, RequestsPage, type RequestsSearch } from "./pages/requests";
 import { RunPage, RunsPage } from "./pages/runs";
 import { SettingsPage } from "./pages/settings";
 
@@ -45,7 +45,7 @@ export const routeTree = root.addChildren([
     validateSearch: (s: Record<string, unknown>): RequestsSearch & DrawerSearch => ({
       ...drawerSearch(s),
       request: idOf(s.request, "cas"),
-      show: s.show === "companies" || s.show === "settled" ? s.show : undefined,
+      show: isOtherView(s.show) ? s.show : undefined,
     }),
   }),
   page("/messages", MessagesPage),

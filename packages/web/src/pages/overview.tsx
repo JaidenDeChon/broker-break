@@ -236,7 +236,7 @@ function HouseholdOverview({ cards }: { cards: ReturnType<typeof useApi<PersonCa
         </ul>
       )}
 
-      {on && !tasks.data?.length ? null : (
+      {on && !tasks.error && !tasks.data?.length ? null : (
         <section aria-labelledby="waiting" className="flex flex-col gap-3">
           <h2 id="waiting" className="scroll-mt-8 text-lg font-semibold">
             Waiting on you
