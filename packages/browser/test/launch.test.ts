@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { closeHostBrowser, hostDevtools } from "../src/host";
+import { GATE_NOTE } from "../src/home-network";
+import { closeHostBrowser, hostDevtools, usesGate } from "../src/host";
 import { clearLiveOverlays } from "../src/live";
 import { browserLaunch, DENY_NOTE, permissionNote, playwrightMcpServer } from "../src/mcp";
 
@@ -101,6 +102,41 @@ describe("Chrome on the person's computer", () => {
   });
 });
 
+describe("Chrome on the computer and the gate", () => {
+  test("it's asked for an address of its own computer in a tab that's closed again", async () => {
+    const got: { method: string; params: { url?: string; targetId?: string } }[] = [];
+    const server = Bun.serve({
+      port: 0,
+      fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("no", { status: 400 })),
+      websocket: {
+        message(ws, m) {
+          const msg = JSON.parse(String(m));
+          got.push(msg);
+          ws.send(JSON.stringify({ method: "Target.targetCreated" }));
+          ws.send(JSON.stringify({ id: msg.id, result: { targetId: "T" } }));
+        },
+      },
+    });
+    const ports: number[] = [];
+    const gate = (did: boolean) => ({
+      askedForLoopback: async (port: number) => {
+        ports.push(port);
+        return did;
+      },
+    });
+    const endpoint = `ws://127.0.0.1:${server.port}/devtools/browser/x`;
+    try {
+      expect(await usesGate(endpoint, gate(true), 1_000)).toBe(true);
+      expect(got.map((g) => g.method)).toEqual(["Target.createTarget", "Target.closeTarget"]);
+      expect(got[0]!.params.url).toBe(`http://127.0.0.1:${ports[0]}/`);
+      expect(got[1]!.params.targetId).toBe("T");
+      expect(await usesGate(endpoint, gate(false), 1_000)).toBe(false);
+    } finally {
+      server.stop(true);
+    }
+  });
+});
+
 describe("turning down sites' permission requests", () => {
   const load = () => require("../src/deny-permissions.cjs").default as (a: { page: unknown }) => Promise<void>;
   const fakePage = (grant: (p: string[]) => Promise<void>) => {
@@ -167,10 +203,12 @@ describe("what the agent's browser opens", () => {
     default: guard,
     isWebPage,
     REFUSED,
+    NOT_OPENED,
   } = require("../src/web-only.cjs") as {
     default: (a: { page: unknown }) => Promise<void>;
     isWebPage: (address: string) => boolean;
     REFUSED: string;
+    NOT_OPENED: Record<string, string>;
   };
 
   test("web pages and a blank tab, and no other kind of address", () => {
@@ -201,5 +239,34 @@ describe("what the agent's browser opens", () => {
     expect(await page.goto("https://broker.example/", { timeout: 1 })).toBe("response");
     await expect(page.goto("about:config")).rejects.toThrow(REFUSED);
     expect(opened).toEqual([["https://broker.example/", { timeout: 1 }]]);
+  });
+
+  test("says in plain words why the gate didn't open an address", async () => {
+    const out = mkdtempSync(join(tmpdir(), "pd-gate-note-"));
+    const file = join(out, GATE_NOTE);
+    const before = process.env.PD_GATE_NOTE;
+    process.env.PD_GATE_NOTE = file;
+    writeFileSync(file, "home earlier.example\n");
+    const failing = async (error: string, noted: string) => {
+      const page = {
+        async goto(..._: unknown[]) {
+          appendFileSync(file, noted);
+          throw new Error(error);
+        },
+      };
+      await guard({ page });
+      return page.goto("https://broker.example/").catch((e: Error) => e.message);
+    };
+    try {
+      expect(await failing("net::ERR_TUNNEL_CONNECTION_FAILED", "home 10.0.0.1\n")).toBe(NOT_OPENED.home!);
+      expect(await failing("NS_ERROR_PROXY_FORBIDDEN", "not_found broker.example\n")).toBe(NOT_OPENED.not_found!);
+      // Nothing new noted, or a failure of another kind while something else was: the browser's own words.
+      expect(await failing("net::ERR_TUNNEL_CONNECTION_FAILED", "")).toContain("ERR_TUNNEL");
+      expect(await failing("net::ERR_ABORTED", "home 10.0.0.1\n")).toContain("ERR_ABORTED");
+    } finally {
+      if (before === undefined) delete process.env.PD_GATE_NOTE;
+      else process.env.PD_GATE_NOTE = before;
+      rmSync(out, { recursive: true, force: true });
+    }
   });
 });

@@ -16,6 +16,8 @@
  *   pruned to cookies, site storage and settings before and after, and the
  *   page cache always goes in a throwaway folder;
  * - opening web pages only, whatever address it's asked for (web-only.cjs);
+ * - reaching sites on the internet only, never this machine or the home
+ *   network, whatever a page or a redirect points at (home-network.ts);
  * - turning down every site's request for a permission (notifications,
  *   location, camera, microphone; see deny-permissions.cjs), so no prompt
  *   shows and nothing can allow one;
@@ -28,7 +30,8 @@
  *
  * With --cdp-endpoint it starts no browser: it drives the Chrome the helper
  * opened on the person's computer ("Use Chrome on my computer"), which keeps
- * its own profile there, and closes it when the run ends.
+ * its own profile there, and closes it when the run ends. That Chrome's gate
+ * is the run's (host-browser.ts in the CLI), since Chrome opens before this.
  *
  * Usage: serve.ts --output-dir <dir> [--data-dir <dir>] [--live-dir <dir> [--run <id>]]
  *   [--privacy-signal] [--executable-path <file> | --cdp-endpoint <ws url>]
@@ -47,6 +50,7 @@ import {
   pruneProfile,
 } from "@broker-break/core/browser-profile";
 import { agentEngine, prepareBrowser } from "./engine";
+import { GATE_NOTE } from "./home-network";
 import { closeHostBrowser } from "./host";
 import { LIVE_BRIDGE, registerLive } from "./live";
 import { DENY_NOTE, MCP_CLI } from "./mcp";
@@ -74,7 +78,7 @@ const scratch = mkdtempSync(join(tmpdir(), "pd-browser-"));
 
 /** Takes the browser's profile and gets it ready to start; every step is undone by `undo`. */
 async function setUp(engine: BrowserEngine) {
-  const undo: (() => void)[] = [];
+  const undo: (() => unknown)[] = [];
   let profile = dataDir ? browserProfileDir(dataDir, engine) : undefined;
   const release = profile ? lockProfile(profile) : null;
   if (profile && !release) {
@@ -88,8 +92,8 @@ async function setUp(engine: BrowserEngine) {
     undo.unshift(() => pruneProfile(p, engine));
   }
   const userDataDir = profile ?? join(scratch, `profile-${engine}`);
-  const cleanup = () => {
-    for (const step of undo) step();
+  const cleanup = async () => {
+    for (const step of undo) await step();
   };
   try {
     const b = await prepareBrowser({
@@ -99,11 +103,12 @@ async function setUp(engine: BrowserEngine) {
       scratch,
       executablePath: values["executable-path"],
       privacySignal: values["privacy-signal"],
+      gate: { notesIn: outputDir },
     });
-    if (b.screen) undo.unshift(() => b.screen?.stop());
+    undo.unshift(b.stop);
     return { engine, userDataDir, ...b, cleanup };
   } catch (e) {
-    cleanup();
+    await cleanup();
     throw e;
   }
 }
@@ -172,6 +177,7 @@ const child = Bun.spawn(["bun", MCP_CLI, "--config", config], {
   env: {
     ...(browser?.env ?? hostEnv()),
     PD_BROWSER_ENGINE: engine,
+    PD_GATE_NOTE: join(outputDir, GATE_NOTE),
     PD_DENY_NOTE: join(outputDir, DENY_NOTE),
     PD_SIGNAL_FILE: join(outputDir, PRIVACY_SIGNAL_FILE),
     PD_SIGNAL_NOTE: join(outputDir, PRIVACY_SIGNAL_NOTE),
@@ -184,7 +190,7 @@ const child = Bun.spawn(["bun", MCP_CLI, "--config", config], {
 for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(signal, () => child.kill(signal));
 const code = await child.exited;
 live?.unregister();
-browser?.cleanup();
+await browser?.cleanup();
 // Chrome on the computer stays open after the server lets go of it, so it's closed here.
 if (cdpEndpoint) await closeHostBrowser(cdpEndpoint);
 rmSync(scratch, { recursive: true, force: true });
