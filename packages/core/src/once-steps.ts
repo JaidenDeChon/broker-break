@@ -162,10 +162,12 @@ function stepsFor(jurisdiction: string, accounts: Accounts): OnceStep[] {
     isAbroad(jurisdiction)
       ? s.places?.includes(jurisdiction) || (!s.states && !s.usOnly)
       : !s.states || s.states.includes(jurisdiction);
-  const general = GENERAL_STEPS.filter(applies).map(({ stateNotes, states, usOnly: _, places: __, ...s }): OnceStep => {
-    const stateNote = stateNotes?.[jurisdiction];
-    return { ...s, states: states ?? null, ...(stateNote ? { stateNote } : {}) };
-  });
+  const general = GENERAL_STEPS.filter(applies).map(
+    ({ stateNotes, states, usOnly: _usOnly, places: _places, ...s }): OnceStep => {
+      const stateNote = stateNotes?.[jurisdiction];
+      return { ...s, states: states ?? null, ...(stateNote ? { stateNote } : {}) };
+    },
+  );
   return [
     ...general,
     ...chosen(CARRIERS, accounts.carriers).flatMap(carrierSteps),
