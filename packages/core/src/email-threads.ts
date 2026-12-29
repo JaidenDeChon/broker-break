@@ -13,6 +13,7 @@ import { companyFinder } from "./mail-aliases";
 import { type MailFailure, mailFailure } from "./mail-failures";
 import { htmlToText } from "./mail-html";
 import { canSendMail, getMailbox, getOptOutEmail, listPeople, type Mailbox, peopleWithMailbox } from "./people";
+import type { ReplyMeaning } from "./reply-rules";
 import { householdRedactor } from "./run-log";
 import { getSetting, setSetting } from "./settings";
 
@@ -67,7 +68,7 @@ interface Keep {
   signed?: boolean;
   answersOurs?: boolean;
   /** What a received mail says (follow-ups.ts). */
-  meaning?: string;
+  meaning?: ReplyMeaning;
   readingSealed?: string;
 }
 
@@ -416,6 +417,9 @@ export function getMailThread(ctx: Context, personId: string, slug: string, opts
       body: open(r.bodySealed, SEAL.body),
       /** Received only: whether the site's own signature checked out. */
       signed: r.signed,
+      /** Received only: what Broker Break read in it, and what it did about it. */
+      meaning: r.meaning,
+      action: r.action,
       unread: !r.readAt,
     })),
   };

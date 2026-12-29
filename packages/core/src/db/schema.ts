@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { BOT_CHECK_KINDS, BOT_CHECK_VENDORS } from "../captcha";
+import type { ReplyAction } from "../follow-ups";
+import type { ReplyMeaning } from "../reply-rules";
 
 /**
  * The tables live in one local SQLite file. Personal values are encrypted per
@@ -504,11 +506,11 @@ export const mailMessage = sqliteTable(
     /** Received only: it answers an email the app sent, so it comes from whoever got that one. */
     answersOurs: integer("answers_ours", { mode: "boolean" }).notNull().default(false),
     /** Received only: what it says, as reply-reader.ts reads it. Null when it wasn't read (Broker Break was off). */
-    meaning: text("meaning"),
+    meaning: text("meaning").$type<ReplyMeaning>(),
     /** The whole reading, which can name addresses and links. */
     readingSealed: text("reading_sealed"),
     /** Received only: what the app did about it (follow-ups.ts). Null when there was nothing to do. */
-    action: text("action"),
+    action: text("action").$type<ReplyAction>(),
     /** Received mail starts unread; what the app sends starts read. */
     readAt: text("read_at"),
   },

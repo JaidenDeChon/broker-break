@@ -6,6 +6,7 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
 import { api, type Message, type Messages, useApi, useChange } from "../lib/api";
+import { useAutopilot } from "../lib/autopilot";
 import { useNames } from "../lib/people";
 import { dateTime } from "../lib/utils";
 
@@ -50,6 +51,7 @@ function MessageCard({ m }: { m: Message }) {
 
 export function MessagesPage() {
   const data = useApi<Messages>("/messages");
+  const { on } = useAutopilot();
   return (
     <Page title="Messages" intro="Steps sent to you over Discord or text message, and your replies.">
       {!data.data ? (
@@ -59,8 +61,9 @@ export function MessagesPage() {
           {!data.data.discord && !data.data.sms ? (
             <Card>
               <CardContent className="pt-4 text-sm">
-                Neither Discord nor text messages are set up, so steps wait on the Overview page instead. To get them as
-                messages, follow{" "}
+                {on
+                  ? "Broker Break runs by itself, so there are no steps to send you. Discord and text messages are only for passing a site's bot check yourself, if you turned that on. To set them up, follow"
+                  : "Neither Discord nor text messages are set up, so steps wait on the Overview page instead. To get them as messages, follow"}{" "}
                 <a
                   className="text-primary underline"
                   href="https://github.com/JaidenDeChon/broker-break/blob/main/docs/guide.md#discord-messages"

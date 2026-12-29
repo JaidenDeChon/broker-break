@@ -15,6 +15,7 @@ import {
   teachReply,
 } from "../src/cases";
 import {
+  askCompany,
   type Company,
   companyListState,
   listCompanies,
@@ -282,6 +283,13 @@ describe("first letters", () => {
     const w = world();
     await runLetters(ctx, at(0), w.deps);
     expect(w.sent.map((m) => m.to)).toEqual(["privacy@data5-co.com"]);
+  });
+
+  test("asking one company, or leaving it out, keeps everyone else's choice", () => {
+    askCompany(owner, "co-one", false);
+    askCompany(owner, "co-two", false);
+    expect(askCompany(owner, "co-one", true).skip).toEqual(["co-two"]);
+    expect(() => askCompany(ctx, "co-two", true)).toThrow();
   });
 
   test("an inbox that can't send stops the rest, and the letter goes a day later", async () => {

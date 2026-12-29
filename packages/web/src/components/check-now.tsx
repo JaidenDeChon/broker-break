@@ -95,6 +95,11 @@ export function CheckNowStatus({ check }: { check: CheckNow }) {
       <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone.iconClass)} />
       <span className="min-w-0 flex-1 basis-64">
         {line.text}
+        {check.last?.problems?.map((p) => (
+          <span key={p} className="mt-1 block text-lane-needs">
+            {p}
+          </span>
+        ))}
         {line.runAnyway ? (
           <span className="mt-1 block text-xs text-muted-foreground">
             Run anyway lifts the pause and starts a run now. If sites still block this connection, agents pause again.

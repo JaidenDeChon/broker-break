@@ -46,6 +46,7 @@
     "Inter Variable", "InterVariable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --spacing-header: var(--header-height);
   --animate-rise: rise 320ms var(--ease-out) both;
   --animate-fade-in: fade-in 200ms var(--ease-out);
   --animate-fade-out: fade-out 120ms ease-in;
@@ -91,6 +92,12 @@
  * gradient and --brand-ink the glyph drawn on it. --highlight is the
  * highlighter yellow behind selected text; themes that don't set it use light's.
  */
+/* The header stays at the top of every page, so what's scrolled to stops below it. */
+html {
+  --header-height: 3.5rem;
+  scroll-padding-top: var(--header-height);
+}
+
 :root,
 [data-theme="light"] {
   color-scheme: light;

@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import type { ListingStatus, PersonCard, Stats } from "../lib/api";
-import { LANES } from "../lib/lanes";
+import { useAutopilot, useStages } from "../lib/autopilot";
 import { cn, shortDate } from "../lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
 
@@ -140,7 +140,8 @@ export function SegmentedBar({
 
 /** Where every listing stands, by board lane, and how much of what was found is gone. */
 export function Pipeline({ stats }: { stats: Pick<Stats, "byStatus" | "open" | "removed" | "removalRate"> }) {
-  const parts = LANES.map((l) => ({
+  const { lanes } = useStages();
+  const parts = lanes.map((l) => ({
     id: l.id,
     label: l.title,
     value: (l.statuses as readonly ListingStatus[]).reduce((n, s) => n + (stats.byStatus[s] ?? 0), 0),
@@ -299,11 +300,15 @@ export function AgentHealth({ scans, coverage }: { scans: Stats["scanResults"]; 
 
 /** One person's headline numbers, on the Overview, the People page and their own page. */
 export function PersonStats({ card, boxed = false }: { card: PersonCard; boxed?: boolean }) {
+  const { on } = useAutopilot();
   const stats = [
     ["Open listings", card.openListings, ""],
     ["Removed this month", card.removedThisMonth, "text-lane-removed"],
     ["Removed in all", card.removedTotal, ""],
-    ["Waiting on you", card.waitingOnYou, card.waitingOnYou ? "text-lane-needs" : ""],
+    // Nothing waits on anyone while it runs by itself.
+    ...(on && !card.waitingOnYou
+      ? []
+      : ([["Waiting on you", card.waitingOnYou, card.waitingOnYou ? "text-lane-needs" : ""]] as const)),
   ] as const;
   return (
     <div className={cn("grid grid-cols-2 gap-3", boxed && "lg:grid-cols-4")}>

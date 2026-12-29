@@ -70,7 +70,7 @@ export function firstLetter(f: LetterFacts): Letter {
     subject: `${f.subject ?? FIRST_SUBJECT}${f.ref ? ` [${f.ref}]` : ""}`,
     text: paragraphs([
       "Hello,",
-      `${name ? `My name is ${name}. ` : ""}This is my own request about my own personal information, for the privacy contact at ${f.company}.${also}`,
+      `${name ? `My name is ${name}. ` : ""}This is my own request about my own personal information, for the privacy contact at ${f.company.replace(/\.$/, "")}.${also}`,
       f.legal
         ? f.legal.reason
         : "I'm asking you to delete the personal information you hold about me, and to stop selling, sharing and showing it. Please do this under your own privacy and opt-out policy.",

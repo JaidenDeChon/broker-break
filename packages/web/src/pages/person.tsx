@@ -41,6 +41,7 @@ import {
   useReveal,
   withField,
 } from "../lib/api";
+import { splitSettings, useAutopilot, useStages } from "../lib/autopilot";
 import { LANES } from "../lib/lanes";
 import { useNames } from "../lib/people";
 import { cn, shortDate } from "../lib/utils";
@@ -187,13 +188,15 @@ const GROUPS = [
 ] as const satisfies readonly { id: string; title: string; statuses: readonly ListingStatus[]; lane: string }[];
 
 /** One line on where a listing stands and what happens next, in plain words. */
-function nextStep(l: Listing): string {
+function nextStep(l: Listing, asked: boolean): string {
   const since = shortDate(l.statusChangedAt);
   switch (l.status) {
     case "found":
       return `Found ${shortDate(l.firstSeen)}. An opt-out is queued.`;
     case "pending_approval":
-      return "Found. Waiting for your OK before opting out.";
+      return asked
+        ? "Found. Waiting for your OK before opting out."
+        : `Found ${shortDate(l.firstSeen)}. An opt-out is queued.`;
     case "reappeared":
       return `Reappeared ${since} after being removed. It'll be opted out again.`;
     case "submitted":
@@ -201,7 +204,9 @@ function nextStep(l: Listing): string {
     case "awaiting_confirmation":
       return `Opt-out sent ${since}. Waiting on the confirmation email.`;
     case "needs_human":
-      return "Stuck until you do a step. It's under Waiting on you, above.";
+      return asked
+        ? "Stuck until you do a step. It's under Waiting on you, above."
+        : "Left alone for now. Open it for why. It's filed by itself if that changes.";
     case "failed":
       return `The opt-out didn't go through (${since}). Open it for what happened.`;
     case "removed":
@@ -215,6 +220,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** The headline: one sentence on where things stand, a bar of every listing by stage, and the share removed. */
 function Summary({ name, listings, tasks }: { name: string; listings: Listing[]; tasks: Task[] }) {
+  const { lanes } = useStages();
   const count = (statuses: readonly ListingStatus[]) => listings.filter((l) => statuses.includes(l.status)).length;
   const removed = count(["removed"]);
   const inProgress = count(["submitted", "awaiting_confirmation"]);
@@ -241,7 +247,7 @@ function Summary({ name, listings, tasks }: { name: string; listings: Listing[];
               .filter(Boolean)
               .join(" · ")}.`,
           ];
-  const parts = LANES.map((l) => ({
+  const parts = lanes.map((l) => ({
     id: l.id,
     label: l.title,
     value: count(l.statuses),
@@ -265,9 +271,14 @@ function Summary({ name, listings, tasks }: { name: string; listings: Listing[];
 
 /** Listings in their groups. Each row opens the listing's drawer; the removed ones start folded away. */
 function Sites({ listings }: { listings: Listing[] }) {
+  const { lanes } = useStages();
+  const { on } = useAutopilot();
+  // While nobody is asked, a listing that waited for an OK is one more that's still up.
+  const stageOf = (l: Listing) => (on && l.status === "pending_approval" ? "found" : l.status);
   const groups = GROUPS.map((g) => ({
     ...g,
-    rows: listings.filter((l) => (g.statuses as readonly ListingStatus[]).includes(l.status)),
+    title: g.id === "needs" ? lanes.find((l) => l.id === "needs")!.title : g.title,
+    rows: listings.filter((l) => (g.statuses as readonly ListingStatus[]).includes(stageOf(l))),
   })).filter((g) => g.rows.length);
   if (!groups.length) return null;
   return (
@@ -294,6 +305,7 @@ function SiteGroup({
   folded: boolean;
 }) {
   const { broker } = useNames();
+  const { on } = useAutopilot();
   const open = useOpenListing();
   const color = LANES.find((l) => l.id === lane)?.color;
   const heading = (
@@ -314,7 +326,7 @@ function SiteGroup({
           >
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-medium">{broker(l.broker)?.domain ?? l.broker}</span>
-              <span className="text-sm text-muted-foreground">{nextStep(l)}</span>
+              <span className="text-sm text-muted-foreground">{nextStep(l, !on)}</span>
             </span>
             <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           </button>
@@ -583,11 +595,19 @@ function PersonSettings({
         <RedactedIdPanel person={p} />
       </Section>
       <Section
+        title="What it may do"
+        description={`Each follows the household's choice until you change it for ${p.displayName}.`}
+      >
+        {splitSettings(settings.data ?? []).choices.map((s) => (
+          <SettingRow key={s.key} s={s} person={p.id} usage={false} />
+        ))}
+      </Section>
+      <Section
         title="How often to check"
         description={`Each follows the household's setting until you change it for ${p.displayName}.`}
       >
         {settings.data ? (
-          settings.data.map((s) => <SettingRow key={s.key} s={s} person={p.id} />)
+          splitSettings(settings.data).schedule.map((s) => <SettingRow key={s.key} s={s} person={p.id} />)
         ) : (
           <Loading error={settings.error} />
         )}
