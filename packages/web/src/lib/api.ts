@@ -66,6 +66,11 @@ export type Task = Out<typeof core.listTasks>[number];
 export type Message = Out<typeof core.listMessages>[number];
 export type Messages = { discord: boolean; sms: boolean; messages: Message[] };
 export type MailPage = { mailboxes: Out<typeof core.mailboxes>; threads: Out<typeof core.listMailThreads> };
+/** The inbox form's own data: where the inbox is and how it's signed in, never its password. */
+export type Inbox = Out<typeof core.getInbox>;
+export type InboxSummary = NonNullable<Inbox["mailbox"]>;
+export type MailSignIn = Out<typeof core.mailSignIn> & { providers: Out<typeof core.mailProviders> };
+export type AddressChoice = Out<typeof core.addressChoice>;
 export type MailThreadSummary = MailPage["threads"][number];
 export type MailThread = Out<typeof core.getMailThread>;
 export type MailSummary = { threads: Out<typeof core.mailThreadKeys>; unread: number };

@@ -1,0 +1,105 @@
+/** Where mail is read and sent for each common provider, and how someone gets an app password there. */
+
+export type SendServer = { host: string; port: number; secure: boolean };
+export type SignInProvider = "microsoft" | "google";
+
+export interface MailProviderInfo {
+  id: string;
+  name: string;
+  imap: SendServer;
+  smtp: SendServer;
+  /** What the password field wants, and where it's made. */
+  password?: { label: string; how: string; link?: { label: string; href: string } };
+  /** Signs in on the provider's own page: the only way, or another one next to a password. */
+  signIn?: { provider: SignInProvider; only?: boolean };
+  /** Its server has a certificate no public authority vouches for, so it's saved with the inbox. */
+  ownCertificate?: boolean;
+}
+
+const IMAPS = 993;
+const SMTPS = 465;
+const SUBMISSION = 587;
+/** Proton Mail Bridge's own ports, unless changed there. */
+const BRIDGE_IMAP = 1143;
+const BRIDGE_SMTP = 1025;
+/** How the container reaches a program on the computer it runs on. */
+const THIS_COMPUTER = "host.docker.internal";
+
+export const MAIL_PROVIDERS: readonly MailProviderInfo[] = [
+  {
+    id: "gmail",
+    name: "Gmail",
+    imap: { host: "imap.gmail.com", port: IMAPS, secure: true },
+    smtp: { host: "smtp.gmail.com", port: SMTPS, secure: true },
+    password: {
+      label: "App password",
+      how: "Google wants a 16-letter app password here, not the account's own. It needs 2-Step Verification turned on.",
+      link: { label: "Make one on Google's page", href: "https://myaccount.google.com/apppasswords" },
+    },
+    signIn: { provider: "google" },
+  },
+  {
+    id: "outlook",
+    name: "Outlook",
+    imap: { host: "outlook.office365.com", port: IMAPS, secure: true },
+    smtp: { host: "smtp-mail.outlook.com", port: SUBMISSION, secure: false },
+    // Microsoft takes no passwords for mail programs anymore.
+    signIn: { provider: "microsoft", only: true },
+  },
+  {
+    id: "icloud",
+    name: "iCloud",
+    imap: { host: "imap.mail.me.com", port: IMAPS, secure: true },
+    smtp: { host: "smtp.mail.me.com", port: SUBMISSION, secure: false },
+    password: {
+      label: "App-specific password",
+      how: "Apple wants an app-specific password here, from Sign-In and Security on its account page.",
+      link: { label: "Make one on Apple's page", href: "https://account.apple.com/account/manage" },
+    },
+  },
+  {
+    id: "fastmail",
+    name: "Fastmail",
+    imap: { host: "imap.fastmail.com", port: IMAPS, secure: true },
+    smtp: { host: "smtp.fastmail.com", port: SMTPS, secure: true },
+    password: {
+      label: "App password",
+      how: "Fastmail wants an app password here, with access to mail.",
+      link: { label: "Make one on Fastmail's page", href: "https://app.fastmail.com/settings/security/tokens/new" },
+    },
+  },
+  {
+    id: "proton",
+    name: "Proton Mail",
+    imap: { host: THIS_COMPUTER, port: BRIDGE_IMAP, secure: false },
+    smtp: { host: THIS_COMPUTER, port: BRIDGE_SMTP, secure: false },
+    password: {
+      label: "Bridge password",
+      how: "Proton needs its Bridge app running on this computer. The password is the one Bridge shows for the mailbox, not the account's own.",
+      link: { label: "Get Proton Mail Bridge", href: "https://proton.me/mail/bridge" },
+    },
+    ownCertificate: true,
+  },
+];
+
+const sameHost = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The provider an IMAP server belongs to, when it's a common one. */
+export const providerOf = (imapHost: string) => MAIL_PROVIDERS.find((p) => sameHost(p.imap.host, imapHost));
+
+/** "Gmail" for imap.gmail.com, or the server's own name for one that isn't common. */
+export const providerName = (imapHost: string) => providerOf(imapHost)?.name ?? imapHost;
+
+const ADDRESS_ENDINGS: Record<string, readonly string[]> = {
+  gmail: ["gmail.com", "googlemail.com"],
+  outlook: ["outlook.com", "hotmail.com", "live.com", "msn.com"],
+  icloud: ["icloud.com", "me.com", "mac.com"],
+  fastmail: ["fastmail.com", "fastmail.fm"],
+  proton: ["proton.me", "protonmail.com", "pm.me"],
+};
+
+/** The provider an address is with, so its button starts picked. */
+export function providerOfAddress(address: string): MailProviderInfo | undefined {
+  const domain = address.split("@")[1]?.trim().toLowerCase() ?? "";
+  return MAIL_PROVIDERS.find((p) => ADDRESS_ENDINGS[p.id]?.includes(domain));
+}
