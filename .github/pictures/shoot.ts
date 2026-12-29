@@ -29,7 +29,7 @@ async function shotCard(p: any, name: string) {
   const size = p.viewportSize();
   await p.setViewportSize({ width: size.width, height: 2600 });
   await p.waitForTimeout(300);
-  await shotCard(p, name);
+  await shot(p.locator("#run"), name);
   await p.setViewportSize(size);
 }
 const [BEFORE, FRESH, SENT, FAILED] = [4401, 4402, 4403, 4404];
