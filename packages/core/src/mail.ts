@@ -20,7 +20,9 @@ import {
 } from "./job-common";
 import { mailTls } from "./mail-certificate";
 import { mailFailure } from "./mail-failures";
+import { linksIn } from "./mail-html";
 import { explainLogin, imapAuth } from "./mail-oauth";
+import { dkimPassDomains } from "./mail-signatures";
 import { askToClickLink, fieldsFor, markSent } from "./optouts";
 import { getMailbox, getOptOutEmail, hasMailbox, type Mailbox, peopleWithMailbox } from "./people";
 
@@ -58,15 +60,6 @@ export interface InboxMessage {
   /** The Message-IDs it answers, so a reply finds its thread on the Email page. */
   inReplyTo?: string;
   references?: string[];
-}
-
-/** Domains with dkim=pass in Authentication-Results headers, like ["mail.spokeo.com"]. */
-export function dkimPassDomains(authResults: string[]): string[] {
-  const out: string[] = [];
-  for (const header of authResults) {
-    for (const m of header.matchAll(/dkim=pass[^;]*?header\.(?:d|i)=@?([a-z0-9.-]+)/gi)) out.push(m[1]!.toLowerCase());
-  }
-  return out;
 }
 
 /**
@@ -209,6 +202,15 @@ function recipients(mail: ParsedMail): string[] {
 const LINK_WORDS = /confirm|verif|opt-?out|remov|suppress|delete|activate|complete/i;
 const NOT_THESE = /unsubscribe|log-?in|sign-?in|account|terms|privacy|help|support|faq|contact/i;
 
+/** A path as people read it, or as written when it isn't valid encoding. */
+function decoded(path: string) {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
 /**
  * Confirmation links in an email: https links on the broker's own domain
  * whose path or link text reads like a confirmation, best first. Links
@@ -217,10 +219,7 @@ const NOT_THESE = /unsubscribe|log-?in|sign-?in|account|terms|privacy|help|suppo
  */
 export function extractConfirmLinks(msg: Pick<InboxMessage, "html" | "text">, domain: string): string[] {
   const candidates: { href: string; label: string }[] = [
-    ...[...(msg.html ?? "").matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].map((m) => ({
-      href: m[1]!,
-      label: m[2]!.replace(/<[^>]+>/g, " "),
-    })),
+    ...linksIn(msg.html ?? ""),
     ...[...(msg.text ?? "").matchAll(/https:\/\/[^\s<>"')\]]+/g)].map((m) => ({ href: m[0], label: "" })),
   ];
   const scored = new Map<string, number>();
@@ -233,7 +232,7 @@ export function extractConfirmLinks(msg: Pick<InboxMessage, "html" | "text">, do
     }
     if (u.protocol !== "https:" || !onDomain(u.hostname.toLowerCase(), domain)) continue;
     if (/https?(:|%3a)/i.test(u.search) || /%2f%2f|\/\//i.test(u.search)) continue;
-    const words = `${decodeURIComponent(u.pathname)} ${c.label}`;
+    const words = `${decoded(u.pathname)} ${c.label}`;
     const score = (LINK_WORDS.test(words) ? 2 : 0) - (NOT_THESE.test(u.pathname) ? 3 : 0);
     if (score > 0) scored.set(u.toString(), Math.max(score, scored.get(u.toString()) ?? 0));
   }
