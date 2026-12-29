@@ -1,13 +1,16 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import nodemailer from "nodemailer";
 import { audit } from "./audit";
+import { autopilotOff, autopilotOn } from "./autopilot";
 import { syncCatalogIfChanged } from "./catalog/sync";
 import type { Context } from "./context";
-import { listing, removalRequest, task } from "./db/schema";
+import { listing, person, removalRequest, task } from "./db/schema";
 import { keepEmail, MAX_REPLY, newMessageId, replyHeaders } from "./email-threads";
 import { PdError } from "./errors";
 import { newId } from "./ids";
 import { entryOf, identifiersFor, setListingStatus } from "./job-common";
+import { firstLetter } from "./letter-text";
+import { answerDaysFor, inDays, knownEmails, newCaseRef, openCase, sendLetter } from "./letters";
 import { canTransition } from "./listing-status";
 import { mailTls } from "./mail-certificate";
 import { smtpAuth } from "./mail-oauth";
@@ -32,6 +35,7 @@ export interface OutgoingMail {
   messageId: string;
   inReplyTo?: string;
   references?: string[];
+  attachments?: { filename: string; content: Uint8Array; contentType: string }[];
 }
 export type MailSender = (box: Mailbox, mail: OutgoingMail) => Promise<void>;
 
@@ -50,55 +54,14 @@ export const smtpSender: MailSender = async (box, mail) => {
     auth: await smtpAuth(box),
     ...mailTls(box),
   });
-  await transport.sendMail(mail);
+  await transport.sendMail({
+    ...mail,
+    attachments: mail.attachments?.map((a) => ({ ...a, content: Buffer.from(a.content) })),
+  });
 };
 
 /** At most this many emails per tick, so a first run doesn't look like a mail blast. */
 export const MAX_EMAILS_PER_TICK = 10;
-
-const LABELS: Record<string, string> = {
-  name: "Name",
-  alias: "Other names",
-  address: "Address",
-  city: "City",
-  dob: "Date of birth",
-  phone: "Phone",
-  email: "Email",
-  relative: "Relatives",
-  listing_url: "The listing",
-  optout_email: "Reply to",
-};
-
-/** The letter: who the person is (only what the site needs to find them), what they ask, and on what basis. */
-export function composeOptOutEmail(
-  brokerName: string,
-  fields: Record<string, string | string[]>,
-  legal: { law: string; reason: string } | undefined,
-): { subject: string; text: string } {
-  const name = typeof fields.name === "string" ? fields.name : "";
-  const details = Object.entries(fields)
-    .filter(([k]) => k !== "optout_email")
-    .map(([k, v]) => `- ${LABELS[k] ?? k}: ${Array.isArray(v) ? v.join("; ") : v}`);
-  const ask = legal
-    ? legal.reason
-    : "Please do this under your published privacy and opt-out policy. I don't want my personal information shown, sold or shared.";
-  return {
-    subject: `Opt-out and deletion request${name ? `: ${name}` : ""}`,
-    text: [
-      "Hello,",
-      "",
-      `I'm asking ${brokerName} to remove my personal information from your sites and records, and to stop selling or sharing it. ${ask}`,
-      "",
-      "To find my records:",
-      ...details,
-      "",
-      "Please reply to this address to confirm, or with anything else you need to complete the request.",
-      "",
-      "Thank you,",
-      name,
-    ].join("\n"),
-  };
-}
 
 /** Sends the due email opt-outs. Each is recorded as sent (or an error, tried again a day later). */
 export async function sendEmailOptOuts(
@@ -106,10 +69,12 @@ export async function sendEmailOptOuts(
   now = new Date(),
   send: MailSender = smtpSender,
 ): Promise<{ sent: number; failed: number }> {
-  syncCatalogIfChanged(ctx);
-  const { emails } = dueOptOuts(ctx, {}, now, false);
   let sent = 0;
   let failed = 0;
+  if (autopilotOff(ctx)) return { sent, failed };
+  syncCatalogIfChanged(ctx);
+  const { emails } = dueOptOuts(ctx, {}, now, false);
+  const on = autopilotOn(ctx);
   for (const c of emails.slice(0, MAX_EMAILS_PER_TICK)) {
     const box = getMailbox(ctx, c.personId);
     const from = getOptOutEmail(ctx, c.personId);
@@ -121,27 +86,25 @@ export async function sendEmailOptOuts(
       listingUrl: c.listing ? ctx.vault.open(c.listing.urlSealed, "listing.url") : undefined,
       optOutEmail: from,
     });
-    const letter = composeOptOutEmail(c.broker.name, fields, legal.legal);
+    // A company may know the person by any of their addresses.
+    if (needs.includes("email")) fields.email = knownEmails(ctx, c.personId);
+    const ref = on ? newCaseRef() : undefined;
+    const letter = firstLetter({ company: c.broker.name, fields, legal: legal.legal, ref });
     // Recorded before it goes, unfinished, so nothing else takes this opt-out meanwhile (it's leased),
     // and a send can't go out twice if saving the result fails.
     const id = begin(ctx, c, legal.basis, now);
-    const mail: OutgoingMail = {
-      from,
-      to: entry.opt_out.email!,
-      replyTo: from,
-      ...letter,
-      messageId: newMessageId(from),
-    };
-    let error = false;
+    const to = entry.opt_out.email!;
+    const { failure } = await sendLetter(
+      ctx,
+      { personId: c.personId, brokerSlug: c.broker.slug, requestId: id, to, letter },
+      now,
+      { send },
+    );
+    // The reason, never the server's own words: those can echo an address or a name back.
+    if (failure) console.error(`email opt-out to ${c.broker.slug} failed (${failure.code})`);
+    const error = Boolean(failure);
     try {
-      await send(box, mail);
-    } catch {
-      // The error text can echo an address or a name back, so only that it failed is kept.
-      error = true;
-      console.error(`email opt-out to ${c.broker.slug} failed`);
-    }
-    try {
-      finish(ctx, c, id, error, now, mail);
+      finish(ctx, c, id, error, now, ref ? { ref, to, legal: Boolean(legal.legal) } : undefined);
     } catch (e) {
       console.error(`email opt-out to ${c.broker.slug}: couldn't save the result (${(e as Error).name})`);
     }
@@ -169,7 +132,15 @@ function begin(ctx: Context, c: EmailCandidate, legalBasis: string, now: Date): 
   return id;
 }
 
-function finish(ctx: Context, c: EmailCandidate, id: string, error: boolean, now: Date, mail: OutgoingMail) {
+function finish(
+  ctx: Context,
+  c: EmailCandidate,
+  id: string,
+  error: boolean,
+  now: Date,
+  /** While switched on: what its case needs, so replies and reminders go by themselves. */
+  follow?: { ref: string; to: string; legal: boolean },
+) {
   const entry = entryOf(c.broker);
   const stamp = now.toISOString();
   // A confirmation link comes back only for the site's own opt-out address, not a privacy inbox written to instead.
@@ -190,19 +161,12 @@ function finish(ctx: Context, c: EmailCandidate, id: string, error: boolean, now
       .where(eq(removalRequest.id, id))
       .run();
     if (!error) {
-      // A copy for the Email page, where the site's answers thread under it.
-      keepEmail(ctx, tx, {
-        personId: c.personId,
-        brokerSlug: c.broker.slug,
-        requestId: id,
-        direction: "sent",
-        at: stamp,
-        messageId: mail.messageId,
-        from: mail.from,
-        to: mail.to,
-        subject: mail.subject,
-        body: mail.text,
-      });
+      if (follow) {
+        const p = tx.select().from(person).where(eq(person.id, c.personId)).get()!;
+        const nextAt = inDays(now, answerDaysFor(p.jurisdiction, follow.legal));
+        const { ref, to: toAddress } = follow;
+        openCase(tx, { personId: c.personId, brokerSlug: c.broker.slug, requestId: id, ref, toAddress, nextAt }, now);
+      }
       // The person may have dismissed the listing while it went; that stands.
       const l = listingId
         ? tx.select({ status: listing.status }).from(listing).where(eq(listing.id, listingId)).get()

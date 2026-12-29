@@ -1,9 +1,11 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { audit } from "./audit";
+import { companyOf, isCompany } from "./companies";
 import type { Context } from "./context";
 import type { Db, Tx } from "./db";
 import { broker, mailMessage, removalRequest } from "./db/schema";
 import { PdError } from "./errors";
+import { caseFinder, readingFor } from "./follow-ups";
 import { newId } from "./ids";
 import { type BrokerRow, entryOf, onDomain, signedBy } from "./job-common";
 import type { InboxMessage } from "./mail";
@@ -81,6 +83,10 @@ interface Keep {
   subject: string;
   body: string;
   signed?: boolean;
+  answersOurs?: boolean;
+  /** What a received mail says (follow-ups.ts). */
+  meaning?: string;
+  readingSealed?: string;
 }
 
 /** Saves one email, sealed. An email already kept (by Message-ID) is left as it is. */
@@ -102,6 +108,9 @@ export function keepEmail(ctx: Context, db: Db | Tx, m: Keep) {
       subjectSealed: ctx.vault.seal(m.subject, SEAL.subject),
       bodySealed: ctx.vault.seal(m.body.length > MAX_BODY ? m.body.slice(0, MAX_BODY) : m.body, SEAL.body),
       signed: Boolean(m.signed),
+      answersOurs: Boolean(m.answersOurs),
+      meaning: m.meaning ?? null,
+      readingSealed: m.readingSealed ?? null,
       readAt: m.direction === "sent" ? m.at : null,
     })
     .onConflictDoNothing()
@@ -129,7 +138,8 @@ function siteDomains(ctx: Context, personId: string) {
     if (!b.inCatalog && !asked.has(b.slug)) continue;
     const own = b.domain.toLowerCase();
     const optOut = entryOf(b).opt_out?.email?.split("@")[1]?.toLowerCase();
-    out.set(b.slug, optOut && optOut !== own ? [own, optOut] : [own]);
+    const more = isCompany(b) ? companyOf(b).domains : [];
+    out.set(b.slug, [...new Set([own, ...(optOut ? [optOut] : []), ...more])]);
   }
   return out;
 }
@@ -166,7 +176,8 @@ export function keepReceived(ctx: Context, personId: string, messages: InboxMess
     .where(eq(mailMessage.personId, personId))
     .all();
   const seen = new Set(rows.map((r) => r.hash));
-  const companyOf = companyFinder(ctx, personId);
+  const aliasOf = companyFinder(ctx, personId);
+  const caseOf = caseFinder(ctx, personId);
   const parents = new Map(rows.filter((r) => r.direction === "sent" || r.signed).map((r) => [r.hash, r] as const));
   let added = 0;
   for (const m of messages) {
@@ -177,7 +188,10 @@ export function keepReceived(ctx: Context, personId: string, messages: InboxMess
       .map((x) => parents.get(hashOf(ctx, personId, x)))
       .find(Boolean);
     const slug =
-      parent?.slug ?? byLength.find((d) => onDomain(fromDomainOf(m.from), d.domain))?.slug ?? companyOf(m.to);
+      parent?.slug ??
+      byLength.find((d) => onDomain(fromDomainOf(m.from), d.domain))?.slug ??
+      aliasOf(m.to) ??
+      caseOf(m);
     if (!slug) continue;
     const signed = signedFor(m, sites.get(slug) ?? []);
     const requestId = parent?.requestId ?? latestRequest(ctx, personId, slug);
@@ -194,6 +208,9 @@ export function keepReceived(ctx: Context, personId: string, messages: InboxMess
       subject: m.subject ?? "",
       body: plainText(m),
       signed,
+      // Our letter's own ID, reference or address: only the company it went to has them.
+      answersOurs: Boolean(parent) || caseOf(m) === slug || aliasOf(m.to) === slug,
+      ...readingFor(ctx, m, parent?.direction === "sent" ? sentText(ctx, personId, slug) : undefined),
     });
     if (id) {
       seen.add(hash);
@@ -203,6 +220,18 @@ export function keepReceived(ctx: Context, personId: string, messages: InboxMess
   }
   if (added) audit(ctx.db, ctx.actor, "mail.keep", "person", personId, { count: added });
   return added;
+}
+
+/** The newest letter in a thread, which a reply often quotes. */
+function sentText(ctx: Context, personId: string, slug: string) {
+  const m = ctx.db
+    .select()
+    .from(mailMessage)
+    .where(and(threadOf(personId, slug), eq(mailMessage.direction, "sent")))
+    .orderBy(desc(mailMessage.at))
+    .limit(1)
+    .get();
+  return m && { subject: ctx.vault.open(m.subjectSealed, SEAL.subject), text: ctx.vault.open(m.bodySealed, SEAL.body) };
 }
 
 /** The newest opt-out kept in a thread, so a broker's email is tied to the request it's about. */

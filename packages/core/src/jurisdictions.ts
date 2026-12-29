@@ -127,6 +127,85 @@ export const PRIVACY_LAWS: Partial<Record<JurisdictionCode, PrivacyLaw>> = {
   ),
 };
 
+/** Where someone complains about a company that didn't act, and how long the law gives the company first. */
+export interface Enforcement {
+  regulator: string;
+  /** The regulator's own complaint page. */
+  page: string;
+  /** Days a company has to answer, from the day it gets the request. */
+  answerDays: number;
+}
+
+const ANSWER_DAYS = 45;
+const IOWA_ANSWER_DAYS = 90;
+const ENFORCERS: Partial<Record<JurisdictionCode, [regulator: string, page: string]>> = {
+  CA: ["the California Privacy Protection Agency", "https://cppa.ca.gov/webapplications/complaint"],
+  CO: ["the Colorado Attorney General", "https://coag.gov/file-complaint/"],
+  CT: ["the Connecticut Attorney General", "https://portal.ct.gov/ag/common/complaint-form-landing-page"],
+  DE: ["the Delaware Department of Justice", "https://attorneygeneral.delaware.gov/fraud/privacy-complaint-form/"],
+  IA: [
+    "the Iowa Attorney General",
+    "https://www.iowaattorneygeneral.gov/for-consumers/file-a-consumer-complaint/complaint-form",
+  ],
+  IN: [
+    "the Indiana Attorney General",
+    "https://www.in.gov/attorneygeneral/consumer-protection-division/file-a-complaint/",
+  ],
+  KY: [
+    "the Kentucky Attorney General",
+    "https://www.ag.ky.gov/Resources/Consumer-Resources/Consumers/Pages/Consumer-Complaints.aspx",
+  ],
+  MD: [
+    "the Maryland Attorney General's Consumer Protection Division",
+    "https://oag.maryland.gov/i-need-to/Pages/business-complaints.aspx",
+  ],
+  MN: ["the Minnesota Attorney General", "https://www.ag.state.mn.us/Data-Privacy/Complaint/"],
+  MT: [
+    "the Montana Office of Consumer Protection",
+    "https://dojmt.gov/office-of-consumer-protection/montana-consumer-data-privacy/",
+  ],
+  NE: ["the Nebraska Attorney General", "https://protectthegoodlife.nebraska.gov/data-privacy-homepage"],
+  NH: [
+    "the New Hampshire Attorney General",
+    "https://www.doj.nh.gov/citizens/consumer-protection-antitrust-bureau/consumer-complaints",
+  ],
+  NJ: [
+    "the New Jersey Division of Consumer Affairs",
+    "https://www.njconsumeraffairs.gov/Pages/Consumer-Complaints.aspx",
+  ],
+  OR: [
+    "the Oregon Department of Justice",
+    "https://www.doj.state.or.us/consumer-protection/id-theft-data-breaches/privacy/",
+  ],
+  RI: ["the Rhode Island Attorney General", "https://riag.ri.gov/forms/consumer-complaint"],
+  TN: [
+    "the Tennessee Attorney General",
+    "https://www.tn.gov/attorneygeneral/working-for-tennessee/consumer/file-a-complaint.html",
+  ],
+  TX: [
+    "the Texas Attorney General",
+    "https://www.texasattorneygeneral.gov/consumer-protection/file-consumer-complaint",
+  ],
+  UT: ["the Utah Division of Consumer Protection", "https://commerce.utah.gov/dcp/ucpa/"],
+  VA: ["the Virginia Attorney General", "https://www.oag.state.va.us/consumercomplaintform/start"],
+};
+
+/**
+ * Who enforces a state's privacy law. The pages come from f-ck_data_brokers
+ * (MIT, see THIRD_PARTY_NOTICES.md). Nevada's narrower law isn't here, and a
+ * state without a law has nobody to complain to under one.
+ */
+export function enforcementOf(jurisdiction: string): Enforcement | undefined {
+  const found = ENFORCERS[jurisdiction as JurisdictionCode];
+  return (
+    found && {
+      regulator: found[0],
+      page: found[1],
+      answerDays: jurisdiction === "IA" ? IOWA_ANSWER_DAYS : ANSWER_DAYS,
+    }
+  );
+}
+
 /**
  * Every state and DC. People in a state without a privacy law (like Arizona)
  * get opt-outs under each site's own policy. The set stays so a state can be

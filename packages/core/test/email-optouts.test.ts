@@ -5,8 +5,9 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { type Context, initialize, openContext } from "../src/context";
 import { listing, removalRequest, task } from "../src/db/schema";
-import { composeOptOutEmail, type OutgoingMail, sendEmailOptOuts } from "../src/email-optouts";
+import { type OutgoingMail, sendEmailOptOuts } from "../src/email-optouts";
 import { nextJob, type OptOutJob, queueHumanSteps, reportJob, type ScanJob } from "../src/jobs";
+import { firstLetter } from "../src/letter-text";
 import { addPerson, getMailbox, setMailbox, setOptOutEmail } from "../src/people";
 import { status } from "../src/status";
 import { listTasks } from "../src/tasks";
@@ -118,7 +119,8 @@ describe("email opt-outs", () => {
     expect(mail!.text).toContain("Jane Q Doe");
     expect(mail!.text).toContain("Tempe, AZ");
     expect(mail!.text).not.toContain("6025550100");
-    expect(mail!.text).toContain("published privacy and opt-out policy"); // Arizona: no law to cite
+    expect(mail!.text).not.toContain("Act (");
+    expect(mail!.text).toContain("your own privacy and opt-out policy"); // Arizona: no law to cite
     expect(requests()).toMatchObject([{ brokerSlug: "mailco", method: "email", result: "submitted" }]);
     // Filed: nothing more to send, and nobody is asked to do it by hand.
     expect(await sendEmailOptOuts(ctx, day(1), box.send)).toEqual({ sent: 0, failed: 0 });
@@ -127,13 +129,14 @@ describe("email opt-outs", () => {
   });
 
   test("a resident of a state with a privacy law cites it", () => {
-    const letter = composeOptOutEmail(
-      "MailCo",
-      { name: "Jane Q Doe" },
-      { law: "CCPA", reason: "I'm a California resident." },
-    );
+    const letter = firstLetter({
+      company: "MailCo",
+      fields: { name: "Jane Q Doe" },
+      legal: { law: "CCPA", reason: "I'm a California resident." },
+    });
     expect(letter.text).toContain("I'm a California resident.");
-    expect(letter.subject).toBe("Opt-out and deletion request: Jane Q Doe");
+    // A subject line shows on lock screens and in ticket lists, so it holds no name.
+    expect(letter.subject).not.toContain("Jane");
   });
 
   test("without sending turned on, the person gets a task instead", async () => {

@@ -501,11 +501,98 @@ export const mailMessage = sqliteTable(
     bodySealed: text("body_sealed").notNull(),
     /** Received only: a DKIM signature from the broker's own domain passed. */
     signed: integer("signed", { mode: "boolean" }).notNull().default(false),
+    /** Received only: it answers an email the app sent, so it comes from whoever got that one. */
+    answersOurs: integer("answers_ours", { mode: "boolean" }).notNull().default(false),
+    /** Received only: what it says, as reply-reader.ts reads it. Null when it wasn't read (Broker Break was off). */
+    meaning: text("meaning"),
+    /** The whole reading, which can name addresses and links. */
+    readingSealed: text("reading_sealed"),
+    /** Received only: what the app did about it (follow-ups.ts). Null when there was nothing to do. */
+    action: text("action"),
     /** Received mail starts unread; what the app sends starts read. */
     readAt: text("read_at"),
   },
   (t) => [
     uniqueIndex("mail_person_hash_idx").on(t.personId, t.messageHash),
     index("mail_thread_idx").on(t.personId, t.brokerSlug, t.at),
+  ],
+);
+
+/** Where a letter to a company stands. */
+export const CASE_STATES = [
+  /** A letter went, and nothing came back yet. */
+  "waiting",
+  /** They said they got it. */
+  "received",
+  /** The app answered what they asked for or objected to. */
+  "answered",
+  "reminded",
+  /** The last letter before it's closed, for people whose state law lets them complain. */
+  "final_notice",
+  /** An agent fills in their form instead. */
+  "form",
+  "closed",
+] as const;
+export type CaseState = (typeof CASE_STATES)[number];
+
+/** How a case ended. */
+export const CASE_OUTCOMES = [
+  /** They say they deleted it. */
+  "deleted",
+  /** They say they stopped selling or showing it, and keep something. */
+  "opted_out",
+  "no_record",
+  "refused",
+  "no_answer",
+  /** Their form took the request, and they have no address to ask how it went. */
+  "form_filed",
+  /** No address or form of theirs works. */
+  "unreachable",
+] as const;
+export type CaseOutcome = (typeof CASE_OUTCOMES)[number];
+
+/**
+ * One request to one company for one person, from the first letter to its end:
+ * replies, answers, reminders and the final notice all belong to it. It moves
+ * by itself (follow-ups.ts); nothing here waits on anyone in the household.
+ */
+export const privacyCase = sqliteTable(
+  "privacy_case",
+  {
+    id: id(),
+    personId: text("person_id")
+      .notNull()
+      .references(() => person.id, { onDelete: "cascade" }),
+    brokerSlug: text("broker_slug")
+      .notNull()
+      .references(() => broker.slug),
+    /** The opt-out its first letter was recorded as. */
+    requestId: text("request_id").references(() => removalRequest.id, { onDelete: "set null" }),
+    /** Printed in every letter, like BB-7K2M9Q4X, so a reply finds its case. */
+    ref: text("ref").notNull(),
+    state: text("state", { enum: CASE_STATES }).notNull().default("waiting"),
+    outcome: text("outcome", { enum: CASE_OUTCOMES }),
+    /** The company's address letters go to. */
+    toAddress: text("to_address"),
+    /** The page an agent fills in, when they only take requests there. */
+    formUrl: text("form_url"),
+    /** Their number for the request. */
+    theirRefSealed: text("their_ref_sealed"),
+    /** Other companies at the same address this one letter covers. */
+    alsoFor: text("also_for", { mode: "json" }).$type<string[]>().notNull().default([]),
+    /** Letters sent after the first, by kind, so none goes twice. */
+    sent: text("sent", { mode: "json" }).$type<string[]>().notNull().default([]),
+    openedAt: text("opened_at").notNull(),
+    /** When the app does its next step if nothing comes first. */
+    nextAt: text("next_at"),
+    closedAt: text("closed_at"),
+    /** A complaint to the state's regulator is written and ready to read. Never filed by the app. */
+    complaintAt: text("complaint_at"),
+    updatedAt: now("updated_at"),
+  },
+  (t) => [
+    index("case_person_broker_idx").on(t.personId, t.brokerSlug),
+    uniqueIndex("case_ref_idx").on(t.ref),
+    index("case_next_idx").on(t.nextAt),
   ],
 );

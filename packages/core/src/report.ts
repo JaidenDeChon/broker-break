@@ -101,7 +101,7 @@ const LISTING_WORDS: Record<ListingStatus, string> = {
  * found outside the shipped catalog are only counted, since a site's own address can
  * hold someone's name.
  */
-export function shareableReport(ctx: Context, personId: string, _opts: { anonymous: true }, now = new Date()) {
+export function shareableReport(ctx: Context, personId: string, now = new Date()) {
   getPerson(ctx, personId, { reveal: false });
   const names = new Map(
     ctx.db

@@ -3,11 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import { audit } from "../audit";
+import { ACCOUNT_VERSION, COMPANY_VERSION } from "../companies";
 import type { Context } from "../context";
 import type { Tx } from "../db";
 import { broker, listing, mailMessage, removalRequest, scan, task, webJob } from "../db/schema";
 import { PdError } from "../errors";
-import { addTask, onDomain } from "../job-common";
+import { addTask, fileSureListings, onDomain } from "../job-common";
 import { getSetting, setSetting } from "../settings";
 import { loadCatalog } from "./load";
 import type { BrokerEntry } from "./schema";
@@ -190,6 +191,7 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
       for (const t of [listing, task, removalRequest, scan, webJob, mailMessage]) {
         tx.update(t).set({ brokerSlug: home.slug }).where(eq(t.brokerSlug, ph.slug)).run();
       }
+      fileSureListings(tx, home.slug, new Date().toISOString());
       tx.delete(broker).where(eq(broker.slug, ph.slug)).run();
       result.adopted.push(ph.slug);
     }
@@ -201,7 +203,7 @@ export function syncCatalog(ctx: Context, dir = defaultBrokersDir()): SyncResult
       .where(
         and(
           slugs.length ? notInArray(broker.slug, slugs) : undefined,
-          notInArray(broker.catalogVersion, LOCAL_VERSIONS),
+          notInArray(broker.catalogVersion, [...LOCAL_VERSIONS, COMPANY_VERSION, ACCOUNT_VERSION]),
         ),
       )
       .all();

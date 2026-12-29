@@ -39,7 +39,7 @@ import {
   TO_REACH_THEM,
 } from "./reply-rules";
 
-export { REPLY_MEANINGS, type ReplyMeaning, type ReplyRule, type RuleMeaning } from "./reply-rules";
+export { REPLY_MEANINGS, type ReplyMeaning, type ReplyRule, RULE_MEANINGS, type RuleMeaning } from "./reply-rules";
 
 /**
  * Reads a company's email answer to a privacy request and says what it means.

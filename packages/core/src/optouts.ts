@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:
 import { join } from "node:path";
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { audit } from "./audit";
+import { autopilotOn, autopilotState } from "./autopilot";
 import {
   blockedBotCheck,
   blockedCaptcha,
@@ -30,6 +31,7 @@ import {
 } from "./db/schema";
 import { PdError } from "./errors";
 import { readEvidence } from "./evidence";
+import { isFormOfCase, linkFailed, noteFormResult } from "./follow-ups";
 import { newId } from "./ids";
 import {
   addTask,
@@ -192,6 +194,7 @@ export function dueOptOuts(
   const skipped: Skip[] = [];
   const emails: EmailCandidate[] = [];
   const stamp = now.toISOString();
+  const auto = autopilotOn(ctx);
 
   for (const p of people) {
     /** `viaChild`: a parent company's opt-out filed because one of its brands listed the person. */
@@ -275,7 +278,8 @@ export function dueOptOuts(
         (t.kind === "captcha" && isStale(t) && blockedBy(requests, t.requestId)) ||
         (t.kind === "manual" && handedEmail(t.requestId));
       if (openTasks.some((t) => !staleBlock(t))) continue;
-      if (l?.status === "needs_human" && !viaItsParent && !openTasks.some(staleBlock)) continue;
+      const again = auto && l?.status === "needs_human" && tryAgain(last, entry, autoSendId && hasId, now);
+      if (l?.status === "needs_human" && !viaItsParent && !again && !openTasks.some(staleBlock)) continue;
       // Blocked and refused attempts always leave a task or a final state; only errors retry.
       if (last?.result === "error" && !retryDue(last, now)) continue;
       if (!l) {
@@ -319,7 +323,15 @@ export function dueOptOuts(
         }
         continue;
       }
-      if (needsId(entry)) {
+      if (needsId(entry) && auto) {
+        // The setup choice answers for every site. Without an ID to send, the site gets a letter if it takes mail.
+        if (!(autoSendId && hasId)) {
+          if (canEmail && entry.opt_out.email && sendDue) {
+            emails.push({ personId: p.id, broker: b, ...(l ? { listing: l } : {}), fallback: true });
+          } else if (queue && last?.result !== "skipped") leaveForId(ctx, target, b, hasId, stamp);
+          continue;
+        }
+      } else if (needsId(entry)) {
         const answer = ctx.db
           .select({ decision: task.decision })
           .from(task)
@@ -363,6 +375,44 @@ export function dueOptOuts(
       a.broker.slug.localeCompare(b.broker.slug),
   );
   return { due, skipped, emails };
+}
+
+/** While switched on, a step no agent could do is tried again after this long: sites and their checks change. */
+export const AUTO_RETRY_DAYS = 14;
+
+/** Whether a listing left at such a step is filed again now. One nothing was ever filed for may be someone else's. */
+function tryAgain(
+  last: typeof removalRequest.$inferSelect | undefined,
+  entry: BrokerEntry,
+  sendsId: boolean,
+  now: Date,
+): boolean {
+  if (!last?.finishedAt || personOnlyStep(entry)) return false;
+  // Left for want of an ID, and the household has since chosen to send one.
+  if (last.result === "skipped") return sendsId;
+  return Date.parse(last.finishedAt) + AUTO_RETRY_DAYS * DAY <= now.getTime();
+}
+
+/** A site that wants an ID the household chose not to send: on record, and settled until that choice changes. */
+function leaveForId(ctx: Context, t: Target, b: BrokerRow, hasId: boolean, stamp: string) {
+  ctx.db.transaction((tx) => {
+    const id = newId("opt");
+    tx.insert(removalRequest)
+      .values({
+        id,
+        ...t,
+        method: entryOf(b).opt_out.method,
+        agent: ctx.actor,
+        issuedAt: stamp,
+        finishedAt: stamp,
+        result: "skipped",
+        legalBasis: entryOf(b).opt_out.legal_basis,
+      })
+      .run();
+    setListingStatus(tx, t.listingId, "needs_human", stamp);
+    addTask(tx, stamp, { kind: "approve", ...t, requestId: id, notes: idPermissionMessage(b.name, hasId) });
+    audit(tx, ctx.actor, "optout.no_id", "removal_request", id, { broker: b.slug });
+  });
 }
 
 const retryDue = (r: typeof removalRequest.$inferSelect, now: Date) =>
@@ -718,6 +768,8 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
     ],
     (stored) => {
       ctx.db.transaction((tx) => {
+        // A company's form is a step of its own case, which goes on by itself.
+        const forCase = !req.listingId && isFormOfCase(tx, req, b);
         const earlier = settleStaleBlocks(tx, target, report.result, stamp);
         tx.update(removalRequest)
           .set({
@@ -743,10 +795,11 @@ function recordOptOut(ctx: Context, jobId: string, report: OptOutReport, now: Da
         if (sent) setListingStatus(tx, req.listingId, report.result as ListingStatus, stamp);
         if (report.result === "refused") setListingStatus(tx, req.listingId, "failed", stamp);
         // With a mailbox on file, a confirm-email job clicks the link; without one, the person does.
-        if (report.result === "awaiting_confirmation" && !hasMailbox(ctx, req.personId)) {
+        if (forCase) noteFormResult(ctx, tx, { ...req, result: report.result }, b, report.result, now);
+        else if (report.result === "awaiting_confirmation" && !hasMailbox(ctx, req.personId)) {
           tasks.push(askToClickLink(tx, { ...req, result: "awaiting_confirmation" }, b.name, stamp));
         }
-        if (report.result === "needs_human" || report.result === "blocked") {
+        if (!forCase && (report.result === "needs_human" || report.result === "blocked")) {
           const step: HumanStep = report.result === "blocked" ? "captcha" : report.step!;
           // Blocked again after a retry: the new card keeps the story of the old one.
           const blockedAgain = (site: string, notes: string, at: string) => {
@@ -828,6 +881,15 @@ export function markSkippedByPerson(tx: Tx, requestId: string, now: Date) {
 
 /** A task for the person to click a confirmation link themselves. */
 export function askToClickLink(tx: Tx, req: typeof removalRequest.$inferSelect, brokerName: string, stamp: string) {
+  if (autopilotState(tx) === "on") {
+    // Nobody clicks it, so the opt-out isn't in yet: filed again later, or by the letter of its case.
+    tx.update(removalRequest)
+      .set({ result: "needs_human", finishedAt: stamp })
+      .where(eq(removalRequest.id, req.id))
+      .run();
+    setListingStatus(tx, req.listingId, "needs_human", stamp);
+    linkFailed(tx, req.id, stamp);
+  }
   return addTask(tx, stamp, {
     kind: "manual",
     personId: req.personId,

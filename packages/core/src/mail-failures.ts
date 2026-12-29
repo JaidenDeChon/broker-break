@@ -23,6 +23,8 @@ export interface MailFailure {
   message: string;
   /** Whether trying again later may work with nothing changed by the person. */
   retry: boolean;
+  /** The company's own address is wrong, so the inbox is fine and other letters can go. */
+  badAddress?: boolean;
 }
 
 const DEFAULTS: Record<MailFailureCode, Omit<MailFailure, "code">> = {
@@ -132,7 +134,7 @@ function sendingFailure(reply: number, said: string): MailFailure {
     return failure("sending_refused", { message: "The company's mailbox is full.", retry: true });
   }
   if (NO_SUCH_ADDRESS.test(said)) {
-    return failure("sending_refused", { message: "The company's address doesn't take mail." });
+    return failure("sending_refused", { message: "The company's address doesn't take mail.", badAddress: true });
   }
   return isTemporary(reply) || LIMIT_WORDS.test(said) ? failure("rate_limited") : failure("sending_refused");
 }

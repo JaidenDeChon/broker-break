@@ -1257,3 +1257,42 @@ describe("one-time steps, coverage and the password check", () => {
     expect(JSON.stringify(recentActivity(ctx))).not.toContain("not-a-real-password");
   });
 });
+
+describe("the one switch", () => {
+  test("turning it on starts a check now; companies, requests and phrases are there to look at", async () => {
+    await setPassword(ctx, "correct horse battery");
+    let runs = 0;
+    const app = createApp(ctx, {
+      runNow: async () => {
+        runs++;
+        return { started: true };
+      },
+    });
+    const c = client(app);
+    expect((await c.call("GET", "/api/autopilot")).status).toBe(401);
+    await c.call("POST", "/api/login", { password: "correct horse battery" });
+    const { id } = addPerson(ctx, { displayName: "Jane", jurisdiction: "AZ", consent: true });
+    expect(await c.json("GET", "/api/autopilot")).toMatchObject({ state: "unset" });
+    expect(runs).toBe(0);
+    expect(await c.json("PUT", "/api/autopilot", { on: true })).toMatchObject({
+      state: "on",
+      people: [{ personId: id, gaps: ["no_inbox"] }],
+    });
+    expect(runs).toBe(1);
+    expect(await c.json("PUT", "/api/autopilot", { on: false })).toMatchObject({ state: "off" });
+    expect(runs).toBe(1);
+
+    const list = await c.json("GET", "/api/companies");
+    expect(list.companies.length).toBe(list.total);
+    expect(await c.json("PUT", "/api/companies/choice", { registeredOnly: true })).toMatchObject({
+      registeredOnly: true,
+      skipKinds: ["work-contacts"],
+    });
+    expect(await c.json("GET", "/api/cases")).toEqual({ cases: [], counts: { total: 0, by: {} } });
+    expect((await c.call("GET", "/api/cases/nope")).status).toBe(404);
+    expect((await c.json("GET", "/api/letters/blank/AZ")).text).toContain("[your full name]");
+    const phrase = "sent to the great shredder";
+    expect((await c.json("POST", "/api/reply-rules", { meaning: "done", phrase })).rules).toHaveLength(1);
+    expect((await c.json("DELETE", "/api/reply-rules", { phrase })).rules).toHaveLength(0);
+  });
+});

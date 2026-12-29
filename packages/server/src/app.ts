@@ -23,14 +23,18 @@ import {
   applyHostSettings,
   audit,
   auditRunReveal,
+  autopilotStatus,
   BROWSER_ENGINES,
+  blankLetter,
   breachCheckRunning,
   breachStatus,
   browserProfileDir,
   CATALOG_CHOICES,
+  COMPANY_KINDS,
   type Context,
   cancelMailSignIn,
   captchaModelStatus,
+  caseCounts,
   catalogEntry,
   catalogList,
   catalogNewSite,
@@ -41,6 +45,8 @@ import {
   checkOptOutEmail,
   clearCaptchaModel,
   clearPersonSetting,
+  companyListState,
+  complaintFor,
   completeTask,
   coverageByState,
   coverageFor,
@@ -59,10 +65,12 @@ import {
   finishSetup,
   forgetBrowserProfile,
   forgetCredential,
+  forgetReply,
   forgetSavedAgent,
   freezeStatus,
   getBrowserEngine,
   getCaptchaModel,
+  getCase,
   getDiscordSetup,
   getInbox,
   getMailThread,
@@ -82,8 +90,11 @@ import {
   householdOverview,
   installedVersion,
   leftoverLinks,
+  letterFor,
   listBreaches,
   listBrokers,
+  listCases,
+  listCompanies,
   listingDetail,
   listJurisdictions,
   listListings,
@@ -115,6 +126,7 @@ import {
   personReport,
   profileInUse,
   pullCaptchaModel,
+  RULE_MEANINGS,
   readEvidence,
   readIdDocument,
   recentActivity,
@@ -138,8 +150,10 @@ import {
   setAccounts,
   setAddressChoice,
   setAgentConfig,
+  setAutopilot,
   setBrowserEngine,
   setCaptchaModel,
+  setCompanyChoice,
   setDiscordSetup,
   setFrozen,
   setHostBrowser,
@@ -159,6 +173,8 @@ import {
   stopRun,
   taskBrowserTarget,
   taskCaptchaPicture,
+  taughtRules,
+  teachReply,
   testAgent,
   testDiscord,
   tokenReport,
@@ -372,6 +388,15 @@ const MAX_ACCOUNTS = 200;
 const AccountIds = z.array(z.string().max(64)).max(MAX_ACCOUNTS);
 const AccountsBody = z.object({ carriers: AccountIds.optional(), platforms: AccountIds.optional() });
 const OnceMarkBody = z.object({ mark: z.enum(ONCE_MARKS).nullable() });
+const AutopilotBody = z.object({ on: z.boolean() });
+const MAX_SKIPPED_COMPANIES = 2000;
+const CompanyChoiceBody = z.object({
+  skipKinds: z.array(z.enum(COMPANY_KINDS)).max(COMPANY_KINDS.length).optional(),
+  registeredOnly: z.boolean().optional(),
+  skip: z.array(z.string().max(80)).max(MAX_SKIPPED_COMPANIES).optional(),
+});
+const ReplyRuleBody = z.object({ meaning: z.string().max(40), phrase: z.string().max(400) });
+const PhraseBody = z.object({ phrase: z.string().max(400) });
 const PasswordCheckBody = z.object({ password: z.string().min(1).max(1024) });
 /** Password checks each ask an outside service, so there are only so many a minute. */
 const MAX_PASSWORD_CHECKS = 20;
@@ -1184,6 +1209,31 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     }
   });
 
+  /* The one switch, and what the letters to companies did */
+
+  api.get("/autopilot", (c) => c.json(autopilotStatus(ctx)));
+  api.put("/autopilot", async (c) => {
+    const { on } = await body(c, AutopilotBody);
+    const status = setAutopilot(ctx, on);
+    // It starts now, not at the next hourly check.
+    if (on) await opts.runNow?.();
+    return c.json(status);
+  });
+  api.get("/companies", (c) => c.json({ ...companyListState(ctx), companies: listCompanies(ctx) }));
+  api.put("/companies/choice", async (c) => c.json(setCompanyChoice(ctx, await body(c, CompanyChoiceBody))));
+  api.get("/cases", (c) => {
+    const personId = c.req.query("person");
+    return c.json({ cases: listCases(ctx, { personId }), counts: caseCounts(ctx, personId) });
+  });
+  api.get("/cases/:id", (c) => c.json(getCase(ctx, c.req.param("id"))));
+  // Holds the person's name; each look is logged. Nothing here files it.
+  api.get("/cases/:id/complaint", (c) => c.json(complaintFor(ctx, c.req.param("id"))));
+  api.get("/letters/blank/:state", (c) => c.json(blankLetter(c.req.param("state"))));
+  api.get("/people/:id/letters/:slug", (c) => c.json(letterFor(ctx, c.req.param("id"), c.req.param("slug"))));
+  api.get("/reply-rules", (c) => c.json({ rules: taughtRules(ctx), meanings: RULE_MEANINGS }));
+  api.post("/reply-rules", async (c) => c.json({ rules: teachReply(ctx, await body(c, ReplyRuleBody)) }));
+  api.delete("/reply-rules", async (c) => c.json({ rules: forgetReply(ctx, (await body(c, PhraseBody)).phrase) }));
+
   /* One-time steps, removed listings in search, coverage and the report to share */
 
   api.get("/people/:id/once-steps", (c) => c.json(listOnceSteps(ctx, c.req.param("id"))));
@@ -1197,7 +1247,7 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   // The removed pages' addresses, which hold names; each look is logged.
   api.get("/people/:id/search-leftovers", (c) => c.json(leftoverLinks(ctx, c.req.param("id"))));
   api.get("/people/:id/report/shareable", (c) => {
-    const { report, text } = shareableReport(ctx, c.req.param("id"), { anonymous: true });
+    const { report, text } = shareableReport(ctx, c.req.param("id"));
     return c.req.query("format") === "text" ? c.text(text) : c.json({ report, text });
   });
   api.get("/coverage", (c) => c.json(coverageByState(ctx)));

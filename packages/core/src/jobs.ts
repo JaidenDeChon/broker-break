@@ -1,6 +1,8 @@
 import { eq, gt } from "drizzle-orm";
+import { autopilotOff } from "./autopilot";
 import { captchaPolicy } from "./captcha";
 import { syncCatalogIfChanged } from "./catalog/sync";
+import { dueCompanyForms } from "./company-forms";
 import { connectionPause, markTested } from "./connection-block";
 import type { Context } from "./context";
 import { emailConfirmation, removalRequest, scan } from "./db/schema";
@@ -101,6 +103,9 @@ export interface NextOptions extends RunnerOptions {
   pace?: boolean;
 }
 
+/** What a check, or an agent asking for work, hears while everything is off. */
+export const SWITCHED_OFF = "Broker Break is switched off, so nothing runs until someone turns it on.";
+
 /** How long a site rests after the agent is sent to it. */
 export const SITE_REST_MINUTES = 15;
 
@@ -130,6 +135,7 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
   if (opts.kind && !(JOB_KINDS as readonly string[]).includes(opts.kind)) {
     throw new PdError("invalid_kind", `kind is one of ${JOB_KINDS.join(", ")}.`);
   }
+  if (autopilotOff(ctx)) return { job: null, reason: SWITCHED_OFF };
   const synced = syncCatalogIfChanged(ctx);
   sweepJobFiles(ctx, now, opts);
   queuePersonRechecks(ctx, now);
@@ -170,6 +176,9 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     skipped.push(...o.skipped);
     const c = o.due.find((c) => fresh(c) && (!paused || testsConnection(c.broker)));
     if (c) return issued(issueOptOut(ctx, c, now, opts));
+    // Companies' own forms, after what people can see. They say nothing about whether sites let agents in.
+    const form = paused ? undefined : dueCompanyForms(ctx, opts, now).find(fresh);
+    if (form) return issued(issueOptOut(ctx, form, now, opts));
   }
   if (wants("confirm")) {
     const c = dueConfirmations(ctx, opts, now).find(fresh);
@@ -235,6 +244,7 @@ export function queueHumanSteps(ctx: Context, now = new Date()) {
  * Lets the scheduler skip starting an agent.
  */
 export function countDue(ctx: Context, now = new Date()): number {
+  if (autopilotOff(ctx)) return 0;
   const paused = connectionPause(ctx.db, now);
   if (paused) {
     // Only the hourly test, and only a job whose report can end the pause.
@@ -246,6 +256,7 @@ export function countDue(ctx: Context, now = new Date()): number {
   }
   return (
     dueOptOuts(ctx, {}, now, false).due.length +
+    dueCompanyForms(ctx, {}, now).length +
     dueConfirmations(ctx, {}, now).length +
     dueScans(ctx, {}, now).length +
     dueWebJobs(ctx, {}, now).length

@@ -17,7 +17,8 @@ export function newId(
     | "drf"
     | "agt"
     | "run"
-    | "eml",
+    | "eml"
+    | "cas",
 ): string {
   const bytes = crypto.getRandomValues(new Uint8Array(10));
   let out = "";
