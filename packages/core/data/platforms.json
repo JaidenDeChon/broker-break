@@ -1,0 +1,487 @@
+{
+  "about": "Adapted from f-ck_data_brokers (MIT), see THIRD_PARTY_NOTICES.md. Companies a person may hold an account with. They are written to only when a person says they use one. Each address and page was read on the company's own pages on its checked date.",
+  "platforms": [
+    {
+      "id": "adobe",
+      "name": "Adobe",
+      "privacyUrl": "https://www.adobe.com/privacy/privacy-contact.html",
+      "source": "https://www.adobe.com/privacy/policy.html",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "airbnb",
+      "name": "Airbnb",
+      "privacyUrl": "https://www.airbnb.com/help/article/2273",
+      "source": "https://www.airbnb.com/help/article/3175",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "aliexpress",
+      "name": "AliExpress",
+      "email": "DataProtection.AE@aliexpress.com",
+      "privacyUrl": "https://privacy.aliexpress.com/",
+      "source": "https://terms.alicdn.com/legal-agreement/terms/suit_bu1_aliexpress/suit_bu1_aliexpress201909171350_82407.html",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "apple",
+      "name": "Apple",
+      "privacyUrl": "https://www.apple.com/legal/privacy/contact/",
+      "deleteUrl": "https://privacy.apple.com",
+      "exportUrl": "https://privacy.apple.com",
+      "source": "https://www.apple.com/legal/privacy/en-ww/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "best-buy",
+      "name": "Best Buy",
+      "privacyUrl": "https://www.bestbuy.com/site/privacy-policy/state-privacy-rights/pcmcat204400050063.c?id=pcmcat204400050063",
+      "source": "https://www.bestbuy.com/site/help-topics/privacy-policy/pcmcat204400050062.c?id=pcmcat204400050062&intl=nosplash",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "booking-com",
+      "name": "Booking.com",
+      "email": "dataprotectionoffice@booking.com",
+      "privacyUrl": "https://www.booking.com/content/dsar.en-us.html",
+      "source": "https://www.booking.com/content/privacy.html",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "bumble",
+      "name": "Bumble",
+      "email": "DPO@bumble.com",
+      "privacyUrl": "https://bumble.com/contact-us",
+      "source": "https://bumble.com/en/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "canadian-tire",
+      "name": "Canadian Tire",
+      "email": "privacyoffice@cantire.com",
+      "source": "https://triangle.canadiantire.ca/en/support/legal-and-privacy/privacy-charter.html",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "cash-app",
+      "name": "Cash App",
+      "privacyUrl": "https://cash.app/support",
+      "source": "https://cash.app/legal/us/en-us/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "craigslist",
+      "name": "Craigslist",
+      "email": "privacy@craigslist.org",
+      "privacyUrl": "https://www.craigslist.org/about/ccpa",
+      "source": "https://www.craigslist.org/about/privacy.policy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "cvs",
+      "name": "CVS",
+      "privacyUrl": "https://privacyportal.onetrust.com/webform/1885551f-146f-4594-ae8d-5966aac0551f/1eb23c44-cba9-45c6-bd0f-4f89053910f4?formField136=web",
+      "source": "https://www.cvs.com/retail/help/privacy_policy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "email": "privacy@discord.com",
+      "deleteUrl": "https://support.discord.com/hc/en-us/articles/212500837-How-do-I-permanently-delete-my-account-",
+      "exportUrl": "https://support.discord.com/hc/en-us/articles/360004027692-Requesting-a-Copy-of-your-Data",
+      "source": "https://discord.com/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "doordash",
+      "name": "DoorDash",
+      "email": "privacy@doordash.com",
+      "privacyUrl": "https://www.doordash.com/consumer/privacy/manage_account",
+      "deleteUrl": "https://www.doordash.com/consumer/privacy/manage_account",
+      "exportUrl": "https://www.doordash.com/consumer/privacy/manage_account",
+      "source": "https://help.doordash.com/legal/document?type=cx-privacy-policy&region=US&locale=en-US",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "dropbox",
+      "name": "Dropbox",
+      "email": "privacy@dropbox.com",
+      "privacyUrl": "https://www.dropbox.com/privacy/dsr/submission",
+      "deleteUrl": "https://www.dropbox.com/account",
+      "exportUrl": "https://help.dropbox.com/installs-integrations/sync-uploads/download-entire-folders",
+      "source": "https://www.dropbox.com/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "ebay",
+      "name": "eBay",
+      "privacyUrl": "https://www.ebayinc.com/company/privacy-center/privacy-contact/",
+      "deleteUrl": "https://www.ebay.com/help/account/changing-account-settings/deleting-data?id=5365",
+      "exportUrl": "https://www.ebay.com/help/account/default/ebay-account?id=5089#request",
+      "source": "https://www.ebayinc.com/company/privacy-center/privacy-contact/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "etsy",
+      "name": "Etsy",
+      "privacyUrl": "https://www.etsy.com/your/account/privacy",
+      "deleteUrl": "https://help.etsy.com/hc/en-us/articles/360021647754-Can-I-Permanently-Delete-My-Etsy-Account-",
+      "exportUrl": "https://help.etsy.com/hc/en-us/articles/360035753053-How-Do-I-Download-My-Etsy-Data-",
+      "source": "https://www.etsy.com/legal/privacy/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "expedia",
+      "name": "Expedia",
+      "privacyUrl": "https://www.expedia.com/helpcenter/privacyrequest",
+      "deleteUrl": "https://www.expedia.com/helpcenter/privacyrequest",
+      "exportUrl": "https://www.expedia.com/helpcenter/privacyrequest",
+      "source": "https://www.expedia.com/legal/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "facebook",
+      "name": "Facebook",
+      "privacyUrl": "https://help.meta.com/support/privacy",
+      "deleteUrl": "https://www.facebook.com/help/224562897555674",
+      "exportUrl": "https://www.facebook.com/help/212802592074644",
+      "source": "https://www.facebook.com/help/224562897555674",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "google",
+      "name": "Google",
+      "privacyUrl": "https://support.google.com/policies/contact/general_privacy_form",
+      "deleteUrl": "https://myaccount.google.com/deleteaccount",
+      "exportUrl": "https://takeout.google.com/",
+      "source": "https://policies.google.com/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "home-depot",
+      "name": "Home Depot",
+      "privacyUrl": "https://www.homedepot.com/privacy/Exercise-My-Privacy-Rights",
+      "source": "https://www.homedepot.com/privacy/privacy-and-security-statement",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "ikea",
+      "name": "IKEA",
+      "email": "infosec.dataprivacy.us@ikea.com",
+      "privacyUrl": "https://us.irr.privacy.ingka.com/en",
+      "source": "https://www.ikea.com/us/en/customer-service/privacy-policy/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "instacart",
+      "name": "Instacart",
+      "privacyUrl": "https://www.instacart.com/accounts/your-privacy-choices",
+      "source": "https://www.instacart.com/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "instagram",
+      "name": "Instagram",
+      "privacyUrl": "https://help.meta.com/support/privacy",
+      "source": "https://privacycenter.instagram.com/policy/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "kroger",
+      "name": "Kroger",
+      "privacyUrl": "https://www.kroger.com/i/privacy-policy?showPrivacyCenter=true",
+      "source": "https://www.kroger.com/i/privacy-policy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "linkedin",
+      "name": "LinkedIn",
+      "privacyUrl": "https://www.linkedin.com/help/linkedin/ask/TSO-DPO",
+      "deleteUrl": "https://www.linkedin.com/help/linkedin/answer/63",
+      "exportUrl": "https://www.linkedin.com/help/linkedin/answer/a1339364/",
+      "source": "https://www.linkedin.com/legal/privacy-policy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "loblaw-and-pc-optimum",
+      "name": "Loblaw and PC Optimum",
+      "email": "loblawprivacy@loblaw.ca",
+      "privacyUrl": "https://ccmapp.loblaw.ca/webform/27ac7ad8-1ac7-4c80-8720-5df837f07d3f/cddddcb4-290b-4830-96f9-830c6aa6b476",
+      "source": "https://www.loblaw.ca/en/privacy-policy/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "lyft",
+      "name": "Lyft",
+      "privacyUrl": "https://www.lyft.com/privacy/data",
+      "deleteUrl": "https://www.lyft.com/privacy/data",
+      "exportUrl": "https://www.lyft.com/privacy/data",
+      "source": "https://www.lyft.com/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "microsoft",
+      "name": "Microsoft",
+      "privacyUrl": "https://go.microsoft.com/fwlink/?linkid=2126612",
+      "deleteUrl": "https://go.microsoft.com/fwlink/?LinkId=523898",
+      "exportUrl": "https://account.microsoft.com/privacy",
+      "source": "https://www.microsoft.com/en-us/privacy/privacystatement",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "netflix",
+      "name": "Netflix",
+      "email": "privacy@netflix.com",
+      "privacyUrl": "https://www.netflix.com/account/getmyinfo",
+      "deleteUrl": "https://help.netflix.com/node/100625",
+      "exportUrl": "https://www.netflix.com/account/getmyinfo",
+      "source": "https://help.netflix.com/legal/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "nextdoor",
+      "name": "Nextdoor",
+      "email": "privacy@nextdoor.com",
+      "source": "https://help.nextdoor.com/s/article/Privacy-Policy-2026?language=en_US",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "nike",
+      "name": "Nike",
+      "privacyUrl": "https://www.nike.com/help/privacy",
+      "source": "https://www.nike.com/help/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "nintendo",
+      "name": "Nintendo",
+      "privacyUrl": "https://www.nintendo.com/privacy-request/",
+      "source": "https://www.nintendo.com/us/privacy-policy/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "email": "dsar@openai.com",
+      "privacyUrl": "https://privacy.openai.com/",
+      "deleteUrl": "https://help.openai.com/en/articles/7730893-data-controls-faq",
+      "exportUrl": "https://help.openai.com/en/articles/7730893-data-controls-faq",
+      "source": "https://openai.com/policies/row-privacy-policy/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "paypal",
+      "name": "PayPal",
+      "privacyUrl": "https://www.paypal.com/smarthelp/contact-us/privacy",
+      "source": "https://www.paypal.com/us/legalhub/paypal/privacy-full",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "pinterest",
+      "name": "Pinterest",
+      "email": "privacy-support@pinterest.com",
+      "privacyUrl": "https://help.pinterest.com/article/review-personal-data-options",
+      "deleteUrl": "https://help.pinterest.com/article/deactivate-or-close-your-account",
+      "exportUrl": "https://help.pinterest.com/article/download-your-pinterest-data",
+      "source": "https://policy.pinterest.com/en/privacy-policy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "playstation-sony",
+      "name": "PlayStation (Sony)",
+      "privacyUrl": "https://ps-support.playstation.com/s/consumer-privacy?language=en_US&locale=en-us",
+      "source": "https://www.playstation.com/en-us/legal/privacy-policy/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "samsung",
+      "name": "Samsung",
+      "privacyUrl": "https://www.samsung.com/us/privacy/rights/",
+      "source": "https://www.samsung.com/us/account/privacy-policy/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "shein",
+      "name": "Shein",
+      "email": "privacy@sheingroup.com",
+      "privacyUrl": "https://us.shein.com/Privacy-Center-a-1045.html",
+      "source": "https://us.shein.com/Consumer-Privacy-Notice-s-101.html",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "shop-shopify",
+      "name": "Shop (Shopify)",
+      "privacyUrl": "https://privacy.shopify.com/en",
+      "source": "https://www.shopify.com/legal/privacy/app-users",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "snapchat",
+      "name": "Snapchat",
+      "privacyUrl": "https://help.snapchat.com/hc/requests/new",
+      "deleteUrl": "https://help.snapchat.com/hc/articles/7012328360596",
+      "exportUrl": "https://accounts.snapchat.com/accounts/downloadmydata",
+      "source": "https://values.snap.com/privacy/privacy-policy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "spotify",
+      "name": "Spotify",
+      "email": "privacy@spotify.com",
+      "privacyUrl": "https://www.spotify.com/account/privacy/",
+      "deleteUrl": "https://support.spotify.com/article/close-account/",
+      "exportUrl": "https://www.spotify.com/account/privacy/",
+      "source": "https://www.spotify.com/us/legal/privacy-policy/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "square",
+      "name": "Square",
+      "privacyUrl": "https://privacy.block.xyz",
+      "source": "https://squareup.com/us/en/legal/general/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "steam-valve",
+      "name": "Steam (Valve)",
+      "privacyUrl": "https://help.steampowered.com/wizard/HelpAccountDataQuestion",
+      "source": "https://store.steampowered.com/privacy_agreement/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "stripe-and-link",
+      "name": "Stripe and Link",
+      "email": "privacy@stripe.com",
+      "privacyUrl": "https://stripe.com/legal/privacy-center",
+      "deleteUrl": "https://support.stripe.com/questions/i-would-like-to-delete-the-information-stripe-has-collected-from-me",
+      "exportUrl": "https://stripe.com/legal/privacy-center#how-do-i-access-my-data",
+      "source": "https://stripe.com/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "target",
+      "name": "Target",
+      "privacyUrl": "https://www.target.com/guest-privacy",
+      "source": "https://www.target.com/c/target-privacy-policy/-/N-4sr7p",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "telegram",
+      "name": "Telegram",
+      "privacyUrl": "https://edpo.com/telegram-gdpr-data-request/",
+      "deleteUrl": "https://telegram.org/deactivate",
+      "source": "https://telegram.org/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "temu",
+      "name": "Temu",
+      "privacyUrl": "https://www.temu.com/data_protection_officer_webform.html",
+      "source": "https://www.temu.com/privacy-and-cookie-policy.html",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "ticketmaster",
+      "name": "Ticketmaster",
+      "privacyUrl": "https://privacyportal.onetrust.com/webform/ba6f9c5b-dda5-43bd-bac4-4e06afccd928/a912475c-660e-40a7-b320-844ea439062a",
+      "source": "https://privacy.ticketmaster.com/privacy-policy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "tiktok",
+      "name": "TikTok",
+      "privacyUrl": "https://www.tiktok.com/legal/report/privacy",
+      "source": "https://www.tiktok.com/legal/privacy-policy-us",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "tinder",
+      "name": "Tinder",
+      "privacyUrl": "https://www.help.tinder.com/hc/en-us/requests/new?ticket_form_id=360000234472",
+      "deleteUrl": "https://www.help.tinder.com/hc/en-us/articles/6956972185229-Delete-Your-Tinder-Account",
+      "exportUrl": "https://www.help.tinder.com/hc/en-us/articles/115005626726-How-do-I-request-a-copy-of-my-personal-data",
+      "source": "https://policies.tinder.com/privacy/intl/en/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "twitch",
+      "name": "Twitch",
+      "email": "privacy@twitch.tv",
+      "privacyUrl": "https://legal.twitch.com/en/legal/privacy-choices/",
+      "deleteUrl": "https://www.twitch.tv/user/delete_account",
+      "source": "https://legal.twitch.com/en/legal/privacy-notice/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "uber",
+      "name": "Uber",
+      "privacyUrl": "https://help.uber.com/riders/article/submit-a-privacy-inquiry?nodeId=489292a2-27ce-42f5-9a47-d4dd017559fd",
+      "deleteUrl": "https://privacy.uber.com/privacy/center",
+      "exportUrl": "https://myprivacy.uber.com/exploreyourdata/download",
+      "source": "https://www.uber.com/legal/en/document/?name=privacy-notice&country=united-states&lang=en",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "venmo",
+      "name": "Venmo",
+      "privacyUrl": "https://help.venmo.com/hc/en-us/requests/new",
+      "source": "https://venmo.com/legal/us-privacy-policy/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "walgreens",
+      "name": "Walgreens",
+      "privacyUrl": "https://www.walgreens.com/topic/donotsellmyinfo.jsp?o=acs",
+      "source": "https://www.walgreens.com/topic/help/generalhelp/privacyandsecurity.jsp",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "walmart",
+      "name": "Walmart",
+      "privacyUrl": "https://cpa-ui.walmart.com/dc/privacy/en-US/affirmation?brandCode=WMT&languageCode=en-US&market=US",
+      "source": "https://corporate.walmart.com/privacy-security/walmart-privacy-notice",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "whatsapp",
+      "name": "WhatsApp",
+      "privacyUrl": "https://www.whatsapp.com/contact/forms/915483389072145",
+      "deleteUrl": "https://faq.whatsapp.com/android/account-and-profile/how-to-delete-your-account/",
+      "exportUrl": "https://faq.whatsapp.com/general/account-and-profile/how-to-request-your-account-information",
+      "source": "https://www.whatsapp.com/legal/privacy-policy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "x-twitter",
+      "name": "X (Twitter)",
+      "privacyUrl": "https://help.x.com/forms/privacy",
+      "deleteUrl": "https://help.x.com/managing-your-account/how-to-deactivate-x-account",
+      "exportUrl": "https://help.x.com/managing-your-account/how-to-download-your-x-archive",
+      "source": "https://x.com/en/privacy",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "yelp",
+      "name": "Yelp",
+      "privacyUrl": "https://www.yelp-support.com/article/How-do-I-make-a-data-rights-request?l=en_US",
+      "deleteUrl": "https://www.yelp-support.com/article/How-do-I-close-my-account?l=en_US",
+      "source": "https://terms.yelp.com/privacy/en_us/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "zillow",
+      "name": "Zillow",
+      "privacyUrl": "https://privacy.zillowgroup.com/",
+      "source": "https://www.zillow.com/corporate/zg-privacy-notice/",
+      "checked": "2026-11-27"
+    },
+    {
+      "id": "zoom",
+      "name": "Zoom",
+      "privacyUrl": "https://privacyportal.onetrust.com/webform/65962359-ef0d-4399-9db4-572d06de08aa/f277f9f7-bfee-4233-815e-80e290139bc2",
+      "source": "https://www.zoom.com/en/trust/privacy/privacy-statement/",
+      "checked": "2026-11-27"
+    }
+  ]
+}

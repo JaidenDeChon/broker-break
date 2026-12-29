@@ -43,6 +43,7 @@ Don't report:
 
 - social media profiles, news articles, obituaries, company "team" pages, the person's own sites or anything they published themselves;
 - search result pages or a site's search form (report the profile page itself);
+- pages that are already gone: the result opens on "not found" or "record removed", or lands on the site's home page. Search engines show old results for a while after a listing comes down;
 - pages that only share the name. Judge them the way the [scan playbook](scan.md#3-judge-each-result) says, with the same confidence scale.
 
 Report only pages on public websites (no IP addresses or unusual ports; `pd` skips those). Report at most `maxHits` pages, best first. Pages on sites the catalog already searches are fine to report; `pd` files them under the right broker.

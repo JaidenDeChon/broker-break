@@ -1,12 +1,12 @@
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { audit } from "./audit";
 import { listBreaches } from "./breaches";
+import { LOCAL_DRAFT_VERSION } from "./catalog/sync";
 import type { Context } from "./context";
-import { broker, listing, type RequestResult, removalRequest } from "./db/schema";
+import { broker, type ListingStatus, listing, type RequestResult, removalRequest } from "./db/schema";
 import { freezeStatus } from "./freeze";
 import { getPerson } from "./people";
 
-/**
 /** Requests a site accepted. The rest were tried (blocked, refused, waiting on a person) but not sent. */
 const SENT: readonly (RequestResult | null)[] = ["submitted", "awaiting_confirmation"];
 
@@ -76,4 +76,129 @@ export function personReport(ctx: Context, personId: string, now = new Date()) {
     breaches: [...new Map(listBreaches(ctx, personId).map(({ personId: _, ...b }) => [b.name, b])).values()],
     freezes: freezeStatus(ctx, personId).map((b) => ({ id: b.id, name: b.name, core: b.core, frozenAt: b.frozenAt })),
   };
+}
+
+const DATE_LENGTH = "2026-12-29".length;
+const dateOf = (iso: string) => iso.slice(0, DATE_LENGTH);
+
+/** What came of each listing, in the words a shared report uses. */
+const LISTING_WORDS: Record<ListingStatus, string> = {
+  found: "found",
+  pending_approval: "found",
+  submitted: "asked to remove",
+  awaiting_confirmation: "asked to remove",
+  removed: "removed",
+  reappeared: "came back",
+  needs_human: "still up",
+  failed: "still up",
+  dismissed: "not them",
+};
+
+/**
+ * One person's results to post or send to anyone: company names, dates and
+ * counts. It leaves out everything about the person: name, state, listing
+ * addresses, ids, reference numbers and which breaches they were in. Sites
+ * found outside the shipped catalog are only counted, since a site's own address can
+ * hold someone's name.
+ */
+export function shareableReport(ctx: Context, personId: string, _opts: { anonymous: true }, now = new Date()) {
+  getPerson(ctx, personId, { reveal: false });
+  const names = new Map(
+    ctx.db
+      .select({ slug: broker.slug, name: broker.name })
+      .from(broker)
+      .where(and(eq(broker.inCatalog, true), ne(broker.catalogVersion, LOCAL_DRAFT_VERSION)))
+      .all()
+      .map((b) => [b.slug, b.name]),
+  );
+  const listings = ctx.db
+    .select()
+    .from(listing)
+    .where(eq(listing.personId, personId))
+    .all()
+    .filter((l) => l.status !== "dismissed");
+  const sent = ctx.db
+    .select()
+    .from(removalRequest)
+    .where(eq(removalRequest.personId, personId))
+    .all()
+    .filter((r) => SENT.includes(r.result));
+
+  const companies = [...names]
+    .map(([slug, company]) => {
+      const theirs = listings.filter((l) => l.brokerSlug === slug);
+      const outcomes: Record<string, number> = {};
+      for (const l of theirs) outcomes[LISTING_WORDS[l.status]] = (outcomes[LISTING_WORDS[l.status]] ?? 0) + 1;
+      return {
+        company,
+        listings: theirs.length,
+        outcomes,
+        firstFound: theirs.map((l) => dateOf(l.firstSeen)).sort()[0] ?? null,
+        requestsSent: sent
+          .filter((r) => r.brokerSlug === slug)
+          .map((r) => dateOf(r.submittedAt ?? r.issuedAt))
+          .sort(),
+        lastRemoved:
+          theirs
+            .filter((l) => l.status === "removed")
+            .map((l) => dateOf(l.statusChangedAt ?? l.lastSeen))
+            .sort()
+            .at(-1) ?? null,
+      };
+    })
+    .filter((c) => c.listings || c.requestsSent.length)
+    .sort((a, b) => a.company.localeCompare(b.company));
+  const report = {
+    generatedOn: dateOf(now.toISOString()),
+    totals: {
+      companies: companies.length,
+      listings: listings.length,
+      removed: listings.filter((l) => l.status === "removed").length,
+      requestsSent: sent.length,
+    },
+    companies,
+    /** Listings on sites outside the catalog, unnamed. */
+    otherSites: { listings: listings.filter((l) => !names.has(l.brokerSlug)).length },
+  };
+  audit(ctx.db, ctx.actor, "report.share", "person", personId, { companies: companies.length });
+  return { report, text: shareableText(report) };
+}
+
+const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** What a removed listing is called in LISTING_WORDS. It leads each company's line. */
+const GONE = "removed";
+
+function shareableText(r: {
+  generatedOn: string;
+  totals: { companies: number; listings: number; removed: number; requestsSent: number };
+  companies: {
+    company: string;
+    outcomes: Record<string, number>;
+    firstFound: string | null;
+    requestsSent: string[];
+    lastRemoved: string | null;
+  }[];
+  otherSites: { listings: number };
+}): string {
+  const line = (c: (typeof r.companies)[number]) =>
+    `${c.company}: ${[
+      ...Object.entries(c.outcomes)
+        .sort(([a], [b]) => Number(b === GONE) - Number(a === GONE) || a.localeCompare(b))
+        .map(([what, n]) => `${counted(n, "listing")} ${what}`),
+      ...(c.firstFound ? [`first found ${c.firstFound}`] : []),
+      ...(c.requestsSent.length
+        ? [`${counted(c.requestsSent.length, "request")} sent, last ${c.requestsSent.at(-1)}`]
+        : []),
+      ...(c.lastRemoved ? [`last removal ${c.lastRemoved}`] : []),
+    ].join("; ")}.`;
+  return `${[
+    `Data broker removals, as of ${r.generatedOn}`,
+    "",
+    `${counted(r.totals.listings, "listing")} found, ${r.totals.removed} removed. ${counted(r.totals.requestsSent, "request")} sent. ${counted(r.totals.companies, "company", "companies")} in all.`,
+    ...(r.companies.length ? ["", ...r.companies.map(line)] : []),
+    ...(r.otherSites.listings ? ["", `Also ${counted(r.otherSites.listings, "listing")} on smaller sites.`] : []),
+    "",
+    "Made with Broker Break. No personal details are in this report.",
+  ].join("\n")}\n`;
 }

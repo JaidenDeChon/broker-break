@@ -1,6 +1,7 @@
 node_modules/
 .pd-data/
 data/
+!packages/core/data/
 secrets/*
 !secrets/.gitkeep
 *.log

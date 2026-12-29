@@ -224,6 +224,16 @@ export const FIREFOX_PROFILE_PREFS = {
   "permissions.default.xr": 2,
 } as const;
 
+/**
+ * Global Privacy Control in Camoufox. Firefox has it built in, so it sends the
+ * header and answers navigator.globalPrivacyControl by itself, as it would for
+ * any person who turned it on.
+ */
+export const FIREFOX_PRIVACY_SIGNAL_PREFS = {
+  "privacy.globalprivacycontrol.enabled": true,
+  "privacy.globalprivacycontrol.functionality.enabled": true,
+} as const;
+
 /** Takes out any permission a site was given before, so the blocks above hold everywhere. */
 function forgetPermissions(prefs: Json) {
   const exceptions = (prefs.profile as Json | undefined)?.content_settings as Json | undefined;

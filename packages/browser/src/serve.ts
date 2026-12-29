@@ -18,6 +18,9 @@
  * - turning down every site's request for a permission (notifications,
  *   location, camera, microphone; see deny-permissions.cjs), so no prompt
  *   shows and nothing can allow one;
+ * - telling sites not to sell or share data (Global Privacy Control): for the
+ *   whole run in Camoufox with --privacy-signal, and in Chromium only during
+ *   opt-outs (see privacy-signal.ts);
  * - registered in --live-dir, with a bridge on this machine only (see
  *   live-bridge.cjs), so the dashboard can show it live and the person can
  *   take over.
@@ -27,7 +30,7 @@
  * its own profile there, and closes it when the run ends.
  *
  * Usage: serve.ts --output-dir <dir> [--data-dir <dir>] [--live-dir <dir> [--run <id>]]
- *   [--executable-path <file> | --cdp-endpoint <ws url>]
+ *   [--privacy-signal] [--executable-path <file> | --cdp-endpoint <ws url>]
  * Run with an empty environment (see playwrightMcpServer). stdout carries the
  * MCP messages, so nothing else may write to it.
  */
@@ -46,6 +49,7 @@ import { agentEngine, prepareBrowser } from "./engine";
 import { closeHostBrowser } from "./host";
 import { LIVE_BRIDGE, registerLive } from "./live";
 import { DENY_NOTE, MCP_CLI } from "./mcp";
+import { PRIVACY_SIGNAL_FILE, PRIVACY_SIGNAL_NOTE, PRIVACY_SIGNAL_SCRIPT } from "./privacy-signal";
 
 const { values } = parseArgs({
   options: {
@@ -55,6 +59,7 @@ const { values } = parseArgs({
     run: { type: "string" },
     "executable-path": { type: "string" },
     "cdp-endpoint": { type: "string" },
+    "privacy-signal": { type: "boolean" },
   },
 });
 const outputDir = values["output-dir"];
@@ -92,6 +97,7 @@ async function setUp(engine: BrowserEngine) {
       profile: userDataDir,
       scratch,
       executablePath: values["executable-path"],
+      privacySignal: values["privacy-signal"],
     });
     if (b.screen) undo.unshift(() => b.screen?.stop());
     return { engine, userDataDir, ...b, cleanup };
@@ -148,6 +154,7 @@ writeFileSync(
       initPage: [
         join(import.meta.dir, "deny-permissions.cjs"),
         join(import.meta.dir, "settle-window.cjs"),
+        ...(engine === "chromium" ? [PRIVACY_SIGNAL_SCRIPT] : []),
         ...(live ? [LIVE_BRIDGE] : []),
       ],
       // The page fills the window, as in a person's browser, instead of a fixed viewport inside it.
@@ -164,6 +171,8 @@ const child = Bun.spawn(["bun", MCP_CLI, "--config", config], {
     ...(browser?.env ?? hostEnv()),
     PD_BROWSER_ENGINE: engine,
     PD_DENY_NOTE: join(outputDir, DENY_NOTE),
+    PD_SIGNAL_FILE: join(outputDir, PRIVACY_SIGNAL_FILE),
+    PD_SIGNAL_NOTE: join(outputDir, PRIVACY_SIGNAL_NOTE),
     ...(live ? { PD_LIVE_FILE: live.file, PD_LIVE_TOKEN: live.token } : {}),
   },
   stdin: "inherit",

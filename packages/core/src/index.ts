@@ -13,6 +13,7 @@ export * from "./catalog/sync";
 export * from "./config";
 export { connectionPause, resumeConnection } from "./connection-block";
 export * from "./context";
+export * from "./coverage";
 export * from "./credentials";
 export { type Db, openDb, schema } from "./db";
 export * from "./discord";
@@ -48,10 +49,13 @@ export {
   startMailSignIn,
 } from "./mail-oauth";
 export * from "./messaging";
+export * from "./once-steps";
+export * from "./password-check";
 export * from "./people";
 export * from "./reply-reader";
 export * from "./report";
 export * from "./run-log";
+export * from "./search-leftovers";
 export * from "./secrets";
 export * from "./settings";
 export * from "./settings-keys";

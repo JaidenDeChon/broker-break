@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PRIVACY_SIGNAL_FILE } from "@broker-break/browser";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { runLoop } from "../src/agent-loop";
@@ -86,6 +87,20 @@ sources: [{ title: test, url: "https://example.org" }]
       expect(text(bad).error.code).toBe("already_reported");
     } finally {
       await client.close();
+    }
+  });
+
+  test("a search takes away the privacy signal an opt-out left on", async () => {
+    const files = mkdtempSync(join(tmpdir(), "pd-mcp-files-"));
+    writeFileSync(join(files, PRIVACY_SIGNAL_FILE), "");
+    const client = new Client({ name: "test", version: "0" });
+    await client.connect(new StdioClientTransport({ command: "bun", args: [CLI, "mcp", "--files-dir", files], env }));
+    try {
+      await client.callTool({ name: "next_job", arguments: { kind: "scan" } });
+      expect(existsSync(join(files, PRIVACY_SIGNAL_FILE))).toBe(false);
+    } finally {
+      await client.close();
+      rmSync(files, { recursive: true, force: true });
     }
   });
 

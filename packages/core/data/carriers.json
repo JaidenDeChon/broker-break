@@ -1,0 +1,263 @@
+{
+  "about": "Adapted from f-ck_data_brokers (MIT), see THIRD_PARTY_NOTICES.md. Phone companies a person may be a customer of. They are written to only when a person says one is theirs. Each address and page was read on the company's own pages on its checked date. \"missing\" names companies whose privacy pages couldn't be read.",
+  "carriers": [
+    {
+      "id": "att",
+      "name": "AT&T",
+      "country": "us",
+      "steps": [
+        {
+          "id": "do-not-sell",
+          "title": "Tell AT&T not to sell or share your data",
+          "what": "Opts your account out of AT&T selling or sharing your data. The form asks for the account owner's name, address, ZIP code, phone number and email.",
+          "link": "https://www.att.com/cmp/ccpa/dnsatt"
+        },
+        {
+          "id": "call-records",
+          "title": "Stop AT&T marketing with your call records",
+          "what": "Keeps AT&T from using your call records to sell you things. The form asks for your billing account number and billing ZIP code.",
+          "link": "https://www.att.com/cpni/optout"
+        },
+        {
+          "id": "personalized-plus",
+          "title": "Check that AT&T's Personalized Plus is off",
+          "what": "Personalized Plus uses your exact location and call records for ads. It is off unless you turned it on, and you turn it off under Privacy Choices while signed in.",
+          "link": "https://www.att.com/legal/terms.enhancedRelevantAdvertising.html"
+        }
+      ],
+      "source": "https://www.att.com/cmp/ccpa/dnsatt",
+      "checked": "2026-12-19"
+    },
+    {
+      "id": "cricket-wireless",
+      "name": "Cricket Wireless",
+      "country": "us",
+      "email": "privacypolicy@cricketwireless.com",
+      "steps": [
+        {
+          "id": "do-not-sell",
+          "title": "Tell Cricket not to sell or share your data",
+          "what": "Opts your account out of Cricket selling or sharing your data and of its personalized ads.",
+          "link": "https://www.cricketwireless.com/cmp/ccpa/dnscricket"
+        },
+        {
+          "id": "identity-verification",
+          "title": "Turn off Cricket's Identity Verification",
+          "what": "Takes your number out of Cricket's Identity Verification program. Text STOP to 8010 from your Cricket phone.",
+          "link": "https://www.cricketwireless.com/privacy"
+        }
+      ],
+      "source": "https://www.cricketwireless.com/privacy",
+      "checked": "2026-12-19"
+    },
+    {
+      "id": "frontier",
+      "name": "Frontier",
+      "country": "us",
+      "email": "FTR-privacy@verizon.com",
+      "steps": [],
+      "source": "https://www.verizon.com/about/privacy/full-privacy-policy",
+      "checked": "2026-12-19"
+    },
+    {
+      "id": "verizon",
+      "name": "Verizon",
+      "country": "us",
+      "brands": [
+        "Visible",
+        "Total Wireless",
+        "Straight Talk",
+        "Tracfone",
+        "Walmart Family Mobile",
+        "Simple Mobile",
+        "Page Plus",
+        "Net10",
+        "SafeLink",
+        "GoSmart"
+      ],
+      "steps": [
+        {
+          "id": "privacy-request",
+          "title": "Send Verizon a privacy request",
+          "what": "Reaches Verizon's privacy team, which takes these requests through this form. It asks for your name, which service you have, and your mobile or account number.",
+          "link": "https://www.verizon.com/about/privacy/privacy-inquiries"
+        },
+        {
+          "id": "custom-experience",
+          "title": "Turn off Verizon's Custom Experience",
+          "what": "Stops Verizon from using the sites you visit and the apps you use for marketing. It is on by default. Turn it off, along with Custom Experience Plus and Business and Marketing Insights, in the My Verizon app under Privacy preferences.",
+          "link": "https://www.verizon.com/about/privacy/full-privacy-policy"
+        },
+        {
+          "id": "call-records",
+          "title": "Stop Verizon marketing with your call records",
+          "what": "Keeps Verizon from using your call records to sell you things. Do it signed in on this page, or by phone.",
+          "link": "https://www.verizon.com/about/privacy/customer-proprietary-network-information"
+        }
+      ],
+      "source": "https://www.verizon.com/about/privacy/privacy-inquiries",
+      "checked": "2026-12-19"
+    },
+    {
+      "id": "bell",
+      "name": "Bell",
+      "country": "ca",
+      "email": "privacy@bell.ca",
+      "subject": "Advertising IDs Opt-out",
+      "steps": [
+        {
+          "id": "tailored-marketing",
+          "title": "Check that Bell's tailored marketing is off",
+          "what": "Tailored marketing uses your browsing, TV viewing, location and calling patterns. It is off unless you joined, and you leave it at bell.ca/marketingpreferences.",
+          "link": "https://www.bell.ca/tailoredmarketing"
+        },
+        {
+          "id": "utiq",
+          "title": "Check that Utiq is off",
+          "what": "Utiq lets advertisers recognize you through your Bell connection. It is off unless you agreed to it, and you withdraw on its Manage Utiq page.",
+          "link": "https://www.bell.ca/Security_and_privacy/How_we_collect_and_use_data"
+        }
+      ],
+      "source": "https://www.bell.ca/Security_and_privacy/How_we_collect_and_use_data",
+      "checked": "2026-12-19"
+    },
+    {
+      "id": "virgin-plus",
+      "name": "Virgin Plus",
+      "country": "ca",
+      "email": "privacy@virginplus.ca",
+      "steps": [],
+      "source": "https://www.virginplus.ca/en/support/how-we-collect-and-use-data.html",
+      "checked": "2026-12-19"
+    },
+    {
+      "id": "lucky-mobile",
+      "name": "Lucky Mobile",
+      "country": "ca",
+      "email": "privacy@luckymobile.ca",
+      "steps": [],
+      "source": "https://www.luckymobile.ca/privacy",
+      "checked": "2026-12-19"
+    },
+    {
+      "id": "rogers",
+      "name": "Rogers",
+      "country": "ca",
+      "steps": [
+        {
+          "id": "privacy-request",
+          "title": "Send Rogers a privacy request",
+          "what": "Reaches Rogers' privacy team, which takes requests only through this form.",
+          "link": "https://www.rogers.com/forms/privacy-information-request-form"
+        },
+        {
+          "id": "marketing",
+          "title": "Stop Rogers marketing",
+          "what": "Takes you off Rogers' marketing lists. Press Unsubscribe in its emails, reply STOP to its texts, or ask Customer Care to put you on its do not call list.",
+          "link": "https://www.rogers.com/support/cyber-security/privacy/marketing-faq"
+        }
+      ],
+      "source": "https://www.rogers.com/support/cyber-security/privacy/access-to-information",
+      "checked": "2026-12-19"
+    },
+    {
+      "id": "telus",
+      "name": "Telus",
+      "country": "ca",
+      "email": "privacy@telus.com",
+      "steps": [
+        {
+          "id": "location",
+          "title": "Opt out of Telus sharing location data",
+          "what": "Keeps your phone out of the location data Telus shares from its network. The page asks for your mobile number.",
+          "link": "https://www.telus.com/en/about/privacy/data-analytics-optout"
+        },
+        {
+          "id": "marketing",
+          "title": "Get off Telus marketing lists and directories",
+          "what": "Takes you off Telus marketing lists and directory listings. Dial *611 from your Telus phone.",
+          "link": "https://www.telus.com/about/privacy/faqs"
+        }
+      ],
+      "source": "https://www.telus.com/about/privacy/faqs",
+      "checked": "2026-12-19"
+    },
+    {
+      "id": "koodo-mobile",
+      "name": "Koodo Mobile",
+      "country": "ca",
+      "email": "privacy@koodomobile.com",
+      "steps": [],
+      "source": "https://www.telus.com/about/privacy/faqs",
+      "checked": "2026-12-19"
+    },
+    {
+      "id": "public-mobile",
+      "name": "Public Mobile",
+      "country": "ca",
+      "email": "privacy@publicmobile.ca",
+      "steps": [],
+      "source": "https://www.telus.com/about/privacy/faqs",
+      "checked": "2026-12-19"
+    },
+    {
+      "id": "freedom-mobile",
+      "name": "Freedom Mobile",
+      "country": "ca",
+      "email": "privacyofficer@freedommobile.ca",
+      "steps": [],
+      "source": "https://www.freedommobile.ca/en-CA/privacy-policy",
+      "checked": "2026-12-19"
+    },
+    {
+      "id": "sasktel",
+      "name": "SaskTel",
+      "country": "ca",
+      "email": "privacy.matters@sasktel.com",
+      "steps": [
+        {
+          "id": "marketing",
+          "title": "Get off SaskTel's marketing lists",
+          "what": "Stops SaskTel marketing to you. Change your preferences in mySASKTEL and allow 10 days.",
+          "link": "https://sasktel.com/about-us/legal-and-regulatory/privacy-policy/privacy-policy"
+        }
+      ],
+      "source": "https://sasktel.com/about-us/legal-and-regulatory/privacy-policy/privacy-policy",
+      "checked": "2026-12-19"
+    }
+  ],
+  "missing": [
+    {
+      "name": "T-Mobile, Metro by T-Mobile and Mint Mobile",
+      "country": "us"
+    },
+    {
+      "name": "Xfinity Mobile",
+      "country": "us"
+    },
+    {
+      "name": "Spectrum Mobile",
+      "country": "us"
+    },
+    {
+      "name": "Videotron and Fizz",
+      "country": "ca"
+    },
+    {
+      "name": "Cogeco",
+      "country": "ca"
+    },
+    {
+      "name": "Eastlink",
+      "country": "ca"
+    },
+    {
+      "name": "Northwestel",
+      "country": "ca"
+    },
+    {
+      "name": "Fido and chatr",
+      "country": "ca"
+    }
+  ]
+}
