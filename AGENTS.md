@@ -80,6 +80,12 @@ Ask once per job. Never ask a person to do anything else in your browser, and ne
 
 With every `blocked` report from a scan, recheck or opt-out, also say whose bot check stopped you, as `"botCheck": {"vendor": "...", "kind": "..."}`. Read it from the page: its text ("Performance & security by Cloudflare", "Press & Hold", "DataDome"), the challenge's frame or script address (`challenges.cloudflare.com`, `captcha-delivery.com`, `px-cdn`/`perimeterx`, `google.com/recaptcha`, `hcaptcha.com`), or the error page. `vendor` is `cloudflare`, `human` (HUMAN or PerimeterX), `datadome`, `akamai`, `kasada`, `imperva`, `aws_waf`, `recaptcha`, `hcaptcha`, `site` (the site's own) or `unknown`. `kind` is `invisible` (a "checking your browser" page that never lets you through), `checkbox`, `picture`, `press_hold`, `slider`, `blocked_page` (access denied, nothing to do), `login_wall`, `email_wall` (it wants an email address before it shows results; see rule 12) or `other`. It tells the household which changes help.
 
+### When nobody is asked for anything
+
+A household can switch Broker Break on to run by itself (`pd status` shows `"autopilot": "on"`). Your rules and reports stay the same: still stop at what you may not do, and still report it as `blocked`, `needs_human` or a low confidence score. Only what follows changes. Where a playbook says the person gets a task, the app settles the step instead: it tries again later, writes the company a letter, or leaves the listing alone, and shows that in the dashboard. `wait_for_person` refuses with `not_for_a_person` unless the household chose to be asked for checks; report the job blocked and move on. Never treat that as a reason to guess, push past a check or opt out a listing you're unsure about.
+
+The app also writes to companies, reads their answers and follows up without you. `pd requests` (the `list_requests` and `request_history` tools) shows where each stands. Never write to a company yourself.
+
 Other commands: `pd task list` (steps waiting on a person), `pd listings` (what's been found), `pd status`. Only people finish tasks (`pd task done`); agents don't.
 
 If your agent prefers tools to a shell, `pd mcp` serves the same commands over MCP (stdio). `pd agent mcp-config` prints it and the browser as MCP servers, with the browser tools you may use, and `pd agent instructions` prints the instructions the built-in agent gets.
