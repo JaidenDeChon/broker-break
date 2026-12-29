@@ -33,9 +33,14 @@ export function ListingsPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
 
-  const rows: Row[] = (listings.data ?? [])
-    .filter((l) => !status || l.status === status)
-    .map((l) => ({ ...l, domain: broker(l.broker)?.domain ?? l.broker, person: personName(l.personId) }));
+  // Kept between renders: rows that are new each time make the table reset itself, which renders again, without end.
+  const rows = useMemo<Row[]>(
+    () =>
+      (listings.data ?? [])
+        .filter((l) => !status || l.status === status)
+        .map((l) => ({ ...l, domain: broker(l.broker)?.domain ?? l.broker, person: personName(l.personId) })),
+    [listings.data, status, broker, personName],
+  );
 
   const columns = useMemo<ColumnDef<Row>[]>(
     () => [
@@ -69,8 +74,6 @@ export function ListingsPage() {
     state: { sorting, globalFilter: search },
     onSortingChange: setSorting,
     onGlobalFilterChange: setSearch,
-    // The rows are new on every render. Without this, each render resets a page number nothing here uses, which renders again, forever.
-    autoResetPageIndex: false,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
