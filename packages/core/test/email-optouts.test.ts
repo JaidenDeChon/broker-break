@@ -139,6 +139,13 @@ describe("email opt-outs", () => {
     expect(letter.subject).not.toContain("Jane");
   });
 
+  test("a company's name that ends in a full stop doesn't get a second one", () => {
+    const letterTo = (company: string) => firstLetter({ company, fields: { name: "Jane Q Doe" } }).text;
+    expect(letterTo("Acme Data, Inc.")).toContain("Acme Data, Inc.\n");
+    expect(letterTo("Acme Data, Inc.")).not.toContain("Inc..");
+    expect(letterTo("Acme Data")).toContain("Acme Data.\n");
+  });
+
   test("without sending turned on, the person gets a task instead", async () => {
     jane(false);
     expect(await sendEmailOptOuts(ctx, day(0), outbox().send)).toEqual({ sent: 0, failed: 0 });

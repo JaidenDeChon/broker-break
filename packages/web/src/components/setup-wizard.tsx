@@ -1,12 +1,14 @@
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Zap } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { api, type Jurisdiction, type Person, type Setting, type SetupProgress, useApi, useChange } from "../lib/api";
+import { splitSettings, useAutopilot } from "../lib/autopilot";
 import { SETUP_STEPS, type SetupStep, useSetupWizard } from "../lib/setup";
 import { cn } from "../lib/utils";
 import { AgentSetup } from "./agent-setup";
+import { AutopilotChoices } from "./autopilot";
 import { FirstRunNotice } from "./first-run-notice";
-import { BreachWatchSetup, DiscordSetup, Done, SmsSetup } from "./integrations";
+import { BreachWatchSetup, Done } from "./integrations";
 import { Loading } from "./page";
 import { AddPerson, SettingRow } from "./people-forms";
 import { PersonInbox } from "./person-inbox";
@@ -48,23 +50,10 @@ const STEPS: Record<SetupStep, StepInfo> = {
       "Add each person you're protecting. You can add more, and change everything here, under People and Campaigns.",
   },
   inbox: {
-    title: "Opt-out email",
-    note: "Optional",
-    optional: true,
+    title: "Opt-out inbox",
+    note: "Letters and links",
     intro:
-      "Give each person a separate address for opt-out forms, and connect its inbox so confirmation links are clicked for you.",
-  },
-  discord: {
-    title: "Discord",
-    note: "Optional, free",
-    optional: true,
-    intro: "Get steps that need a person in Discord, and answer them from your phone.",
-  },
-  sms: {
-    title: "Text messages",
-    note: "Optional, paid",
-    optional: true,
-    intro: "Get the same steps by text message, through Twilio.",
+      "Give each person a separate address for opt-outs, and connect its inbox. Letters to data brokers go out from it, their answers are read there, and confirmation links are opened for you. Without one, only opt-out forms are filled in.",
   },
   breaches: {
     title: "Breach watch",
@@ -78,26 +67,33 @@ const STEPS: Record<SetupStep, StepInfo> = {
     intro:
       "How often to look for each person. More frequent checks find things sooner and use more tokens. Each person can have their own later.",
   },
+  run: {
+    title: "What it may do",
+    note: "Asked once",
+    intro:
+      "Broker Break won't stop to ask you things while it runs, so these are answered here, once. The answers below are fine for most people.",
+  },
   finish: {
-    title: "All set",
-    note: "What's next",
-    intro: "Here's where things stand. Everything in this guide is also in the app, so you can change it any time.",
+    title: "Turn it on",
+    note: "Then you're done",
+    intro:
+      "From here Broker Break searches, files opt-outs, writes to companies, answers them and tries again by itself. There's nothing to come back for.",
   },
 };
 
 /** Which steps are done, from the server's view of setup. */
-function doneSteps(p: SetupProgress): Record<SetupStep, boolean> {
+function doneSteps(p: SetupProgress, on: boolean): Record<SetupStep, boolean> {
   return {
     welcome: Boolean(p.finishedAt) || p.people.done,
     agent: p.agent.done,
     people: p.people.done,
     inbox: p.inbox.done,
-    discord: p.discord.done,
-    sms: p.sms.done,
     breaches: p.breachWatch.done,
     // The defaults work as they are.
     schedule: true,
-    finish: Boolean(p.finishedAt),
+    // An install from before the switch has these two left.
+    run: on,
+    finish: on,
   };
 }
 
@@ -149,7 +145,7 @@ function StepList({
                 <span className="hidden flex-col md:flex">
                   <span className={cn("text-sm", s === current && "font-semibold")}>{STEPS[s].title}</span>
                   <span className="text-xs text-muted-foreground">
-                    {done[s] && s !== "schedule" && s !== "welcome" ? "Done" : STEPS[s].note}
+                    {done[s] && s !== "schedule" && s !== "welcome" && s !== "run" ? "Done" : STEPS[s].note}
                   </span>
                 </span>
                 <span className="sr-only md:hidden">
@@ -212,7 +208,7 @@ function ScheduleStep() {
   const settings = useApi<Setting[]>("/settings");
   return settings.data ? (
     <div>
-      {settings.data.map((s) => (
+      {splitSettings(settings.data).schedule.map((s) => (
         <SettingRow key={s.key} s={s} />
       ))}
     </div>
@@ -223,8 +219,12 @@ function ScheduleStep() {
 
 function FinishStep({ progress, done }: { progress: SetupProgress; done: Record<SetupStep, boolean> }) {
   const wizard = useSetupWizard();
-  const finish = useChange(() => api("/setup/finish", { method: "POST" }));
-  const rows = (["agent", "people", "inbox", "discord", "sms", "breaches"] as const).map((s) => ({ s, ok: done[s] }));
+  const { on } = useAutopilot();
+  const finish = useChange(async () => {
+    await api("/setup/finish", { method: "POST" });
+    if (!on) await api("/autopilot", { method: "PUT", body: { on: true } });
+  });
+  const rows = (["agent", "people", "inbox", "breaches"] as const).map((s) => ({ s, ok: done[s] }));
   return (
     <div className="flex flex-col gap-5">
       <ul className="flex flex-col divide-y rounded-xl border">
@@ -238,7 +238,9 @@ function FinishStep({ progress, done }: { progress: SetupProgress; done: Record<
                   ? (progress.agent.problem ?? "Not set up")
                   : STEPS[s].optional
                     ? "Skipped"
-                    : "Not set up"}
+                    : s === "inbox"
+                      ? "Not connected, so no letters go out"
+                      : "Not set up"}
             </span>
             <Button size="sm" variant="ghost" onClick={() => wizard.goTo(s)}>
               {ok ? "Change" : "Set up"}
@@ -251,11 +253,11 @@ function FinishStep({ progress, done }: { progress: SetupProgress; done: Record<
         <Link to="/people" className="text-primary underline" onClick={() => wizard.close()}>
           People and Campaigns
         </Link>
-        , and the AI and messages under{" "}
+        , and the AI and what it may do under{" "}
         <Link to="/settings" className="text-primary underline" onClick={() => wizard.close()}>
           Settings
         </Link>
-        . This guide is in Settings too.
+        . The Agent switch is at the top right of every page. This guide is in Settings too.
       </p>
       <Button
         className="self-start"
@@ -263,7 +265,7 @@ function FinishStep({ progress, done }: { progress: SetupProgress; done: Record<
         title={progress.people.done ? undefined : "Add someone first"}
         onClick={() => finish.mutate(undefined, { onSuccess: () => wizard.close() })}
       >
-        Finish and start checking
+        <Zap aria-hidden /> {on ? "Finish" : "Turn it on"}
       </Button>
       <FormError error={finish.error} />
     </div>
@@ -297,14 +299,12 @@ function StepBody({
       return <PeopleStep progress={progress} />;
     case "inbox":
       return <InboxStep />;
-    case "discord":
-      return <DiscordSetup key={progress.discord.channelId ?? ""} progress={progress.discord} />;
-    case "sms":
-      return <SmsSetup key={progress.sms.from ?? ""} progress={progress.sms} />;
     case "breaches":
       return <BreachWatchSetup progress={progress.breachWatch} />;
     case "schedule":
       return <ScheduleStep />;
+    case "run":
+      return <AutopilotChoices />;
     case "finish":
       return <FinishStep progress={progress} done={done} />;
   }
@@ -314,7 +314,8 @@ export function SetupWizard() {
   const wizard = useSetupWizard();
   const open = Boolean(wizard.step);
   const progress = useApi<SetupProgress>(open ? "/setup/progress" : null);
-  const done = progress.data ? doneSteps(progress.data) : null;
+  const { on } = useAutopilot();
+  const done = progress.data ? doneSteps(progress.data, on) : null;
   // "next" opens where setup left off, once it's known where that is.
   useEffect(() => {
     if (wizard.step === "next" && done) wizard.goTo(firstOpen(done));

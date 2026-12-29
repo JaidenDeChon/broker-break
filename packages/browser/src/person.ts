@@ -66,14 +66,14 @@ export async function openPersonBrowser(opts: {
     undo.push(() => rmSync(scratch, { recursive: true, force: true }));
     prepareProfile(profile, engine);
     undo.push(() => pruneProfile(profile, engine));
-    const { screen, launchOptions } = await prepareBrowser({
+    const { stop, launchOptions } = await prepareBrowser({
       engine,
       dataDir: opts.dataDir,
       profile,
       scratch,
       executablePath: process.env.PLAYWRIGHT_CHROMIUM,
     });
-    if (screen) undo.push(() => screen.stop());
+    undo.push(stop);
     // Both Playwright builds take the same calls; only the browser differs. They load
     // here, not at the top: each takes a few hundred ms, and every `pd` command imports
     // this package.

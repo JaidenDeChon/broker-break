@@ -1,17 +1,7 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
 /** The setup wizard's steps, in order. The open step is in the URL (?setup=<id>), so any page can link to one. */
-export const SETUP_STEPS = [
-  "welcome",
-  "agent",
-  "people",
-  "inbox",
-  "discord",
-  "sms",
-  "breaches",
-  "schedule",
-  "finish",
-] as const;
+export const SETUP_STEPS = ["welcome", "agent", "people", "inbox", "breaches", "schedule", "run", "finish"] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
 export const isSetupStep = (v: unknown): v is SetupStep => SETUP_STEPS.includes(v as SetupStep);

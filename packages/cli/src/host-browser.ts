@@ -1,4 +1,12 @@
-import { closeHostBrowser, hostAddress, hostDevtools } from "@broker-break/browser";
+import {
+  closeHostBrowser,
+  type Gate,
+  HOST_GATE_PORT,
+  hostAddress,
+  hostDevtools,
+  startGate,
+  usesGate,
+} from "@broker-break/browser";
 import {
   type Context,
   dropHostBrowser,
@@ -11,24 +19,33 @@ import {
 /**
  * Chrome on the person's computer for one run, when "Use Chrome on my
  * computer" is on: the helper there opens it with its own profile, the run
- * drives it over DevTools, and closes it at the end. When that can't happen
- * (no helper, a busy one, Chrome not answering), the run says why in its
- * log and uses the browser in the container, as before.
+ * drives it over DevTools, and closes it at the end. Chrome's only way out is
+ * the gate in here, which keeps it off the home network (home-network.ts).
+ * When that can't happen (no helper, a busy one, Chrome not answering or not
+ * going through the gate), the run says why in its log and uses the browser
+ * in the container, as before.
  */
 export interface HostBrowser {
   /** Chrome's DevTools address, for the browser's MCP server. */
   endpoint: string;
+  /** Where the gate notes the addresses it didn't open: the run's output folder. */
+  noteIn(outputDir: string): void;
   close(): Promise<void>;
 }
 
 /** Chrome usually answers in seconds; the helper asks for work every 5. */
 const WAIT_MS = 60_000;
 
+const FELL_BACK = "Used the browser in Broker Break instead of Chrome on your computer";
+
 export interface HostBrowserDeps {
   address?: () => Promise<string>;
   devtools?: (address: string, port: number) => Promise<string | null>;
   /** Asks Chrome to quit over its DevTools address. */
   quit?: (endpoint: string) => Promise<void>;
+  gate?: () => Promise<Gate>;
+  /** Whether Chrome goes through the gate. */
+  gated?: (endpoint: string, gate: Gate) => Promise<boolean>;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
   port?: number;
@@ -43,10 +60,32 @@ export async function openHostBrowser(
   deps: HostBrowserDeps = {},
 ): Promise<HostBrowser | null> {
   if (!hostBrowserOn(ctx)) return null;
+  let gate: Gate;
+  try {
+    // Before Chrome opens, so it never has a moment without it.
+    gate = await (deps.gate ?? (() => startGate({ port: HOST_GATE_PORT })))();
+  } catch (e) {
+    opts.log?.note(FELL_BACK, `Broker Break couldn't guard Chrome's way out (${(e as Error).message}).`);
+    return null;
+  }
+  const host = await openBehind(ctx, gate, opts, deps).catch(async (e) => {
+    await gate.close();
+    throw e;
+  });
+  if (!host) await gate.close();
+  return host;
+}
+
+async function openBehind(
+  ctx: Context,
+  gate: Gate,
+  opts: { minutes: number; log?: Pick<RunLog, "note"> },
+  deps: HostBrowserDeps,
+): Promise<HostBrowser | null> {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => Bun.sleep(ms));
   const fallBack = (why: string) => {
-    opts.log?.note("Used the browser in Broker Break instead of Chrome on your computer", why);
+    opts.log?.note(FELL_BACK, why);
     return null;
   };
   const port = deps.port ?? randomPort();
@@ -77,6 +116,13 @@ export async function openHostBrowser(
     }
     const endpoint = await ask(address, port);
     if (endpoint) {
+      if (!(await (deps.gated ?? usesGate)(endpoint, gate))) {
+        await (deps.quit ?? closeHostBrowser)(endpoint);
+        dropHostBrowser(ctx, id, "Chrome didn't go through Broker Break, so it was closed.");
+        return fallBack(
+          "Chrome opened, but not in a way that keeps it off your home network, so it was closed again. Updating Broker Break usually fixes this.",
+        );
+      }
       opts.log?.note("Opened Chrome on your computer");
       const close = async () => {
         await (deps.quit ?? closeHostBrowser)(endpoint);
@@ -85,8 +131,9 @@ export async function openHostBrowser(
           await sleep(1_000);
         }
         dropHostBrowser(ctx, id, "The run ended, so Chrome was closed.");
+        await gate.close();
       };
-      return { endpoint, close };
+      return { endpoint, noteIn: gate.noteIn, close };
     }
     await sleep(1_000);
   }

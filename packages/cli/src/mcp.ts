@@ -10,10 +10,12 @@ import {
   CAPTCHA_KINDS,
   CAPTCHA_TRIES,
   expireHandoff,
+  getCase,
   HANDOFF_MINUTES,
   HUMAN_STEPS,
   handoffFor,
   JOB_KINDS,
+  listCases,
   listListings,
   listPeople,
   listTasks,
@@ -288,6 +290,28 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
       inputSchema: { person: z.string().optional() },
     },
     async ({ person }) => reply(() => listListings(ctx, { personId: person })),
+  );
+
+  server.registerTool(
+    "list_requests",
+    {
+      title: "Letters to companies, and where each stands",
+      description:
+        "Privacy requests Broker Break sent by email or on a company's form: the company, the dates, the state (waiting, received, answered, reminded, final_notice, form or closed), the outcome (deleted, opted_out, no_record, refused, no_answer, form_filed or unreachable) and when it follows up next. The app writes, reads the answers and follows up by itself, so there's nothing for you to do about one. No letter text.",
+      inputSchema: { person: z.string().optional().describe("only this person's") },
+    },
+    async ({ person }) => reply(() => listCases(ctx, { personId: person })),
+  );
+
+  server.registerTool(
+    "request_history",
+    {
+      title: "One request, letter by letter",
+      description:
+        "Each letter and answer of one request by date, what the answer meant and what the app did about it. Never the text of an email: it can hold personal details.",
+      inputSchema: { request: z.string().describe("the request's id, from list_requests") },
+    },
+    async ({ request }) => reply(() => getCase(ctx, request)),
   );
 
   server.registerTool(

@@ -242,7 +242,8 @@ const INSTEAD: Record<TaskKind, string> = {
   id_upload: "This site wants a photo ID. Your setup choice decides whether it gets one.",
   approve: "This site wants a photo ID. Your setup choice decides whether it gets one.",
   payment: "This site wants money for an opt-out, so it was left.",
-  manual: "No agent can do this step. It's tried another way where there is one.",
+  manual:
+    "This site's opt-out has a step no agent can do, like signing in to an account. Where the site also takes mail, a letter goes instead.",
   review_match:
     "This page might be someone else with the same name, so it was left alone. It's filed if a later search is sure.",
   recheck: "Only a signed-in account can see whether this is gone, so it counts as sent.",

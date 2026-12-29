@@ -459,6 +459,12 @@ export function setCompanyChoice(ctx: Context, input: Partial<CompanyChoice>): C
   return next;
 }
 
+/** Asks one company, or leaves it out. */
+export function askCompany(ctx: Context, slug: string, ask: boolean): CompanyChoice {
+  const { skip } = companyChoice(ctx);
+  return setCompanyChoice(ctx, { skip: ask ? skip.filter((s) => s !== slug) : [...skip, slug] });
+}
+
 /** Companies the household writes to, people search and public records first: those show details to anyone. */
 export function chosenCompanies(ctx: Context, jurisdiction?: string): BrokerRow[] {
   const choice = companyChoice(ctx);

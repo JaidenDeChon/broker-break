@@ -1,6 +1,7 @@
 import { Download, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { api, type HelperJob, type HostSettings, type Setting, useApi, useChange } from "../lib/api";
+import { useAutopilot } from "../lib/autopilot";
 import { HelperJobView, HelperNote, useHelperJob } from "./helper-ui";
 import { Loading } from "./page";
 import { SettingRow } from "./people-forms";
@@ -24,15 +25,17 @@ export function CaptchaSettings() {
   const info = useApi<CaptchaInfo>("/captcha", { refetchInterval: 5_000 });
   const settings = useApi<Setting[]>("/settings");
   const tries = settings.data?.find((s) => s.key === "captcha.agent_tries");
+  const { on } = useAutopilot();
   if (!info.data) return <Loading error={info.error} />;
   return (
     <div className="flex flex-col gap-5">
       <p className="text-sm">
         When a site shows a simple picture puzzle, like "type these letters" or "pick the squares with crosswalks", the
-        agent answers it, and tries once more if that's wrong. If both fail, the puzzle comes to you with a picture of
-        the first one and what the agent tried. Press-and-hold, sliders, audio and "checking your browser" pages always
-        come straight to you. Sites' terms forbid answering their CAPTCHAs by machine; turn this off if you'd rather do
-        them all yourself.
+        agent answers it, and tries once more if that's wrong.{" "}
+        {on
+          ? `Press-and-hold, sliders, audio and "checking your browser" pages it leaves alone. When a check stops it, it moves on, tries the site again later, and writes to it if it takes mail.`
+          : `If both fail, the puzzle comes to you with a picture of the first one and what the agent tried. Press-and-hold, sliders, audio and "checking your browser" pages always come straight to you.`}{" "}
+        Sites' terms forbid answering their CAPTCHAs by machine; turn this off if you'd rather it didn't.
       </p>
       {tries ? <SettingRow s={tries} /> : null}
       <LocalModel info={info.data} />

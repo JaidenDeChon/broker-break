@@ -61,9 +61,11 @@ sources: [{ title: test, url: "https://example.org" }]
           "clear_overlays",
           "list_listings",
           "list_people",
+          "list_requests",
           "list_tasks",
           "next_job",
           "report_job",
+          "request_history",
           "status",
           "wait_for_person",
         ].sort(),
@@ -85,6 +87,12 @@ sources: [{ title: test, url: "https://example.org" }]
       const cleared = await client.callTool({ name: "clear_overlays", arguments: {} });
       expect(text(cleared).error.code).toBe("no_live_browser");
       expect(text(bad).error.code).toBe("already_reported");
+      // Letters to companies: none yet, and a made-up one gives a plain error.
+      expect(text(await client.callTool({ name: "list_requests", arguments: {} }))).toEqual([]);
+      const none = await client.callTool({ name: "request_history", arguments: { request: "cas_none" } });
+      expect(text(none).error.code).toBe("case_not_found");
+      expect(pd("requests")).toEqual([]);
+      expect(text(await client.callTool({ name: "status", arguments: {} })).autopilot).toBe("unset");
     } finally {
       await client.close();
     }
