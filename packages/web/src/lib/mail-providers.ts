@@ -2,6 +2,7 @@
 
 export type SendServer = { host: string; port: number; secure: boolean };
 export type SignInProvider = "microsoft" | "google";
+export const SIGN_IN_NAMES: Record<SignInProvider, string> = { microsoft: "Microsoft", google: "Google" };
 
 export interface MailProviderInfo {
   id: string;
@@ -16,8 +17,9 @@ export interface MailProviderInfo {
   ownCertificate?: boolean;
 }
 
-const IMAPS = 993;
-const SMTPS = 465;
+/** Ports that are encrypted from the start, for reading and for sending. */
+export const IMAPS = 993;
+export const SMTPS = 465;
 const SUBMISSION = 587;
 /** Proton Mail Bridge's own ports, unless changed there. */
 const BRIDGE_IMAP = 1143;

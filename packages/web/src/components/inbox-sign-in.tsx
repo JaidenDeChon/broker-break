@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, type InboxSummary, type MailSignIn, type Person, useApi, useChange } from "../lib/api";
-import type { SignInProvider } from "../lib/mail-providers";
+import { SIGN_IN_NAMES, type SignInProvider } from "../lib/mail-providers";
 import { CredentialField, Out, Steps } from "./integrations";
 import { Loading } from "./page";
 import { Button } from "./ui/button";
@@ -45,12 +45,31 @@ export function InboxSignIn({
     if (before.current === "waiting" && d?.state === "done") onSaved();
     before.current = d?.state;
   }, [d?.state, onSaved]);
+  const waiting = d?.state === "waiting" && d.provider === provider;
+  // The button that was pressed goes away when the code appears, and the other way round, so focus follows.
+  const block = useRef<HTMLElement>(null);
+  const was = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    if (was.current !== undefined && was.current !== waiting) block.current?.focus();
+    if (d) was.current = waiting;
+  }, [waiting, d]);
   const info = d?.providers.find((p) => p.id === provider);
   if (!d || !info) return <Loading error={status.error} />;
-  const waiting = d.state === "waiting" && d.provider === provider;
   const signedIn = saved?.signedInWith === provider;
   return (
-    <div className="flex flex-col gap-4 text-sm">
+    <section
+      ref={block}
+      tabIndex={-1}
+      aria-label={`Sign in with ${SIGN_IN_NAMES[provider]}`}
+      className="flex flex-col gap-4 text-sm outline-none"
+    >
+      <p role="status" className="sr-only">
+        {waiting
+          ? d.userCode
+            ? `Type the code ${d.userCode} on ${info.name}'s page.`
+            : `Open ${info.name}'s page.`
+          : ""}
+      </p>
       <ClientId provider={provider} source={info.client} />
       {waiting ? (
         <>
@@ -93,7 +112,7 @@ export function InboxSignIn({
         </>
       ) : null}
       <FormError error={start.error ?? cancel.error} />
-    </div>
+    </section>
   );
 }
 
@@ -116,15 +135,15 @@ function TypeTheCode({ signIn, path, onChecked }: { signIn: MailSignIn; path: st
   return (
     <div className="flex flex-col gap-3">
       <p>
-        Open Microsoft's page, type this code, and pick the opt-out account. This page notices by itself when you're
-        done.
+        Open {SIGN_IN_NAMES.microsoft}'s page, type this code, and pick the opt-out account. This page notices by itself
+        when you're done.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <output className="rounded-lg border bg-muted/40 px-4 py-2 font-mono text-lg font-semibold tracking-widest">
           {signIn.userCode}
         </output>
         <CopyButton text={signIn.userCode ?? ""} label="Copy the code" />
-        {signIn.page ? <Out href={signIn.page}>Open Microsoft's page</Out> : null}
+        {signIn.page ? <Out href={signIn.page}>Open {SIGN_IN_NAMES.microsoft}'s page</Out> : null}
       </div>
       <FormError error={error} />
     </div>
@@ -140,7 +159,8 @@ function GooglePage({ signIn, path }: { signIn: MailSignIn; path: string }) {
   return (
     <div className="flex flex-col gap-3">
       <p>
-        <Out href={signIn.url ?? ""}>Open Google's page</Out> and pick the opt-out account. Then close it and come back.
+        <Out href={signIn.url ?? ""}>Open {SIGN_IN_NAMES.google}'s page</Out> and pick the opt-out account. Then close
+        it and come back.
       </p>
       <form
         className="flex flex-col gap-2"
@@ -226,7 +246,7 @@ const CLIENTS = {
 
 function ClientId({ provider, source }: { provider: SignInProvider; source: "environment" | "dashboard" | null }) {
   const c = CLIENTS[provider];
-  const name = provider === "microsoft" ? "Microsoft" : "Google";
+  const name = SIGN_IN_NAMES[provider];
   const form = <CredentialField name={c.credential} source={source} what={c.what} fields={[...c.fields]} />;
   if (source) {
     return (

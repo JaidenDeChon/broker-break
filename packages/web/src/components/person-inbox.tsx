@@ -10,12 +10,14 @@ import {
   useChange,
   useReveal,
 } from "../lib/api";
+import { type InboxForm, needsPasswordAgain, startingForm, withPassword } from "../lib/inbox-form";
 import {
   MAIL_PROVIDERS,
   type MailProviderInfo,
   providerName,
   providerOf,
   providerOfAddress,
+  SIGN_IN_NAMES,
 } from "../lib/mail-providers";
 import { cn } from "../lib/utils";
 import { InboxAddresses } from "./inbox-addresses";
@@ -154,7 +156,7 @@ function InboxConnection({
           <label
             key={id}
             className={cn(
-              "flex cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm shadow-xs transition-colors duration-100 hover:bg-muted",
+              "flex cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 py-2 text-sm shadow-xs transition-colors duration-200 ease-out hover:bg-muted",
               choice === id && "border-primary bg-primary-soft font-medium",
             )}
           >
@@ -186,7 +188,7 @@ function InboxConnection({
             />
           )}
           {provider?.signIn && !provider.signIn.only ? (
-            <Folded title={`Sign in with ${provider.signIn.provider === "google" ? "Google" : "Microsoft"} instead`}>
+            <Folded title={`Sign in with ${SIGN_IN_NAMES[provider.signIn.provider]} instead`}>
               <InboxSignIn person={person} provider={provider.signIn.provider} saved={saved} onSaved={onSaved} />
             </Folded>
           ) : null}
@@ -251,42 +253,6 @@ function InboxState({ personId }: { personId: string }) {
 
 /* A user name and password ------------------------------------------------------- */
 
-const IMAPS_PORT = 993;
-const SMTPS_PORT = 465;
-
-type Box = {
-  host: string;
-  port: string;
-  user: string;
-  password: string;
-  secure: boolean;
-  sends: boolean;
-  sendHost: string;
-  sendPort: string;
-  sendSecure: boolean;
-};
-
-function startingBox(provider: MailProviderInfo | undefined, saved: InboxSummary | null, address: string): Box {
-  const { imap, smtp } = provider ?? {
-    imap: { host: "", port: IMAPS_PORT, secure: true },
-    smtp: { host: "", port: SMTPS_PORT, secure: true },
-  };
-  const read = saved ?? imap;
-  const send = saved?.send ?? smtp;
-  return {
-    host: read.host,
-    port: String(read.port),
-    secure: read.secure,
-    user: saved?.user ?? address,
-    password: "",
-    // A new inbox sends unless someone says otherwise: without it, no letters go out.
-    sends: saved ? Boolean(saved.send) : true,
-    sendHost: send.host,
-    sendPort: String(send.port),
-    sendSecure: send.secure,
-  };
-}
-
 function PasswordInbox({
   person,
   address,
@@ -303,9 +269,9 @@ function PasswordInbox({
   onSaved: () => void;
 }) {
   const uid = useId();
-  const [box, setBox] = useState(() => startingBox(provider, saved, address));
+  const [box, setBox] = useState(() => startingForm(provider, saved, address));
   const [passwordVersion, setPasswordVersion] = useState(0);
-  const set = <K extends keyof Box>(k: K, v: Box[K]) => setBox((b) => ({ ...b, [k]: v }));
+  const set = <K extends keyof InboxForm>(k: K, v: InboxForm[K]) => setBox((b) => ({ ...b, [k]: v }));
   const save = useChange(() =>
     api(`/people/${person.id}/mailbox`, {
       method: "PUT",
@@ -321,14 +287,9 @@ function PasswordInbox({
     }),
   );
   const { errorId, invalid } = useFieldError(save.error);
-  // The saved password is kept only for the same server and user (the server checks too).
-  const hasPassword = Boolean(saved && !saved.signedInWith);
-  const moved =
-    hasPassword &&
-    (box.host.trim().toLowerCase() !== saved!.host.toLowerCase() ||
-      box.user.trim() !== saved!.user ||
-      // Turning sending off sends the password nowhere new.
-      (box.sends && box.sendHost.trim().toLowerCase() !== (saved!.send?.host.toLowerCase() ?? "")));
+  const kept = withPassword(saved);
+  const hasPassword = kept !== null;
+  const moved = kept !== null && needsPasswordAgain(box, kept);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.mutate(undefined, {
@@ -411,8 +372,8 @@ function Servers({
   set,
   invalid,
 }: {
-  box: Box;
-  set: <K extends keyof Box>(k: K, v: Box[K]) => void;
+  box: InboxForm;
+  set: <K extends keyof InboxForm>(k: K, v: InboxForm[K]) => void;
   invalid: (field: string) => object;
 }) {
   return (
@@ -463,7 +424,8 @@ function ServerFields(p: {
 }) {
   const uid = useId();
   return (
-    <div className="grid gap-3 sm:grid-cols-[1fr_6rem]">
+    <fieldset className="grid gap-3 sm:grid-cols-[1fr_6rem]">
+      <legend className="sr-only">{p.label}</legend>
       <div className="flex flex-col gap-1">
         <Label htmlFor={`${uid}-host`}>{p.label}</Label>
         <Input
@@ -492,6 +454,6 @@ function ServerFields(p: {
           {p.encryptedHelp}
         </Label>
       </div>
-    </div>
+    </fieldset>
   );
 }

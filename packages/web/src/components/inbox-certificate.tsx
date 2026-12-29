@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { api, type InboxSummary, type Person, useChange } from "../lib/api";
 import { shortDate } from "../lib/utils";
 import { Done } from "./integrations";
@@ -16,8 +16,11 @@ export function InboxCertificate({
   onSaved: () => void;
 }) {
   const uid = useId();
+  const file = useRef<HTMLInputElement>(null);
   const path = `/people/${person.id}/mailbox/certificate`;
-  const save = useChange(async (file: File) => api(path, { method: "PUT", body: { certificate: await file.text() } }));
+  const save = useChange(async (picked: File) =>
+    api(path, { method: "PUT", body: { certificate: await picked.text() } }),
+  );
   const remove = useChange(() => api(path, { method: "DELETE" }));
   return (
     <section aria-labelledby={`${uid}-h`} className="flex flex-col gap-2 text-sm">
@@ -34,20 +37,27 @@ export function InboxCertificate({
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
-        <label className="inline-flex h-8 cursor-pointer items-center rounded-md border border-input bg-card px-3 text-xs font-medium shadow-xs hover:bg-muted has-focus-visible:outline-2 has-focus-visible:outline-ring">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={save.isPending}
+          onClick={() => file.current?.click()}
+        >
           {saved ? "Choose another file" : "Choose the certificate file"}
-          <input
-            type="file"
-            accept=".pem,.crt,.cer"
-            className="sr-only"
-            disabled={save.isPending}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) save.mutate(file, { onSuccess: onSaved });
-            }}
-          />
-        </label>
+        </Button>
+        <input
+          ref={file}
+          type="file"
+          accept=".pem,.crt,.cer"
+          aria-label="The certificate file"
+          hidden
+          onChange={(e) => {
+            const picked = e.target.files?.[0];
+            e.target.value = "";
+            if (picked) save.mutate(picked, { onSuccess: onSaved });
+          }}
+        />
         {saved ? (
           <Button
             type="button"
