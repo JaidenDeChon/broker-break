@@ -38,7 +38,7 @@ function withoutHidden(html: string): string {
 }
 
 /** Every tag replaced. After the last ">" there is no whole tag, so nothing there is looked at. */
-export function withoutTags(html: string, instead = ""): string {
+function withoutTags(html: string, instead = ""): string {
   const end = html.lastIndexOf(">") + 1;
   return html.slice(0, end).replace(/<[^>]+>/g, instead) + html.slice(end);
 }
