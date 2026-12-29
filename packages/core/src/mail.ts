@@ -1,10 +1,10 @@
 import { and, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { ImapFlow } from "imapflow";
-import { simpleParser } from "mailparser";
+import { type ParsedMail, simpleParser } from "mailparser";
 import { audit } from "./audit";
 import type { Context } from "./context";
 import { broker, emailConfirmation, removalRequest, task } from "./db/schema";
-import { checkSince, keepReceived, recordMailCheck } from "./email-threads";
+import { checkSince, keepReceived, recordMailCheck, type SpamCheck } from "./email-threads";
 import { PdError } from "./errors";
 import { newId } from "./ids";
 import {
@@ -18,12 +18,16 @@ import {
   RETRY_AFTER_HOURS,
   signedBy,
 } from "./job-common";
+import { mailTls } from "./mail-certificate";
+import { mailFailure } from "./mail-failures";
+import { explainLogin, imapAuth } from "./mail-oauth";
 import { askToClickLink, fieldsFor, markSent } from "./optouts";
 import { getMailbox, getOptOutEmail, hasMailbox, type Mailbox, peopleWithMailbox } from "./people";
 
 /**
  * Email confirmations. Some brokers only act once a link they email is
- * clicked. `checkMail` reads each person's opt-out inbox (that inbox only),
+ * clicked. `checkMail` reads each person's opt-out inbox and its spam folder
+ * (nothing else there, and nothing in either is changed),
  * keeps the confirmation link, sealed, and a confirm job has an agent
  * open it in the browser. Brokers' emails are also kept, sealed, for the
  * Email page; the rest of the inbox never is. With no mailbox, or no email within a day or two,
@@ -41,6 +45,9 @@ export interface InboxMessage {
   /** The Message-ID header, or another value unique to this email. */
   id: string;
   from: string;
+  /** Every address it was sent or delivered to, lower case, to find mail to an address only one site has. */
+  to: string[];
+  folder: "inbox" | "spam";
   /** When the mail server received it (not the sender-controlled Date header). */
   date: Date;
   subject?: string;
@@ -62,17 +69,26 @@ export function dkimPassDomains(authResults: string[]): string[] {
   return out;
 }
 
-/** Reads messages received since a time. Tests pass their own; the default speaks IMAP. */
-export type MailFetcher = (mailbox: Mailbox, since: Date) => Promise<InboxMessage[]>;
+/**
+ * Reads messages received since a time. Tests pass their own; the default
+ * speaks IMAP. `onSpam` hears how the spam folder went: that never fails a check.
+ */
+export type MailFetcher = (
+  mailbox: Mailbox,
+  since: Date,
+  onSpam?: (outcome: SpamCheck) => void,
+) => Promise<InboxMessage[]>;
 
-export const imapFetcher: MailFetcher = async (mailbox, since) => {
+export const imapFetcher: MailFetcher = async (mailbox, since, onSpam) => {
+  const auth = await imapAuth(mailbox);
   const client = new ImapFlow({
     host: mailbox.host,
     port: mailbox.port,
     secure: mailbox.secure,
     // Never fall back to a plain-text login when the server doesn't offer STARTTLS.
     doSTARTTLS: !mailbox.secure,
-    auth: { user: mailbox.user, pass: mailbox.password },
+    auth,
+    ...mailTls(mailbox),
     logger: false,
     connectionTimeout: 30_000,
     greetingTimeout: 15_000,
@@ -80,42 +96,115 @@ export const imapFetcher: MailFetcher = async (mailbox, since) => {
   });
   // imapflow emits "error" on socket problems; without a listener that would crash the process.
   client.on("error", () => {});
-  await client.connect();
-  const out: InboxMessage[] = [];
   try {
-    const lock = await client.getMailboxLock("INBOX");
-    try {
-      const uids = (await client.search({ since }, { uid: true })) || [];
-      if (uids.length) {
-        for await (const msg of client.fetch(uids, { source: true, internalDate: true }, { uid: true })) {
-          if (!msg.source) continue;
-          const mail = await simpleParser(msg.source);
-          // Only the topmost one: the receiving server adds its own above the rest, and a sender can write others.
-          const auth = mail.headerLines
-            .filter((h) => h.key === "authentication-results")
-            .slice(0, 1)
-            .map((h) => h.line.replace(/\r?\n\s+/g, " "));
-          out.push({
-            id: mail.messageId ?? `${msg.uid}@${mailbox.host}`,
-            from: mail.from?.value[0]?.address ?? "",
-            date: msg.internalDate ? new Date(msg.internalDate) : (mail.date ?? new Date(0)),
-            subject: mail.subject,
-            html: typeof mail.html === "string" ? mail.html : undefined,
-            text: mail.text,
-            dkimPass: dkimPassDomains(auth),
-            inReplyTo: mail.inReplyTo,
-            references: [mail.references ?? []].flat(),
-          });
-        }
-      }
-    } finally {
-      lock.release();
-    }
+    await client.connect();
+  } catch (e) {
+    throw explainLogin(mailbox, e);
+  }
+  try {
+    return await readFolders(client, mailbox.host, since, onSpam);
   } finally {
     await client.logout().catch(() => {});
   }
-  return out;
 };
+
+/** What readFolders needs from an IMAP client; tests pass a small stand-in. */
+export type ImapReader = Pick<ImapFlow, "getMailboxLock" | "search" | "list"> & {
+  fetch(
+    range: number[],
+    query: { source: true; internalDate: true },
+    opts: { uid: true },
+  ): AsyncIterable<{ uid: number; source?: Buffer; internalDate?: Date | string }>;
+};
+
+const INBOX = "INBOX";
+const JUNK_FLAG = "\\Junk";
+/** What servers that don't flag their spam folder call it. */
+const SPAM_NAMES = /^(spam|junk|junk e-?mail|junk mail|bulk|bulk mail)$/i;
+/**
+ * Spam is read this much further back, so a check it couldn't be opened for,
+ * or a mail moved there later, isn't missed. Mail already kept isn't kept twice.
+ */
+const SPAM_LOOKBACK_MS = 72 * HOUR;
+
+/** The inbox, then the spam folder. Sites' answers often land there, and the same rules decide what's kept. */
+export async function readFolders(
+  client: ImapReader,
+  host: string,
+  since: Date,
+  onSpam: (outcome: SpamCheck) => void = () => {},
+): Promise<InboxMessage[]> {
+  const inbox = await readFolder(client, INBOX, "inbox", host, since);
+  try {
+    const folders = await client.list();
+    // The server's own flag first. imapflow's specialUse also knows the usual names, in many languages.
+    const spam =
+      folders.find((f) => f.flags.has(JUNK_FLAG)) ??
+      folders.find((f) => f.specialUse === JUNK_FLAG) ??
+      folders.find((f) => SPAM_NAMES.test(f.name));
+    if (!spam) {
+      onSpam("missing");
+      return inbox;
+    }
+    const found = await readFolder(client, spam.path, "spam", host, new Date(since.getTime() - SPAM_LOOKBACK_MS));
+    onSpam("read");
+    return [...inbox, ...found];
+  } catch {
+    onSpam("failed");
+    return inbox;
+  }
+}
+
+async function readFolder(
+  client: ImapReader,
+  path: string,
+  folder: InboxMessage["folder"],
+  host: string,
+  since: Date,
+): Promise<InboxMessage[]> {
+  const out: InboxMessage[] = [];
+  const lock = await client.getMailboxLock(path);
+  try {
+    const uids = (await client.search({ since }, { uid: true })) || [];
+    if (!uids.length) return out;
+    for await (const msg of client.fetch(uids, { source: true, internalDate: true }, { uid: true })) {
+      if (!msg.source) continue;
+      const mail = await simpleParser(msg.source);
+      // Only the topmost one: the receiving server adds its own above the rest, and a sender can write others.
+      const auth = mail.headerLines
+        .filter((h) => h.key === "authentication-results")
+        .slice(0, 1)
+        .map((h) => h.line.replace(/\r?\n\s+/g, " "));
+      out.push({
+        id: mail.messageId ?? `${msg.uid}@${host}`,
+        from: mail.from?.value[0]?.address ?? "",
+        to: recipients(mail),
+        folder,
+        date: msg.internalDate ? new Date(msg.internalDate) : (mail.date ?? new Date(0)),
+        subject: mail.subject,
+        html: typeof mail.html === "string" ? mail.html : undefined,
+        text: mail.text,
+        dkimPass: dkimPassDomains(auth),
+        inReplyTo: mail.inReplyTo,
+        references: [mail.references ?? []].flat(),
+      });
+    }
+  } finally {
+    lock.release();
+  }
+  return out;
+}
+
+/** Where mail servers and SimpleLogin note the address a mail really arrived at, which To may not name. */
+const DELIVERED_TO = new Set(["delivered-to", "x-original-to", "envelope-to", "x-simplelogin-envelope-to"]);
+
+function recipients(mail: ParsedMail): string[] {
+  const named = [mail.to ?? [], mail.cc ?? []].flat().flatMap((list) => list.value.map((v) => v.address ?? ""));
+  const delivered = mail.headerLines
+    .filter((h) => DELIVERED_TO.has(h.key))
+    .map((h) => h.line.slice(h.line.indexOf(":") + 1).replace(/[<>\s]/g, ""));
+  return [...new Set([...named, ...delivered].map((a) => a.toLowerCase()).filter((a) => a.includes("@")))];
+}
 
 const LINK_WORDS = /confirm|verif|opt-?out|remov|suppress|delete|activate|complete/i;
 const NOT_THESE = /unsubscribe|log-?in|sign-?in|account|terms|privacy|help|support|faq|contact/i;
@@ -182,7 +271,8 @@ const hasOpenTask = (ctx: Context, requestId: string) =>
  * Checks each connected opt-out inbox: keeps the emails that belong on the
  * Email page (see email-threads.ts) and records confirmation links for
  * opt-outs waiting on one. Returns counts only. A mailbox that fails is
- * reported by person id, without the error text (it can hold the address).
+ * reported by person id, and why is kept for its page as a plain sentence,
+ * never the server's own text (it can hold the address).
  */
 export function checkMail(
   ctx: Context,
@@ -215,15 +305,18 @@ async function checkMailNow(ctx: Context, now: Date, fetch: MailFetcher, opts: {
       ),
     );
     let messages: InboxMessage[];
+    let spam: SpamCheck | undefined;
     try {
-      messages = await fetch(mailbox, since);
-    } catch {
+      messages = await fetch(mailbox, since, (outcome) => {
+        spam = outcome;
+      });
+    } catch (e) {
       result.failed.push(personId);
-      recordMailCheck(ctx, personId, now, false);
+      recordMailCheck(ctx, personId, now, false, { problem: mailFailure(e) });
       continue;
     }
     result.checked++;
-    recordMailCheck(ctx, personId, now, true);
+    recordMailCheck(ctx, personId, now, true, { spam });
     try {
       result.kept += keepReceived(ctx, personId, messages, now);
     } catch (e) {

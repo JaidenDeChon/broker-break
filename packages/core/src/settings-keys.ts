@@ -32,7 +32,7 @@ export const USER_SETTINGS = {
    * Privacy Control). Chromium does so only during opt-outs, since the extra
    * header could make a bot check more suspicious of a search.
    */
-  "agent.privacy_signal": { type: "boolean", default: true, household: true },
+  "agent.privacy_signal": { type: "boolean", default: false, household: true, unlisted: true },
 } as const;
 
 /** Settings only a person may change: they decide what is sent, and where. */
@@ -118,7 +118,7 @@ function describe(ctx: Context, key: UserSettingKey, value: number | boolean, br
 export function listUserSettings(ctx: Context, personId = "") {
   const brokers = catalogSize(ctx);
   return (Object.keys(USER_SETTINGS) as UserSettingKey[])
-    .filter((key) => !(personId && householdOnly(key)))
+    .filter((key) => !(personId && householdOnly(key)) && !("unlisted" in USER_SETTINGS[key]))
     .map((key) => describe(ctx, key, resolveSetting(ctx, key, personId), brokers, personId));
 }
 

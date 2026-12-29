@@ -14,10 +14,12 @@ import {
   watchLive,
 } from "@broker-break/browser";
 import {
+  ADDRESS_MODES,
   AGENT_PROVIDERS,
   type AgentProviderId,
   addIdentifier,
   addPerson,
+  addressChoice,
   applyHostSettings,
   audit,
   auditRunReveal,
@@ -27,6 +29,7 @@ import {
   browserProfileDir,
   CATALOG_CHOICES,
   type Context,
+  cancelMailSignIn,
   captchaModelStatus,
   catalogEntry,
   catalogList,
@@ -34,6 +37,7 @@ import {
   checkBreaches,
   checkForUpdate,
   checkMail,
+  checkMailSignIn,
   checkOptOutEmail,
   clearCaptchaModel,
   clearPersonSetting,
@@ -51,6 +55,7 @@ import {
   editPerson,
   evidenceFor,
   exposureTrend,
+  finishMailSignIn,
   finishSetup,
   forgetBrowserProfile,
   forgetCredential,
@@ -90,14 +95,18 @@ import {
   listTasks,
   listUserSettings,
   liveBrowsersDir,
+  MAX_CERTIFICATE_CHARS,
   MAX_ID_IMAGE_BYTES,
   MAX_REPLY,
   type MailFetcher,
   type MailSender,
   mailboxes,
+  mailProviders,
+  mailSignIn,
   mailThreadKeys,
   markOnceStep,
   markThread,
+  type OAuthDeps,
   ONCE_MARKS,
   PdError,
   parseCredentialName,
@@ -127,6 +136,7 @@ import {
   saveCatalogEntry,
   saveCredential,
   setAccounts,
+  setAddressChoice,
   setAgentConfig,
   setBrowserEngine,
   setCaptchaModel,
@@ -135,6 +145,7 @@ import {
   setHostBrowser,
   setIdDocumentBytes,
   setMailbox,
+  setMailboxCertificate,
   setOptOutEmail,
   setSmsSetup,
   setUserSetting,
@@ -143,6 +154,7 @@ import {
   shareableReport,
   showRecoveryCode,
   smsNumbers,
+  startMailSignIn,
   status,
   stopRun,
   taskBrowserTarget,
@@ -215,7 +227,7 @@ export interface AppOptions {
   /** Asks GitHub for the newest version; tests pass a stand-in. */
   checkForUpdate?: () => Promise<UpdateInfo>;
   /** How the Email page reads and sends mail; tests and previews pass stand-ins. IMAP and SMTP when not given. */
-  mail?: { fetch?: MailFetcher; send?: MailSender };
+  mail?: { fetch?: MailFetcher; send?: MailSender; oauth?: OAuthDeps };
   /** Asks Have I Been Pwned about a password's fingerprint; tests pass a stand-in. */
   passwordFetch?: typeof fetch;
   /** For an agent the person runs themselves: its MCP settings and instructions (pd agent mcp-config). */
@@ -346,6 +358,14 @@ const HelperCheckInBody = z.object({
 const VaultBody = z.object({ passphrase: z.string().max(1024).nullable(), password: z.string().max(1024) });
 const ReplyBody = z.object({ text: z.string().max(MAX_REPLY) });
 const MailCheckBody = z.object({ person: z.string().max(64).optional() });
+const MailSignInBody = z.object({ provider: z.enum(["microsoft", "google"]), send: z.boolean().optional() });
+const MailSignInAddressBody = z.object({ address: z.string().max(4096) });
+const CertificateBody = z.object({ certificate: z.string().max(MAX_CERTIFICATE_CHARS) });
+const AddressChoiceBody = z.object({
+  mode: z.enum(ADDRESS_MODES),
+  domain: z.string().max(253).optional(),
+  apiKey: z.string().max(200).optional(),
+});
 const SettingBody = z.object({ value: z.union([z.string(), z.number(), z.boolean()]), person: z.string().optional() });
 
 const MAX_ACCOUNTS = 200;
@@ -364,6 +384,15 @@ async function body<T>(c: HonoContext, schema: z.ZodType<T>, optional = false): 
   if (!parsed.success) throw new PdError("bad_request", "The request body isn't valid.");
   return parsed.data;
 }
+
+/**
+ * The port the dashboard has on the computer it runs on: this request's, when
+ * it came to a local name, else the one the install uses. Google's sign-in
+ * comes back to it on 127.0.0.1.
+ */
+const dashboardPort = (c: HonoContext) =>
+  Number(/^(?:localhost|127\.0\.0\.1|\[::1\]):(\d+)$/i.exec(c.req.header("host") ?? "")?.[1]) ||
+  currentHostSettings().dashboardPort;
 
 export function createApp(ctx: Context, opts: AppOptions = {}) {
   const sessions = new Sessions(ctx);
@@ -1091,6 +1120,69 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     return c.json(helperProgress(ctx, c.req.param("id"), { state: state.data, log: await c.req.text() }));
   });
   app.route("/helper", helper);
+
+  /* Signing in to an opt-out inbox, its certificate and how letters are addressed --- */
+
+  // The inbox a person just connected is read right away, so its page shows whether it works. Any failure is recorded there.
+  const checkInboxNow = (personId: string) => {
+    checkMail(ctx, new Date(), opts.mail?.fetch, { personId }).catch((e: Error) =>
+      console.error(`mail: the first check of an inbox failed (${e.name})`),
+    );
+  };
+  // How a sign-in stands and which client IDs are saved (PUT /credentials/microsoft_mail or google_mail saves one).
+  api.get("/people/:id/mailbox/sign-in", (c) =>
+    c.json({ ...mailSignIn(ctx, c.req.param("id")), providers: mailProviders(ctx) }),
+  );
+  api.post("/people/:id/mailbox/sign-in", async (c) => {
+    const input = { ...(await body(c, MailSignInBody)), dashboardPort: dashboardPort(c) };
+    return c.json(await startMailSignIn(ctx, c.req.param("id"), input, opts.mail?.oauth));
+  });
+  api.post("/people/:id/mailbox/sign-in/check", async (c) => {
+    const id = c.req.param("id");
+    const before = mailSignIn(ctx, id).state;
+    const now = await checkMailSignIn(ctx, id, opts.mail?.oauth);
+    if (before === "waiting" && now.state === "done") checkInboxNow(id);
+    return c.json(now);
+  });
+  // Google's page ended on an address this browser couldn't open: the person pastes it.
+  api.post("/people/:id/mailbox/sign-in/finish", async (c) => {
+    const { address } = await body(c, MailSignInAddressBody);
+    const { personId, ...ended } = await finishMailSignIn(ctx, address, {
+      ...opts.mail?.oauth,
+      personId: c.req.param("id"),
+    });
+    if (ended.state === "done") checkInboxNow(personId);
+    return c.json(ended);
+  });
+  api.delete("/people/:id/mailbox/sign-in", (c) => c.json(cancelMailSignIn(ctx, c.req.param("id"))));
+  api.put("/people/:id/mailbox/certificate", async (c) => {
+    const id = c.req.param("id");
+    const saved = setMailboxCertificate(ctx, id, (await body(c, CertificateBody)).certificate);
+    checkInboxNow(id);
+    return c.json(saved);
+  });
+  api.delete("/people/:id/mailbox/certificate", (c) => c.json(setMailboxCertificate(ctx, c.req.param("id"), null)));
+  api.get("/people/:id/addresses", (c) => c.json(addressChoice(ctx, c.req.param("id"))));
+  api.put("/people/:id/addresses", async (c) =>
+    c.json(setAddressChoice(ctx, c.req.param("id"), await body(c, AddressChoiceBody))),
+  );
+
+  // Where Google sends the browser back. No session: the cookie isn't sent on a visit from another site (and belongs
+  // to whichever name the dashboard was opened under), so the sign-in's own random state is what lets this through.
+  app.get("/", async (c, next) => {
+    const { state, code, error } = c.req.query();
+    if (!state || !(code || error)) return next();
+    c.header("Cache-Control", "no-store");
+    try {
+      const { personId, ...ended } = await finishMailSignIn(ctx, c.req.url, opts.mail?.oauth);
+      if (ended.state !== "done") return c.text(ended.problem ?? "The sign-in didn't work.", 400);
+      checkInboxNow(personId);
+      return c.text("Signed in. Close this page and go back to Broker Break.");
+    } catch (e) {
+      if (e instanceof PdError) return c.text(e.message, 400);
+      throw e;
+    }
+  });
 
   /* One-time steps, removed listings in search, coverage and the report to share */
 

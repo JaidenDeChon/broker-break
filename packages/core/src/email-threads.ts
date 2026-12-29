@@ -7,6 +7,8 @@ import { PdError } from "./errors";
 import { newId } from "./ids";
 import { type BrokerRow, entryOf, onDomain, signedBy } from "./job-common";
 import type { InboxMessage } from "./mail";
+import { companyFinder } from "./mail-aliases";
+import { type MailFailure, mailFailure } from "./mail-failures";
 import { canSendMail, getMailbox, getOptOutEmail, listPeople, type Mailbox, peopleWithMailbox } from "./people";
 import { householdRedactor } from "./run-log";
 import { getSetting, setSetting } from "./settings";
@@ -15,7 +17,7 @@ import { getSetting, setSetting } from "./settings";
  * The Email page: each person's opt-out inbox as threads, one per broker.
  * What the app sends is kept as it goes; what the inbox receives is kept only
  * when it comes from a broker's domain (or the address it was written to),
- * or answers an email kept here. Everything readable is sealed, and shown
+ * answers an email kept here, or was sent to an address only one broker has. Everything readable is sealed, and shown
  * with the household's values blanked until "Show details".
  */
 
@@ -141,7 +143,8 @@ const signedFor = (m: Pick<InboxMessage, "from" | "dkimPass">, domains: string[]
 /**
  * Keeps the emails in a fetch that belong in a thread: mail from a site's
  * domain, and answers to an email the app sent (or to a site's signed one),
- * so a help desk on another domain still finds its thread. A reply to
+ * so a help desk on another domain still finds its thread. So does mail to an
+ * address made for one site alone, though it counts as unsigned. A reply to
  * unverified mail doesn't: a forged email can't pull more mail in after it.
  * Returns how many were new.
  */
@@ -163,6 +166,7 @@ export function keepReceived(ctx: Context, personId: string, messages: InboxMess
     .where(eq(mailMessage.personId, personId))
     .all();
   const seen = new Set(rows.map((r) => r.hash));
+  const companyOf = companyFinder(ctx, personId);
   const parents = new Map(rows.filter((r) => r.direction === "sent" || r.signed).map((r) => [r.hash, r] as const));
   let added = 0;
   for (const m of messages) {
@@ -172,7 +176,8 @@ export function keepReceived(ctx: Context, personId: string, messages: InboxMess
       .filter((x): x is string => Boolean(x))
       .map((x) => parents.get(hashOf(ctx, personId, x)))
       .find(Boolean);
-    const slug = parent?.slug ?? byLength.find((d) => onDomain(fromDomainOf(m.from), d.domain))?.slug;
+    const slug =
+      parent?.slug ?? byLength.find((d) => onDomain(fromDomainOf(m.from), d.domain))?.slug ?? companyOf(m.to);
     if (!slug) continue;
     const signed = signedFor(m, sites.get(slug) ?? []);
     const requestId = parent?.requestId ?? latestRequest(ctx, personId, slug);
@@ -221,18 +226,53 @@ function latestRequest(ctx: Context, personId: string, slug: string) {
 /* Inbox checks --------------------------------------------------------------- */
 
 const CHECK_KEY = "mail.check";
+const SEND_KEY = "mail.last_send";
+
+/** Whether the spam folder was read too: "missing" when the server has none, "failed" when it wouldn't open. */
+export type SpamCheck = "read" | "missing" | "failed";
+/** Why reading or sending didn't work, without the server's own words. */
+export type MailProblemNote = Pick<MailFailure, "code" | "message">;
+
 export interface MailCheck {
   at: string;
   ok: boolean;
   /** The last check that worked. */
   okAt: string | null;
+  /** Checks kept before these were recorded have neither. */
+  problem?: MailProblemNote | null;
+  spam?: SpamCheck;
 }
+export interface MailSend {
+  at: string;
+  ok: boolean;
+  problem: MailProblemNote | null;
+}
+
+const noteOf = ({ code, message }: MailFailure): MailProblemNote => ({ code, message });
 
 export const lastMailCheck = (ctx: Context, personId: string) => getSetting<MailCheck>(ctx.db, CHECK_KEY, personId);
 
-export function recordMailCheck(ctx: Context, personId: string, at: Date, ok: boolean) {
-  const okAt = ok ? at.toISOString() : (lastMailCheck(ctx, personId)?.okAt ?? null);
-  setSetting(ctx.db, CHECK_KEY, { at: at.toISOString(), ok, okAt } satisfies MailCheck, personId);
+export function recordMailCheck(
+  ctx: Context,
+  personId: string,
+  at: Date,
+  ok: boolean,
+  how: { problem?: MailFailure; spam?: SpamCheck } = {},
+) {
+  const check: MailCheck = {
+    at: at.toISOString(),
+    ok,
+    okAt: ok ? at.toISOString() : (lastMailCheck(ctx, personId)?.okAt ?? null),
+    problem: ok ? null : noteOf(how.problem ?? mailFailure(undefined)),
+    ...(how.spam ? { spam: how.spam } : {}),
+  };
+  setSetting(ctx.db, CHECK_KEY, check, personId);
+}
+
+/** How the last letter from this inbox went, for whatever sends one: `problem` is mailFailure's answer, or null when it went. */
+export function recordMailSend(ctx: Context, personId: string, at: Date, problem: MailFailure | null) {
+  const send: MailSend = { at: at.toISOString(), ok: !problem, problem: problem && noteOf(problem) };
+  setSetting(ctx.db, SEND_KEY, send, personId);
 }
 
 /** Where the next check of a person's inbox starts: an hour before the last good one, or a month back the first time. */
@@ -257,18 +297,25 @@ function opener(ctx: Context, reveal: boolean) {
 
 const snippetOf = (body: string) => body.replace(/\s+/g, " ").trim().slice(0, 160);
 
-/** Each person's inbox: connected or not, sending or not, and how its last check went. No addresses. */
+/** Each person's inbox: connected or not, sending or not, how its last check and letter went, and why not. No addresses. */
 export function mailboxes(ctx: Context) {
   const connected = new Set(peopleWithMailbox(ctx));
   return listPeople(ctx).map((p) => {
     const box: Mailbox | undefined = connected.has(p.id) ? getMailbox(ctx, p.id) : undefined;
+    const lastCheck = lastMailCheck(ctx, p.id) ?? null;
+    const lastSend = getSetting<MailSend>(ctx.db, SEND_KEY, p.id) ?? null;
     return {
       personId: p.id,
       connected: Boolean(box),
       /** The IMAP server, so the page can name the provider. */
       host: box?.host ?? null,
       sending: Boolean(box?.send),
-      lastCheck: lastMailCheck(ctx, p.id) ?? null,
+      /** Who the person signs in with, or null for a password. */
+      signedInWith: box?.auth?.type === "oauth" ? box.auth.provider : null,
+      lastCheck,
+      lastSend,
+      /** What stops the inbox from working now, reading before sending. Null when the last of each worked. */
+      problem: box ? (lastCheck?.problem ?? lastSend?.problem ?? null) : null,
     };
   });
 }

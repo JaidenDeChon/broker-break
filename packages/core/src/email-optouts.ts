@@ -9,6 +9,8 @@ import { PdError } from "./errors";
 import { newId } from "./ids";
 import { entryOf, identifiersFor, setListingStatus } from "./job-common";
 import { canTransition } from "./listing-status";
+import { mailTls } from "./mail-certificate";
+import { smtpAuth } from "./mail-oauth";
 import { dueOptOuts, type EmailCandidate, fieldsFor, legalFor, recheckDate, sameTaskTarget } from "./optouts";
 import { getMailbox, getOptOutEmail, type Mailbox } from "./people";
 
@@ -33,7 +35,7 @@ export interface OutgoingMail {
 }
 export type MailSender = (box: Mailbox, mail: OutgoingMail) => Promise<void>;
 
-/** Sends through the person's own provider, with the inbox's login. */
+/** Sends through the person's own provider, with the inbox's login. mailFailure says why one didn't go. */
 export const smtpSender: MailSender = async (box, mail) => {
   const send = box.send!;
   const transport = nodemailer.createTransport({
@@ -45,7 +47,8 @@ export const smtpSender: MailSender = async (box, mail) => {
     connectionTimeout: 20_000,
     greetingTimeout: 20_000,
     socketTimeout: 60_000,
-    auth: { user: box.user, pass: box.password },
+    auth: await smtpAuth(box),
+    ...mailTls(box),
   });
   await transport.sendMail(mail);
 };

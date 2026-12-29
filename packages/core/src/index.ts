@@ -31,10 +31,28 @@ export * from "./jobs";
 export * from "./jurisdictions";
 export * from "./listing-status";
 export * from "./listings";
+export * from "./mail-aliases";
+export { MAX_CERTIFICATE_CHARS } from "./mail-certificate";
+export { MAIL_FAILURE_CODES, type MailFailure, type MailFailureCode, MailProblem, mailFailure } from "./mail-failures";
+export {
+  cancelMailSignIn,
+  checkMailSignIn,
+  finishMailSignIn,
+  type MailLogin,
+  type MailProvider,
+  mailboxLogin,
+  mailProviders,
+  mailSignIn,
+  type OAuthDeps,
+  type SignInView,
+  smtpAuth,
+  startMailSignIn,
+} from "./mail-oauth";
 export * from "./messaging";
 export * from "./once-steps";
 export * from "./password-check";
 export * from "./people";
+export * from "./reply-reader";
 export * from "./report";
 export * from "./run-log";
 export * from "./search-leftovers";

@@ -402,7 +402,15 @@ describe("dashboard API", () => {
     const inbox = await c.json("GET", `/api/people/${p.id}/inbox`);
     expect(inbox).toEqual({
       optOutEmail: "jane.optout@example.com",
-      mailbox: { host: "imap.example.com", port: 993, user: "jane", secure: true, send: null },
+      mailbox: {
+        host: "imap.example.com",
+        port: 993,
+        user: "jane",
+        secure: true,
+        send: null,
+        signedInWith: null,
+        certificate: null,
+      },
     });
     const { password: _, ...noPassword } = box;
     // Same server and user without a password keeps the saved one; a new server needs it again.
@@ -572,6 +580,86 @@ describe("dashboard API", () => {
     expect((await c.json("GET", "/api/status")).agent.name).toBe("Gemini (Google)");
     expect((await c.json("PUT", "/api/agent", { provider: "nope" })).error.code).toBe("bad_request");
     expect((await c.json("PUT", "/api/agent", { provider: "openai" })).error.code).toBe("agent_not_configured");
+  });
+
+  test("signing in to an inbox, its certificate and how letters are addressed; nothing secret comes back", async () => {
+    process.env.PD_MICROSOFT_MAIL_FILE = "/nonexistent";
+    process.env.PD_GOOGLE_MAIL_FILE = "/nonexistent";
+    try {
+      const reads: string[] = [];
+      const idToken = `x.${Buffer.from(JSON.stringify({ email: "jane@example.com" })).toString("base64url")}.x`;
+      const answers = [
+        { device_code: "device-secret", user_code: "ABCD1234", interval: 5, expires_in: 900 },
+        { access_token: "access-secret", refresh_token: "refresh-secret", expires_in: 3600, id_token: idToken },
+      ];
+      const app = createApp(ctx, {
+        mail: {
+          fetch: async (box) => {
+            reads.push(box.host);
+            return [];
+          },
+          oauth: { fetch: (async () => Response.json(answers.shift() ?? {})) as unknown as typeof fetch },
+        },
+      });
+      const c = client(app);
+      await c.call("POST", "/api/setup", { password: "correct horse battery" });
+      const jane = await c.json("POST", "/api/people", { displayName: "Jane", jurisdiction: "AZ", consent: true });
+      const signIn = `/api/people/${jane.id}/mailbox/sign-in`;
+
+      expect((await c.json("POST", signIn, { provider: "google" })).error.code).toBe("oauth_client_missing");
+      expect((await c.call("POST", signIn, { provider: "yahoo" })).status).toBe(400);
+      const google = "1234-abc.apps.googleusercontent.com:client-secret";
+      expect((await c.call("PUT", "/api/credentials/google_mail", { value: google })).status).toBe(200);
+      const microsoft = "11111111-2222-3333-4444-555555555555";
+      expect((await c.call("PUT", "/api/credentials/microsoft_mail", { value: microsoft })).status).toBe(200);
+
+      const device = await c.json("POST", signIn, { provider: "microsoft" });
+      expect(device).toMatchObject({ state: "waiting", userCode: "ABCD1234" });
+      expect(await c.json("POST", `${signIn}/check`)).toEqual(device);
+      expect(await c.json("DELETE", signIn)).toMatchObject({ state: "failed" });
+
+      // Opened under another name, Google still comes back to this computer's own port, with no session there.
+      const { url } = await c.json("POST", signIn, { provider: "google", send: true });
+      expect(new URL(url).searchParams.get("redirect_uri")).toBe("http://127.0.0.1:4321");
+      const back = (state: string | null) =>
+        app.request(`http://127.0.0.1:4321/?state=${state}&code=one-time`, {
+          headers: { Host: "127.0.0.1:4321", "Sec-Fetch-Site": "cross-site" },
+        });
+      expect((await back("guess")).status).toBe(400);
+      const landed = await back(new URL(url).searchParams.get("state"));
+      expect([landed.status, await landed.text()]).toEqual([
+        200,
+        "Signed in. Close this page and go back to Broker Break.",
+      ]);
+      const state = await c.json("GET", signIn);
+      expect(state).toMatchObject({ state: "done", providers: [{ client: "dashboard" }, { client: "dashboard" }] });
+      const inbox = await c.json("GET", `/api/people/${jane.id}/inbox`);
+      expect(inbox.mailbox).toMatchObject({ user: "jane@example.com", signedInWith: "google" });
+      expect((await c.json("POST", `${signIn}/finish`, { address: "nonsense" })).error.field).toBe("address");
+
+      const certificate = `/api/people/${jane.id}/mailbox/certificate`;
+      expect((await c.json("PUT", certificate, { certificate: "nonsense" })).error).toMatchObject({
+        code: "invalid_certificate",
+        field: "certificate",
+      });
+      expect(await c.json("DELETE", certificate)).toMatchObject({ certificate: null });
+      const addresses = `/api/people/${jane.id}/addresses`;
+      const choice = await c.json("PUT", addresses, { mode: "simplelogin", apiKey: "sl-secret" });
+      expect(await c.json("GET", addresses)).toEqual(choice);
+      expect(choice).toMatchObject({ mode: "simplelogin", hasKey: true });
+      expect((await c.call("PUT", addresses, { mode: "nope" })).status).toBe(400);
+
+      // Read once right after connecting.
+      await Bun.sleep(10);
+      expect(reads).toEqual(["imap.gmail.com"]);
+      const shown = JSON.stringify([device, state, inbox, choice, await c.json("GET", "/api/mail")]);
+      for (const secret of ["device-secret", "access-secret", "refresh-secret", "client-secret", "sl-secret"]) {
+        expect(shown).not.toContain(secret);
+      }
+    } finally {
+      delete process.env.PD_MICROSOFT_MAIL_FILE;
+      delete process.env.PD_GOOGLE_MAIL_FILE;
+    }
   });
 
   test("setup: services, inboxes and saved AI setups from the dashboard; no secret comes back", async () => {
@@ -1082,6 +1170,8 @@ describe("email page", () => {
             {
               id: "<1@testco.com>",
               from: "privacy@testco.com",
+              to: ["jane.optout@example.com"],
+              folder: "inbox",
               date: new Date(),
               subject: "About Jane Q Doe",
               text: "Is this Jane Q Doe?",
