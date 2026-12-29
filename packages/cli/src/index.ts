@@ -768,7 +768,10 @@ program
   .option("--ref <code>", "opt-outs: the confirmation number the site showed")
   .option("--evidence <file>", "opt-outs: screenshot of the confirmation page")
   .addOption(new Option("--step <step>", "opt-outs with needs_human: what the person has to do").choices(HUMAN_STEPS))
-  .option("--files-dir <dir>", "the folder passed to pd next, so handed-out files are cleaned up")
+  .option(
+    "--files-dir <dir>",
+    "the folder passed to pd next: evidence has to be in it, and handed-out files are cleaned up",
+  )
   .action(
     run(
       async (
@@ -1174,7 +1177,7 @@ program
   .command("mcp")
   .description("Serve these commands as MCP tools over stdio, for agents that prefer tools to a shell")
   .option("--max-jobs <n>", "hand out at most this many jobs in this session")
-  .option("--files-dir <dir>", "where jobs put handed-out files; evidence inside it is deleted once sealed")
+  .option("--files-dir <dir>", "where jobs put handed-out files; evidence has to be in it, and is deleted once sealed")
   .option("--run <id>", "the agent run that started this server, so its jobs are counted to it")
   .action(async (opts: { maxJobs?: string; filesDir?: string; run?: string }) => {
     try {

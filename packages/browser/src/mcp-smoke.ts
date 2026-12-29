@@ -3,7 +3,7 @@
  * Proves agents can browse through the Playwright MCP server under Bun: start
  * it, open a local page, take a screenshot, and answer a confirm() dialog.
  * Also checks the page sees an ordinary browser (not headless, and
- * navigator.webdriver false), and that the dashboard's live view streams the
+ * navigator.webdriver false), that it refuses addresses that aren't web pages, and that the dashboard's live view streams the
  * page and its clicks reach it. Runs twice: with the saved profile, and
  * without one (as a run does while another holds the profile).
  *
@@ -27,6 +27,8 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { installCamoufox } from "./camoufox";
 import { type Frame, listLive, watchLive } from "./live";
 import { playwrightMcpServer } from "./mcp";
+
+const { REFUSED } = require("./web-only.cjs") as { REFUSED: string };
 
 const engine: BrowserEngine = process.argv.includes("--camoufox") ? "camoufox" : "chromium";
 const dataDir = mkdtempSync(join(tmpdir(), "pd-mcp-smoke-data-"));
@@ -99,6 +101,13 @@ async function smoke(withProfile: boolean) {
     await client.callTool({ name: "browser_click", arguments: { element: "Remove", target: ref } });
     const dialog = await client.callTool({ name: "browser_handle_dialog", arguments: { accept: true } });
     const after = await client.callTool({ name: "browser_snapshot", arguments: {} });
+    // The guard on what the browser opens is in place, in a new tab too.
+    const settings = { url: "about:config" };
+    const refusals = [
+      await client.callTool({ name: "browser_navigate", arguments: settings }),
+      await client.callTool({ name: "browser_tabs", arguments: { action: "new", ...settings } }),
+    ];
+    const webOnly = refusals.every((r) => r.isError && JSON.stringify(r.content).includes(REFUSED));
     const saved = existsSync(join(outputDir, "smoke.png")) || readdirSync(outputDir).some((f) => f.endsWith(".png"));
     const ordinary = text().includes("webdriver=false headless=false");
     const confirmed = !dialog.isError && text(after.content).includes("confirm=true");
@@ -119,6 +128,7 @@ async function smoke(withProfile: boolean) {
       ordinary &&
       confirmed &&
       liveClicked &&
+      webOnly &&
       profileSaved;
     const result = {
       ok,
@@ -130,6 +140,7 @@ async function smoke(withProfile: boolean) {
       dialogAnswered: confirmed,
       liveView: streamed,
       liveClick: liveClicked,
+      webOnly,
       profileSaved,
       ms: Math.round(performance.now() - started),
     };

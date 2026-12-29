@@ -15,6 +15,7 @@
  *   another run holds it, this one uses a throwaway profile. The profile is
  *   pruned to cookies, site storage and settings before and after, and the
  *   page cache always goes in a throwaway folder;
+ * - opening web pages only, whatever address it's asked for (web-only.cjs);
  * - turning down every site's request for a permission (notifications,
  *   location, camera, microphone; see deny-permissions.cjs), so no prompt
  *   shows and nothing can allow one;
@@ -150,8 +151,9 @@ writeFileSync(
             launchOptions: browser.launchOptions,
           }
         : { cdpEndpoint }),
-      // deny-permissions first: no site gets a permission, whichever browser this is.
+      // web-only and deny-permissions first: only web pages open, and no site gets a permission, whichever browser this is.
       initPage: [
+        join(import.meta.dir, "web-only.cjs"),
         join(import.meta.dir, "deny-permissions.cjs"),
         join(import.meta.dir, "settle-window.cjs"),
         ...(engine === "chromium" ? [PRIVACY_SIGNAL_SCRIPT] : []),

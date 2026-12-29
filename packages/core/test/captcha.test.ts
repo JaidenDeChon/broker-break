@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -192,6 +201,45 @@ describe("the local model", () => {
     setCaptchaModel(asPerson(), { model: "qwen2.5vl:3b", baseUrl: "http://ollama:11434" });
     setUserSetting(asPerson(), "captcha.agent_tries", "false");
     await expect(askCaptchaModel(ctx, { picture: picture(), prompt: "x" })).rejects.toThrow(/turned off/);
+  });
+});
+
+describe("files an agent names", () => {
+  test("in a run with its own folder, only that folder's files are taken", async () => {
+    const filesDir = join(work, "run");
+    mkdirSync(filesDir);
+    const outside = picture();
+    const inside = join(filesDir, "puzzle.png");
+    const link = join(filesDir, "link.png");
+    copyFileSync(outside, inside);
+    symlinkSync(outside, link);
+    const beside = join(work, "run-other.png");
+    copyFileSync(outside, beside);
+    const job = scanOf(day(0)).job as ScanJob;
+    const report = (file: string) =>
+      reportJob(ctx, job.id, { result: "blocked", captcha: { ...CAPTCHA, picture: file } }, day(0), { filesDir });
+
+    setCaptchaModel(asPerson(), { model: "qwen2.5vl:3b", baseUrl: "http://ollama:11434" });
+    let asked = 0;
+    const fake = (async () => {
+      asked++;
+      return Response.json({ message: { content: "2" } });
+    }) as unknown as typeof fetch;
+    const ask = (file: string) => askCaptchaModel(ctx, { picture: file, prompt: "x", filesDir }, fake);
+
+    for (const file of [outside, link, beside]) {
+      expect(() => report(file)).toThrow(/output folder/);
+      await expect(ask(file)).rejects.toThrow(/output folder/);
+    }
+    expect(asked).toBe(0);
+    expect(openTasks()).toHaveLength(0);
+    // Refused files are left as they were.
+    expect(existsSync(outside)).toBe(true);
+
+    expect((await ask(inside)).answer).toBe("2");
+    report(inside);
+    expect(openTasks()[0]!.captcha?.hasPicture).toBe(true);
+    expect(existsSync(inside)).toBe(false);
   });
 });
 

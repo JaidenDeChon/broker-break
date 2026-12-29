@@ -168,7 +168,7 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
       },
     },
     async ({ picture, prompt }) => {
-      const out = await askCaptchaModel(ctx, { picture, prompt }).then(
+      const out = await askCaptchaModel(ctx, { picture, prompt, filesDir: opts.filesDir }).then(
         (ok) => () => ok,
         (e) => () => {
           throw e;

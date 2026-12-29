@@ -161,3 +161,45 @@ describe("clearing what covers the agent's page", () => {
     await expect(clearLiveOverlays({ ...live, port: 0 })).rejects.toThrow(/isn't listening/);
   });
 });
+
+describe("what the agent's browser opens", () => {
+  const {
+    default: guard,
+    isWebPage,
+    REFUSED,
+  } = require("../src/web-only.cjs") as {
+    default: (a: { page: unknown }) => Promise<void>;
+    isWebPage: (address: string) => boolean;
+    REFUSED: string;
+  };
+
+  test("web pages and a blank tab, and no other kind of address", () => {
+    for (const a of ["https://broker.example/s?n=jane", "HTTP://broker.example", "about:blank", "data:text/html,hi"]) {
+      expect(isWebPage(a)).toBe(true);
+    }
+    for (const a of [
+      "about:config",
+      "chrome://settings",
+      "ftp://broker.example/",
+      "mailto:jane@example.com",
+      "x:y:z",
+      "",
+    ]) {
+      expect(isWebPage(a)).toBe(false);
+    }
+  });
+
+  test("every tab's goto is guarded, and keeps working for web pages", async () => {
+    const opened: unknown[][] = [];
+    const page = {
+      async goto(...args: unknown[]) {
+        opened.push(args);
+        return "response";
+      },
+    };
+    await guard({ page });
+    expect(await page.goto("https://broker.example/", { timeout: 1 })).toBe("response");
+    await expect(page.goto("about:config")).rejects.toThrow(REFUSED);
+    expect(opened).toEqual([["https://broker.example/", { timeout: 1 }]]);
+  });
+});
