@@ -1,4 +1,5 @@
 import { lookup } from "node:dns/promises";
+import type { Gate } from "./home-network";
 
 /**
  * Chrome on the person's own computer, which the helper opens for a run when
@@ -36,31 +37,59 @@ export async function hostDevtools(address: string, port: number, fetchImpl: typ
   }
 }
 
+/** One DevTools command to the browser itself. Resolves with its result, or null when it fails or doesn't answer. */
+function tellBrowser(endpoint: string, method: string, params: object | undefined, timeoutMs: number) {
+  return new Promise<Record<string, unknown> | null>((resolve) => {
+    let ws: WebSocket | undefined;
+    const done = (result: Record<string, unknown> | null) => {
+      clearTimeout(timer);
+      try {
+        ws?.close();
+      } catch {}
+      resolve(result);
+    };
+    const timer = setTimeout(() => done(null), timeoutMs);
+    try {
+      ws = new WebSocket(endpoint);
+    } catch {
+      done(null);
+      return;
+    }
+    ws.onopen = () => ws?.send(JSON.stringify({ id: 1, method, params }));
+    ws.onmessage = (m) => {
+      const answer = JSON.parse(String(m.data)) as { id?: number; result?: Record<string, unknown> };
+      // Chrome also tells about other things meanwhile.
+      if (answer.id === 1) done(answer.result ?? null);
+    };
+    ws.onclose = () => done(null);
+    ws.onerror = () => done(null);
+  });
+}
+
+const GATE_CHECK_MS = 10_000;
+/** Ports the check asks for: ones no browser refuses to open by itself. */
+const CHECK_PORTS = { from: 30_000, count: 10_000 };
+
+/**
+ * Whether Chrome on the computer goes through the gate, even for the
+ * computer's own addresses, which Chrome keeps from a proxy unless told
+ * otherwise. Asked in a tab of its own that's closed again, before the run
+ * gets the browser.
+ */
+export async function usesGate(endpoint: string, gate: Pick<Gate, "askedForLoopback">, timeoutMs = GATE_CHECK_MS) {
+  const port = CHECK_PORTS.from + Math.floor(Math.random() * CHECK_PORTS.count);
+  const asked = gate.askedForLoopback(port, timeoutMs);
+  const tab = await tellBrowser(endpoint, "Target.createTarget", { url: `http://127.0.0.1:${port}/` }, timeoutMs);
+  const did = await asked;
+  if (tab) await tellBrowser(endpoint, "Target.closeTarget", tab, timeoutMs);
+  return did;
+}
+
 /**
  * Asks Chrome on the computer to quit, which ends the helper's job there.
  * Done when Chrome answers or hangs up, or after a few seconds; a Chrome
  * that's already gone is fine.
  */
-export function closeHostBrowser(endpoint: string, timeoutMs = 5_000): Promise<void> {
-  return new Promise((resolve) => {
-    let ws: WebSocket | undefined;
-    const done = () => {
-      clearTimeout(timer);
-      try {
-        ws?.close();
-      } catch {}
-      resolve();
-    };
-    const timer = setTimeout(done, timeoutMs);
-    try {
-      ws = new WebSocket(endpoint);
-    } catch {
-      done();
-      return;
-    }
-    ws.onopen = () => ws?.send(JSON.stringify({ id: 1, method: "Browser.close" }));
-    ws.onmessage = done;
-    ws.onclose = done;
-    ws.onerror = done;
-  });
+export async function closeHostBrowser(endpoint: string, timeoutMs = 5_000): Promise<void> {
+  await tellBrowser(endpoint, "Browser.close", undefined, timeoutMs);
 }
