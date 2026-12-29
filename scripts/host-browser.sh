@@ -13,6 +13,10 @@
 # (notifications, location, camera, microphone), and the run turns down the
 # permissions themselves too.
 #
+# Chrome's only way out is Broker Break, in Docker, which opens sites on the
+# internet and never this computer or the home network. Without it, Chrome
+# isn't opened.
+#
 #   host-browser.sh <plan file>
 set -u
 
@@ -35,6 +39,13 @@ case "$port" in "" | *[!0-9]*) echo "Refused the port." && exit 1 ;; esac
 case "$minutes" in "" | *[!0-9]*) echo "Refused the time limit." && exit 1 ;; esac
 if [ "$port" -lt 1024 ] || [ "$port" -gt 65535 ]; then echo "Refused the port." && exit 1; fi
 if [ "$minutes" -lt 1 ] || [ "$minutes" -gt 600 ]; then echo "Refused the time limit." && exit 1; fi
+
+# Where Docker put Broker Break's way out for Chrome, on this computer: any free port.
+gate="$(cd "$(dirname "$0")/.." && docker compose port app 14321 < /dev/null 2> /dev/null | grep -m 1 '^127\.0\.0\.1:[1-9][0-9]*$')"
+if [ -z "$gate" ]; then
+  echo "Couldn't find the part of Broker Break that keeps Chrome off your home network. Updating Broker Break usually fixes this."
+  exit 1
+fi
 
 chrome=""
 case "$(uname -s)" in
@@ -85,7 +96,11 @@ chmod 700 "$profile"
 {"history":{"saving_disabled":true},"autofill":{"enabled":false,"profile_enabled":false,"credit_card_enabled":false},"credentials_enable_service":false,"profile":{"password_manager_enabled":false,"default_content_setting_values":{"notifications":2,"geolocation":2,"media_stream_camera":2,"media_stream_mic":2,"midi_sysex":2,"clipboard":2,"idle_detection":2,"window_placement":2,"local_fonts":2}},"session":{"restore_on_startup":5},"search":{"suggest_enabled":false},"translate":{"enabled":false}}
 JSON
 
+# "<-loopback>" sends this computer's own addresses there too, and the WebRTC setting (it has had
+# two names) keeps video calls from going around it.
 "$chrome" --user-data-dir="$profile" --remote-debugging-port="$port" --no-first-run --no-default-browser-check \
+  --proxy-server="http://$gate" --proxy-bypass-list="<-loopback>" \
+  --webrtc-ip-handling-policy=disable_non_proxied_udp --force-webrtc-ip-handling-policy=disable_non_proxied_udp \
   --deny-permission-prompts --window-size=1366,768 about:blank > /dev/null 2>&1 &
 pid=$!
 echo "Opened Chrome for a run."
