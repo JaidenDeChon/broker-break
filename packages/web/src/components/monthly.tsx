@@ -2,7 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, CircleAlert, RotateCw, Send } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { api, type Monthly, type MonthlyChannel, type MonthlyPreview, useApi, useChange, useReveal } from "../lib/api";
-import { CHANNEL_LABEL, monthDay, monthName, PAUSED } from "../lib/monthly";
+import { CHANNEL_LABEL, monthDay, monthName, PAUSED, plainText } from "../lib/monthly";
+import { cn } from "../lib/utils";
 import { Loading } from "./page";
 import { Button } from "./ui/button";
 import { FormError, Input, Label, Select, useFieldError } from "./ui/form";
@@ -59,7 +60,8 @@ export function MonthlyChoice() {
       },
     );
   };
-  const live = d.channel !== null && channel === d.channel;
+  /** The saved channel, while it's also the one picked here. */
+  const live = channel === d.channel ? d.channel : null;
   return (
     <div className="flex flex-col gap-3 py-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -73,7 +75,7 @@ export function MonthlyChoice() {
         <Select
           id={`${uid}-channel`}
           {...invalid("channel", `${uid}-help`)}
-          className="w-80"
+          className="w-80 max-w-full"
           value={channel ?? OFF}
           disabled={save.isPending}
           onChange={(e) => pick(e.target.value)}
@@ -97,6 +99,7 @@ export function MonthlyChoice() {
               id={`${uid}-email`}
               {...invalid("email", `${uid}-email-help`)}
               type="email"
+              autoComplete="email"
               required
               className="max-w-sm"
               placeholder="jane@example.com"
@@ -108,7 +111,7 @@ export function MonthlyChoice() {
               size="sm"
               variant="outline"
               className="h-9"
-              disabled={save.isPending || !email.trim() || (live && email.trim() === savedEmail)}
+              disabled={save.isPending || !email.trim() || (Boolean(live) && email.trim() === savedEmail)}
             >
               Save
             </Button>
@@ -138,7 +141,7 @@ export function MonthlyChoice() {
           </div>
           <FormError error={test.error} />
           <MonthlyProblem />
-          <Preview channel={d.channel!} />
+          <Preview channel={live} />
         </>
       ) : null}
     </div>
@@ -160,8 +163,7 @@ function Preview({ channel }: { channel: MonthlyChannel }) {
       {preview.data ? (
         <div className="mt-3 flex flex-col gap-3 rounded-xl border bg-muted/30 p-4">
           {channel === "email" ? <p className="font-medium">{preview.data.subject}</p> : null}
-          {/* Discord markdown is shown as plain text. */}
-          <p className="whitespace-pre-wrap break-words">{preview.data.text.replace(/\*\*/g, "")}</p>
+          <p className="whitespace-pre-wrap break-words">{plainText(preview.data.text)}</p>
         </div>
       ) : (
         <Loading error={preview.error} />
@@ -175,36 +177,39 @@ export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
   const status = useApi<Monthly>("/monthly");
   const retry = useChange(() => api<Monthly>("/monthly/retry", { method: "POST" }));
   const d = status.data;
-  if (!d?.problem || d.paused) return null;
+  const shown = d?.problem && !d.paused ? d : null;
   return (
-    <div
-      role="status"
-      className={
-        boxed
-          ? "flex flex-wrap items-start gap-3 rounded-xl border bg-card px-4 py-3 text-sm shadow-xs"
-          : "flex flex-wrap items-start gap-3 text-sm"
-      }
-    >
-      <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-lane-needs" />
-      <p className="min-w-0 flex-1 basis-64">
-        <span className="font-medium">
-          {d.failedMonth
-            ? `Your monthly results for ${monthName(d.failedMonth)} didn't go out.`
-            : "Your monthly results can't go out."}
-        </span>{" "}
-        {d.problem} {d.failedMonth ? "It's tried again by itself every few hours. " : null}
-        {boxed ? (
-          <Link to="/settings" hash="run" className="text-primary underline">
-            Change where it goes
-          </Link>
-        ) : null}
-      </p>
-      {d.failedMonth ? (
-        <Button size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate(undefined)}>
-          <RotateCw aria-hidden /> Try now
-        </Button>
+    // Always there, so a screen reader hears the problem when it turns up.
+    <div role="status" className="contents">
+      {shown ? (
+        <div
+          className={cn(
+            "flex flex-wrap items-start gap-3 text-sm",
+            boxed && "rounded-xl border bg-card px-4 py-3 shadow-xs",
+          )}
+        >
+          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-lane-needs" />
+          <p className="min-w-0 flex-1 basis-64">
+            <span className="font-medium">
+              {shown.failedMonth
+                ? `Your monthly results for ${monthName(shown.failedMonth)} didn't go out.`
+                : "Your monthly results can't go out."}
+            </span>{" "}
+            {shown.problem} {shown.failedMonth ? "It's tried again by itself every few hours. " : null}
+            {boxed ? (
+              <Link to="/settings" hash="run" className="text-primary underline">
+                Change where it goes
+              </Link>
+            ) : null}
+          </p>
+          {shown.failedMonth ? (
+            <Button size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate(undefined)}>
+              <RotateCw aria-hidden /> Try now
+            </Button>
+          ) : null}
+          <FormError error={retry.error} />
+        </div>
       ) : null}
-      <FormError error={retry.error} />
     </div>
   );
 }

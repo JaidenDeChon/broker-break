@@ -27,3 +27,6 @@ export const monthName = (month: string) =>
 /** "2027-01-01" → "January 1". A calendar day, so it's the same day everywhere. */
 export const monthDay = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: "long", day: "numeric", timeZone: "UTC" });
+
+/** A message as it's shown here: without Discord's marks for bold. */
+export const plainText = (body: string) => body.replace(/\*\*/g, "");

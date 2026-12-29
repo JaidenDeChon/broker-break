@@ -9,7 +9,7 @@ import { Card, CardContent } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
 import { api, type Message, type Messages, type Monthly, useApi, useChange } from "../lib/api";
 import { useAutopilot } from "../lib/autopilot";
-import { CHANNEL_LABEL, CHANNEL_WAY, monthDay, monthName, PAUSED } from "../lib/monthly";
+import { CHANNEL_LABEL, CHANNEL_WAY, monthDay, monthName, PAUSED, plainText } from "../lib/monthly";
 import { useNames } from "../lib/people";
 import { dateTime } from "../lib/utils";
 
@@ -33,8 +33,7 @@ function MessageCard({ m, failing }: { m: Message; failing: boolean }) {
           </div>
           {/* The one still being tried can be sent now; an older one only says why it didn't go. */}
           {failing ? <MonthlyProblem /> : m.problem ? <p className="text-sm text-lane-needs">{m.problem}</p> : null}
-          {/* Discord markdown is shown as plain text. */}
-          <p className="whitespace-pre-wrap text-sm">{m.body?.replace(/\*\*/g, "")}</p>
+          <p className="whitespace-pre-wrap text-sm">{m.body && plainText(m.body)}</p>
           {m.reply ? (
             <blockquote className="border-l-2 pl-3 text-sm">
               <span className="text-muted-foreground">Reply, {dateTime(m.repliedAt)}: </span>

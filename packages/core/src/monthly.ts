@@ -188,7 +188,16 @@ function refusal(service: keyof typeof REFUSED, e: unknown): string {
 type Words = ReturnType<typeof monthlyMessage>;
 
 /** From the first opt-out inbox that takes it. */
-async function sendByEmail(ctx: Context, to: string, words: Words, now: Date, send: MailSender): Promise<Delivery> {
+async function sendByEmail(
+  ctx: Context,
+  sealed: string | undefined,
+  words: Words,
+  now: Date,
+  send: MailSender,
+): Promise<Delivery> {
+  if (!sealed)
+    return { id: null, problem: "There's no email address to send it to. Add one under Settings > Running by itself." };
+  const to = ctx.vault.open(sealed, EMAIL_SEAL);
   let problem: string | null = null;
   for (const { personId, box, from } of senders(ctx)) {
     const messageId = newMessageId(from);
@@ -206,9 +215,11 @@ async function sendByEmail(ctx: Context, to: string, words: Words, now: Date, se
 }
 
 async function sendByDiscord(ctx: Context, words: Words, given?: DiscordApi): Promise<Delivery> {
+  const setup = getDiscordSetup(ctx);
+  if (!setup) return { id: null, problem: NOT_READY.discord };
   try {
     const api = given ?? restApi(readDiscordToken(ctx));
-    return { id: (await api.send(getDiscordSetup(ctx)!.channelId, words.text)).id, problem: null };
+    return { id: (await api.send(setup.channelId, words.text)).id, problem: null };
   } catch (e) {
     return { id: null, problem: refusal("discord", e) };
   }
@@ -216,7 +227,9 @@ async function sendByDiscord(ctx: Context, words: Words, given?: DiscordApi): Pr
 
 /** To every number. When only some got it, it counts as sent, since trying again would text those twice. */
 async function sendBySms(ctx: Context, words: Words, now: Date, given?: SmsApi): Promise<Delivery> {
-  const { from, to } = getSmsSetup(ctx)!;
+  const setup = getSmsSetup(ctx);
+  if (!setup) return { id: null, problem: NOT_READY.sms };
+  const { from, to } = setup;
   const sids: string[] = [];
   let problem: string | null = null;
   for (const number of to) {
@@ -243,7 +256,7 @@ async function deliver(
   if (missing) return { id: null, problem: missing };
   switch (choice.channel) {
     case "email":
-      return sendByEmail(ctx, ctx.vault.open(choice.emailSealed!, EMAIL_SEAL), words, now, via.mail ?? smtpSender);
+      return sendByEmail(ctx, choice.emailSealed, words, now, via.mail ?? smtpSender);
     case "discord":
       return sendByDiscord(ctx, words, via.discord);
     case "sms":
@@ -296,7 +309,7 @@ export async function retryMonthlyMessage(ctx: Context, now = new Date(), via: M
   requirePerson(ctx.actor, "send the monthly message");
   const choice = choiceOf(ctx);
   const failed = choice && failedMonth(ctx, choice, now);
-  if (failed && !pausedBy(ctx)) await sendMonth(ctx, choice, failed.month!, now, via);
+  if (failed && !pausedBy(ctx)) await sendMonth(ctx, choice, failed.month, now, via);
   return monthlyStatus(ctx, now);
 }
 
@@ -318,10 +331,11 @@ export async function testMonthlyMessage(ctx: Context, now = new Date(), via: Mo
 
 /* For the dashboard ---------------------------------------------------------------- */
 
-/** The month whose message was tried and hasn't gone, or undefined. */
+/** The month whose message was tried and hasn't gone, and why, or undefined. */
 function failedMonth(ctx: Context, choice: MonthlyChoice, now: Date) {
-  const row = rowOf(ctx, nextMonth(ctx, choice, now));
-  return row && !wentOut(row) ? row : undefined;
+  const month = nextMonth(ctx, choice, now);
+  const row = rowOf(ctx, month);
+  return row && !wentOut(row) ? { month, problem: row.problem } : undefined;
 }
 
 /** Where the monthly message goes, when the next one does, what it would say today, and what's in its way. */

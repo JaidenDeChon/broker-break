@@ -4,6 +4,7 @@ import type { Context } from "./context";
 import {
   broker,
   type CaseOutcome,
+  type ListingStatus,
   listing,
   type MESSAGE_CHANNELS,
   privacyCase,
@@ -11,6 +12,7 @@ import {
   removalRequest,
   scan,
 } from "./db/schema";
+import { DAY } from "./job-common";
 import { listPeople } from "./people";
 
 /**
@@ -58,7 +60,9 @@ const nameOfMonth = (month: Month, year: boolean) =>
 
 /* The numbers ------------------------------------------------------------------- */
 
-const SENT: RequestResult[] = ["submitted", "awaiting_confirmation"];
+const SENT: readonly (RequestResult | null)[] = ["submitted", "awaiting_confirmation"];
+/** A listing that came back and is filed again by itself. */
+const QUEUED: readonly ListingStatus[] = ["reappeared", "pending_approval"];
 const COMPANY_DONE: CaseOutcome[] = ["deleted", "opted_out"];
 
 /** Sites named in the message, most listings first. One outside the catalog isn't named: its address can hold a name. */
@@ -109,7 +113,6 @@ function sitesOf(ctx: Context, slugs: string[]): Sites {
 }
 
 /** Every zone is within a day of UTC, so this start is never too late for the month. */
-const DAY = 86_400_000;
 const looseStart = (month: Month) => new Date(Date.parse(`${month}-01T00:00:00Z`) - DAY).toISOString();
 
 export function monthlyResults(ctx: Context, month: Month, timeZone: string): MonthlyResults {
@@ -139,11 +142,13 @@ export function monthlyResults(ctx: Context, month: Month, timeZone: string): Mo
     })
     .filter((p) => p.count);
 
-  const back = listings.filter((l) => during(l.reappearedAt) && l.status !== "dismissed");
-  const refiled = back.filter((l) =>
-    requests.some((r) => r.listingId === l.id && SENT.includes(r.result!) && (r.submittedAt ?? "") >= l.reappearedAt!),
+  const back = listings.flatMap((l) =>
+    l.status !== "dismissed" && during(l.reappearedAt) ? [{ ...l, since: l.reappearedAt }] : [],
   );
-  const queued = back.filter((l) => !refiled.includes(l) && ["reappeared", "pending_approval"].includes(l.status));
+  const refiled = back.filter((l) =>
+    requests.some((r) => r.listingId === l.id && SENT.includes(r.result) && (r.submittedAt ?? "") >= l.since),
+  );
+  const queued = back.filter((l) => !refiled.includes(l) && QUEUED.includes(l.status));
 
   const scans = ctx.db
     .select({ site: scan.brokerSlug, at: scan.finishedAt, result: scan.result })
