@@ -1,5 +1,5 @@
 import type { InboxSummary } from "./api";
-import { IMAPS, type MailProviderInfo, SMTPS } from "./mail-providers";
+import { IMAPS, type MailProviderInfo, SMTPS, sameHost } from "./mail-providers";
 
 /** The inbox form as it's typed: ports are text until they're sent. */
 export type InboxForm = {
@@ -42,14 +42,12 @@ export function startingForm(
   };
 }
 
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
 /** The saved inbox, when it has a password (one signed in on Microsoft's or Google's page has none). */
 export const withPassword = (saved: InboxSummary | null) => (saved && !saved.signedInWith ? saved : null);
 
 /** Whether a saved password has to be typed again: it's kept only for the same servers and user (the server checks too). */
 export const needsPasswordAgain = (form: InboxForm, kept: InboxSummary) =>
-  !same(form.host, kept.host) ||
+  !sameHost(form.host, kept.host) ||
   form.user.trim() !== kept.user ||
   // Turning sending off sends the password nowhere new.
-  (form.sends && !same(form.sendHost, kept.send?.host ?? ""));
+  (form.sends && !sameHost(form.sendHost, kept.send?.host ?? ""));

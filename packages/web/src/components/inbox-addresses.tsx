@@ -122,7 +122,7 @@ function AddressForm({ path, saved }: { path: string; saved: AddressChoice }) {
         </div>
       ) : null}
       {saved.problem ? (
-        <p role="alert" className="text-sm text-lane-needs">
+        <p role="alert" className="text-sm text-destructive">
           The last alias couldn't be made, so that letter used the opt-out address: {saved.problem.message}
         </p>
       ) : null}

@@ -20,7 +20,9 @@ export interface MailProviderInfo {
 /** Ports that are encrypted from the start, for reading and for sending. */
 export const IMAPS = 993;
 export const SMTPS = 465;
-const SUBMISSION = 587;
+export const SUBMISSION = 587;
+/** Reading mail over a connection that turns encrypted (STARTTLS). */
+export const IMAP_STARTTLS = 143;
 /** Proton Mail Bridge's own ports, unless changed there. */
 const BRIDGE_IMAP = 1143;
 const BRIDGE_SMTP = 1025;
@@ -84,7 +86,7 @@ export const MAIL_PROVIDERS: readonly MailProviderInfo[] = [
   },
 ];
 
-const sameHost = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+export const sameHost = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** The provider an IMAP server belongs to, when it's a common one. */
 export const providerOf = (imapHost: string) => MAIL_PROVIDERS.find((p) => sameHost(p.imap.host, imapHost));

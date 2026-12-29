@@ -12,12 +12,16 @@ import {
 } from "../lib/api";
 import { type InboxForm, needsPasswordAgain, startingForm, withPassword } from "../lib/inbox-form";
 import {
+  IMAP_STARTTLS,
+  IMAPS,
   MAIL_PROVIDERS,
   type MailProviderInfo,
   providerName,
   providerOf,
   providerOfAddress,
   SIGN_IN_NAMES,
+  SMTPS,
+  SUBMISSION,
 } from "../lib/mail-providers";
 import { cn } from "../lib/utils";
 import { InboxAddresses } from "./inbox-addresses";
@@ -192,18 +196,7 @@ function InboxConnection({
               <InboxSignIn person={person} provider={provider.signIn.provider} saved={saved} onSaved={onSaved} />
             </Folded>
           ) : null}
-          {/* A certificate belongs to the inbox that's connected, not to one that's only picked. */}
-          {here && (provider?.ownCertificate || here.certificate) ? (
-            <InboxCertificate person={person} saved={here.certificate} onSaved={onSaved} />
-          ) : here && choice === OTHER ? (
-            <Folded title="Its certificate can't be verified?">
-              <InboxCertificate person={person} saved={null} onSaved={onSaved} />
-            </Folded>
-          ) : provider?.ownCertificate ? (
-            <p className="text-sm text-muted-foreground">
-              Next, once it's connected: Bridge's certificate, a file it exports.
-            </p>
-          ) : null}
+          <CertificatePart person={person} provider={provider} connected={here} onSaved={onSaved} />
         </div>
       ) : null}
       {person.hasMailbox ? (
@@ -221,6 +214,31 @@ function InboxConnection({
       <FormError error={remove.error} />
     </section>
   );
+}
+
+/** The certificate's place in the form. It belongs to the inbox that's connected, not to one that's only picked. */
+function CertificatePart({
+  person,
+  provider,
+  connected,
+  onSaved,
+}: {
+  person: Person;
+  /** None for a provider that isn't on the list. */
+  provider: MailProviderInfo | undefined;
+  connected: InboxSummary | null;
+  onSaved: () => void;
+}) {
+  if (!connected) {
+    return provider?.ownCertificate ? (
+      <p className="text-sm text-muted-foreground">
+        Next, once it's connected: Bridge's certificate, a file it exports.
+      </p>
+    ) : null;
+  }
+  const certificate = <InboxCertificate person={person} saved={connected.certificate} onSaved={onSaved} />;
+  if (provider?.ownCertificate || connected.certificate) return certificate;
+  return provider ? null : <Folded title="Its certificate can't be verified?">{certificate}</Folded>;
 }
 
 function Folded({ title, children }: { title: string; children: ReactNode }) {
@@ -381,7 +399,7 @@ function Servers({
       <ServerFields
         label="Reading server (IMAP)"
         placeholder="imap.example.com"
-        encryptedHelp="Encrypted from the start (port 993). Off uses STARTTLS (port 143)."
+        encryptedHelp={`Encrypted from the start (port ${IMAPS}). Off uses STARTTLS (port ${IMAP_STARTTLS}).`}
         host={box.host}
         port={box.port}
         secure={box.secure}
@@ -395,7 +413,7 @@ function Servers({
         <ServerFields
           label="Sending server (SMTP)"
           placeholder="smtp.example.com"
-          encryptedHelp="Encrypted from the start (port 465). Off uses STARTTLS (port 587)."
+          encryptedHelp={`Encrypted from the start (port ${SMTPS}). Off uses STARTTLS (port ${SUBMISSION}).`}
           host={box.sendHost}
           port={box.sendPort}
           secure={box.sendSecure}
