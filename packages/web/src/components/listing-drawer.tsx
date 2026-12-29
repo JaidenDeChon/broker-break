@@ -1,7 +1,8 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 import { type ListingDetail, type Task, useApi, useReveal } from "../lib/api";
-import { laneOf, STATUS_LABEL } from "../lib/lanes";
+import { settledSteps, useStages } from "../lib/autopilot";
+import { laneOf } from "../lib/lanes";
 import { useNames } from "../lib/people";
 import { dateTime, humanize, methodLabel, shortDate } from "../lib/utils";
 import { EmailThreadLink } from "./email-link";
@@ -27,6 +28,9 @@ export function ListingDrawer() {
   // Open steps come from the task list, so answering one here updates it at once.
   const tasks = useApi<Task[]>(id ? "/tasks?links=1" : null);
   const openTasks = (tasks.data ?? []).filter((t) => t.listingId === id);
+  const { label } = useStages();
+  const all = useApi<Task[]>(id ? "/tasks?all=1" : null);
+  const settled = settledSteps(all.data ?? []).filter((t) => t.listingId === id);
   const { personName, broker } = useNames();
   const d = detail.data;
   const b = d ? broker(d.broker) : undefined;
@@ -35,7 +39,7 @@ export function ListingDrawer() {
       open={Boolean(id)}
       onClose={() => open(undefined)}
       title={b?.name ?? d?.broker ?? "Listing"}
-      description={d ? `${personName(d.personId)} · ${STATUS_LABEL[d.status]}` : undefined}
+      description={d ? `${personName(d.personId)} · ${label[d.status]}` : undefined}
     >
       {!d ? (
         <Loading error={detail.error} />
@@ -55,7 +59,7 @@ export function ListingDrawer() {
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
               <dt className="text-muted-foreground">Status</dt>
               <dd>
-                <Badge className={laneOf(d.status)?.color}>{STATUS_LABEL[d.status]}</Badge>
+                <Badge className={laneOf(d.status)?.color}>{label[d.status]}</Badge>
               </dd>
               <dt className="text-muted-foreground">Matched on</dt>
               <dd>{d.matched.length ? d.matched.map(humanize).join(", ") : "—"}</dd>
@@ -94,6 +98,19 @@ export function ListingDrawer() {
               {openTasks.map((t) => (
                 <TaskCard key={t.id} task={t} />
               ))}
+            </section>
+          ) : null}
+
+          {settled.length ? (
+            <section className="flex flex-col gap-2">
+              <h3 className="font-semibold">Settled without you</h3>
+              <ul className="flex flex-col gap-2 text-sm">
+                {settled.map((t) => (
+                  <li key={t.id}>
+                    {t.closedWhy} <span className="text-muted-foreground">{shortDate(t.doneAt)}</span>
+                  </li>
+                ))}
+              </ul>
             </section>
           ) : null}
 

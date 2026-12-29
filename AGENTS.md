@@ -76,6 +76,8 @@ In a run pd started, your browser is shown live on the dashboard, and the `wait_
 - `waiting`: call it again with the same job and the `task` it returned. The whole wait is at most 10 minutes.
 - `skip` or `timed_out`, or an error saying nobody can see your browser: report `blocked` as above.
 
+An error saying this household has Broker Break run by itself means nobody is there: report `blocked` with the `botCheck` at once and go on to the next job. The site is tried again later, or written to. The same goes for every step that needs a person: report it as usual (`needs_human`, a low confidence score) and move on, since the app records it and finds another way. Never wait for anyone.
+
 Ask once per job. Never ask a person to do anything else in your browser, and never type into a check yourself while waiting.
 
 With every `blocked` report from a scan, recheck or opt-out, also say whose bot check stopped you, as `"botCheck": {"vendor": "...", "kind": "..."}`. Read it from the page: its text ("Performance & security by Cloudflare", "Press & Hold", "DataDome"), the challenge's frame or script address (`challenges.cloudflare.com`, `captcha-delivery.com`, `px-cdn`/`perimeterx`, `google.com/recaptcha`, `hcaptcha.com`), or the error page. `vendor` is `cloudflare`, `human` (HUMAN or PerimeterX), `datadome`, `akamai`, `kasada`, `imperva`, `aws_waf`, `recaptcha`, `hcaptcha`, `site` (the site's own) or `unknown`. `kind` is `invisible` (a "checking your browser" page that never lets you through), `checkbox`, `picture`, `press_hold`, `slider`, `blocked_page` (access denied, nothing to do), `login_wall`, `email_wall` (it wants an email address before it shows results; see rule 12) or `other`. It tells the household which changes help.

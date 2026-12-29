@@ -62,7 +62,7 @@ Every raised surface has a lit top edge (the inset highlight), so things read as
 
 ## Motion
 
-- **Easing:** `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`). **Durations:** 120–200ms (exits: the overlay fades in 120ms, the drawer slides out in 200ms), 200ms (hover, color), 320ms (entrances).
+- **Easing:** `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`). **Durations:** 120–200ms (exits: the overlay fades in 120ms, the drawer slides out in 200ms), 200ms (hover, color), 320ms (entrances). A new control that moves takes 300ms, and its color changes and fades 100ms (the on/off switch).
 - **Patterns:** pages rise in 6px while fading in; the drawer slides in from the right over a blurred backdrop; interactive cards lift 2px on hover; buttons press down 1px.
 - **Reduced motion:** with `prefers-reduced-motion: reduce`, every animation and transition is cut to nothing. The "last check" pulse is hidden.
 - Charts don't animate: numbers should be readable the moment they appear.
@@ -87,4 +87,5 @@ The shadcn layer in `packages/web/src/components/ui/` carries all of this; pages
 - `Badge`: fully round, faint muted fill, colored border and text from the lane.
 - `Table`: wrapped in a card; uppercase muted header row; rows tint on hover.
 - `Sheet`: card surface, `shadow-lg`, rounded left edge, slide and fade.
+- Header: on every page, sticky, with the wordmark on the left and the `Agent` switch on the right. Nothing else goes in it. What the switch means while it's off or something is wrong is said in the page, not in the header.
 - Nav: the current page gets `primary-soft`, bold text and a primary bar on its left edge, so it never depends on color alone.
