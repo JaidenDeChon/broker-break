@@ -502,7 +502,8 @@ function CompanyRow({
         <Checkbox
           aria-label={`Ask ${c.name}`}
           checked={!c.skipped && Boolean(c.by)}
-          disabled={save.isPending || byKind || !c.by}
+          disabled={byKind || !c.by}
+          busy={save.isPending}
           aria-describedby={byKind ? `${uid}-why` : undefined}
           onChange={(e) => save.mutate(e.target.checked)}
         />

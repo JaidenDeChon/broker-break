@@ -189,7 +189,7 @@ function CompanyChoices() {
     save.mutate({ skipKinds: write ? skipKinds.filter((k) => k !== kind) : [...skipKinds, kind] });
   const days = Math.ceil(d.asked / d.lettersPerDay);
   return (
-    <fieldset className="flex flex-col gap-3 border-b pb-4" disabled={save.isPending}>
+    <fieldset className="flex flex-col gap-3 border-b pb-4">
       <legend className="text-sm font-medium">Companies to write to</legend>
       <p className="text-sm text-muted-foreground">
         {d.asked} of {d.total} data brokers get a letter from each person's opt-out inbox, at most {d.lettersPerDay} a
@@ -202,6 +202,7 @@ function CompanyChoices() {
             <Checkbox
               id={`${uid}-${k.kind}`}
               checked={!skipKinds.includes(k.kind)}
+              busy={save.isPending}
               onChange={(e) => toggle(k.kind, e.target.checked)}
             />
             <Label htmlFor={`${uid}-${k.kind}`} className="flex-1 font-normal">
@@ -215,6 +216,7 @@ function CompanyChoices() {
         <Checkbox
           id={`${uid}-registered`}
           checked={registeredOnly}
+          busy={save.isPending}
           onChange={(e) => save.mutate({ registeredOnly: e.target.checked })}
         />
         <Label htmlFor={`${uid}-registered`} className="font-normal">
