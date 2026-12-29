@@ -1,4 +1,5 @@
 import { eq, isNull, sql } from "drizzle-orm";
+import { autopilotState } from "./autopilot";
 import { connectionPause } from "./connection-block";
 import type { Context } from "./context";
 import { broker, listing, person, removalRequest, task } from "./db/schema";
@@ -36,6 +37,8 @@ export function status(ctx: Context) {
   const inactivePeople = people.find((p) => !p.active)?.n ?? 0;
   return {
     vaultId: ctx.vault.id,
+    /** Whether Broker Break runs by itself: on, off, or unset when nobody has chosen yet. */
+    autopilot: autopilotState(ctx.db),
     dataDir: ctx.paths.dataDir,
     enabledJurisdictions: [...ENABLED_JURISDICTIONS],
     people: { active: activePeople, inactive: inactivePeople },

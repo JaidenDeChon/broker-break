@@ -32,6 +32,7 @@ import {
   fromRecoveryCode,
   generateKey,
   getAgentConfig,
+  getCase,
   getPerson,
   HUMAN_STEPS,
   helperProgress,
@@ -43,6 +44,7 @@ import {
   keyFileText,
   listBreaches,
   listBrokers,
+  listCases,
   listJurisdictions,
   listListings,
   listPeople,
@@ -878,6 +880,17 @@ taskCmd
   .action(
     run(async (taskId: string, opts: { decision?: string; url?: string[] }) =>
       completeTask(await context(), taskId, { decision: opts.decision, urls: opts.url }),
+    ),
+  );
+
+program
+  .command("requests")
+  .description("Letters to companies and where each stands; with an id, one request's letters and answers by date")
+  .argument("[id]", "a request, like cas_7k2m9q4x1c")
+  .option("--person <id>", "only this person's")
+  .action(
+    run(async (id: string | undefined, opts: { person?: string }) =>
+      id ? getCase(await context(), id) : listCases(await context(), { personId: opts.person }),
     ),
   );
 
