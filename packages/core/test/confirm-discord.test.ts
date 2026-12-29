@@ -9,7 +9,6 @@ import { type DiscordApi, type DiscordMessage, setDiscordSetup, snowflakeAt, syn
 import {
   type ConfirmJob,
   checkMail,
-  dkimPassDomains,
   extractConfirmLinks,
   type InboxMessage,
   nextJob,
@@ -18,6 +17,7 @@ import {
   reportJob,
   type ScanJob,
 } from "../src/jobs";
+import { dkimPassDomains } from "../src/mail-signatures";
 import { listMessages, parseReply, resendTaskMessage } from "../src/messaging";
 import { addPerson, setMailbox, setOptOutEmail } from "../src/people";
 import { listTasks } from "../src/tasks";

@@ -9,6 +9,7 @@ import { type BrokerRow, entryOf, onDomain, signedBy } from "./job-common";
 import type { InboxMessage } from "./mail";
 import { companyFinder } from "./mail-aliases";
 import { type MailFailure, mailFailure } from "./mail-failures";
+import { htmlToText } from "./mail-html";
 import { canSendMail, getMailbox, getOptOutEmail, listPeople, type Mailbox, peopleWithMailbox } from "./people";
 import { householdRedactor } from "./run-log";
 import { getSetting, setSetting } from "./settings";
@@ -46,26 +47,7 @@ export function newMessageId(from: string) {
 
 /** Plain text from an email: its text part, or its HTML with the markup taken out. Never the HTML itself. */
 export function plainText(m: Pick<InboxMessage, "text" | "html">) {
-  const text =
-    m.text?.trim() ||
-    (m.html ?? "")
-      .replace(/<(script|style|title|head)[\s\S]*?<\/\1>/gi, "")
-      .replace(/<!--[\s\S]*?-->/g, "")
-      .replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, "\n")
-      .replace(/<[^>]+>/g, "")
-      .replace(/&nbsp;/g, " ")
-      .replace(/&amp;/g, "&")
-      .replace(/&lt;/g, "<")
-      .replace(/&gt;/g, ">")
-      .replace(/&quot;/g, '"')
-      .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-      .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(Number.parseInt(n, 16)))
-      .replace(/&(rsquo|lsquo);/g, "'")
-      .replace(/&(rdquo|ldquo);/g, '"')
-      .replace(/&(mdash|ndash);/g, "-")
-      .replace(/[ \t]+\n/g, "\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
+  const text = m.text?.trim() || htmlToText(m.html ?? "");
   return text.length > MAX_BODY ? `${text.slice(0, MAX_BODY)}\n…` : text;
 }
 
