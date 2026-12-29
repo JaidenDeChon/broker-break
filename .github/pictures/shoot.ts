@@ -24,6 +24,14 @@ async function go(p: any, path: string) {
   await p.waitForTimeout(400);
 }
 const shot = (l: any, name: string, o = {}) => l.screenshot({ path: `${out}/${name}.png`, ...o });
+/** The settings card is taller than the window: a taller window keeps the sticky header off it. */
+async function shotCard(p: any, name: string) {
+  const size = p.viewportSize();
+  await p.setViewportSize({ width: size.width, height: 2600 });
+  await p.waitForTimeout(300);
+  await shotCard(p, name);
+  await p.setViewportSize(size);
+}
 const [BEFORE, FRESH, SENT, FAILED] = [4401, 4402, 4403, 4404];
 const steps: [string, () => Promise<void>][] = [];
 const step = (name: string, run: () => Promise<void>) => steps.push([name, run]);
@@ -32,7 +40,7 @@ for (const [port, tail] of [[BEFORE, "-before"], [FRESH, ""]] as const) {
   step(`plain${tail}`, async () => {
     const p = await open(port);
     await go(p, "/settings");
-    await shot(p.locator("#run"), `settings-off${tail}`);
+    await shotCard(p, `settings-off${tail}`);
     await go(p, "/messages");
     await shot(p, `messages-off${tail}`);
     await go(p, "/?setup=run");
@@ -50,7 +58,7 @@ step("turn it on", async () => {
   const card = p.locator("#run");
   await card.getByLabel("Send me the results once a month").selectOption("email");
   await card.getByLabel("Email it to").fill("jane@example.com");
-  await shot(card, "settings-email");
+  await shotCard(p, "settings-email");
   await card.getByRole("button", { name: "Save" }).click();
   await card.getByText(/The next one goes out on/).waitFor();
   await card.getByRole("button", { name: "Send a test" }).click();
@@ -58,7 +66,7 @@ step("turn it on", async () => {
   await card.getByText("What it would say today").click();
   await card.getByText(/still running/).last().waitFor();
   await p.waitForTimeout(400);
-  await shot(card, "settings-on");
+  await shotCard(p, "settings-on");
   // Turned off again, it stops.
   await card.getByLabel("Send me the results once a month").selectOption("off");
   await card.getByRole("button", { name: "Send a test" }).waitFor({ state: "detached" });
@@ -71,7 +79,7 @@ step("sent", async () => {
   await go(dark, "/settings");
   await dark.locator("#run").getByText("What it would say today").click();
   await dark.waitForTimeout(500);
-  await shot(dark.locator("#run"), "settings-dark");
+  await shotCard(dark, "settings-dark");
 });
 step("failed", async () => {
   const p = await open(FAILED);
@@ -80,13 +88,13 @@ step("failed", async () => {
   await go(p, "/messages");
   await shot(p, "messages-failed");
   await go(p, "/settings");
-  await shot(p.locator("#run"), "settings-failed");
+  await shotCard(p, "settings-failed");
   await p.locator("#run").getByRole("button", { name: "Try now" }).click();
   await p.waitForTimeout(800);
   await p.locator("#run").getByText("didn't go out").waitFor();
   const phone = await open(FAILED, { viewport: { width: 390, height: 844 } });
   await go(phone, "/settings");
-  await shot(phone.locator("#run"), "settings-phone");
+  await shotCard(phone, "settings-phone");
 });
 for (const [name, run] of steps) {
   try { await run(); console.log("ok", name); } catch (e) { problems.push(`${name}: ${(e as Error).message}`); }
