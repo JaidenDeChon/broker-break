@@ -166,6 +166,9 @@ export function shareableReport(ctx: Context, personId: string, _opts: { anonymo
 
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** What a removed listing is called in LISTING_WORDS. It leads each company's line. */
+const GONE = "removed";
+
 function shareableText(r: {
   generatedOn: string;
   totals: { companies: number; listings: number; removed: number; requestsSent: number };
@@ -180,7 +183,9 @@ function shareableText(r: {
 }): string {
   const line = (c: (typeof r.companies)[number]) =>
     `${c.company}: ${[
-      ...Object.entries(c.outcomes).map(([what, n]) => `${counted(n, "listing")} ${what}`),
+      ...Object.entries(c.outcomes)
+        .sort(([a], [b]) => Number(b === GONE) - Number(a === GONE) || a.localeCompare(b))
+        .map(([what, n]) => `${counted(n, "listing")} ${what}`),
       ...(c.firstFound ? [`first found ${c.firstFound}`] : []),
       ...(c.requestsSent.length
         ? [`${counted(c.requestsSent.length, "request")} sent, last ${c.requestsSent.at(-1)}`]
