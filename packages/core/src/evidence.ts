@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { extname, join, relative, resolve, sep } from "node:path";
 import type { Context } from "./context";
 import { PdError } from "./errors";
@@ -10,13 +10,27 @@ const MAX_BYTES = 25 * 1024 * 1024;
  * Encrypts an evidence file (screenshot or HTML snapshot) into the data
  * folder and returns its path relative to it. The original is left alone;
  * agents should write evidence to a temporary folder and delete it after.
+ * With `runDir`, only a file in that folder is taken (see requireRunFile).
  */
-export function storeEvidence(ctx: Context, sourcePath: string, ownerId: string): string {
+export function storeEvidence(ctx: Context, sourcePath: string, ownerId: string, runDir?: string): string {
   // Don't echo the path: agents may name files after the person.
   if (!existsSync(sourcePath)) throw new PdError("evidence_missing", "An evidence file doesn't exist.");
+  requireRunFile(sourcePath, runDir);
   const size = statSync(sourcePath).size;
   if (size > MAX_BYTES) throw new PdError("evidence_too_large", "Evidence files are limited to 25 MB.");
   return storeEvidenceBytes(ctx, readFileSync(sourcePath), extname(sourcePath), ownerId);
+}
+
+/**
+ * An agent names its files by path, and a page may have told it which. In a
+ * run with a folder of its own, a file has to really be in that folder, links
+ * followed, so nothing else on the machine is ever read, kept or sent on.
+ */
+export function requireRunFile(path: string, runDir: string | undefined) {
+  if (runDir === undefined) return;
+  if (!realpathSync(path).startsWith(realpathSync(runDir) + sep)) {
+    throw new PdError("file_outside_run", "Files have to be in this run's output folder. Save the screenshot there.");
+  }
 }
 
 /** Like storeEvidence, for bytes already in memory (an upload). `ext` is like ".jpg". */

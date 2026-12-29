@@ -77,7 +77,7 @@ pd --actor <your-agent-name> report opt_4m2k8q1x7c --result submitted --ref A123
 - `needs_human --step <step>`: see the table above. A task goes to the person; when they finish it, the request counts as sent.
 - `refused`, `blocked` or `error`.
 
-`--ref` is the confirmation or ticket number the site showed, if any (letters, digits, `-`, `_`, `.` and `#` only). Pass the confirmation screenshot with `--evidence`; it's sealed into the vault. Delete your own copy afterward (files inside `--files-dir` are deleted for you).
+`--ref` is the confirmation or ticket number the site showed, if any (letters, digits, `-`, `_`, `.` and `#` only). Pass the confirmation screenshot with `--evidence`; it's sealed into the vault. Delete your own copy afterward (with `--files-dir`, the screenshot has to be in that folder, and is deleted for you).
 
 After a submission, Broker Break schedules a recheck once the broker's usual turnaround has passed. If the listing is still there, it's filed again, up to three times.
 

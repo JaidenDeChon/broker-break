@@ -6,7 +6,7 @@ import type { Context } from "./context";
 import type { Db, Tx } from "./db";
 import { type BlockAttempt, type BotCheck, message, type TaskCaptcha, task } from "./db/schema";
 import { PdError } from "./errors";
-import { readEvidence } from "./evidence";
+import { readEvidence, requireRunFile } from "./evidence";
 import { deleteSetting, getSetting, setSetting } from "./settings";
 import { resolveSetting } from "./settings-keys";
 
@@ -482,10 +482,11 @@ const ASK = (prompt: string) =>
 /**
  * Asks the local model to answer a CAPTCHA from a screenshot of it. Only the
  * picture and the puzzle's own words are sent, to the household's own Ollama.
+ * With `filesDir` (a run's own folder), the picture has to be in it.
  */
 export async function askCaptchaModel(
   ctx: Context,
-  input: { picture: string; prompt: string },
+  input: { picture: string; prompt: string; filesDir?: string },
   fetchImpl: typeof fetch = fetch,
 ) {
   const m = requireModel(ctx);
@@ -497,6 +498,7 @@ export async function askCaptchaModel(
   const ext = extname(input.picture).slice(1).toLowerCase();
   if (!IMAGE_TYPES[ext]) throw new PdError("invalid_input", "The picture is a .png, .jpg or .webp screenshot.");
   if (!existsSync(input.picture)) throw new PdError("evidence_missing", "The picture file doesn't exist.");
+  requireRunFile(input.picture, input.filesDir);
   if (statSync(input.picture).size > MAX_PICTURE) throw new PdError("invalid_input", "The picture is over 5 MB.");
   let res: Response;
   try {

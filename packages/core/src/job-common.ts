@@ -184,7 +184,7 @@ export const signedBy = (m: { dkimPass: string[] }, domain: string) => m.dkimPas
 export interface RunnerOptions {
   /**
    * A folder the runner owns. Files the job hands out go here, and evidence
-   * files inside it are deleted once they're sealed. Defaults to <data>/jobs.
+   * files have to be inside it, and are deleted once they're sealed. Defaults to <data>/jobs.
    */
   filesDir?: string;
 }
@@ -192,7 +192,8 @@ export interface RunnerOptions {
 /**
  * Seals evidence files before a report's transaction, then runs it. If the
  * transaction fails, the sealed copies are removed again. Sources inside the
- * runner's folder are deleted once sealed and committed.
+ * runner's folder are deleted once sealed and committed; with that folder set,
+ * no source outside it is taken.
  */
 export function withEvidence<T>(
   ctx: Context,
@@ -202,7 +203,7 @@ export function withEvidence<T>(
 ): T {
   const stored = new Map<string, string>();
   try {
-    for (const f of files) stored.set(f.ownerId, storeEvidence(ctx, f.source, f.ownerId));
+    for (const f of files) stored.set(f.ownerId, storeEvidence(ctx, f.source, f.ownerId, opts.filesDir));
     const out = run(stored);
     if (opts.filesDir) for (const f of files) removeIfInside(f.source, opts.filesDir);
     return out;
