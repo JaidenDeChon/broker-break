@@ -132,6 +132,8 @@ How it runs: Claude and Ollama run through Claude Code inside the container, wit
 
 Smaller and cheaper models make more mistakes: expect more matches sent to you for review and more jobs reported as needing a person.
 
+While it files an opt-out, the agent's browser also sends Global Privacy Control, a signal that asks a site not to sell or share data. **Tell sites not to sell what they see**, under **People and Campaigns**, turns it off.
+
 ### Use a local model (Ollama)
 
 The agent can use a model running on your own computer through [Ollama](https://docs.ollama.com/integrations/claude-code), so searches and personal details never go to a cloud model and no token is needed. Claude Code still drives it, with the same tools and limits; Ollama answers in Claude's place.
@@ -324,7 +326,7 @@ A few things only a person can do, because each needs their own account, phone o
 
 At the top, say which phone companies, apps and shops the person uses. It's asked once and kept encrypted. While Broker Break is on, it writes to the ones that take a letter by itself, asking them to stop selling the data and keep the account. The rest take it only from their signed-in customer, so their pages join the list.
 
-**Is a password in a leak?** at the bottom checks one password against Have I Been Pwned. The password is never stored or sent; only the first five characters of its SHA-1 go out.
+**Is a password in a leak?** at the bottom checks one password against Have I Been Pwned. Only your own Broker Break sees the password, and it keeps nothing; Have I Been Pwned gets the first five characters of its SHA-1.
 
 After a site takes a listing down, Google or Bing can go on showing it for some weeks. It drops out by itself. To speed that up, **Removed, but still in a search?** on the person's page has the old addresses and links to both forms.
 

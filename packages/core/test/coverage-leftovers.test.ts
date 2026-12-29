@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { recentEvents } from "../src/audit";
+import { setAutopilot } from "../src/autopilot-switch";
 import { ensureOutsideSite, syncCatalogIfChanged } from "../src/catalog/sync";
+import { type Company, setCompanyChoice, syncCompanies } from "../src/companies";
 import { type Context, initialize, openContext } from "../src/context";
 import { coverageByState, coverageFor } from "../src/coverage";
 import { type ListingStatus, listing, privacyCase, removalRequest } from "../src/db/schema";
@@ -89,11 +91,29 @@ describe("coverage", () => {
       companies: 1,
       letters: expect.any(Number),
     });
-    // A company that only takes requests from some states counts only there.
-    const [az, ca] = ["AZ", "CA"].map((s) => coverageFor(ctx, s).letters);
-    expect(az).toBeGreaterThan(0);
-    expect(ca).toBeGreaterThanOrEqual(az!);
     expect(() => coverageFor(ctx, "Narnia")).toThrow("not a US state");
+  });
+
+  test("counts the companies that get a letter there: not one for other states only, or one left out", () => {
+    setAutopilot(ctx, true, NOW);
+    const company = (n: number, over: Partial<Company> = {}): Company => ({
+      ids: [`ca-${n}`],
+      name: `Data ${n}`,
+      kind: "marketing",
+      domains: [`data${n}-co.com`],
+      email: `privacy@data${n}-co.com`,
+      ...over,
+    });
+    syncCompanies(ctx, [
+      company(1),
+      company(2, { states: ["AZ"] }),
+      company(3),
+      company(4, { email: undefined }), // gives no way to ask
+    ]);
+    setCompanyChoice(ctx, { skip: ["co-ca-3"] });
+    expect(coverageFor(ctx, "AZ").letters).toBe(2);
+    expect(coverageFor(ctx, "CA").letters).toBe(1);
+    expect(coverageByState(ctx).find((s) => s.state === "AZ")!.letters).toBe(2);
   });
 });
 

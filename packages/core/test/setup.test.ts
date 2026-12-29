@@ -113,6 +113,12 @@ describe("setup progress", () => {
     expect(resolveSetting(ctx, key, jane.id)).toBe(14);
     expect(() => clearPersonSetting(ctx, key, "")).toThrow("Name the person");
   });
+
+  test("the agent's browser asks sites not to sell data unless someone turns that off", () => {
+    expect(resolveSetting(ctx, "agent.privacy_signal")).toBe(true);
+    setUserSetting(ctx, "agent.privacy_signal", "false");
+    expect(resolveSetting(ctx, "agent.privacy_signal")).toBe(false);
+  });
 });
 
 describe("leases", () => {

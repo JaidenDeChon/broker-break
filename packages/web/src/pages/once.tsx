@@ -1,5 +1,6 @@
-import { Check, ExternalLink, KeyRound, Undo2 } from "lucide-react";
+import { Check, KeyRound, Undo2 } from "lucide-react";
 import { useDeferredValue, useId, useRef, useState } from "react";
+import { Out } from "../components/integrations";
 import { Loading, Page } from "../components/page";
 import { PersonFilter, usePersonFilter } from "../components/person-filter";
 import { Badge } from "../components/ui/badge";
@@ -128,27 +129,15 @@ function PersonSteps({ person, show }: { person: Person; show: Show }) {
   );
 }
 
-const NewTab = () => (
-  <>
-    <ExternalLink className="size-3 shrink-0" aria-hidden />
-    <span className="sr-only">(opens in a new tab)</span>
-  </>
-);
-
 function StepRow({ s, busy, onMark }: { s: Step; busy: boolean; onMark: (mark: Mark | null) => void }) {
   const first = useRef<HTMLButtonElement>(null);
   return (
     <li className="flex flex-wrap items-start gap-x-4 gap-y-2 p-3 text-sm">
       <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
         <span className="flex flex-wrap items-center gap-2">
-          <a
-            href={s.link}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-          >
-            {s.title} <NewTab />
-          </a>
+          <span className="font-medium">
+            <Out href={s.link}>{s.title}</Out>
+          </span>
           {s.state ? (
             <Badge className={s.state === "done" ? "border-lane-removed/50 text-lane-removed" : ""}>
               {s.state === "done" ? `Done ${shortDate(s.markedAt)}` : "Not for them"}
@@ -158,29 +147,15 @@ function StepRow({ s, busy, onMark }: { s: Step; busy: boolean; onMark: (mark: M
         <p className="text-muted-foreground">{s.what}</p>
         {s.stateNote ? (
           <p>
-            {s.stateNote.note}{" "}
-            <a
-              href={s.stateNote.source}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="inline-flex items-center gap-1 text-primary underline"
-            >
-              The law <NewTab />
-            </a>
+            {s.stateNote.note} <Out href={s.stateNote.source}>The law</Out>
           </p>
         ) : null}
         {s.more?.length ? (
           <p className="flex flex-wrap gap-x-4">
             {s.more.map((m) => (
-              <a
-                key={m.link}
-                href={m.link}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="inline-flex items-center gap-1 text-primary underline"
-              >
-                {m.label} <NewTab />
-              </a>
+              <Out key={m.link} href={m.link}>
+                {m.label}
+              </Out>
             ))}
           </p>
         ) : null}
@@ -310,8 +285,8 @@ function PasswordCheck() {
           <KeyRound aria-hidden className="size-5 text-primary" /> Is a password in a leak?
         </CardTitle>
         <CardDescription>
-          Checked against Have I Been Pwned's list. The password is never stored or sent: only the first 5 characters of
-          its scrambled form go out, which fit hundreds of passwords.
+          Only your own Broker Break sees the password, and it keeps nothing. Have I Been Pwned gets the first 5
+          characters of its scrambled form, which fit hundreds of passwords.
         </CardDescription>
       </CardHeader>
       <CardContent>

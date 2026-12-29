@@ -11,7 +11,8 @@ export function CoverageCard() {
   const states = useApi<CoverageRow[]>("/coverage");
   const [picked, setPicked] = useState("");
   const state = picked || people.data?.[0]?.jurisdiction || states.data?.[0]?.state;
-  const c = useApi<Coverage>(state ? `/coverage/${encodeURIComponent(state)}` : null).data;
+  const one = useApi<Coverage>(state ? `/coverage/${encodeURIComponent(state)}` : null);
+  const c = one.data;
   if (!states.data) return <Loading error={states.error} />;
   return (
     <Card>
@@ -59,7 +60,11 @@ export function CoverageCard() {
             <p className="mt-2 text-muted-foreground">{c.brokers.names.join(", ")}</p>
           </details>
         </CardContent>
-      ) : null}
+      ) : (
+        <CardContent>
+          <Loading error={one.error ?? people.error} />
+        </CardContent>
+      )}
     </Card>
   );
 }
