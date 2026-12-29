@@ -22,6 +22,14 @@ jobs:
       - run: bun test
       - run: bun run catalog:check
       - run: bun run web:build
+      - name: Chrome on the computer stays off the home network (Google Chrome, opened by the helper's script)
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\necho 127.0.0.1:14321\n' > "$RUNNER_TEMP/bin/docker"
+          chmod +x "$RUNNER_TEMP/bin/docker"
+          printf 'port 23456\nminutes 5\n' > "$RUNNER_TEMP/plan"
+          PATH="$RUNNER_TEMP/bin:$PATH" xvfb-run -a sh scripts/host-browser.sh "$RUNNER_TEMP/plan" &
+          bun packages/browser/src/home-network-smoke.ts --chrome 23456
       - name: Lint the install scripts
         run: |
           shellcheck install.sh bin/pd scripts/helper.sh scripts/host-agent.sh scripts/host-browser.sh "Install Broker Break.command"
@@ -37,8 +45,11 @@ jobs:
         run: |
           docker run --rm broker-break:local bun packages/browser/src/smoke.ts
           docker run --rm broker-break:local bun packages/browser/src/mcp-smoke.ts
+          docker run --rm broker-break:local bun packages/browser/src/home-network-smoke.ts
       - name: Camoufox through the MCP server (downloads it, as Settings does)
         run: docker run --rm broker-break:local bun packages/browser/src/mcp-smoke.ts --camoufox
+      - name: Camoufox stays off the home network
+        run: docker run --rm broker-break:local bun packages/browser/src/home-network-smoke.ts --camoufox
       - name: Install with install.sh (as a user whose uid isn't the container's)
         run: ./install.sh --yes --no-open
       - name: Smoke test (person, restart, jobs, dashboard)
@@ -51,6 +62,7 @@ jobs:
           docker compose exec -T app pd agent run --dry-run | tee agent.json
           grep -q -e '"dryRun":true' -e '"Nothing is due."' agent.json
           docker compose exec -T app claude --version
+          docker compose port app 14321 | grep -qx '127\.0\.0\.1:[1-9][0-9]*'
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:4321/api/session > session.json && break; sleep 2; done
           cat session.json && grep -q '"needsPassword":true' session.json
           curl -fsS http://127.0.0.1:4321/board | grep -q '<div id="root">'

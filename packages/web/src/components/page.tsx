@@ -1,3 +1,4 @@
+import { XCircle } from "lucide-react";
 import type { ReactNode } from "react";
 
 export function Page({
@@ -21,6 +22,24 @@ export function Page({
         {actions}
       </header>
       {children}
+    </div>
+  );
+}
+
+/** Something that went wrong, said above the page whichever page is open. */
+export function PageNotice({ title, actions, children }: { title: string; actions?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="mx-auto w-full max-w-7xl px-4 pt-4 md:px-8">
+      <div
+        role="alert"
+        className="flex flex-wrap items-start gap-3 rounded-xl border border-destructive/50 bg-card px-4 py-3 text-sm shadow-xs"
+      >
+        <XCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+        <span className="min-w-0 flex-1 basis-64">
+          <span className="font-medium">{title}</span> {children}
+        </span>
+        {actions ? <span className="flex gap-2">{actions}</span> : null}
+      </div>
     </div>
   );
 }

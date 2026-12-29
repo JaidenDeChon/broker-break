@@ -10,6 +10,10 @@
 # rest are removed before and after each run. Chrome listens for DevTools on
 # this computer only.
 #
+# Chrome's only way out is Broker Break, in Docker, which opens sites on the
+# internet and never this computer or the home network. Without it, Chrome
+# isn't opened.
+#
 #   host-browser.ps1 -Plan <file> -StopFile <file>   (the helper creates StopFile to close Chrome)
 param([string]$Plan, [string]$StopFile)
 $ErrorActionPreference = "Stop"
@@ -26,6 +30,18 @@ foreach ($line in (Get-Content $Plan)) {
 }
 if ($port -lt 1024 -or $port -gt 65535) { Write-Output "Refused the port."; exit 1 }
 if ($minutes -lt 1 -or $minutes -gt 600) { Write-Output "Refused the time limit."; exit 1 }
+
+# Where Docker put Broker Break's way out for Chrome, on this computer: any free port.
+# With "Stop", PowerShell 5.1 would treat docker's notes on stderr as an error.
+$ErrorActionPreference = "Continue"
+Push-Location (Join-Path $PSScriptRoot "..")
+$gate = @(docker compose port app 14321 2>$null) | Where-Object { $_ -match '^127\.0\.0\.1:[1-9]\d*$' } | Select-Object -First 1
+Pop-Location
+$ErrorActionPreference = "Stop"
+if (-not $gate) {
+  Write-Output "Couldn't find the part of Broker Break that keeps Chrome off your home network. Updating Broker Break usually fixes this."
+  exit 1
+}
 
 $chrome = @(
   (Join-Path $env:ProgramFiles "Google\Chrome\Application\chrome.exe"),
@@ -84,6 +100,12 @@ $chromeArgs = @(
   "--remote-debugging-port=$port",
   "--no-first-run",
   "--no-default-browser-check",
+  # "<-loopback>" sends this computer's own addresses there too, and the WebRTC setting (it has
+  # had two names) keeps video calls from going around it.
+  "--proxy-server=http://$gate",
+  "--proxy-bypass-list=<-loopback>",
+  "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+  "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
   "--deny-permission-prompts",
   "--window-size=1366,768",
   "about:blank"

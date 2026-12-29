@@ -10,7 +10,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { permissionNote, playwrightMcpServer, privacySignalNote, SAFE_BROWSER_TOOLS } from "@broker-break/browser";
+import {
+  homeNetworkNote,
+  permissionNote,
+  playwrightMcpServer,
+  privacySignalNote,
+  SAFE_BROWSER_TOOLS,
+} from "@broker-break/browser";
 import {
   type AgentConfig,
   agentKey,
@@ -451,6 +457,7 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
   let host: HostBrowser | null = null;
   try {
     host = await openHostBrowser(ctx, { minutes: timeLimit(opts) / 60_000, log });
+    host?.noteIn(outputDir);
     const summary = await runLoop({
       servers: agentServers({
         actor,
@@ -503,10 +510,17 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
   }
 }
 
-/** Puts it in the run's log when the browser couldn't turn down sites' permission requests, or send the privacy signal. */
+/**
+ * Puts it in the run's log when the browser couldn't turn down sites'
+ * permission requests or send the privacy signal, and when it was kept off
+ * the home network.
+ */
 function noteBrowserTrouble(log: RunLog | undefined, outputDir: string) {
   try {
-    for (const n of [permissionNote(outputDir), privacySignalNote(outputDir)]) if (n) log?.note(n.summary, n.body);
+    for (const note of [permissionNote, privacySignalNote, homeNetworkNote]) {
+      const n = note(outputDir);
+      if (n) log?.note(n.summary, n.body);
+    }
   } catch (e) {
     console.error("agent: couldn't read the browser's notes:", (e as Error).message);
   }
@@ -572,6 +586,7 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
     cdpEndpoint: host?.endpoint,
     privacySignal: resolveSetting(ctx, "agent.privacy_signal"),
   });
+  host?.noteIn(join(work, "evidence"));
   const files: Record<string, string> = { [SYSTEM_FILE]: join(work, "system.md"), [MCP_FILE]: join(work, "mcp.json") };
   writeFileSync(files[SYSTEM_FILE]!, parts.system);
   writeFileSync(files[MCP_FILE]!, parts.mcp);

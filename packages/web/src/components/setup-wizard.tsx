@@ -252,11 +252,11 @@ function FinishStep({ progress, done }: { progress: SetupProgress; done: Record<
         <Link to="/people" className="text-primary underline" onClick={() => wizard.close()}>
           People and Campaigns
         </Link>
-        , and the AI, the switch and what it may do under{" "}
+        , and the AI and what it may do under{" "}
         <Link to="/settings" className="text-primary underline" onClick={() => wizard.close()}>
           Settings
         </Link>
-        . This guide is in Settings too.
+        . The Agent switch is at the top right of every page. This guide is in Settings too.
       </p>
       <Button
         className="self-start"

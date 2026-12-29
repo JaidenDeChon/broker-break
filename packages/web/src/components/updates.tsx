@@ -1,12 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CheckCircle2, Download, FolderOpen, MousePointerClick, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
+import { CheckCircle2, Download, FolderOpen, MousePointerClick, RefreshCw, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { api, type HelperJob, type HelperStatus, type Updates, useApi, useChange } from "../lib/api";
 import { HelperJobView, helperBusy, helperInRun, jobError, useHelper } from "./helper-ui";
 import { guessOs, HostStep, MacOpenAnyway, OS_NAMES, type Os, WindowsRunAnyway } from "./host-steps";
 import { Out } from "./integrations";
-import { Loading } from "./page";
+import { Loading, PageNotice } from "./page";
 import { Button } from "./ui/button";
 import { FormError } from "./ui/form";
 import { Segmented } from "./ui/segmented";
@@ -228,17 +228,10 @@ export function UpdateFailedNotice() {
   if (job?.action !== "update" || job.state !== "failed" || seen === job.id) return null;
   const why = jobError(job.log);
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 pt-4 md:px-8">
-      <div
-        role="alert"
-        className="flex flex-wrap items-start gap-3 rounded-xl border border-destructive/50 bg-card px-4 py-3 text-sm shadow-xs"
-      >
-        <XCircle aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
-        <span className="min-w-0 flex-1 basis-64">
-          <span className="font-medium">The last update didn't finish, so you're still on the older version.</span>{" "}
-          {why ?? "Settings > Updates shows what stopped it."}
-        </span>
-        <span className="flex gap-2">
+    <PageNotice
+      title="The last update didn't finish, so you're still on the older version."
+      actions={
+        <>
           <Button asChild size="sm" variant="outline">
             <Link to="/settings" hash="updates">
               See details
@@ -254,8 +247,10 @@ export function UpdateFailedNotice() {
           >
             Dismiss
           </Button>
-        </span>
-      </div>
-    </div>
+        </>
+      }
+    >
+      {why ?? "Settings > Updates shows what stopped it."}
+    </PageNotice>
   );
 }

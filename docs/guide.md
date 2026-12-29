@@ -75,7 +75,7 @@ Until someone is added, the **Overview** is empty except for **Start setup**, wh
 
 ## Turn it on
 
-You set Broker Break up once and turn it on, in the last step of the setup guide or with the switch at the top of the **Overview**. From then on it runs by itself: it searches, files opt-outs, writes to data brokers, reads their answers, does what each one calls for, reminds the ones that stay silent, and starts over when someone's details come back. Nobody is asked anything along the way, and there's nothing to check on.
+You set Broker Break up once and turn it on, in the last step of the setup guide or with the **Agent** switch at the top right of every page. The first time, the switch opens the setup guide. From then on it runs by itself: it searches, files opt-outs, writes to data brokers, reads their answers, does what each one calls for, reminds the ones that stay silent, and starts over when someone's details come back. Nobody is asked anything along the way, and there's nothing to check on.
 
 What it may do is asked once, in the setup guide's **What it may do** step, and can be changed under **Settings > Running by itself** (or per person, on their page):
 
@@ -89,7 +89,7 @@ Letters go out from each person's opt-out inbox, so it needs one that can send (
 
 If a company in a state with a privacy law misses its deadline, Broker Break writes down the facts for a complaint to that state's regulator. It never files one, since a complaint can be a sworn statement. It's there on the request if you ever want it.
 
-Turning the switch off stops everything at once: no searches, forms or letters. An install from before the switch works as it did until you turn it on.
+Turning the switch off stops everything at once: no searches, forms or letters. If someone still lacks something, like an opt-out inbox, their card on the **Overview** says so and what it leaves out, and every page says when the AI isn't ready. An install from before the switch works as it did until you turn it on.
 
 ## Once a month
 
@@ -99,7 +99,7 @@ It goes out on the 1st, from 9 in the morning where you are, and covers the mont
 
 The email and Discord message name people by their display names and companies by name. The text has only counts. None of them holds an address, phone number or link to a listing.
 
-If the computer is off on the 1st, it goes out once the app is running again. A month missed altogether is skipped. If it can't be sent, the **Overview** and the **Messages** page say so and why, and it's tried again every few hours until it goes. Nothing is sent while Broker Break is switched off.
+If the computer is off on the 1st, it goes out once the app is running again. A month missed altogether is skipped. If it can't be sent, the **Overview** and the **Messages** page say so and why, and it's tried again every few hours until it goes. Nothing is sent while the Agent is off.
 
 ## Add people
 
@@ -207,6 +207,8 @@ Many people-search sites turn automated browsers away with a bot check. When tha
 If one site keeps turning the agent away, try the other browser under **Settings > The agent's browser**. The agent uses Chromium unless you choose **Camoufox**, a version of Firefox made to get past bot checks: press **Download Camoufox** (about 650 MB; a bar shows how it's going), then pick it. Some sites let one in and not the other. When you switch, sites that blocked the agent are searched again on its next run. Each browser keeps its own cookies.
 
 On a Mac or Windows PC with Docker Desktop, you can go further and turn on **Use Chrome on my computer** there. Each run then opens Google Chrome on your computer and works in it, so sites see an ordinary Chrome on an ordinary computer and home connection, which gets past more bot checks than any browser inside Docker. Chrome uses a profile of its own for Broker Break, never your everyday one, keeps only cookies, site storage and settings between runs, and is only open while a run is going. You'll see its window; closing it stops the agent's browsing for that run. It needs Google Chrome installed, the Broker Break helper (see [Updating](#updating); update once if it was set up before this), and the computer awake. If Chrome can't open for a run, the run uses the browser above and says why in its log.
+
+Whichever browser it is, it opens sites on the internet only. Pages can't use it to reach your computer, your router or anything else on your home network, and neither can the agent. If one tries, nothing there is reached, the run carries on, and its log says so. Broker Break's own connections, like the one to an AI model on your network, aren't affected. For this, Chrome on your computer goes out through Broker Break during a run, so it doesn't use a proxy set in your computer's settings.
 
 If three different sites in a row show the agent the same access-denied page ("Sorry, you have been blocked"), the block is on your internet connection's address, not on the agent: open one of those sites in your own browser and you'll most likely be blocked there too. A VPN or proxy is the usual cause; turning it off, or unplugging the modem for about 10 minutes to get a new address, usually fixes it. Agents pause instead of collecting more blocks, you get one notice, and they test one site an hour. Once you've changed the connection, answer **Ok** on the notice and the next run tests a site straight away. When a site lets them in, they carry on, and the sites blocked meanwhile are searched again on the next run; opt-outs that stopped at the block stay as cards for you. `pd status` shows `connectionPaused` while it lasts.
 

@@ -16,7 +16,7 @@ export const CHANNEL_WAY: Record<MonthlyChannel, string> = {
 
 /** Why nothing goes out though it's turned on. */
 export const PAUSED = {
-  switched_off: "Nothing goes out while Broker Break is switched off.",
+  switched_off: "Nothing goes out while the Agent is off.",
   nobody: "Nothing goes out until someone is being protected.",
 } as const;
 

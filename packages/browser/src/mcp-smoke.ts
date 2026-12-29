@@ -3,8 +3,9 @@
  * Proves agents can browse through the Playwright MCP server under Bun: start
  * it, open a local page, take a screenshot, and answer a confirm() dialog.
  * Also checks the page sees an ordinary browser (not headless, and
- * navigator.webdriver false), that it refuses addresses that aren't web pages, and that the dashboard's live view streams the
- * page and its clicks reach it. Runs twice: with the saved profile, and
+ * navigator.webdriver false), that it refuses addresses that aren't web
+ * pages or are on the home network (home-network-smoke.ts tries every kind),
+ * and that the dashboard's live view streams the page and its clicks reach it. Runs twice: with the saved profile, and
  * without one (as a run does while another holds the profile).
  *
  * Chromium by default; with --camoufox, downloads Camoufox into a scratch
@@ -25,10 +26,14 @@ import {
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { installCamoufox } from "./camoufox";
+import { homeNetworkNote, NOT_OPENED } from "./home-network";
 import { type Frame, listLive, watchLive } from "./live";
 import { playwrightMcpServer } from "./mcp";
 
 const { REFUSED } = require("./web-only.cjs") as { REFUSED: string };
+
+/** Nothing listens there. It's refused before anyone finds out. */
+const HOME_ADDRESS = "https://127.0.0.1:44300/";
 
 const engine: BrowserEngine = process.argv.includes("--camoufox") ? "camoufox" : "chromium";
 const dataDir = mkdtempSync(join(tmpdir(), "pd-mcp-smoke-data-"));
@@ -108,6 +113,12 @@ async function smoke(withProfile: boolean) {
       await client.callTool({ name: "browser_tabs", arguments: { action: "new", ...settings } }),
     ];
     const webOnly = refusals.every((r) => r.isError && JSON.stringify(r.content).includes(REFUSED));
+    // So is the gate: an address of this machine isn't opened, the agent hears why, and the run's log will too.
+    const home = await client.callTool({ name: "browser_navigate", arguments: { url: HOME_ADDRESS } });
+    const homeClosed =
+      Boolean(home.isError) &&
+      JSON.stringify(home.content).includes(NOT_OPENED.home) &&
+      homeNetworkNote(outputDir) !== null;
     const saved = existsSync(join(outputDir, "smoke.png")) || readdirSync(outputDir).some((f) => f.endsWith(".png"));
     const ordinary = text().includes("webdriver=false headless=false");
     const confirmed = !dialog.isError && text(after.content).includes("confirm=true");
@@ -129,6 +140,7 @@ async function smoke(withProfile: boolean) {
       confirmed &&
       liveClicked &&
       webOnly &&
+      homeClosed &&
       profileSaved;
     const result = {
       ok,
@@ -141,6 +153,7 @@ async function smoke(withProfile: boolean) {
       liveView: streamed,
       liveClick: liveClicked,
       webOnly,
+      homeClosed,
       profileSaved,
       ms: Math.round(performance.now() - started),
     };
