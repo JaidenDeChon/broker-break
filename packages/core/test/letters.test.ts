@@ -403,6 +403,29 @@ describe("answers", () => {
     expect(w.sent[1]!.text).not.toContain("6025550100");
   });
 
+  test("a help desk account anyone could open isn't the company, and details go to no help desk", async () => {
+    const extra = [{ kind: "phone" as const, value: "6025550100" }];
+    const { p, w, first } = await written("AZ", { page: "https://data1-co.com/privacy" }, extra);
+    setUserSetting(owner, "letters.share_details", "true", p.id);
+    const ask = "We need your phone number to find your record.";
+    await w.answer(first, ask, at(2), { from: "support@someone-else.zendesk.com" });
+    expect(w.sent[1]!.to).toBe("privacy@data1-co.com");
+    await w.answer(first, "Please use our form: https://someone-else.zendesk.com/form", at(3));
+    expect(theCase()).toMatchObject({ state: "form", formUrl: "https://data1-co.com/privacy" });
+    expect(w.sent.map((m) => m.text).join()).not.toContain("6025550100");
+  });
+
+  test("the company's own help desk gets an answer, without details", async () => {
+    const extra = [{ kind: "phone" as const, value: "6025550100" }];
+    const { p, w, first } = await written("AZ", {}, extra);
+    setUserSetting(owner, "letters.share_details", "true", p.id);
+    await w.answer(first, "We need your phone number to find your record.", at(2), {
+      from: "support@data1-co.zendesk.com",
+    });
+    expect(w.sent[1]!.to).toBe("support@data1-co.zendesk.com");
+    expect(w.sent[1]!.text).not.toContain("6025550100");
+  });
+
   test("a confirmation for one address asks about the others", async () => {
     const { w, first } = await written();
     await w.answer(first, "We have deleted all data associated with jane@example.com.", at(2));

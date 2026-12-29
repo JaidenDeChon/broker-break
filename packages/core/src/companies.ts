@@ -102,7 +102,10 @@ export const ACCOUNT_VERSION = "account";
 export const ASK_AGAIN_DAYS = 180;
 
 export const isCompany = (b: Pick<BrokerRow, "catalogVersion">) => b.catalogVersion === COMPANY_VERSION;
-export const companyOf = (b: BrokerRow) => (b.entry as unknown as CompanyEntry).company;
+/** A company's row keeps its list entry where a catalog site keeps its YAML. */
+const companyEntryOf = (b: Pick<BrokerRow, "entry">) => b.entry as unknown as CompanyEntry;
+export const companyOf = (b: BrokerRow) => companyEntryOf(b).company;
+const isRetired = (b: BrokerRow) => Boolean(companyEntryOf(b).retired);
 export const companySlug = (c: Pick<Company, "ids">) => `co-${c.ids[0]}`;
 /** On a state's official registry of data brokers. */
 export const isRegistered = (c: Pick<Company, "ids">) => c.ids.some((id) => /^(ca|or|tx)-/.test(id));
@@ -407,7 +410,7 @@ function retire(tx: Tx, keep: Set<string>): number {
     .from(broker)
     .where(and(eq(broker.catalogVersion, COMPANY_VERSION), notInArray(broker.slug, [...keep])))
     .all()
-    .filter((b) => !(b.entry as unknown as CompanyEntry).retired);
+    .filter((b) => !isRetired(b));
   for (const b of gone) {
     const used = [privacyCase, removalRequest, mailMessage].some((t) =>
       tx.select({ slug: t.brokerSlug }).from(t).where(eq(t.brokerSlug, b.slug)).limit(1).get(),
@@ -469,7 +472,7 @@ export function chosenCompanies(ctx: Context, jurisdiction?: string): BrokerRow[
     .filter((b) => {
       const c = companyOf(b);
       return (
-        !(b.entry as unknown as CompanyEntry).retired &&
+        !isRetired(b) &&
         !skip.has(b.slug) &&
         !choice.skipKinds.includes(c.kind) &&
         (!choice.registeredOnly || isRegistered(c)) &&
@@ -485,7 +488,7 @@ export function listCompanies(ctx: Context) {
   const rows = ctx.db.select().from(broker).where(eq(broker.catalogVersion, COMPANY_VERSION)).all();
   // Before it's first switched on the list isn't in the database yet.
   const known = rows.length
-    ? rows.filter((b) => !(b.entry as unknown as CompanyEntry).retired).map((b) => ({ slug: b.slug, c: companyOf(b) }))
+    ? rows.filter((b) => !isRetired(b)).map((b) => ({ slug: b.slug, c: companyOf(b) }))
     : (bundled as Company[]).map((c) => ({ slug: companySlug(c), c }));
   return known
     .map(({ slug, c }) => ({

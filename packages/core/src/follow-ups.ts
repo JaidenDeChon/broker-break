@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import { audit } from "./audit";
 import { autopilotOn } from "./autopilot";
-import { companyOf, isCompany } from "./companies";
+import { companyOf, isCompany, nameKey } from "./companies";
 import type { Context } from "./context";
 import type { Tx } from "./db";
 import { broker, emailConfirmation, listing, mailMessage, person, privacyCase, removalRequest } from "./db/schema";
@@ -41,6 +41,7 @@ import {
   bounceOf,
   type DetailKind,
   namesAddress,
+  onPlatformOf,
   onRequestPlatform,
   type ReplyReading,
   type ReplyRule,
@@ -141,6 +142,16 @@ function domainsFor(b: BrokerRow): string[] {
   return [...new Set([b.domain, ...(isCompany(b) ? companyOf(b).domains : []), ...(optOut ? [optOut] : [])])];
 }
 
+/** Whether a host is the company's own, or its account at a privacy request service. */
+const isTheirs = (b: BrokerRow, host: string) =>
+  domainsFor(b).some((d) => onDomain(host, d)) || onPlatformOf(host, namesOf(b));
+
+/** What the company may be called at a request service: its name, and its domains without their endings. */
+const namesOf = (b: BrokerRow) => [
+  ...(nameKey(b.name) ? [nameKey(b.name)] : []),
+  ...domainsFor(b).map((d) => d.split(".").at(-2) ?? ""),
+];
+
 /**
  * Links a company asks to have clicked, from the mails just fetched. An agent
  * opens each one like any confirmation link (mail.ts). Only links on the
@@ -163,14 +174,14 @@ export function caseLinks(ctx: Context, personId: string, messages: InboxMessage
     const hit = open.find(({ c, b }) => {
       const own = domainsFor(b).some((d) => onDomain(from, d) && signedBy(m, d));
       const ours = text.includes(c.ref) || byAlias(m.to) === b.slug;
-      return own || (ours && onRequestPlatform(from));
+      return own || (ours && isTheirs(b, from));
     });
     if (
       !hit ||
       readReply({ from: m.from, subject: m.subject ?? "", text, headers: m.headers }).meaning !== "click_link"
     )
       continue;
-    const hosts = [...domainsFor(hit.b), ...(onRequestPlatform(from) ? [from] : [])];
+    const hosts = [...domainsFor(hit.b), ...(isTheirs(hit.b, from) ? [from] : [])];
     const link = hosts.map((d) => extractConfirmLinks(m, d)[0]).find(Boolean);
     const emailHash = ctx.vault.hash(m.id, `email:${personId}`);
     const used = ctx.db.select().from(emailConfirmation).where(eq(emailConfirmation.emailHash, emailHash)).get();
@@ -304,21 +315,27 @@ function threadHeaders(ctx: Context, c: CaseRow) {
 export const nameFor = (ctx: Context, personId: string) =>
   String(fieldsFor(identifiersFor(ctx, personId), ["name"], {}).name ?? "");
 
+interface Trust {
+  /** From the company, or from whoever got our letter. */
+  ok: boolean;
+  /** Where an answer that gives nothing away may go, when it isn't the address we wrote to. */
+  replyTo?: string;
+  /** Where personal details may go: only an address the company's own signature vouches for. */
+  safeTo?: string;
+}
+
 /** Whether a mail certainly comes from the company, and where an answer to it may go. */
-function trust(ctx: Context, m: MailRow, b: BrokerRow): { ok: boolean; replyTo?: string } {
+function trust(ctx: Context, m: MailRow, b: BrokerRow): Trust {
   if (!m.signed && !m.answersOurs) return { ok: false };
   const from = ctx.vault.open(m.fromSealed, "mail.from").toLowerCase();
-  const domain = from.split("@")[1] ?? "";
-  const theirs = (m.signed && domainsFor(b).some((d) => onDomain(domain, d))) || onRequestPlatform(domain);
-  return { ok: true, ...(theirs && !/^(no-?reply|do-?not-?reply)/.test(from) ? { replyTo: from } : {}) };
+  if (/^(no-?reply|do-?not-?reply)/.test(from) || !isTheirs(b, from.split("@")[1] ?? "")) return { ok: true };
+  if (!m.signed) return { ok: true, ...(onRequestPlatform(from) ? { replyTo: from } : {}) };
+  return { ok: true, replyTo: from, safeTo: from };
 }
 
 /** A link an agent may take to their form: on their own site, their request service, or the page the list gives. */
 function trustedForm(b: BrokerRow, links: string[]): string | null {
-  const ok = links.find((l) => {
-    const host = URL.canParse(l) ? new URL(l).hostname.toLowerCase() : "";
-    return domainsFor(b).some((d) => onDomain(host, d)) || onRequestPlatform(host);
-  });
+  const ok = links.find((l) => URL.canParse(l) && isTheirs(b, new URL(l).hostname.toLowerCase()));
   return ok ?? entryOf(b).opt_out?.url ?? null;
 }
 
@@ -388,18 +405,18 @@ async function act(t: Turn, m: MailRow, c: CaseRow, b: BrokerRow): Promise<Reply
       if (!c.sent.includes("wants_id")) return answer("wants_id");
       // Asked again: the person's own setup choice decides.
       if (!resolveSetting(ctx, "optout.send_id_without_asking", c.personId) || !t.person.idDocumentPath) return "noted";
-      if (c.sent.includes("id") || !from.replyTo) return "noted";
+      if (c.sent.includes("id") || !from.safeTo) return "noted";
       const id = readIdDocument(ctx, c.personId);
       const attachments = [
         { filename: `id.${id.type.split("/")[1] ?? "bin"}`, content: id.bytes, contentType: id.type },
       ];
-      const sent = await send(t, c, "id", idLetter(f), { state: "answered" }, { to: from.replyTo, attachments });
+      const sent = await send(t, c, "id", idLetter(f), { state: "answered" }, { to: from.safeTo, attachments });
       return sent ? "sent_id" : null;
     }
     case "wants_details": {
       const fields = askedFields(ctx, c, r.asks as DetailKind[]);
-      if (Object.keys(fields).length && !c.sent.includes("details") && from.replyTo) {
-        const sent = await send(t, c, "details", detailsLetter(f, fields), { state: "answered" }, { to: from.replyTo });
+      if (Object.keys(fields).length && !c.sent.includes("details") && from.safeTo) {
+        const sent = await send(t, c, "details", detailsLetter(f, fields), { state: "answered" }, { to: from.safeTo });
         return sent ? "gave_details" : null;
       }
       return answer("wants_details");

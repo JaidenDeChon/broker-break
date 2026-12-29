@@ -106,17 +106,28 @@ function describeTick(ctx: Context, result: Record<string, unknown>, opts: Sched
 }
 
 /** What each step of a tick is called when it fails. The step's own error text goes to the log only: it can hold an address. */
-const STEP_PROBLEMS: Record<string, string> = {
+const STEP_PROBLEMS = {
   mail: "The opt-out inboxes couldn't be checked this time.",
   emails: "Opt-out emails to sites couldn't be sent this time.",
   companies: "The list of companies couldn't be updated this time.",
   letters: "Letters to companies couldn't be sent this time.",
   breaches: "Email addresses couldn't be checked for data breaches this time.",
-};
+} as const;
+type Step = keyof typeof STEP_PROBLEMS;
+
+/** Runs one step of a tick. One that fails is noted in the result and never stops the ones after it. */
+async function step(result: Record<string, unknown>, name: Step, run: () => Promise<unknown>) {
+  try {
+    result[name] = await run();
+  } catch (e) {
+    console.error(`scheduler: ${name} failed:`, (e as Error).message);
+    result[name] = { error: (e as Error).message };
+  }
+}
 
 const problemsOf = (result: Record<string, unknown>) =>
   Object.entries(STEP_PROBLEMS)
-    .filter(([step]) => (result[step] as { error?: string } | undefined)?.error)
+    .filter(([name]) => (result[name] as { error?: string } | undefined)?.error)
     .map(([, words]) => `${words} The next check tries again.`);
 
 /** The last tick's outcome, or null before the first one finishes. */
@@ -125,24 +136,12 @@ export const lastCheck = (ctx: Context) => getSetting<LastCheck>(ctx.db, LAST_CH
 /** Everything one tick does. A step that fails never stops the ones after it. */
 async function work(ctx: Context, opts: SchedulerOptions, now: Date, result: Record<string, unknown>) {
   result.catalogSynced = syncCatalogIfChanged(ctx);
-  result.mail = await checkMail(ctx, now).catch((e: Error) => {
-    console.error("scheduler: mail check failed:", e.message);
-    return { error: e.message };
-  });
+  await step(result, "mail", () => checkMail(ctx, now));
   // Email opt-outs go from the person's own inbox, with no agent; before tasks are queued, so they aren't asked of anyone.
-  result.emails = await sendEmailOptOuts(ctx, now).catch((e: Error) => {
-    console.error("scheduler: sending opt-out emails failed:", e.message);
-    return { error: e.message };
-  });
+  await step(result, "emails", () => sendEmailOptOuts(ctx, now));
   // Letters to companies, their replies and reminders. Only while Broker Break is switched on.
-  result.companies = await keepCompanies(ctx, now, opts.fetch).catch((e: Error) => {
-    console.error("scheduler: updating the company list failed:", e.message);
-    return { error: e.message };
-  });
-  result.letters = await runLetters(ctx, now).catch((e: Error) => {
-    console.error("scheduler: letters failed:", e.message);
-    return { error: e.message };
-  });
+  await step(result, "companies", () => keepCompanies(ctx, now, opts.fetch));
+  await step(result, "letters", () => runLetters(ctx, now));
   queueHumanSteps(ctx, now);
   result.due = countDue(ctx, now);
   if (opts.runAgent && (result.due as number) > 0) {
@@ -156,10 +155,7 @@ async function work(ctx: Context, opts: SchedulerOptions, now: Date, result: Rec
   // After the agent, so opt-outs don't wait on a slow lookup. A failure waits RETRY_AFTER_HOURS.
   const key = opts.hibpKey ?? readCredential(ctx, "hibp_key");
   if (breachCheckDue(ctx, now, key)) {
-    result.breaches = await checkBreaches(ctx, now, { key, fetch: opts.fetch }).catch((e: Error) => {
-      console.error("scheduler: breach check failed:", e.message);
-      return { error: e.message };
-    });
+    await step(result, "breaches", () => checkBreaches(ctx, now, { key, fetch: opts.fetch }));
   }
 }
 

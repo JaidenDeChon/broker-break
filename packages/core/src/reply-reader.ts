@@ -633,7 +633,7 @@ export const isAutomaticReply = (headers: MailHeaders): boolean =>
 /**
  * Hosts of services that run privacy requests or help desks for many
  * companies. Mail from one is the company's only if it answers our letter,
- * and being on the list says nothing about which company a link belongs to.
+ * and being on the list says nothing about which company it is (onPlatformOf).
  */
 export const REQUEST_PLATFORMS: readonly string[] = [
   "atlassian.net",
@@ -662,6 +662,34 @@ export const REQUEST_PLATFORMS: readonly string[] = [
 export function onRequestPlatform(hostOrAddress: string): boolean {
   const host = domainOf(addressOf(hostOrAddress));
   return REQUEST_PLATFORMS.some((p) => onDomain(host, p));
+}
+
+/** Among those, the ones where anyone can open an account under a name they pick. */
+const OPEN_TO_ANYONE: readonly string[] = [
+  "atlassian.net",
+  "osano.com",
+  "saymine.io",
+  "servicetitan.com",
+  "termly.io",
+  "usepylon.com",
+  "zendesk.com",
+];
+/** A shorter name is too easily part of someone else's. */
+const LEAST_TENANT_NAME = 4;
+const lettersOnly = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Whether a host on one of those services can be the company's. Where anyone
+ * can open an account, its own part of the host ("acme" in acme.zendesk.com)
+ * must be one of the company's names.
+ */
+export function onPlatformOf(hostOrAddress: string, names: readonly string[]): boolean {
+  const host = domainOf(addressOf(hostOrAddress));
+  if (!onRequestPlatform(host)) return false;
+  const open = OPEN_TO_ANYONE.find((p) => onDomain(host, p));
+  if (!open) return true;
+  const own = host.slice(0, -open.length).split(".").map(lettersOnly).filter(Boolean);
+  return names.map(lettersOnly).some((n) => n.length >= LEAST_TENANT_NAME && own.some((label) => label.startsWith(n)));
 }
 
 /* Rules a person teaches --------------------------------------------------------------------------- */

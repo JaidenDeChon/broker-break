@@ -21,6 +21,8 @@ import { getSetting, setSetting } from "./settings";
  */
 
 const MAX_TAUGHT_RULES = 100;
+/** Sorts after every date: an open request has no end. */
+const NEVER = "9999";
 
 /** A company's own page, for a link next to its name. */
 const pageOf = (b: BrokerRow) => (isCompany(b) ? (companyOf(b).page ?? null) : (entryOf(b).opt_out?.url ?? null));
@@ -75,7 +77,7 @@ function mailOf(ctx: Context, c: CaseRow) {
       and(
         eq(privacyCase.personId, c.personId),
         eq(privacyCase.brokerSlug, c.brokerSlug),
-        gte(privacyCase.openedAt, c.closedAt ?? "9999"),
+        gte(privacyCase.openedAt, c.closedAt ?? NEVER),
       ),
     )
     .orderBy(asc(privacyCase.openedAt))
