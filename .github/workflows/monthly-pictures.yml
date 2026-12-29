@@ -3,7 +3,7 @@ on:
   push:
     branches: [claude/monthly-message-pictures]
 permissions:
-  contents: read
+  contents: write
 jobs:
   shoot:
     runs-on: ubuntu-latest
@@ -28,6 +28,8 @@ jobs:
           bun $S/serve.ts $PWD/after 4404 failed &
           for p in 4401 4402 4403 4404; do for i in $(seq 40); do curl -fs localhost:$p/api/session >/dev/null && break; sleep 1; done; done
           bun $S/shoot.ts $PWD/after $PWD/out
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: pictures, path: out }
+      - if: always()
+        run: |
+          cd out && git init -q -b shots && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Pictures of the monthly message screens"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" shots:claude/monthly-message-shots
