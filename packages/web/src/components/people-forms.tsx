@@ -61,8 +61,16 @@ const SETTING_TEXT: Record<string, { title: string; help: string }> = {
     help: "How often to check everyone's email addresses with Have I Been Pwned. Needs an HIBP key (Settings > Breach watch); no agent runs.",
   },
   "optout.send_id_without_asking": {
-    title: "Send the redacted ID without asking",
-    help: "A few sites want a photo of a driver's license or state ID, with the ID number, address and barcode covered, before they remove a listing. Off: you're asked each time. On: the redacted ID on file is sent when a site asks. Add one on each person's page, under Redacted ID.",
+    title: "Send the redacted ID when a site insists",
+    help: "A few sites and companies want a photo of a driver's license or state ID, with the ID number, address and barcode covered. On: the redacted ID on file is sent when they insist. Off: those are left alone while Broker Break runs by itself, and otherwise you're asked each time. Add one on each person's page, under Redacted ID.",
+  },
+  "letters.share_details": {
+    title: "Give companies more details when they ask",
+    help: "Some companies say a name and email address aren't enough to find someone. On: the address, phone number or date of birth on file is given to a company that asks for it, only what it asks for and only at its own address. Off: they're told what they have is enough.",
+  },
+  "captcha.ask_me": {
+    title: "Ask me to pass bot checks",
+    help: "Off: when a site's bot check stops the agent, it moves on and tries again later or writes to the site. On: you get a chance to pass the check in the agent's browser first, and it moves on if you don't.",
   },
   "agent.on_host": {
     title: "Run the agent on my computer",
@@ -70,7 +78,7 @@ const SETTING_TEXT: Record<string, { title: string; help: string }> = {
   },
   "captcha.agent_tries": {
     title: "Let the agent try simple CAPTCHAs",
-    help: 'On: for a picture puzzle like "type these letters" or "pick the crosswalks", the agent answers twice before sending it to you, with a picture of the first puzzle and what it tried. The local model under Settings > CAPTCHAs answers if you set one up; otherwise the agent\'s own AI does. Sites\' terms forbid this. Off: every CAPTCHA comes to you.',
+    help: 'On: for a picture puzzle like "type these letters" or "pick the crosswalks", the agent answers twice before it gives up on the page. The local model under Settings > CAPTCHAs answers if you set one up; otherwise the agent\'s own AI does. Sites\' terms forbid this. Off: it never answers one.',
   },
 };
 
@@ -85,7 +93,16 @@ const every = (days: number) =>
           ? "Every month"
           : `Every ${days} days`;
 
-export function SettingRow({ s, person }: { s: Setting; person?: string }) {
+export function SettingRow({
+  s,
+  person,
+  usage = true,
+}: {
+  s: Setting;
+  person?: string;
+  /** False for a choice that has nothing to do with how much the AI is used. */
+  usage?: boolean;
+}) {
   const uid = useId();
   const save = useChange((value: number | boolean) =>
     api(`/settings/${s.key}`, { method: "PUT", body: { value, ...(person ? { person } : {}) } }),
@@ -149,7 +166,7 @@ export function SettingRow({ s, person }: { s: Setting; person?: string }) {
               disabled={save.isPending}
               onChange={(e) => save.mutate(e.target.checked)}
             />
-            <Usage level="low" />
+            {usage ? <Usage level="low" /> : null}
           </div>
         )}
       </div>

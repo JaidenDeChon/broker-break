@@ -12,6 +12,7 @@ import { OverviewPage } from "./pages/overview";
 import { PeoplePage } from "./pages/people";
 import { PersonPage } from "./pages/person";
 import { ReportPage } from "./pages/report";
+import { RequestsPage, type RequestsSearch } from "./pages/requests";
 import { RunPage, RunsPage } from "./pages/runs";
 import { SettingsPage } from "./pages/settings";
 
@@ -37,6 +38,16 @@ export const routeTree = root.addChildren([
   page("/", OverviewPage),
   page("/board", BoardPage),
   page("/listings", ListingsPage),
+  createRoute({
+    getParentRoute: () => root,
+    path: "/requests",
+    component: RequestsPage,
+    validateSearch: (s: Record<string, unknown>): RequestsSearch & DrawerSearch => ({
+      ...drawerSearch(s),
+      request: idOf(s.request, "cas"),
+      show: s.show === "companies" || s.show === "settled" ? s.show : undefined,
+    }),
+  }),
   page("/messages", MessagesPage),
   createRoute({
     getParentRoute: () => root,

@@ -40,6 +40,8 @@ export type CheckState = {
     startedAt: string;
     finishedAt: string;
     outcome: { kind: "ran" | "idle" | "problem"; message: string; reason?: "connection_paused" };
+    /** Parts of the check that failed while the rest went on. */
+    problems?: string[];
   } | null;
 };
 export type RunSummary = core.RunSummary;
@@ -74,6 +76,18 @@ export type ActivityEvent = Out<typeof core.recentActivity>[number];
 export type FreezeRow = Out<typeof core.freezeStatus>[number];
 export type PersonReport = Out<typeof core.personReport>;
 export type SetupProgress = Out<typeof core.setupProgress>;
+export type Autopilot = Out<typeof core.autopilotStatus>;
+export type AutopilotGap = core.AutopilotGap;
+export type CaseView = core.CaseView;
+export type Cases = { cases: CaseView[]; counts: Out<typeof core.caseCounts> };
+export type CaseDetail = Out<typeof core.getCase>;
+export type Complaint = Out<typeof core.complaintFor>;
+export type Company = Out<typeof core.listCompanies>[number];
+export type Companies = Out<typeof core.companyListState> & { companies: Company[]; lettersPerDay: number };
+export type CompanyChoice = core.CompanyChoice;
+export type CompanyKind = core.CompanyKind;
+export type ReplyRules = { rules: Out<typeof core.taughtRules>; meanings: readonly string[] };
+export type Letter = core.Letter;
 export type Breach = Out<typeof core.listBreaches>[number];
 export type HelperStatus = Out<typeof core.helperStatus>;
 export type HelperJob = NonNullable<HelperStatus["job"]>;

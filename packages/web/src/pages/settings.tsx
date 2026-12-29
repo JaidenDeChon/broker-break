@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { BookOpen, LogOut, Wand2 } from "lucide-react";
 import { useState } from "react";
 import { AgentSetup } from "../components/agent-setup";
+import { AutopilotChoices, AutopilotRow } from "../components/autopilot";
 import { Backups } from "../components/backups";
 import { BreachWatchFindings } from "../components/breach-watch";
 import { BrowserSettings } from "../components/browser-settings";
@@ -10,6 +11,7 @@ import { CaptchaSettings } from "../components/captcha-settings";
 import { ComputerSettings } from "../components/computer-settings";
 import { FirstRunNotice } from "../components/first-run-notice";
 import { BreachWatchSetup, DiscordSetup, SmsSetup } from "../components/integrations";
+import { LettersSettings } from "../components/letters-settings";
 import { Loading, Page } from "../components/page";
 import { PasskeysCard } from "../components/passkeys-card";
 import { PassphraseSettings } from "../components/passphrase-settings";
@@ -125,7 +127,20 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
+      <Card id="run" className="scroll-mt-8">
+        <CardHeader>
+          <CardTitle>Running by itself</CardTitle>
+          <CardDescription>The switch, and what it may do without asking.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-5">
+          <AutopilotRow />
+          <AutopilotChoices />
+        </CardContent>
+      </Card>
+
       <AgentSetup />
+
+      <LettersSettings />
 
       <Services />
 

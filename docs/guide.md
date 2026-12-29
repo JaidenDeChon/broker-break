@@ -71,7 +71,24 @@ The first visit to http://localhost:4321 shows a short notice about what the app
 
 Once the password is set, you can also sign in with a passkey (your fingerprint, face or device PIN). Add one under **Settings > Signing in**; it asks for the password again first. The password keeps working beside any passkeys, and removing a passkey there signs out the browsers that used it. Change the password under **Settings > Signing in** with the current one: other browsers are signed out, and you can tick **Remove every passkey too** if someone else may have learned it, which takes the dashboard back. If it's forgotten, **Forgot it? Use the recovery code** on the sign-in page sets a new one and removes every passkey. Passkeys work at `localhost`, not at `127.0.0.1`, and a passkey made at one address only works at that address.
 
-Until someone is added, the **Overview** is empty except for **Start setup**, which opens the setup guide: the AI agent, the people you're protecting, their opt-out email and inbox, Discord, text messages, breach watch and how often to check, one step at a time. Steps that are already done (the installer sets up the AI, for example) are dimmed and skipped, and you can open any of them again. Each step saves as you go. The guide is under **Settings > Setup guide** too, and everything in it also has its own place in the app.
+Until someone is added, the **Overview** is empty except for **Start setup**, which opens the setup guide: the AI agent, the people you're protecting, their opt-out email and inbox, breach watch, how often to check and what it may do, one step at a time. The last step turns it on. Steps that are already done (the installer sets up the AI, for example) are dimmed and skipped, and you can open any of them again. Each step saves as you go. The guide is under **Settings > Setup guide** too, and everything in it also has its own place in the app.
+
+## Turn it on
+
+You set Broker Break up once and turn it on, in the last step of the setup guide or with the switch at the top of the **Overview**. From then on it runs by itself: it searches, files opt-outs, writes to data brokers, reads their answers, does what each one calls for, reminds the ones that stay silent, and starts over when someone's details come back. Nobody is asked anything along the way, and there's nothing to check on.
+
+What it may do is asked once, in the setup guide's **What it may do** step, and can be changed under **Settings > Running by itself** (or per person, on their page):
+
+- **Companies to write to:** which kinds of data broker get a letter. The list has more than 700, mostly from the data broker registries of California, Oregon and Texas, and it's refreshed from California's every month.
+- **Send the redacted ID when a site insists:** off, those sites are left alone.
+- **Give companies more details when they ask:** off, they're told a name, city and email address are enough.
+- **Ask me to pass bot checks:** off, the agent moves on, tries the site again later, and writes to it if it takes mail.
+
+Letters go out from each person's opt-out inbox, so it needs one that can send (see [Opt-out email](#opt-out-email)). At most 5 go out an hour and 40 a day per person, one to each company, and a company isn't asked again for half a year. A letter gives a name, city and email addresses, never a street, phone number or date of birth, and cites a law only where the person's state has one. The **Requests** page shows every company asked and where it stands, the whole list of companies, and what was settled without you.
+
+If a company in a state with a privacy law misses its deadline, Broker Break writes down the facts for a complaint to that state's regulator. It never files one, since a complaint can be a sworn statement. It's there on the request if you ever want it.
+
+Turning the switch off stops everything at once: no searches, forms or letters. An install from before the switch works as it did until you turn it on.
 
 ## Add people
 
@@ -170,6 +187,8 @@ With Ollama chosen in the app, the script needs Ollama's address on your compute
 
 ## What needs you
 
+While the switch is on, nothing does: see [Turn it on](#turn-it-on). This section is for an install that hasn't been switched on.
+
 Some steps need a person: a listing the agent isn't sure is them, a CAPTCHA, a phone call, a site that wants an ID, or a confirmation link the app couldn't click. These appear under **Waiting on you** on the Overview page. For a simple picture CAPTCHA, the agent tries twice first; if both fail, the card shows a picture of the first puzzle and what the agent answered. Turn that off, or add a local model so those pictures stay on this computer, under **Settings > CAPTCHAs**: **Run Broker Break's own Ollama** starts one on this computer (through the helper), and **Download** fetches the model. When an update brings a better way past blocks, searches and opt-outs that were blocked are tried again on their own, and their cards are updated or closed. Each card has buttons for the exact pages to open (the search, the opt-out form, the listing, a confirmation link), the steps, and the possible answers. They can also come to Discord, where you answer by replying; the links stay in the dashboard, since they hold names.
 
 Many people-search sites turn automated browsers away with a bot check. When that happens you get a **Search by hand** card with the site's search for that person. Open it, pass the check yourself, and paste the address of each result that's them (one per line), then **Save listings**: they land on the Board as found and are queued for opt-out like anything the agent finds. Answer **Not listed** if none are them, which counts as that site's search until the next sweep; **Skip** leaves it to the agent's next try a day later. From the command line: `pd task list --links` and `pd task done <id> --decision found --url <address>`.
@@ -256,12 +275,12 @@ The app reads only that inbox, about once an hour. It opens confirmation links o
 
 ## Discord messages
 
-Steps that need you can arrive as Discord messages, which you answer by replying.
+Steps that need you can arrive as Discord messages, which you answer by replying. While Broker Break runs by itself there are none, unless you chose **Ask me to pass bot checks**.
 
 1. In the [Discord developer portal](https://discord.com/developers/applications), create an application and a bot. Under **Bot**, turn on **Message Content Intent**, then copy the bot's token.
 2. Invite the bot to a private server or channel with these permissions: View Channel, Send Messages, Read Message History and Add Reactions.
 3. In Discord, turn on Developer Mode (Settings > Advanced). Then right-click the channel and your own name to copy their ids.
-4. Under **Settings > Discord** (or the setup guide), paste the token, the channel id and the user ids, and press **Send a test message**. The dashboard posts and reads replies itself, about every 30 seconds.
+4. Under **Settings > Discord** , paste the token, the channel id and the user ids, and press **Send a test message**. The dashboard posts and reads replies itself, about every 30 seconds.
 
    Or, from the command line: paste the token into `secrets/discord_token`, run the installer again so the app can read it, and run:
 
@@ -312,7 +331,7 @@ docker compose exec app rm /tmp/id.png
 
 The app keeps its own encrypted copy.
 
-By default you're asked each time a site wants it. To send it without asking, turn on **Send the redacted ID without asking** under the person's page in **People and Campaigns** (or for everyone).
+By default you're asked each time a site wants it, or the site is left alone while Broker Break runs by itself. To have it sent, turn on **Send the redacted ID when a site insists** under the person's page in **People and Campaigns** (or for everyone).
 
 ## Credit freeze
 

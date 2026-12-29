@@ -16,7 +16,8 @@ import { Badge } from "../components/ui/badge";
 import { Input, Label, Select } from "../components/ui/form";
 import { Table, Td, Th } from "../components/ui/table";
 import { type Listing, useListings } from "../lib/api";
-import { laneOf, STATUS_LABEL } from "../lib/lanes";
+import { useStages } from "../lib/autopilot";
+import { laneOf } from "../lib/lanes";
 import { useNames } from "../lib/people";
 import { humanize, shortDate } from "../lib/utils";
 
@@ -27,6 +28,7 @@ export function ListingsPage() {
   const listings = useListings(person);
   const { personName, broker } = useNames();
   const open = useOpenListing();
+  const { label } = useStages();
   const [sorting, setSorting] = useState<SortingState>([{ id: "lastSeen", desc: true }]);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -42,9 +44,7 @@ export function ListingsPage() {
       {
         accessorKey: "status",
         header: "Status",
-        cell: ({ row }) => (
-          <Badge className={laneOf(row.original.status)?.color}>{STATUS_LABEL[row.original.status]}</Badge>
-        ),
+        cell: ({ row }) => <Badge className={laneOf(row.original.status)?.color}>{label[row.original.status]}</Badge>,
       },
       {
         id: "matched",
@@ -60,7 +60,7 @@ export function ListingsPage() {
       { accessorKey: "firstSeen", header: "First seen", cell: ({ getValue }) => shortDate(getValue() as string) },
       { accessorKey: "lastSeen", header: "Last seen", cell: ({ getValue }) => shortDate(getValue() as string) },
     ],
-    [],
+    [label],
   );
 
   const table = useReactTable({
@@ -91,9 +91,9 @@ export function ListingsPage() {
           <Label htmlFor="listing-status">Status</Label>
           <Select id="listing-status" className="w-56" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">Any</option>
-            {Object.entries(STATUS_LABEL).map(([value, label]) => (
+            {Object.entries(label).map(([value, words]) => (
               <option key={value} value={value}>
-                {label}
+                {words}
               </option>
             ))}
           </Select>

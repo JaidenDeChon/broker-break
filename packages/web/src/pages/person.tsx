@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
+import { CHOICE_KEYS } from "../components/autopilot";
 import { PersonInbox } from "../components/integrations";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { Loading, Page } from "../components/page";
@@ -40,6 +41,7 @@ import {
   useReveal,
   withField,
 } from "../lib/api";
+import { useAutopilot, useStages } from "../lib/autopilot";
 import { LANES } from "../lib/lanes";
 import { useNames } from "../lib/people";
 import { cn, shortDate } from "../lib/utils";
@@ -187,7 +189,7 @@ const GROUPS = [
 ] as const satisfies readonly { id: string; title: string; statuses: readonly ListingStatus[]; lane: string }[];
 
 /** One line on where a listing stands and what happens next, in plain words. */
-function nextStep(l: Listing): string {
+function nextStep(l: Listing, asked: boolean): string {
   const since = shortDate(l.statusChangedAt);
   switch (l.status) {
     case "found":
@@ -201,7 +203,9 @@ function nextStep(l: Listing): string {
     case "awaiting_confirmation":
       return `Opt-out sent ${since}. Waiting on the confirmation email.`;
     case "needs_human":
-      return "Stuck until you do a step. It's under Waiting on you, above.";
+      return asked
+        ? "Stuck until you do a step. It's under Waiting on you, above."
+        : "Left alone for now. Open it for why. It's filed by itself if that changes.";
     case "failed":
       return `The opt-out didn't go through (${since}). Open it for what happened.`;
     case "removed":
@@ -215,6 +219,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** The headline: one sentence on where things stand, a bar of every listing by stage, and the share removed. */
 function Summary({ name, listings, tasks }: { name: string; listings: Listing[]; tasks: Task[] }) {
+  const { lanes } = useStages();
   const count = (statuses: readonly ListingStatus[]) => listings.filter((l) => statuses.includes(l.status)).length;
   const removed = count(["removed"]);
   const inProgress = count(["submitted", "awaiting_confirmation"]);
@@ -241,7 +246,7 @@ function Summary({ name, listings, tasks }: { name: string; listings: Listing[];
               .filter(Boolean)
               .join(" · ")}.`,
           ];
-  const parts = LANES.map((l) => ({
+  const parts = lanes.map((l) => ({
     id: l.id,
     label: l.title,
     value: count(l.statuses),
@@ -265,8 +270,10 @@ function Summary({ name, listings, tasks }: { name: string; listings: Listing[];
 
 /** Listings in their groups. Each row opens the listing's drawer; the removed ones start folded away. */
 function Sites({ listings }: { listings: Listing[] }) {
+  const { lanes } = useStages();
   const groups = GROUPS.map((g) => ({
     ...g,
+    title: g.id === "needs" ? lanes.find((l) => l.id === "needs")!.title : g.title,
     rows: listings.filter((l) => (g.statuses as readonly ListingStatus[]).includes(l.status)),
   })).filter((g) => g.rows.length);
   if (!groups.length) return null;
@@ -294,6 +301,7 @@ function SiteGroup({
   folded: boolean;
 }) {
   const { broker } = useNames();
+  const { on } = useAutopilot();
   const open = useOpenListing();
   const color = LANES.find((l) => l.id === lane)?.color;
   const heading = (
@@ -314,7 +322,7 @@ function SiteGroup({
           >
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-medium">{broker(l.broker)?.domain ?? l.broker}</span>
-              <span className="text-sm text-muted-foreground">{nextStep(l)}</span>
+              <span className="text-sm text-muted-foreground">{nextStep(l, !on)}</span>
             </span>
             <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           </button>
@@ -583,11 +591,23 @@ function PersonSettings({
         <RedactedIdPanel person={p} />
       </Section>
       <Section
+        title="What it may do"
+        description={`Each follows the household's choice until you change it for ${p.displayName}.`}
+      >
+        {settings.data
+          ?.filter((s) => CHOICE_KEYS.includes(s.key))
+          .map((s) => (
+            <SettingRow key={s.key} s={s} person={p.id} usage={false} />
+          ))}
+      </Section>
+      <Section
         title="How often to check"
         description={`Each follows the household's setting until you change it for ${p.displayName}.`}
       >
         {settings.data ? (
-          settings.data.map((s) => <SettingRow key={s.key} s={s} person={p.id} />)
+          settings.data
+            .filter((s) => !CHOICE_KEYS.includes(s.key))
+            .map((s) => <SettingRow key={s.key} s={s} person={p.id} />)
         ) : (
           <Loading error={settings.error} />
         )}

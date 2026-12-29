@@ -8,6 +8,7 @@ import {
   List,
   Mail,
   MessageSquare,
+  Send,
   Settings,
   ShieldCheck,
   Users,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { type Status, type Task, useApi } from "../lib/api";
+import { useAutopilot } from "../lib/autopilot";
 import { useMailThreads } from "../lib/mail";
 import { client } from "../lib/query";
 import { cn, dateTime } from "../lib/utils";
@@ -26,6 +28,7 @@ const NAV = [
   { to: "/", label: "Overview", icon: Gauge },
   { to: "/board", label: "Board", icon: Columns3 },
   { to: "/listings", label: "Listings", icon: List },
+  { to: "/requests", label: "Requests", icon: Send },
   { to: "/email", label: "Email", icon: Mail },
   { to: "/messages", label: "Messages", icon: MessageSquare },
   { to: "/people", label: "People and Campaigns", icon: Users },
@@ -44,6 +47,7 @@ export function Shell() {
   useLiveRefresh(status.data?.lastChange);
   const waiting = tasks.data?.length ?? 0;
   const mail = useMailThreads();
+  const { on } = useAutopilot();
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
       <a
@@ -80,7 +84,8 @@ export function Shell() {
                     <span className="sr-only">: a run is going</span>
                   </span>
                 ) : null}
-                {to === "/email" && mail.unread > 0 ? (
+                {/* While it runs by itself it reads and answers the mail, so new mail isn't something to look at. */}
+                {to === "/email" && !on && mail.unread > 0 ? (
                   <span className="ml-auto rounded-full bg-primary-soft px-2 text-xs font-semibold text-primary tabular-nums">
                     {mail.unread}
                     <span className="sr-only"> unread</span>

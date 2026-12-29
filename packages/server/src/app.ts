@@ -89,6 +89,7 @@ import {
   hostBrowserOn,
   householdOverview,
   installedVersion,
+  LETTERS_PER_DAY,
   leftoverLinks,
   letterFor,
   listBreaches,
@@ -1219,7 +1220,9 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
     if (on) await opts.runNow?.();
     return c.json(status);
   });
-  api.get("/companies", (c) => c.json({ ...companyListState(ctx), companies: listCompanies(ctx) }));
+  api.get("/companies", (c) =>
+    c.json({ ...companyListState(ctx), companies: listCompanies(ctx), lettersPerDay: LETTERS_PER_DAY }),
+  );
   api.put("/companies/choice", async (c) => c.json(setCompanyChoice(ctx, await body(c, CompanyChoiceBody))));
   api.get("/cases", (c) => {
     const personId = c.req.query("person");

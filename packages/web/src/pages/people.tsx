@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Mail, ScanSearch, Wand2 } from "lucide-react";
+import { CHOICE_KEYS } from "../components/autopilot";
 import { Loading, Page } from "../components/page";
 import { AddPerson, identifierSummary, SettingRow } from "../components/people-forms";
 import { Badge } from "../components/ui/badge";
@@ -105,7 +106,7 @@ export function PeoplePage() {
         </CardHeader>
         <CardContent>
           {settings.data ? (
-            settings.data.map((s) => <SettingRow key={s.key} s={s} />)
+            settings.data.filter((s) => !CHOICE_KEYS.includes(s.key)).map((s) => <SettingRow key={s.key} s={s} />)
           ) : (
             <Loading error={settings.error} />
           )}
