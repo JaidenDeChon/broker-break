@@ -20,6 +20,7 @@ describe("places outside the US", () => {
   test("each has its own code, and never one of a US state", () => {
     const codes = PLACES.map((p) => p.code);
     expect(new Set(codes).size).toBe(codes.length);
+    expect(PLACES.filter((p) => p.eea)).toHaveLength(30); // 27 EU countries, Iceland, Liechtenstein and Norway
     for (const code of codes) expect(code).toMatch(/^int-[a-z]{2}(-[a-z]{2})?$/);
     expect(isAbroad("DE")).toBe(false);
     expect(isAbroad("int-de")).toBe(true);
@@ -28,6 +29,7 @@ describe("places outside the US", () => {
       if (p.regulator) expect(p.regulator.page).toStartWith("http");
       // A regulator only comes with a law it looks after.
       if (p.regulator) expect(p.law).toBeDefined();
+      if (p.eea) expect(p.law?.name).toContain("GDPR");
     }
   });
 

@@ -33,7 +33,7 @@ import { type MailFailure, mailFailure } from "./mail-failures";
 import { accountLetterTargets, accountLetterText } from "./once-steps";
 import { fieldsFor, legalFor } from "./optouts";
 import { getMailbox, getOptOutEmail } from "./people";
-import { placeOf } from "./places";
+import { EEA, placeOf } from "./places";
 
 /**
  * Letters to companies, sent by the app itself from each person's own inbox
@@ -283,9 +283,9 @@ function blockedSites(ctx: Context, p: Person): BrokerRow[] {
 
 /** A first letter: in the company's language too, when it only deals with people of the person's own country. */
 export function firstLetterTo(b: BrokerRow, home: string, facts: LetterFacts) {
-  const language = isCompany(b) && onlyAbroad(companyOf(b)) ? placeOf(home)?.language : undefined;
-  if (!language) return firstLetter(facts);
-  return nativeFirstLetter(facts, language, [home, ...(placeOf(home)?.law?.name.includes("GDPR") ? ["eea"] : [])]);
+  const place = isCompany(b) && onlyAbroad(companyOf(b)) ? placeOf(home) : undefined;
+  if (!place?.language) return firstLetter(facts);
+  return nativeFirstLetter(facts, place.language, place.eea ? [home, EEA] : [home]);
 }
 
 /** Everyone a person's next letters go to, in order. */

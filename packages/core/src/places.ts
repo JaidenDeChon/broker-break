@@ -13,6 +13,8 @@ import placesData from "../data/places.json";
 export interface Place {
   code: string;
   name: string;
+  /** In the European Economic Area, where the GDPR is the law. */
+  eea?: boolean;
   /** Its privacy law, and what a letter asks for under it. */
   law?: { name: string; request: string };
   /** Who takes complaints, and how many days a company gets first. */
@@ -22,6 +24,8 @@ export interface Place {
 }
 
 const PREFIX = "int-";
+/** The key for words written under the GDPR, shared by every EEA country (data/letters-native.json). */
+export const EEA = "eea";
 
 export const PLACES = placesData.places as Place[];
 const byCode = new Map(PLACES.map((p) => [p.code, p]));

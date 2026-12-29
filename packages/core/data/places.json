@@ -92,7 +92,8 @@
         "page": "https://dsb.gv.at/eingabe-an-die-dsb/beschwerde",
         "answerDays": 30
       },
-      "language": "de"
+      "language": "de",
+      "eea": true
     },
     {
       "code": "int-az",
@@ -147,7 +148,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-bz",
@@ -231,7 +233,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-bf",
@@ -343,7 +346,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-cu",
@@ -364,7 +368,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-cz",
@@ -377,7 +382,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-cd",
@@ -394,7 +400,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-dj",
@@ -461,7 +468,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-sz",
@@ -494,7 +502,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-fr",
@@ -507,7 +516,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-gf",
@@ -545,7 +555,8 @@
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
       },
-      "language": "de"
+      "language": "de",
+      "eea": true
     },
     {
       "code": "int-gh",
@@ -566,7 +577,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-gl",
@@ -623,7 +635,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-is",
@@ -636,7 +649,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-in",
@@ -669,7 +683,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-im",
@@ -699,7 +714,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-ci",
@@ -787,7 +803,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-lb",
@@ -817,7 +834,8 @@
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
       },
-      "language": "de"
+      "language": "de",
+      "eea": true
     },
     {
       "code": "int-lt",
@@ -830,7 +848,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-lu",
@@ -843,7 +862,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-mg",
@@ -876,7 +896,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-mh",
@@ -989,7 +1010,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-nc",
@@ -1060,7 +1082,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-om",
@@ -1144,7 +1167,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-pt",
@@ -1158,7 +1182,8 @@
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
       },
-      "language": "pt"
+      "language": "pt",
+      "eea": true
     },
     {
       "code": "int-qa",
@@ -1183,7 +1208,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-ru",
@@ -1290,7 +1316,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-si",
@@ -1303,7 +1330,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-sb",
@@ -1358,7 +1386,8 @@
         "name": "the Agencia Española de Protección de Datos (AEPD)",
         "page": "https://sedeaepd.gob.es/sede-electronica/home",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-lk",
@@ -1387,7 +1416,8 @@
         "name": "my country's data protection authority",
         "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
         "answerDays": 30
-      }
+      },
+      "eea": true
     },
     {
       "code": "int-ch",

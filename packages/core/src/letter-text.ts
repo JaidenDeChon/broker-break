@@ -9,6 +9,7 @@
  * Some wording started from f-ck_data_brokers (MIT), see THIRD_PARTY_NOTICES.md.
  */
 
+import { z } from "zod";
 import nativeLetters from "../data/letters-native.json";
 
 export interface Letter {
@@ -84,19 +85,19 @@ export function firstLetter(f: LetterFacts): Letter {
 }
 
 /** The words of a first letter in another language (data/letters-native.json). */
-interface NativeWords {
-  subject: string;
-  greeting: string;
-  request: string[];
-  /** The request under a place's own law. "eea" is every country the GDPR covers. */
-  byPlace: Record<string, string[]>;
-  find: string;
-  labels: Record<string, string>;
-  answer: string;
-  ref: string;
-  closing: string;
-}
-const NATIVE = nativeLetters as unknown as Record<string, NativeWords>;
+const nativeWordsSchema = z.strictObject({
+  subject: z.string(),
+  greeting: z.string(),
+  request: z.array(z.string()).min(1),
+  /** The request under a place's own law, by its code or EEA (places.ts). */
+  byPlace: z.record(z.string(), z.array(z.string()).min(1)),
+  find: z.string(),
+  labels: z.record(z.string(), z.string()),
+  answer: z.string(),
+  ref: z.string(),
+  closing: z.string(),
+});
+const NATIVE = z.record(z.string(), nativeWordsSchema).parse(nativeLetters);
 export const NATIVE_LANGUAGES = Object.keys(NATIVE);
 
 /** The first letter in a company's own language, with the English one under it. */
@@ -104,7 +105,7 @@ export function nativeFirstLetter(f: LetterFacts, language: string, places: stri
   const english = firstLetter(f);
   const words = NATIVE[language];
   if (!words) return english;
-  const request = places.flatMap((p) => (words.byPlace[p] ? [words.byPlace[p]] : []))[0] ?? words.request;
+  const request = places.map((p) => words.byPlace[p]).find(Boolean) ?? words.request;
   const details = Object.entries(f.fields)
     .filter(([k, v]) => words.labels[k] && v.length > 0)
     .map(([k, v]) => `- ${words.labels[k]}: ${Array.isArray(v) ? v.join("; ") : v}`)
