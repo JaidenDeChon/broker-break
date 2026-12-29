@@ -6,7 +6,8 @@ import { deleteSetting, getSetting, setSetting } from "./settings";
 
 /**
  * Credentials for the optional services: the Discord bot token, the Twilio
- * account and the Have I Been Pwned key. Each comes from the environment or
+ * account, the Have I Been Pwned key, and the household's own app registrations
+ * for signing in to mail (see mail-oauth.ts). Each comes from the environment or
  * its Compose secret file (how the installer and pd set them up), else from
  * what was pasted into the dashboard, which is sealed in the vault. The
  * dashboard never gets a value back, only where it came from.
@@ -16,6 +17,10 @@ export const CREDENTIALS = {
   discord_token: { env: "DISCORD_BOT_TOKEN", fileVar: "PD_DISCORD_TOKEN_FILE" },
   twilio: { fileVar: "PD_TWILIO_FILE" },
   hibp_key: { env: "HIBP_API_KEY", fileVar: "PD_HIBP_KEY_FILE" },
+  /** A client ID, or client-id:tenant for a work or school account. */
+  microsoft_mail: { env: "MICROSOFT_MAIL_CLIENT", fileVar: "PD_MICROSOFT_MAIL_FILE" },
+  /** client-id:client-secret. */
+  google_mail: { env: "GOOGLE_MAIL_CLIENT", fileVar: "PD_GOOGLE_MAIL_FILE" },
 } as const;
 
 export type CredentialName = keyof typeof CREDENTIALS;
@@ -77,6 +82,28 @@ const CHECKS: Record<CredentialName, (v: string) => Problem> = {
   },
   hibp_key: (v) =>
     /^[0-9a-f]{32}$/i.test(v) ? null : { message: "A Have I Been Pwned key is 32 letters and digits.", field: "key" },
+  microsoft_mail: (v) => {
+    const [clientId = "", tenant, extra] = v.split(":");
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(clientId)) {
+      return {
+        message: "The client ID is the long one Microsoft shows with four dashes in it.",
+        field: "clientId",
+      };
+    }
+    // The tenant becomes part of a web address.
+    return extra === undefined && (tenant === undefined || /^[a-z0-9-]+(\.[a-z0-9-]+)*$/i.test(tenant))
+      ? null
+      : { message: "The tenant is an ID or a domain, like example.com.", field: "tenant" };
+  },
+  google_mail: (v) => {
+    const [clientId = "", secret, extra] = v.split(":");
+    if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(clientId)) {
+      return { message: 'The client ID ends in ".apps.googleusercontent.com".', field: "clientId" };
+    }
+    return extra === undefined && secret && /^[\w-]+$/.test(secret)
+      ? null
+      : { message: "Enter the client secret Google shows with the client ID.", field: "clientSecret" };
+  },
 };
 
 /** Saves a credential pasted into the dashboard. Only a person may: it decides where messages go. */

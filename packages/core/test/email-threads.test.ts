@@ -89,6 +89,8 @@ let n = 0;
 const inbound = (over: Partial<InboxMessage> = {}): InboxMessage => ({
   id: `<${++n}@mailco.com>`,
   from: "privacy@mailco.com",
+  to: ["jane.optout@example.com"],
+  folder: "inbox",
   date: day(1),
   subject: "Re: Opt-out and deletion request",
   text: "We need your full name, Jane Q Doe, to finish.",

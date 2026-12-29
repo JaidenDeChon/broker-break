@@ -95,6 +95,8 @@ const email = (over: Partial<InboxMessage> = {}): InboxMessage => ({
   id: `<${++emailN}@mail.confirmco.com>`,
   dkimPass: ["mail.confirmco.com"],
   from: "privacy@mail.confirmco.com",
+  to: ["jane.optout@example.com"],
+  folder: "inbox",
   date: hours(1),
   subject: "Confirm your request",
   html: '<a href="https://confirmco.com/help">Help</a> <a href="https://www.confirmco.com/optout/confirm?t=abc&amp;x=1">Confirm</a> <a href="https://evil.example/confirm">x</a>',
