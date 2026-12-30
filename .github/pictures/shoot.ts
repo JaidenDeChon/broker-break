@@ -50,7 +50,7 @@ async function shotCard(p: any, name: string) {
   await shot(p.locator("#run"), name);
   await p.setViewportSize(size);
 }
-const [BEFORE, FRESH, SENT, FAILED] = [4401, 4402, 4403, 4404];
+const [BEFORE, FRESH, SENT, FAILED, STUCK] = [4401, 4402, 4403, 4404, 4405];
 const steps: [string, () => Promise<void>][] = [];
 const step = (name: string, run: () => Promise<void>) => steps.push([name, run]);
 
@@ -145,7 +145,7 @@ step("keyboard and screen reader", async () => {
   await card.getByRole("button", { name: "Send a test" }).focus();
   await p.keyboard.press("Enter");
   await p.keyboard.press("Enter");
-  await p.waitForTimeout(900);
+  await p.waitForTimeout(2200);
   heard = await said(p);
   expect(heard.filter((t) => /Check that it arrived/.test(t)).length === 1, `the test is confirmed once: ${JSON.stringify(heard)}`);
   expect(/^BUTTON\s+Send a test/.test(await focus(p)), "Send a test keeps focus");
@@ -158,40 +158,73 @@ step("keyboard and screen reader", async () => {
 });
 step("try now", async () => {
   const p = await open(FAILED);
+  const tryNow = p.getByRole("button", { name: "Try now" });
+  const press = async () => { await tryNow.focus(); await p.keyboard.press("Enter"); };
   for (const path of ["/", "/messages", "/settings"]) {
     await go(p, path);
     await listen(p);
-    await p.getByRole("button", { name: "Try now" }).focus();
-    await p.keyboard.press("Enter");
-    await p.waitForTimeout(900);
+    await press();
+    await p.waitForTimeout(300);
+    expect(/^BUTTON\s+Try now/.test(await focus(p)), `${path} Try now keeps focus while sending`);
+    if (path === "/messages") {
+      // Someone else looking just then: it's on its way, not failed.
+      const other = await open(FAILED);
+      await other.goto("/messages");
+      await other.getByText("Sending", { exact: true }).waitFor();
+      expect((await other.getByText(/stopped while|Not sent/).count()) === 0, "another window doesn't call it failed while it's going out");
+      await other.getByText("Not sent").waitFor();
+      expect(true, "and hears how it ended by itself");
+      await other.close();
+    }
+    await p.getByText(/still didn't go out/).first().waitFor();
+    await p.waitForTimeout(400);
     const heard = await said(p);
-    expect(heard.filter((t) => /still didn't go out/.test(t)).length === 1, `${path} says it failed again, once: ${JSON.stringify(heard)}`);
+    expect(heard.length === 2 && /^Sending your monthly results/.test(heard[0]!) && /still didn't go out/.test(heard[1]!), `${path} says it's sending, then that it failed, once each: ${JSON.stringify(heard)}`);
     expect(/^BUTTON\s+Try now/.test(await focus(p)), `${path} Try now keeps focus`);
     if (path === "/") await shot(p, "overview-tried");
   }
-  for (const width of [320]) {
-    await p.setViewportSize({ width, height: 900 });
-    for (const path of ["/", "/messages", "/settings"]) {
-      await go(p, path);
-      const wide = await p.evaluate(() => {
-        const b = [...document.querySelectorAll("button")].find((x) => /Try now/.test(x.textContent ?? ""))!.closest("[tabindex='-1']")!;
-        return b.scrollWidth > b.clientWidth || b.getBoundingClientRect().right > innerWidth;
-      });
-      expect(!wide, `${path} the notice fits ${width}px`);
-    }
-    await p.setViewportSize(look.viewport);
+  const select = p.locator("#run").getByLabel("Send me the results once a month");
+  await p.setViewportSize({ width: 320, height: 900 });
+  for (const path of ["/", "/messages", "/settings"]) {
+    await go(p, path);
+    const wide = await tryNow.evaluate((b: HTMLElement) => {
+      const box = b.closest("[tabindex='-1']")!;
+      return box.scrollWidth > box.clientWidth || box.getBoundingClientRect().right > innerWidth;
+    });
+    expect(!wide, `${path} the notice fits 320px`);
   }
+  await p.setViewportSize(look.viewport);
   await p.request.get("/demo/mail-works");
   await go(p, "/messages");
   await listen(p);
-  await p.getByRole("button", { name: "Try now" }).focus();
-  await p.keyboard.press("Enter");
+  await press();
   await p.getByText(/went out\./).waitFor();
   await p.waitForTimeout(500);
   const heard = await said(p);
-  expect(heard.filter((t) => /went out\./.test(t)).length === 1, `says it went out, once: ${JSON.stringify(heard)}`);
+  expect(heard.length === 2 && /went out\./.test(heard[1]!), `says it went out, once: ${JSON.stringify(heard)}`);
   expect(/^DIV Your monthly results/.test(await focus(p)), `focus stays at the notice: ${await focus(p)}`);
   await shot(p, "messages-went");
+  await go(p, "/settings");
+  expect((await p.locator("#run").getByText(/went out\./).count()) === 0, "a later visit doesn't bring it up again");
+  await select.waitFor();
+});
+step("off and on after a failure", async () => {
+  const p = await open(STUCK);
+  await go(p, "/settings");
+  const card = p.locator("#run");
+  await card.getByRole("button", { name: "Try now" }).click();
+  await card.getByText(/still didn't go out/).waitFor();
+  const select = card.getByLabel("Send me the results once a month");
+  await select.selectOption("off");
+  await p.waitForTimeout(600);
+  await select.selectOption("email");
+  await p.waitForTimeout(600);
+  if (await card.getByLabel("Email it to").isVisible() && !(await card.getByRole("button", { name: "Send a test" }).isVisible())) {
+    await card.getByLabel("Email it to").fill("jane@example.com");
+    await card.getByRole("button", { name: "Save" }).click();
+  }
+  await card.getByText(/^Saved/).waitFor();
+  expect((await card.getByText(/went out/).count()) === 0, "a month that never went isn't called sent");
 });
 for (const [name, run] of steps) {
   try { await run(); console.log("ok", name); } catch (e) { problems.push(`${name}: ${(e as Error).message}`); }

@@ -45,7 +45,8 @@ core.setAutopilot(ctx, true);
 core.finishSetup(ctx);
 const zone = "America/Phoenix";
 let fail = false;
-const sender = { mail: async (_b: any, m: any) => { if (fail) throw Object.assign(new Error("x"), { code: "EAUTH", responseCode: 535 }); console.log("FAKE MAIL", m.to, m.subject); } };
+let slow = 0;
+const sender = { mail: async (_b: any, m: any) => { await Bun.sleep(slow); if (fail) throw Object.assign(new Error("x"), { code: "EAUTH", responseCode: 535 }); console.log("FAKE MAIL", m.to, m.subject); } };
 if (core.setMonthlyChoice && scenario !== "fresh") {
   core.setMonthlyChoice(ctx, { channel: "email", email: "jane@example.com", timeZone: zone }, new Date(now - 40 * DAY));
   const prev = new Date(); prev.setUTCDate(3);
@@ -60,11 +61,11 @@ if (core.setMonthlyChoice && scenario !== "fresh") {
     await core.sendMonthlyMessage(ctx, next, sender);
   }
 }
+slow = 1200;
 const app = createApp(ctx, { webDir: `${repo}/packages/web/dist`, monthly: sender });
 Bun.serve({ port: Number(port), hostname: "127.0.0.1", fetch: async (r: Request) => {
   // The picture job's own switch: the fake sender starts working again.
   if (new URL(r.url).pathname === "/demo/mail-works") { fail = false; return new Response("ok"); }
-  if (new URL(r.url).pathname === "/api/monthly/retry" || new URL(r.url).pathname === "/api/monthly/test") await Bun.sleep(300);
   return app.fetch(r);
 } });
 console.log("ready", port);
