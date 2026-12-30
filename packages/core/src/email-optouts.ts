@@ -5,12 +5,12 @@ import { autopilotOff, autopilotOn } from "./autopilot";
 import { syncCatalogIfChanged } from "./catalog/sync";
 import type { Context } from "./context";
 import { listing, person, removalRequest, task } from "./db/schema";
-import { keepEmail, MAX_REPLY, newMessageId, replyHeaders } from "./email-threads";
+import { MAX_REPLY, replyHeaders } from "./email-threads";
 import { PdError } from "./errors";
 import { newId } from "./ids";
 import { entryOf, identifiersFor, setListingStatus } from "./job-common";
 import { firstLetter } from "./letter-text";
-import { answerDaysFor, inDays, knownEmails, newCaseRef, openCase, sendLetter } from "./letters";
+import { answerDaysFor, inDays, knownEmails, type LetterDeps, newCaseRef, openCase, sendLetter } from "./letters";
 import { canTransition } from "./listing-status";
 import { mailTls } from "./mail-certificate";
 import { smtpAuth } from "./mail-oauth";
@@ -207,8 +207,9 @@ function finish(
 
 /**
  * A reply typed on the Email page, sent from the person's opt-out inbox to
- * whoever at the site wrote last, threaded under the rest. Kept like the
- * opt-out emails. Needs sending turned on for that inbox.
+ * whoever at the site wrote last, threaded under the rest. It goes the way
+ * every letter does, so the site sees only the address made for it, and a
+ * failure shows on the inbox. Needs sending turned on for that inbox.
  */
 export async function replyToThread(
   ctx: Context,
@@ -216,14 +217,13 @@ export async function replyToThread(
   brokerSlug: string,
   text: string,
   now = new Date(),
-  send: MailSender = smtpSender,
+  deps: LetterDeps = {},
 ) {
   const body = text.trim();
   if (!body) throw new PdError("invalid_reply", "Write something to send.", { field: "text" });
   if (body.length > MAX_REPLY) throw new PdError("invalid_reply", "That reply is too long.", { field: "text" });
   const box = getMailbox(ctx, personId);
-  const from = getOptOutEmail(ctx, personId);
-  if (!box?.send || !from) {
+  if (!box?.send || !getOptOutEmail(ctx, personId)) {
     throw new PdError(
       "sending_off",
       'Sending is off for this inbox. Turn on "Send opt-out emails from this inbox" on the person\'s page first.',
@@ -231,37 +231,28 @@ export async function replyToThread(
   }
   const h = replyHeaders(ctx, personId, brokerSlug);
   if (!h.to) throw new PdError("no_address", "There's no address at this site to answer yet.");
-  const mail: OutgoingMail = {
-    from,
-    to: h.to,
-    replyTo: from,
-    subject: h.subject,
-    text: body,
-    messageId: newMessageId(from),
-    inReplyTo: h.inReplyTo,
-    references: h.references,
-  };
-  try {
-    await send(box, mail);
-  } catch {
-    // The error text can echo an address back, so only that it failed is said.
+  const { failure, id } = await sendLetter(
+    ctx,
+    {
+      personId,
+      brokerSlug,
+      requestId: h.requestId,
+      to: h.to,
+      letter: { subject: h.subject, text: body },
+      inReplyTo: h.inReplyTo,
+      references: h.references,
+    },
+    now,
+    deps,
+  );
+  if (failure) {
     throw new PdError(
       "send_failed",
-      "The email didn't go. Check the inbox's settings on the person's page, then try again.",
+      failure.code === "no_address_made"
+        ? `The email didn't go. ${failure.message}`
+        : "The email didn't go. Check the inbox's settings on the person's page, then try again.",
     );
   }
-  const id = keepEmail(ctx, ctx.db, {
-    personId,
-    brokerSlug,
-    requestId: h.requestId,
-    direction: "sent",
-    at: now.toISOString(),
-    messageId: mail.messageId,
-    from,
-    to: mail.to,
-    subject: mail.subject,
-    body,
-  });
   audit(ctx.db, ctx.actor, "mail.reply", "person", personId, { broker: brokerSlug });
   return { sent: true, id };
 }

@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { syncCatalogIfChanged } from "../src/catalog/sync";
 import { type Context, initialize, openContext } from "../src/context";
 import { event, settings } from "../src/db/schema";
-import { listMailThreads } from "../src/email-threads";
+import { type OutgoingMail, replyToThread } from "../src/email-optouts";
+import { getMailThread, listMailThreads, mailboxes } from "../src/email-threads";
 import { checkMail, type InboxMessage } from "../src/mail";
 import { addressChoice, addressFor, companyOfAddress, letterRoute, setAddressChoice } from "../src/mail-aliases";
 import { addPerson, setMailbox, setOptOutEmail } from "../src/people";
@@ -174,5 +175,81 @@ describe("an address per company", () => {
     const r = await checkMail(ctx, now, async () => [message(1, to), message(2, "jane@example.com")]);
     expect(r.kept).toBe(1);
     expect(listMailThreads(ctx)).toMatchObject([{ broker: "mailco", received: 1 }]);
+  });
+});
+
+describe("a reply typed on the Email page", () => {
+  const now = new Date("2026-12-07T12:00:00Z");
+  const outbox = () => {
+    const sent: OutgoingMail[] = [];
+    return { sent, send: async (_box: unknown, mail: OutgoingMail) => void sent.push(mail) };
+  };
+  beforeEach(async () => {
+    syncCatalogIfChanged(ctx);
+    setMailbox(ctx, id, {
+      host: "imap.example.com",
+      port: 993,
+      user: "jane@example.com",
+      password: "pw",
+      secure: true,
+      send: { host: "smtp.example.com", port: 465, secure: true },
+    });
+    const question: InboxMessage = {
+      id: "<1@mailco.com>",
+      from: "agent@mailco.com",
+      to: ["jane@example.com"],
+      folder: "inbox",
+      date: now,
+      subject: "Your request",
+      text: "Which city?",
+      dkimPass: ["mailco.com"],
+    };
+    await checkMail(ctx, now, async () => [question]);
+  });
+
+  test("goes out from the address made for the company, like every letter", async () => {
+    const box = outbox();
+    setAddressChoice(ctx, id, { mode: "plus" });
+    await replyToThread(ctx, id, "mailco", "Tempe.", now, box);
+    expect(box.sent[0]).toMatchObject({
+      from: "jane@example.com",
+      to: "agent@mailco.com",
+      replyTo: "jane+co-mailco@example.com",
+      inReplyTo: "<1@mailco.com>",
+    });
+
+    setAddressChoice(ctx, id, { mode: "catch_all", domain: "jane-doe.example" });
+    await replyToThread(ctx, id, "mailco", "Tempe.", now, box);
+    expect(box.sent[1]).toMatchObject({ from: "mailco@jane-doe.example", replyTo: "mailco@jane-doe.example" });
+
+    setAddressChoice(ctx, id, { mode: "simplelogin", apiKey: "sl-key" });
+    await replyToThread(ctx, id, "mailco", "Tempe.", now, { ...box, ...simpleLogin() });
+    expect(box.sent[2]!.to).toBe("reply+abc@alias.example");
+    // The thread names the company, so the next reply doesn't go to a relay of the relay.
+    expect(getMailThread(ctx, id, "mailco", { reveal: true }).messages.at(-1)!.to).toBe("agent@mailco.com");
+  });
+
+  test("that can't have its address waits, and the reason shows on the inbox until one goes", async () => {
+    const box = outbox();
+    setAddressChoice(ctx, id, { mode: "simplelogin", apiKey: "sl-key" });
+    const refused = { ...box, ...simpleLogin({ "/v2/mailboxes": [401, {}] }) };
+    const reply = (deps: typeof refused) => replyToThread(ctx, id, "mailco", "Tempe.", now, deps);
+    await expect(reply(refused)).rejects.toThrow("SimpleLogin didn't accept the API key");
+    // Never from the plain address instead.
+    expect(box.sent).toEqual([]);
+    expect(mailboxes(ctx)[0]).toMatchObject({
+      lastSend: { ok: false },
+      problem: { code: "no_address_made", message: expect.stringContaining("API key") },
+    });
+    await reply({ ...box, ...simpleLogin() });
+    expect(mailboxes(ctx)[0]!.problem).toBeNull();
+  });
+
+  test("that the mail server refuses shows on the inbox too", async () => {
+    const send = async () => {
+      throw Object.assign(new Error("bad login for jane@example.com"), { code: "EAUTH", responseCode: 535 });
+    };
+    await expect(replyToThread(ctx, id, "mailco", "Tempe.", now, { send })).rejects.toThrow("didn't go");
+    expect(mailboxes(ctx)[0]!.problem?.code).toBe("bad_password");
   });
 });
