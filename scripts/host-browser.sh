@@ -68,19 +68,21 @@ if [ -z "$chrome" ]; then
   exit 1
 fi
 
+# Chrome's lock on its profile is a link to nothing, which -e alone doesn't see.
+there() { [ -e "$1" ] || [ -L "$1" ]; }
 # Everything but cookies, site storage and settings. (Newer Chrome keeps cookies under Network.)
 prune() {
   [ -d "$profile" ] || return 0
   for e in "$profile"/* "$profile"/.[!.]*; do
-    [ -e "$e" ] || continue
+    there "$e" || continue
     case "${e##*/}" in "Local State" | Default) ;; *) rm -rf "$e" ;; esac
   done
   for e in "$profile/Default"/* "$profile/Default"/.[!.]*; do
-    [ -e "$e" ] || continue
+    there "$e" || continue
     case "${e##*/}" in Cookies | Cookies-journal | Network | "Local Storage" | Preferences | "Secure Preferences") ;; *) rm -rf "$e" ;; esac
   done
   for e in "$profile/Default/Network"/* "$profile/Default/Network"/.[!.]*; do
-    [ -e "$e" ] || continue
+    there "$e" || continue
     case "${e##*/}" in Cookies | Cookies-journal) ;; *) rm -rf "$e" ;; esac
   done
 }
@@ -116,6 +118,8 @@ stop_chrome() {
   pkill -9 -f -- "--user-data-dir=$profile" 2> /dev/null
 }
 finish() {
+  # The helper keeps asking until this ends. Chrome is asked once, and gets its time to close.
+  trap '' TERM INT HUP
   stop_chrome
   sleep 1
   prune
