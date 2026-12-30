@@ -8,6 +8,7 @@ export function PlaceOptions({ places }: { places: Jurisdiction[] }) {
       .map((p) => (
         <option key={p.code} value={p.code} disabled={!p.enabled}>
           {p.name}
+          {p.enabled ? "" : " (not yet)"}
         </option>
       ));
   return (
