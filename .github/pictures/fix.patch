@@ -1,5 +1,5 @@
 diff --git a/packages/web/src/components/autopilot.tsx b/packages/web/src/components/autopilot.tsx
-index f17a147..fefcda8 100644
+index f17a147..dd2900e 100644
 --- a/packages/web/src/components/autopilot.tsx
 +++ b/packages/web/src/components/autopilot.tsx
 @@ -163,11 +163,11 @@ export function AutopilotChoices() {
@@ -15,8 +15,17 @@ index f17a147..fefcda8 100644
      </div>
    );
  }
+@@ -184,7 +184,7 @@ function CompanyChoices() {
+     save.mutate({ skipKinds: write ? skipKinds.filter((k) => k !== kind) : [...skipKinds, kind] });
+   const days = Math.ceil(d.asked / d.lettersPerDay);
+   return (
+-    <fieldset className="flex flex-col gap-3 border-b pb-4">
++    <fieldset className="mt-4 flex flex-col gap-3 border-b pb-4">
+       <legend className="text-sm font-medium">Companies to write to</legend>
+       <p className="text-sm text-muted-foreground">
+         {d.asked} of {d.total} data brokers get a letter from each person's opt-out inbox, at most {d.lettersPerDay} a
 diff --git a/packages/web/src/components/monthly.tsx b/packages/web/src/components/monthly.tsx
-index b744a65..b2d9add 100644
+index b744a65..7e0cdc4 100644
 --- a/packages/web/src/components/monthly.tsx
 +++ b/packages/web/src/components/monthly.tsx
 @@ -1,8 +1,8 @@
@@ -39,17 +48,20 @@ index b744a65..b2d9add 100644
      test.reset();
      save.mutate(
        { channel: "email", email: email.trim() },
-@@ -62,6 +63,10 @@ export function MonthlyChoice() {
+@@ -62,8 +63,12 @@ export function MonthlyChoice() {
    };
    /** The saved channel, while it's also the one picked here. */
    const live = channel === d.channel ? d.channel : null;
 +  const says = save.isPending
 +    ? "Saving..."
 +    : [save.isSuccess && !picked ? "Saved." : null, whatHappens(d, picked)].filter(Boolean).join(" ");
-+  const reasons = channel ? [] : CHANNELS.flatMap((c) => d.notReady[c] ?? []);
++  const reasons = channel ? [] : whyNotListed(d);
    return (
-     <div className="flex flex-col gap-3 py-4">
+-    <div className="flex flex-col gap-3 py-4">
++    <div className="flex flex-col gap-3 border-b pb-4">
        <div className="flex flex-wrap items-center justify-between gap-3">
+         <div className="min-w-0 flex-1 basis-64">
+           <Label htmlFor={`${uid}-channel`}>Send me the results once a month</Label>
 @@ -74,10 +79,11 @@ export function MonthlyChoice() {
          </div>
          <Select
@@ -93,7 +105,7 @@ index b744a65..b2d9add 100644
                Save
              </Button>
            </div>
-@@ -122,32 +126,43 @@ export function MonthlyChoice() {
+@@ -122,32 +126,52 @@ export function MonthlyChoice() {
          </form>
        ) : null}
        <FormError id={errorId} error={save.error ?? saved.error} />
@@ -110,7 +122,7 @@ index b744a65..b2d9add 100644
 -            <Button size="sm" variant="outline" disabled={test.isPending} onClick={() => test.mutate(undefined)}>
 +      <div className={says || live ? "flex flex-wrap items-center gap-3" : "sr-only"}>
 +        {/* Always there, so a screen reader hears each change that's saved. */}
-+        <p className="text-sm" role="status">
++        <p className={says ? "text-sm" : "sr-only"} role="status">
 +          {says}
 +        </p>
 +        {live ? (
@@ -137,6 +149,15 @@ index b744a65..b2d9add 100644
    );
  }
  
++/** Why a place can't be picked yet. Email needs an inbox; the others are extras, so they're only mentioned. */
++function whyNotListed(d: Monthly): string[] {
++  const later = CHANNELS.filter((c) => c !== "email" && d.notReady[c]).map((c) => CHANNEL_WAY[c]);
++  return [
++    ...(d.notReady.email ? [d.notReady.email] : []),
++    ...(later.length ? [`Once set up in Settings, it can also go out ${later.join(" or ")}.`] : []),
++  ];
++}
++
 +/** What the choice comes to, in a line: when the next one goes, or what it still takes. Null while there's nothing to say. */
 +function whatHappens(d: Monthly, picked: MonthlyChannel | null): string | null {
 +  if (picked) {
@@ -154,7 +175,7 @@ index b744a65..b2d9add 100644
  /** The message as it would read if the month ended today. */
  function Preview({ channel }: { channel: MonthlyChannel }) {
    const [open, setOpen] = useState(false);
-@@ -175,41 +190,76 @@ function Preview({ channel }: { channel: MonthlyChannel }) {
+@@ -175,41 +199,76 @@ function Preview({ channel }: { channel: MonthlyChannel }) {
  /** A monthly message that didn't go, or can't, with the reason. Nothing while all is well. */
  export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
    const status = useApi<Monthly>("/monthly");
@@ -242,7 +263,7 @@ index b744a65..b2d9add 100644
 +          <RotateCw aria-hidden /> Try now
 +        </Button>
        ) : null}
-+      <p aria-live="polite" className={outcome ? "basis-full" : "sr-only"}>
++      <p aria-live="polite" className={outcome ? "basis-full pl-7" : "sr-only"}>
 +        {outcome}
 +      </p>
 +      <FormError error={retry.error} />
