@@ -12,7 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { PersonInbox } from "../components/integrations";
+import { PersonInbox } from "../components/inbox-setup";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { Loading, Page } from "../components/page";
 import { filledRows, IdentifierInputs, identifierSummary, kindLabel, SettingRow } from "../components/people-forms";

@@ -263,6 +263,7 @@ export interface MailSend {
 const noteOf = ({ code, message }: MailFailure): MailProblemNote => ({ code, message });
 
 export const lastMailCheck = (ctx: Context, personId: string) => getSetting<MailCheck>(ctx.db, CHECK_KEY, personId);
+export const lastMailSend = (ctx: Context, personId: string) => getSetting<MailSend>(ctx.db, SEND_KEY, personId);
 
 export function recordMailCheck(
   ctx: Context,
@@ -315,7 +316,7 @@ export function mailboxes(ctx: Context) {
   return listPeople(ctx).map((p) => {
     const box: Mailbox | undefined = connected.has(p.id) ? getMailbox(ctx, p.id) : undefined;
     const lastCheck = lastMailCheck(ctx, p.id) ?? null;
-    const lastSend = getSetting<MailSend>(ctx.db, SEND_KEY, p.id) ?? null;
+    const lastSend = lastMailSend(ctx, p.id) ?? null;
     return {
       personId: p.id,
       connected: Boolean(box),
@@ -327,7 +328,7 @@ export function mailboxes(ctx: Context) {
       lastCheck,
       lastSend,
       /** What stops the inbox from working now, reading before sending. Null when the last of each worked. */
-      problem: box ? (lastCheck?.problem ?? lastSend?.problem ?? null) : null,
+      problem: box ? (lastCheck?.problem ?? (box.send && lastSend?.problem) ?? null) : null,
     };
   });
 }

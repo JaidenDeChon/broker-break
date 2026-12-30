@@ -55,6 +55,7 @@ export const GAP_TEXT: Record<AutopilotGap, string> = {
   no_inbox: "has no opt-out inbox, so no letters go out and no links are clicked",
   inbox_reads_only: "has an inbox that only reads, so no letters go out",
   inbox_problem: "has an inbox that couldn't be opened at the last check",
+  sending_problem: "has an inbox that couldn't send its last letter",
 };
 
 type Tone = "found" | "submitted" | "removed" | "failed" | "reappeared";

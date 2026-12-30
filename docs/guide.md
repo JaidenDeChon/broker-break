@@ -252,9 +252,20 @@ docker compose exec app pd person edit <person-id> --optout-email jane.optout@ex
 
 Find a person's id with `docker compose exec app pd person list`.
 
-### Confirmation emails
+### The inbox
 
-Many sites email a link that must be clicked before they remove anything. To have those clicked for you, give the app the alias inbox's IMAP login, under **Read confirmation emails** on the person's page (or in the setup guide). Use an app password, not the account's main password. From the command line:
+Connecting the inbox lets the app send letters and opt-out emails from it, read what companies answer, and open the links that confirm an opt-out. It's under **Email** on the person's page and in the setup guide. Pick who runs the inbox and the servers fill in by themselves:
+
+- **Gmail, iCloud and Fastmail** want an app password, made on their own page (the form links to it), never the account's main password. Gmail can also sign in on Google's page instead.
+- **Outlook** (also Hotmail, Live and Microsoft 365) takes no passwords from mail programs, so you sign in on Microsoft's page with a short code.
+- **Proton Mail** needs Proton Mail Bridge running on the same computer. In Bridge, copy the mailbox's password, and export its TLS certificate. Connect the inbox, then choose that certificate file (`cert.pem`) under **The server's certificate**.
+- **Another** takes any IMAP and SMTP server, also one of your own with its own certificate.
+
+Signing in with Microsoft or Google needs a client ID, which is free and made once for the whole household. The form lists the steps.
+
+Under **The address companies get**, each company can get an address of its own: a tag on the opt-out address, any address on your own domain, or an alias from SimpleLogin. Mail to it from anyone else then shows who passed it on. Everyone's letters use the plain opt-out address until you choose otherwise.
+
+From the command line, on macOS and Linux:
 
 ```sh
 docker compose exec -T app pd person mailbox set <person-id> \
@@ -269,11 +280,11 @@ Get-Content app-password.txt | docker compose exec -T app pd person mailbox set 
 
 Then delete `app-password.txt`.
 
-The app reads only that inbox, about once an hour. It opens confirmation links only from emails signed (DKIM) by the broker's own domain. If a link can't be clicked within two days, it becomes a step for you instead.
+The app reads only that inbox and its spam folder, about once an hour. It opens confirmation links only from emails signed (DKIM) by the broker's own domain. If the inbox stops working, its card on the **Email** page says why.
 
 ### The Email page
 
-**Email** in the menu shows each person's inbox like a mail program: whether it's connected and when it was last checked (**Check** reads it now), then one thread per site with the opt-out emails the app sent and what the site wrote back. Only mail to and from broker sites is kept, encrypted; the rest of the inbox is skipped. Names and other details are blanked until you press **Show details**, which is noted in the activity log. A site's email whose signature checked out says **From** the site and its links can be clicked; one that didn't is marked **Sender not verified**. With sending turned on for that inbox, you can answer a site from the thread. Listing cards, steps, run results and Discord or text messages about a site link to its thread with **Emails**.
+**Email** in the menu shows each person's inbox like a mail program: whether it works, or why not, and when it was last checked (**Check** reads it now), then one thread per site with the opt-out emails the app sent and what the site wrote back. Only mail to and from broker sites is kept, encrypted; the rest of the inbox is skipped. Names and other details are blanked until you press **Show details**, which is noted in the activity log. A site's email whose signature checked out says **From** the site and its links can be clicked; one that didn't is marked **Sender not verified**. With sending turned on for that inbox, you can answer a site from the thread. Listing cards, steps, run results and Discord or text messages about a site link to its thread with **Emails**.
 
 ## Discord messages
 

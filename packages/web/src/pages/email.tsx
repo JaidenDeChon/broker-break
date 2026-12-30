@@ -18,7 +18,6 @@ import {
   Zap,
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { providerName } from "../components/integrations";
 import { Loading, Page } from "../components/page";
 import { PersonFilter, usePersonFilter } from "../components/person-filter";
 import { Badge } from "../components/ui/badge";
@@ -28,6 +27,7 @@ import { Segmented } from "../components/ui/segmented";
 import { api, type MailPage, type MailThread, type MailThreadSummary, useApi, useChange, useReveal } from "../lib/api";
 import { ACTION_LABEL, MEANING_LABEL } from "../lib/autopilot";
 import { threadKey } from "../lib/mail";
+import { providerName } from "../lib/mail-providers";
 import { useNames } from "../lib/people";
 import { cn, dateTime, shortDate } from "../lib/utils";
 
@@ -82,6 +82,13 @@ function Avatar({ name, site }: { name: string; site: boolean }) {
 
 /* Each person's inbox ------------------------------------------------------- */
 
+/** What a check says about the spam folder, after "Checked 2 hours ago". */
+const SPAM_TEXT = {
+  read: ", spam folder too",
+  missing: ". It has no spam folder to read",
+  failed: ". The spam folder wouldn't open",
+};
+
 function InboxStrip({ data }: { data: MailPage }) {
   const { personName } = useNames();
   const refreshRevealed = useRefreshRevealed();
@@ -99,7 +106,7 @@ function InboxStrip({ data }: { data: MailPage }) {
     <section aria-label="Connected inboxes" className="flex flex-col gap-2">
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {data.mailboxes.map((m) => {
-          const failed = m.lastCheck && !m.lastCheck.ok;
+          const failed = Boolean(m.problem);
           return (
             <li key={m.personId} className="flex items-center gap-3 rounded-xl border bg-card p-3 shadow-xs">
               <span
@@ -123,11 +130,11 @@ function InboxStrip({ data }: { data: MailPage }) {
                       {providerName(m.host ?? "")} · {m.sending ? "reads and sends" : "reads only"}
                     </span>
                     <span className={cn("text-xs", failed ? "text-destructive" : "text-muted-foreground")}>
-                      {!m.lastCheck
-                        ? "Not checked yet"
-                        : failed
-                          ? `Couldn't sign in ${ago(m.lastCheck.at)}`
-                          : `Checked ${ago(m.lastCheck.at)}`}
+                      {m.problem
+                        ? m.problem.message
+                        : m.lastCheck
+                          ? `Checked ${ago(m.lastCheck.at)}${m.lastCheck.spam ? SPAM_TEXT[m.lastCheck.spam] : ""}`
+                          : "Not checked yet"}
                     </span>
                   </>
                 ) : (
@@ -165,7 +172,7 @@ function InboxStrip({ data }: { data: MailPage }) {
       {check.data ? (
         <p className="text-sm text-muted-foreground" aria-live="polite">
           {check.data.failed.length
-            ? "Couldn't sign in to that inbox. Check its settings on the person's page."
+            ? "Couldn't open that inbox. The reason is on its card."
             : check.data.kept
               ? `${check.data.kept} new ${check.data.kept === 1 ? "email" : "emails"} from sites.`
               : "No new email from sites."}

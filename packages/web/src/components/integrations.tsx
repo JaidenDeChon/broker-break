@@ -1,15 +1,14 @@
-import { Link } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
-import { api, type CredentialName, type Person, type SetupProgress, useChange, useReveal } from "../lib/api";
+import { api, type CredentialName, type SetupProgress, useChange, useReveal } from "../lib/api";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Checkbox, FormError, Input, Label, SavedSecret, SecretInput, useFieldError } from "./ui/form";
+import { FormError, Input, Label, SavedSecret, useFieldError } from "./ui/form";
 
 /**
- * Setup for the optional services (Discord, text messages, breach watch) and
- * each person's opt-out inbox. Used by the setup wizard, Settings and a
- * person's page, so each lives in one place. Secrets go in once and are
+ * Setup for the optional services (Discord, text messages, breach watch).
+ * Used by the setup wizard and Settings, so each lives in one place. A
+ * person's opt-out inbox is in inbox-setup.tsx. Secrets go in once and are
  * sealed on the server; nothing here ever reads one back.
  */
 
@@ -38,13 +37,13 @@ export function Steps({ children }: { children: ReactNode }) {
   return <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-sm">{children}</ol>;
 }
 
-type Field = { id: string; label: string; placeholder?: string };
+type Field = { id: string; label: string; placeholder?: string; optional?: boolean };
 
 /**
  * A secret: where it's set, and a form to paste one. Values made of several
  * fields (Twilio's SID and token) are joined with ":" before they're sent.
  */
-function CredentialField({
+export function CredentialField({
   name,
   source,
   fields,
@@ -66,7 +65,9 @@ function CredentialField({
   const locked = source !== null && !replacing;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.mutate(fields.map((f) => (values[f.id] ?? "").trim()).join(":"), {
+    const parts = fields.map((f) => (values[f.id] ?? "").trim());
+    // An optional field left empty is dropped, and so is its ":".
+    save.mutate(parts.filter((v, i) => v || !fields[i]!.optional).join(":"), {
       onSuccess: () => {
         setValues({});
         setReplacing(false);
@@ -86,7 +87,7 @@ function CredentialField({
                 id={`${uid}cred-${f.id}`}
                 {...invalid(f.id)}
                 type="password"
-                required
+                required={!f.optional}
                 autoComplete="off"
                 spellCheck={false}
                 placeholder={f.placeholder}
@@ -369,337 +370,6 @@ export function BreachWatchSetup({ progress }: { progress: SetupProgress["breach
         what="HIBP key"
         fields={[{ id: "key", label: "API key", placeholder: "32 letters and digits" }]}
       />
-    </div>
-  );
-}
-
-/** Common providers: where mail is read, and where it's sent from with the same login. */
-const MAIL_HOSTS = [
-  ["Gmail", "imap.gmail.com", { host: "smtp.gmail.com", port: 465, secure: true }],
-  ["iCloud", "imap.mail.me.com", { host: "smtp.mail.me.com", port: 587, secure: false }],
-  ["Outlook", "outlook.office365.com", { host: "smtp.office365.com", port: 587, secure: false }],
-  ["Fastmail", "imap.fastmail.com", { host: "smtp.fastmail.com", port: 465, secure: true }],
-] as const;
-
-/** "Gmail" for imap.gmail.com, or the server's own name for one that isn't common. */
-export const providerName = (imapHost: string) =>
-  MAIL_HOSTS.find(([, imap]) => imap === imapHost.toLowerCase())?.[0] ?? imapHost;
-
-type SendServer = { host: string; port: number; secure: boolean };
-type Inbox = {
-  optOutEmail: string | null;
-  mailbox: { host: string; port: number; user: string; secure: boolean; send: SendServer | null } | null;
-};
-const EMPTY_BOX = {
-  host: "",
-  port: "993",
-  user: "",
-  password: "",
-  secure: true,
-  sends: false,
-  sendHost: "",
-  sendPort: "",
-  sendSecure: true,
-};
-
-/** The sending server a provider uses with this IMAP server, when it's a common one. */
-const sendServerFor = (imapHost: string) => MAIL_HOSTS.find(([, imap]) => imap === imapHost.trim().toLowerCase())?.[2];
-
-/** A person's opt-out email address and the inbox it lands in, filled in with what's saved. */
-export function PersonInbox({ person }: { person: Person }) {
-  const uid = useId();
-  // What's saved fills the form (reading it is logged). The inbox password never comes back.
-  const path = person.hasOptOutEmail || person.hasMailbox ? `/people/${person.id}/inbox` : null;
-  const saved = useReveal<Inbox>(path);
-  const [email, setEmail] = useState("");
-  const [box, setBox] = useState(EMPTY_BOX);
-  const [passwordVersion, setPasswordVersion] = useState(0);
-  // Each part follows only its own saved value, so saving one form keeps unsaved edits in the other.
-  const savedEmail = saved.data?.optOutEmail ?? "";
-  const savedBox = saved.data?.mailbox;
-  useEffect(() => setEmail(savedEmail), [savedEmail]);
-  useEffect(() => {
-    if (savedBox) {
-      const { send, ...rest } = savedBox;
-      setBox({
-        ...rest,
-        port: String(savedBox.port),
-        password: "",
-        sends: Boolean(send),
-        sendHost: send?.host ?? "",
-        sendPort: send ? String(send.port) : "",
-        sendSecure: send?.secure ?? true,
-      });
-    }
-  }, [savedBox]);
-  // A reveal isn't refetched on its own. Before anything was saved there's none yet: it loads once there is.
-  const refresh = () => {
-    if (path) void saved.refetch();
-  };
-  const saveEmail = useChange(() =>
-    api(`/people/${person.id}`, { method: "PATCH", body: { optOutEmail: email.trim() } }),
-  );
-  const saveBox = useChange(() =>
-    api(`/people/${person.id}/mailbox`, {
-      method: "PUT",
-      body: {
-        host: box.host.trim(),
-        user: box.user.trim(),
-        port: Number(box.port),
-        secure: box.secure,
-        // Empty keeps the saved password, for the same servers and user.
-        password: box.password || undefined,
-        send: box.sends ? { host: box.sendHost.trim(), port: Number(box.sendPort), secure: box.sendSecure } : null,
-      },
-    }),
-  );
-  const removeBox = useChange(() => api(`/people/${person.id}/mailbox`, { method: "DELETE" }));
-  const emailError = useFieldError(saveEmail.error);
-  const boxError = useFieldError(saveBox.error);
-  const set = (k: keyof typeof box, v: string | boolean) => setBox({ ...box, [k]: v });
-  const idp = `${uid}inbox`;
-  // The saved password is kept only for the same server and user (the server checks too).
-  const sendHost = box.sends ? box.sendHost.trim().toLowerCase() : "";
-  const moved =
-    Boolean(savedBox) &&
-    (box.host.trim().toLowerCase() !== savedBox!.host.toLowerCase() ||
-      box.user.trim() !== savedBox!.user ||
-      // Turning sending off sends the password nowhere new.
-      (box.sends && sendHost !== (savedBox!.send?.host.toLowerCase() ?? "")));
-  const turnOnSending = (on: boolean) => {
-    const preset = sendServerFor(box.host);
-    setBox({
-      ...box,
-      sends: on,
-      ...(on && !box.sendHost && preset
-        ? { sendHost: preset.host, sendPort: String(preset.port), sendSecure: preset.secure }
-        : {}),
-    });
-  };
-  // Until what's saved has loaded, the forms would save over it with blanks.
-  const loading = Boolean(path) && !saved.data;
-  return (
-    <div className="flex flex-col gap-5">
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          saveEmail.mutate(undefined, { onSuccess: refresh });
-        }}
-      >
-        <Label htmlFor={`${idp}-email`} className="flex items-center gap-2">
-          Email for opt-out forms {person.hasOptOutEmail ? <Done>Set</Done> : null}
-        </Label>
-        <div className="flex flex-wrap gap-2">
-          <Input
-            id={`${idp}-email`}
-            {...emailError.invalid("optOutEmail", `${idp}-email-help`)}
-            type="email"
-            required
-            className="max-w-sm"
-            placeholder="jane.optout@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <Button
-            type="submit"
-            size="sm"
-            variant="outline"
-            className="h-9"
-            disabled={saveEmail.isPending || loading || email.trim() === savedEmail}
-          >
-            Save
-          </Button>
-        </div>
-        <p id={`${idp}-email-help`} className="text-xs text-muted-foreground">
-          A separate address (an alias works) keeps their real one off broker sites.
-        </p>
-        <FormError id={emailError.errorId} error={saveEmail.error ?? saved.error} />
-      </form>
-
-      <div className="flex flex-col gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-medium">
-          Read confirmation emails {person.hasMailbox ? <Done>Connected</Done> : null}
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          Some sites only remove a listing after a link they email is clicked. With the inbox connected, the app finds
-          those links itself; without it, you're asked to click them. Emails from broker sites are kept, encrypted, on
-          the{" "}
-          <Link to="/email" className="text-primary underline">
-            Email page
-          </Link>
-          ; the rest of the inbox is skipped and never kept.
-        </p>
-        <form
-          className="flex flex-col gap-3 rounded-lg border p-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            saveBox.mutate(undefined, {
-              onSuccess: () => {
-                // The password goes back to dots: it's saved now.
-                setBox((b) => ({ ...b, password: "" }));
-                setPasswordVersion((v) => v + 1);
-                refresh();
-              },
-            });
-          }}
-        >
-          <p className="text-xs text-muted-foreground">
-            Common servers: {MAIL_HOSTS.map(([n, h]) => `${n} ${h}`).join(" · ")}. Most providers want an app password
-            here, not your usual one.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-[1fr_6rem]">
-            <div className="flex flex-col gap-1">
-              <Label htmlFor={`${idp}-host`}>IMAP server</Label>
-              <Input
-                id={`${idp}-host`}
-                {...boxError.invalid("host")}
-                required
-                placeholder="imap.example.com"
-                value={box.host}
-                onChange={(e) => {
-                  // A new provider brings its own sending server, so the old one isn't kept by mistake.
-                  const preset = sendServerFor(e.target.value);
-                  setBox({
-                    ...box,
-                    host: e.target.value,
-                    ...(box.sends && preset
-                      ? { sendHost: preset.host, sendPort: String(preset.port), sendSecure: preset.secure }
-                      : {}),
-                  });
-                }}
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor={`${idp}-port`}>Port</Label>
-              <Input
-                id={`${idp}-port`}
-                {...boxError.invalid("port")}
-                required
-                inputMode="numeric"
-                value={box.port}
-                onChange={(e) => set("port", e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1 sm:col-span-2">
-              <Label htmlFor={`${idp}-user`}>User name</Label>
-              <Input
-                id={`${idp}-user`}
-                {...boxError.invalid("user")}
-                required
-                autoComplete="off"
-                value={box.user}
-                onChange={(e) => set("user", e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1 sm:col-span-2">
-              <Label htmlFor={`${idp}-password`}>Password or app password</Label>
-              <SecretInput
-                key={passwordVersion}
-                id={`${idp}-password`}
-                saved={person.hasMailbox}
-                open={moved}
-                required={!person.hasMailbox || moved}
-                value={box.password}
-                onValueChange={(v) => set("password", v)}
-                describedBy={person.hasMailbox ? `${idp}-password-help` : undefined}
-                {...boxError.invalid("password", person.hasMailbox ? `${idp}-password-help` : undefined)}
-              />
-              {person.hasMailbox ? (
-                <span id={`${idp}-password-help`} className="text-xs text-muted-foreground">
-                  {moved
-                    ? "A new server or user needs the password entered again."
-                    : "Saved encrypted and never shown again. A new server or user needs it entered again."}
-                </span>
-              ) : null}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Checkbox id={`${idp}-secure`} checked={box.secure} onChange={(e) => set("secure", e.target.checked)} />
-            <Label htmlFor={`${idp}-secure`} className="font-normal">
-              Encrypted from the start (port 993). Off uses STARTTLS (port 143).
-            </Label>
-          </div>
-          <div className="flex flex-col gap-3 rounded-md border border-dashed p-3">
-            <div className="flex items-start gap-2">
-              <Checkbox id={`${idp}-sends`} checked={box.sends} onChange={(e) => turnOnSending(e.target.checked)} />
-              <div className="flex flex-col gap-0.5">
-                <Label htmlFor={`${idp}-sends`}>Send opt-out emails from this inbox</Label>
-                <span className="text-xs text-muted-foreground">
-                  Some sites take opt-outs by email, and some block the agent but list an address to write to. With this
-                  on, the app writes to them for this person, with only what that site needs to find them, and watches
-                  this inbox for replies. Off, you get a task with the address instead. The emails come from the opt-out
-                  address above, so it should be this inbox's own address.
-                </span>
-              </div>
-            </div>
-            {box.sends ? (
-              <div className="grid gap-3 sm:grid-cols-[1fr_6rem]">
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor={`${idp}-send-host`}>Sending server (SMTP)</Label>
-                  <Input
-                    id={`${idp}-send-host`}
-                    {...boxError.invalid("send")}
-                    required
-                    placeholder="smtp.example.com"
-                    value={box.sendHost}
-                    onChange={(e) => set("sendHost", e.target.value)}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor={`${idp}-send-port`}>Port</Label>
-                  <Input
-                    id={`${idp}-send-port`}
-                    required
-                    inputMode="numeric"
-                    value={box.sendPort}
-                    onChange={(e) => set("sendPort", e.target.value)}
-                  />
-                </div>
-                <div className="flex items-center gap-2 sm:col-span-2">
-                  <Checkbox
-                    id={`${idp}-send-secure`}
-                    checked={box.sendSecure}
-                    onChange={(e) => set("sendSecure", e.target.checked)}
-                  />
-                  <Label htmlFor={`${idp}-send-secure`} className="font-normal">
-                    Encrypted from the start (port 465). Off uses STARTTLS (port 587).
-                  </Label>
-                </div>
-                <p className="text-xs text-muted-foreground sm:col-span-2">
-                  It signs in with the same user name and password as above.
-                  {sendServerFor(box.host) ? " Filled in for your provider." : ""}
-                </p>
-              </div>
-            ) : null}
-          </div>
-          <div className="flex gap-2">
-            <Button type="submit" size="sm" disabled={saveBox.isPending || loading}>
-              {person.hasMailbox ? "Save inbox" : "Connect inbox"}
-            </Button>
-            {person.hasMailbox ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="destructive"
-                disabled={removeBox.isPending}
-                onClick={() =>
-                  removeBox.mutate(undefined, {
-                    onSuccess: () => {
-                      setBox(EMPTY_BOX);
-                      setPasswordVersion((v) => v + 1);
-                      refresh();
-                    },
-                  })
-                }
-              >
-                Disconnect
-              </Button>
-            ) : null}
-          </div>
-        </form>
-        <FormError id={boxError.errorId} error={saveBox.error ?? removeBox.error} />
-      </div>
     </div>
   );
 }

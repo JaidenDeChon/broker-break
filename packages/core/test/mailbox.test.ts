@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { ImapFlow } from "imapflow";
+import { autopilotStatus } from "../src/autopilot-switch";
 import { type Context, initialize, openContext } from "../src/context";
 import { saveCredential } from "../src/credentials";
 import { event, settings } from "../src/db/schema";
@@ -535,6 +536,14 @@ test("anything unknown is other; how the last letter went shows on the inbox", (
   setMailbox(ctx, personId, passwordBox({ send: { host: "smtp.example.com", port: 465, secure: true } }));
   recordMailSend(ctx, personId, at(0), mailFailure({ code: "EAUTH", responseCode: 535, command: "AUTH PLAIN" }));
   expect(mailboxes(ctx)[0]).toMatchObject({ lastSend: { ok: false }, problem: { code: "bad_password" } });
+  // Said beside the person too, until a letter goes. With sending turned off there's nothing to say.
+  const gaps = () => autopilotStatus(ctx).people[0]!.gaps;
+  expect(gaps()).toEqual(["sending_problem"]);
+  setMailbox(ctx, personId, passwordBox({ send: null }));
+  expect(mailboxes(ctx)[0]!.problem).toBeNull();
+  expect(gaps()).toEqual(["inbox_reads_only"]);
+  setMailbox(ctx, personId, passwordBox({ send: { host: "smtp.example.com", port: 465, secure: true } }));
   recordMailSend(ctx, personId, at(1), null);
   expect(mailboxes(ctx)[0]!.problem).toBeNull();
+  expect(gaps()).toEqual([]);
 });
