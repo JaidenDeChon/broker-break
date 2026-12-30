@@ -12,11 +12,12 @@ jobs:
       - uses: actions/checkout@v5
         with: { path: tools }
       - uses: actions/checkout@v5
-        with: { path: before, ref: claude/ui-autopilot }
+        with: { path: before, ref: main }
       - uses: actions/checkout@v5
         with: { path: after, ref: claude/monthly-message }
       - uses: oven-sh/setup-bun@v2
         with: { bun-version-file: after/.bun-version }
+      - run: if [ -s tools/.github/pictures/fix.patch ]; then git -C after apply $PWD/tools/.github/pictures/fix.patch; fi
       - run: |
           for d in before after; do (cd $d && bun install --frozen-lockfile && bun run web:build) & done; wait
           cd after && bunx playwright install --with-deps chromium

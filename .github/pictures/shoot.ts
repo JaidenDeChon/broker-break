@@ -23,6 +23,24 @@ async function go(p: any, path: string) {
   await p.waitForLoadState("networkidle");
   await p.waitForTimeout(400);
 }
+/** Everything the page's live regions say from now on, as a screen reader would be told: only changes to regions that were already there. */
+const listen = (p: any) => p.evaluate(() => {
+  const w = window as any; w.said = [];
+  const known = new WeakSet(document.querySelectorAll("[role=status],[aria-live],[role=alert]"));
+  new MutationObserver((ms) => {
+    const hit = new Set<Element>();
+    for (const m of ms) {
+      const el = (m.target instanceof Element ? m.target : m.target.parentElement)?.closest("[role=status],[aria-live],[role=alert]");
+      if (el && known.has(el)) hit.add(el);
+      for (const a of m.addedNodes) if (a instanceof Element) for (const x of [a, ...a.querySelectorAll("[role=alert]")]) if (x.getAttribute("role") === "alert") hit.add(x);
+    }
+    for (const el of hit) if (el.textContent?.trim()) w.said.push(el.textContent.trim());
+    document.querySelectorAll("[role=status],[aria-live]").forEach((e) => known.add(e));
+  }).observe(document.body, { subtree: true, childList: true, characterData: true });
+});
+const said = (p: any): Promise<string[]> => p.evaluate(() => (window as any).said.splice(0));
+const focus = (p: any): Promise<string> => p.evaluate(() => { const e = document.activeElement!; return `${e.tagName} ${(e.textContent ?? "").trim().slice(0, 60)}`; });
+const expect = (ok: boolean, what: string) => { console.log(ok ? "  ok" : "  NOT OK", what); if (!ok) problems.push(what); };
 const shot = (l: any, name: string, o = {}) => l.screenshot({ path: `${out}/${name}.png`, ...o });
 /** The settings card is taller than the window: a taller window keeps the sticky header off it. */
 async function shotCard(p: any, name: string) {
@@ -95,6 +113,81 @@ step("failed", async () => {
   const phone = await open(FAILED, { viewport: { width: 390, height: 844 } });
   await go(phone, "/settings");
   await shotCard(phone, "settings-phone");
+});
+step("keyboard and screen reader", async () => {
+  const p = await open(FRESH);
+  await go(p, "/settings");
+  await listen(p);
+  const card = p.locator("#run");
+  const select = card.getByLabel("Send me the results once a month");
+  await select.focus();
+  await select.selectOption("email");
+  await p.waitForTimeout(500);
+  expect((await said(p)).some((t) => /not on yet/.test(t)), "says it isn't on yet");
+  expect(/^SELECT/.test(await focus(p)), "the select keeps focus");
+  const field = card.getByLabel("Email it to");
+  await field.fill("jane@example.com");
+  await card.getByRole("button", { name: "Save" }).focus();
+  await p.keyboard.press("Enter");
+  await p.waitForTimeout(800);
+  let heard = await said(p);
+  expect(heard.filter((t) => /^Saved\. The next one goes out by email/.test(t)).length === 1, `says it's saved, once: ${JSON.stringify(heard)}`);
+  expect(/^BUTTON Save/.test(await focus(p)), `Save keeps focus: ${await focus(p)}`);
+  await field.fill("sam@example.com");
+  await field.press("Enter");
+  await p.waitForTimeout(800);
+  heard = await said(p);
+  expect(heard.filter((t) => /^Saved/.test(t)).length === 1, `a new address is confirmed: ${JSON.stringify(heard)}`);
+  await card.getByRole("button", { name: "Send a test" }).focus();
+  await p.keyboard.press("Enter");
+  await p.keyboard.press("Enter");
+  await p.waitForTimeout(900);
+  heard = await said(p);
+  expect(heard.filter((t) => /Check that it arrived/.test(t)).length === 1, `the test is confirmed once: ${JSON.stringify(heard)}`);
+  expect(/^BUTTON\s+Send a test/.test(await focus(p)), "Send a test keeps focus");
+  await select.focus();
+  await select.selectOption("off");
+  await p.waitForTimeout(800);
+  heard = await said(p);
+  expect(heard.some((t) => /^Saved/.test(t)), `turning it off is confirmed: ${JSON.stringify(heard)}`);
+  expect(/^SELECT/.test(await focus(p)), "the select keeps focus when turned off");
+});
+step("try now", async () => {
+  const p = await open(FAILED);
+  for (const path of ["/", "/messages", "/settings"]) {
+    await go(p, path);
+    await listen(p);
+    await p.getByRole("button", { name: "Try now" }).focus();
+    await p.keyboard.press("Enter");
+    await p.waitForTimeout(900);
+    const heard = await said(p);
+    expect(heard.filter((t) => /still didn't go out/.test(t)).length === 1, `${path} says it failed again, once: ${JSON.stringify(heard)}`);
+    expect(/^BUTTON\s+Try now/.test(await focus(p)), `${path} Try now keeps focus`);
+    if (path === "/") await shot(p, "overview-tried");
+  }
+  for (const width of [320]) {
+    await p.setViewportSize({ width, height: 900 });
+    for (const path of ["/", "/messages", "/settings"]) {
+      await go(p, path);
+      const wide = await p.evaluate(() => {
+        const b = [...document.querySelectorAll("button")].find((x) => /Try now/.test(x.textContent ?? ""))!.closest("[tabindex='-1']")!;
+        return b.scrollWidth > b.clientWidth || b.getBoundingClientRect().right > innerWidth;
+      });
+      expect(!wide, `${path} the notice fits ${width}px`);
+    }
+    await p.setViewportSize(look.viewport);
+  }
+  await p.request.get("/demo/mail-works");
+  await go(p, "/messages");
+  await listen(p);
+  await p.getByRole("button", { name: "Try now" }).focus();
+  await p.keyboard.press("Enter");
+  await p.getByText(/went out\./).waitFor();
+  await p.waitForTimeout(500);
+  const heard = await said(p);
+  expect(heard.filter((t) => /went out\./.test(t)).length === 1, `says it went out, once: ${JSON.stringify(heard)}`);
+  expect(/^DIV Your monthly results/.test(await focus(p)), `focus stays at the notice: ${await focus(p)}`);
+  await shot(p, "messages-went");
 });
 for (const [name, run] of steps) {
   try { await run(); console.log("ok", name); } catch (e) { problems.push(`${name}: ${(e as Error).message}`); }

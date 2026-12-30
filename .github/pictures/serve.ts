@@ -61,5 +61,10 @@ if (core.setMonthlyChoice && scenario !== "fresh") {
   }
 }
 const app = createApp(ctx, { webDir: `${repo}/packages/web/dist`, monthly: sender });
-Bun.serve({ port: Number(port), hostname: "127.0.0.1", fetch: app.fetch });
+Bun.serve({ port: Number(port), hostname: "127.0.0.1", fetch: async (r: Request) => {
+  // The picture job's own switch: the fake sender starts working again.
+  if (new URL(r.url).pathname === "/demo/mail-works") { fail = false; return new Response("ok"); }
+  if (new URL(r.url).pathname === "/api/monthly/retry" || new URL(r.url).pathname === "/api/monthly/test") await Bun.sleep(300);
+  return app.fetch(r);
+} });
 console.log("ready", port);

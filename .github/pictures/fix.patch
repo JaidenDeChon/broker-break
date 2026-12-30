@@ -1,0 +1,371 @@
+diff --git a/packages/web/src/components/autopilot.tsx b/packages/web/src/components/autopilot.tsx
+index f17a147..fefcda8 100644
+--- a/packages/web/src/components/autopilot.tsx
++++ b/packages/web/src/components/autopilot.tsx
+@@ -163,11 +163,11 @@ export function AutopilotChoices() {
+   if (!settings.data) return <Loading error={settings.error} />;
+   return (
+     <div className="flex flex-col">
++      <MonthlyChoice />
+       <CompanyChoices />
+       {splitSettings(settings.data).choices.map((s) => (
+         <SettingRow key={s.key} s={s} usage={false} />
+       ))}
+-      <MonthlyChoice />
+     </div>
+   );
+ }
+diff --git a/packages/web/src/components/monthly.tsx b/packages/web/src/components/monthly.tsx
+index b744a65..5e317a9 100644
+--- a/packages/web/src/components/monthly.tsx
++++ b/packages/web/src/components/monthly.tsx
+@@ -1,8 +1,8 @@
+ import { Link } from "@tanstack/react-router";
+-import { ChevronRight, CircleAlert, RotateCw, Send } from "lucide-react";
+-import { type FormEvent, useEffect, useId, useState } from "react";
++import { ChevronRight, CircleAlert, CircleCheck, RotateCw, Send } from "lucide-react";
++import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+ import { api, type Monthly, type MonthlyChannel, type MonthlyPreview, useApi, useChange, useReveal } from "../lib/api";
+-import { CHANNEL_LABEL, monthDay, monthName, PAUSED, plainText } from "../lib/monthly";
++import { CHANNEL_LABEL, CHANNEL_WAY, monthDay, monthName, PAUSED, plainText } from "../lib/monthly";
+ import { cn } from "../lib/utils";
+ import { Loading } from "./page";
+ import { Button } from "./ui/button";
+@@ -48,6 +48,7 @@ export function MonthlyChoice() {
+   };
+   const saveEmail = (e: FormEvent) => {
+     e.preventDefault();
++    if (save.isPending) return;
+     test.reset();
+     save.mutate(
+       { channel: "email", email: email.trim() },
+@@ -62,6 +63,8 @@ export function MonthlyChoice() {
+   };
+   /** The saved channel, while it's also the one picked here. */
+   const live = channel === d.channel ? d.channel : null;
++  const says = [save.isSuccess && !picked ? "Saved." : null, whatHappens(d, picked)].filter(Boolean).join(" ");
++  const reasons = channel ? [] : CHANNELS.flatMap((c) => d.notReady[c] ?? []);
+   return (
+     <div className="flex flex-col gap-3 py-4">
+       <div className="flex flex-wrap items-center justify-between gap-3">
+@@ -74,10 +77,11 @@ export function MonthlyChoice() {
+         </div>
+         <Select
+           id={`${uid}-channel`}
+-          {...invalid("channel", `${uid}-help`)}
++          {...invalid("channel", reasons.length ? `${uid}-help ${uid}-reasons` : `${uid}-help`)}
+           className="w-80 max-w-full"
+-          value={channel ?? OFF}
+-          disabled={save.isPending}
++          // While it's being saved, the new one shows.
++          value={(save.isPending ? save.variables.channel : channel) ?? OFF}
++          busy={save.isPending}
+           onChange={(e) => pick(e.target.value)}
+         >
+           <option value={OFF}>Don't send one</option>
+@@ -90,7 +94,11 @@ export function MonthlyChoice() {
+           ))}
+         </Select>
+       </div>
+-      {!channel && d.notReady.email ? <p className="text-sm text-muted-foreground">{d.notReady.email}</p> : null}
++      {reasons.length ? (
++        <p id={`${uid}-reasons`} className="text-sm text-muted-foreground">
++          {reasons.join(" ")}
++        </p>
++      ) : null}
+       {channel === "email" ? (
+         <form onSubmit={saveEmail} className="flex flex-col gap-1">
+           <Label htmlFor={`${uid}-email`}>Email it to</Label>
+@@ -106,13 +114,7 @@ export function MonthlyChoice() {
+               value={email}
+               onChange={(e) => setEmail(e.target.value)}
+             />
+-            <Button
+-              type="submit"
+-              size="sm"
+-              variant="outline"
+-              className="h-9"
+-              disabled={save.isPending || !email.trim() || (Boolean(live) && email.trim() === savedEmail)}
+-            >
++            <Button type="submit" size="sm" variant="outline" className="h-9" busy={save.isPending}>
+               Save
+             </Button>
+           </div>
+@@ -122,32 +124,43 @@ export function MonthlyChoice() {
+         </form>
+       ) : null}
+       <FormError id={errorId} error={save.error ?? saved.error} />
+-      {live ? (
+-        <>
+-          <div className="flex flex-wrap items-center gap-3">
+-            <p className="text-sm empty:hidden" role="status">
+-              {d.paused
+-                ? PAUSED[d.paused]
+-                : d.next && !d.problem
+-                  ? `The next one goes out on ${monthDay(d.next.on)}, about ${monthName(d.next.month)}.`
+-                  : null}
+-            </p>
+-            <Button size="sm" variant="outline" disabled={test.isPending} onClick={() => test.mutate(undefined)}>
++      <div className={says || live ? "flex flex-wrap items-center gap-3" : "sr-only"}>
++        {/* Always there, so a screen reader hears each change that's saved. */}
++        <p className="text-sm" role="status">
++          {says}
++        </p>
++        {live ? (
++          <>
++            <Button size="sm" variant="outline" busy={test.isPending} onClick={() => test.mutate(undefined)}>
+               <Send aria-hidden /> Send a test
+             </Button>
+             <span className="text-sm" aria-live="polite">
+               {test.isPending ? "Sending..." : test.isSuccess ? "✓ Sent. Check that it arrived." : null}
+             </span>
+-          </div>
+-          <FormError error={test.error} />
+-          <MonthlyProblem />
+-          <Preview channel={live} />
+-        </>
+-      ) : null}
++          </>
++        ) : null}
++      </div>
++      <FormError error={test.error} />
++      <MonthlyProblem />
++      {live ? <Preview channel={live} /> : null}
+     </div>
+   );
+ }
+ 
++/** What the choice comes to, in a line: when the next one goes, or what it still takes. Null while there's nothing to say. */
++function whatHappens(d: Monthly, picked: MonthlyChannel | null): string | null {
++  if (picked) {
++    return d.channel
++      ? `Your results still go out ${CHANNEL_WAY[d.channel]} until you save an address.`
++      : "It's not on yet. Add an address and save it.";
++  }
++  if (!d.channel) return null;
++  if (d.paused) return PAUSED[d.paused];
++  // What's wrong is said below.
++  if (!d.next || d.problem) return null;
++  return `The next one goes out ${CHANNEL_WAY[d.channel]} on ${monthDay(d.next.on)}, about ${monthName(d.next.month)}.`;
++}
++
+ /** The message as it would read if the month ended today. */
+ function Preview({ channel }: { channel: MonthlyChannel }) {
+   const [open, setOpen] = useState(false);
+@@ -175,41 +188,76 @@ function Preview({ channel }: { channel: MonthlyChannel }) {
+ /** A monthly message that didn't go, or can't, with the reason. Nothing while all is well. */
+ export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
+   const status = useApi<Monthly>("/monthly");
+-  const retry = useChange(() => api<Monthly>("/monthly/retry", { method: "POST" }));
++  const retry = useChange((_month: string) => api<Monthly>("/monthly/retry", { method: "POST" }));
++  const box = useRef<HTMLDivElement>(null);
+   const d = status.data;
+-  const shown = d?.problem && !d.paused ? d : null;
++  const failing = d?.problem && !d.paused ? d : null;
++  /** The month Try now was pressed for, once its message is out. */
++  const sent = d?.channel && !d.problem && !retry.isError ? retry.variables : undefined;
++  // The button goes once the message is out. The keyboard's place stays here, unless it has moved on.
++  useEffect(() => {
++    if (sent && document.activeElement === document.body) box.current?.focus();
++  }, [sent]);
++
++  const Icon = sent ? CircleCheck : CircleAlert;
++  const outcome = !failing
++    ? null
++    : retry.isPending
++      ? "Sending..."
++      : retry.isSuccess
++        ? "Tried just now, and it still didn't go out."
++        : null;
+   return (
+-    // Always there, so a screen reader hears the problem when it turns up.
+-    <div role="status" className="contents">
+-      {shown ? (
+-        <div
+-          className={cn(
+-            "flex flex-wrap items-start gap-3 text-sm",
+-            boxed && "rounded-xl border bg-card px-4 py-3 shadow-xs",
+-          )}
++    <div
++      ref={box}
++      tabIndex={-1}
++      className={
++        failing || sent
++          ? cn("flex flex-wrap items-start gap-3 text-sm", boxed && "rounded-xl border bg-card px-4 py-3 shadow-xs")
++          : "sr-only"
++      }
++    >
++      {failing || sent ? (
++        <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", sent ? "text-lane-removed" : "text-lane-needs")} />
++      ) : null}
++      <p className="min-w-0 flex-1 basis-64">
++        {/* Always there, so a screen reader hears the problem when it turns up. */}
++        <span role="status">
++          {sent ? `Your monthly results for ${monthName(sent)} went out.` : failing ? <Problem d={failing} /> : null}
++        </span>{" "}
++        {failing && boxed ? (
++          <Link to="/settings" hash="run" className="text-primary underline">
++            Change where it goes
++          </Link>
++        ) : null}
++      </p>
++      {failing?.failedMonth ? (
++        <Button
++          size="sm"
++          variant="outline"
++          busy={retry.isPending}
++          onClick={() => failing.failedMonth && retry.mutate(failing.failedMonth)}
+         >
+-          <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-lane-needs" />
+-          <p className="min-w-0 flex-1 basis-64">
+-            <span className="font-medium">
+-              {shown.failedMonth
+-                ? `Your monthly results for ${monthName(shown.failedMonth)} didn't go out.`
+-                : "Your monthly results can't go out."}
+-            </span>{" "}
+-            {shown.problem} {shown.failedMonth ? "It's tried again by itself every few hours. " : null}
+-            {boxed ? (
+-              <Link to="/settings" hash="run" className="text-primary underline">
+-                Change where it goes
+-              </Link>
+-            ) : null}
+-          </p>
+-          {shown.failedMonth ? (
+-            <Button size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate(undefined)}>
+-              <RotateCw aria-hidden /> Try now
+-            </Button>
+-          ) : null}
+-          <FormError error={retry.error} />
+-        </div>
++          <RotateCw aria-hidden /> Try now
++        </Button>
+       ) : null}
++      <p aria-live="polite" className={outcome ? "basis-full" : "sr-only"}>
++        {outcome}
++      </p>
++      <FormError error={retry.error} />
+     </div>
+   );
+ }
++
++function Problem({ d }: { d: Monthly }) {
++  return (
++    <>
++      <span className="font-medium">
++        {d.failedMonth
++          ? `Your monthly results for ${monthName(d.failedMonth)} didn't go out.`
++          : "Your monthly results can't go out."}
++      </span>{" "}
++      {d.problem} {d.failedMonth ? "It's tried again by itself every few hours." : null}
++    </>
++  );
++}
+diff --git a/packages/web/src/components/ui/button.tsx b/packages/web/src/components/ui/button.tsx
+index e8e9648..82a80a9 100644
+--- a/packages/web/src/components/ui/button.tsx
++++ b/packages/web/src/components/ui/button.tsx
+@@ -4,7 +4,7 @@ import type { ComponentProps } from "react";
+ import { cn } from "../../lib/utils";
+ 
+ const buttonVariants = cva(
+-  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[background-color,box-shadow,transform,filter] duration-200 ease-out active:translate-y-px disabled:pointer-events-none disabled:opacity-60 [&_svg]:size-4 [&_svg]:shrink-0",
++  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[background-color,box-shadow,transform,filter] duration-200 ease-out active:translate-y-px disabled:pointer-events-none disabled:opacity-60 aria-disabled:cursor-default aria-disabled:opacity-60 aria-disabled:active:translate-y-0 [&_svg]:size-4 [&_svg]:shrink-0",
+   {
+     variants: {
+       variant: {
+@@ -28,13 +28,24 @@ const buttonVariants = cva(
+   },
+ );
+ 
++/** While `busy` (what it started is still running) it keeps the keyboard's focus and ignores presses. */
+ export function Button({
+   className,
+   variant,
+   size,
+   asChild = false,
++  busy = false,
++  onClick,
+   ...props
+-}: ComponentProps<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
++}: ComponentProps<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean; busy?: boolean }) {
+   const Comp = asChild ? Slot.Root : "button";
+-  return <Comp className={cn(buttonVariants({ variant, size }), className)} {...props} />;
++  return (
++    <Comp
++      aria-disabled={busy || undefined}
++      // Prevented, not only ignored: a busy submit button mustn't send its form again.
++      onClick={busy ? (e) => e.preventDefault() : onClick}
++      className={cn(buttonVariants({ variant, size }), className)}
++      {...props}
++    />
++  );
+ }
+diff --git a/packages/web/src/components/ui/form.tsx b/packages/web/src/components/ui/form.tsx
+index 4137c13..d5c694a 100644
+--- a/packages/web/src/components/ui/form.tsx
++++ b/packages/web/src/components/ui/form.tsx
+@@ -104,8 +104,21 @@ export const Textarea = ({ className, ...props }: ComponentProps<"textarea">) =>
+   <textarea className={cn(field, "h-auto min-h-20 py-2", className)} {...props} />
+ );
+ 
+-export const Select = ({ className, ...props }: ComponentProps<"select">) => (
+-  <select className={cn(field, "pr-8", className)} {...props} />
++/** While `busy` (its last change is being saved) it keeps the keyboard's focus and ignores picks. */
++export const Select = ({
++  className,
++  busy = false,
++  onChange,
++  ...props
++}: ComponentProps<"select"> & { busy?: boolean }) => (
++  <select
++    aria-disabled={busy || undefined}
++    onChange={(e) => {
++      if (!busy) onChange?.(e);
++    }}
++    className={cn(field, "pr-8 aria-disabled:opacity-60", className)}
++    {...props}
++  />
+ );
+ 
+ export const Label = ({ className, ...props }: ComponentProps<"label">) => (
+diff --git a/packages/web/src/pages/messages.tsx b/packages/web/src/pages/messages.tsx
+index dbd8ab8..ebeb1a0 100644
+--- a/packages/web/src/pages/messages.tsx
++++ b/packages/web/src/pages/messages.tsx
+@@ -13,7 +13,7 @@ import { CHANNEL_LABEL, CHANNEL_WAY, monthDay, monthName, PAUSED, plainText } fr
+ import { useNames } from "../lib/people";
+ import { dateTime } from "../lib/utils";
+ 
+-function MessageCard({ m, failing }: { m: Message; failing: boolean }) {
++function MessageCard({ m }: { m: Message }) {
+   const { personName } = useNames();
+   const resend = useChange((taskId: string) => api(`/tasks/${taskId}/resend`, { method: "POST" }));
+   const canResend = m.taskId && !m.taskDone && !m.superseded;
+@@ -31,8 +31,7 @@ function MessageCard({ m, failing }: { m: Message; failing: boolean }) {
+             {m.taskDone ? <Badge className="text-lane-removed border-lane-removed">Done</Badge> : null}
+             {m.superseded ? <Badge>Sent again later</Badge> : null}
+           </div>
+-          {/* The one still being tried can be sent now; an older one only says why it didn't go. */}
+-          {failing ? <MonthlyProblem /> : m.problem ? <p className="text-sm text-lane-needs">{m.problem}</p> : null}
++          {m.problem ? <p className="text-sm text-lane-needs">{m.problem}</p> : null}
+           <p className="whitespace-pre-wrap text-sm">{m.body && plainText(m.body)}</p>
+           {m.reply ? (
+             <blockquote className="border-l-2 pl-3 text-sm">
+@@ -77,7 +76,7 @@ function MonthlyLine({ d }: { d: Monthly }) {
+                 }`}{" "}
+           {change}.
+         </p>
+-        {d.failedMonth ? null : <MonthlyProblem />}
++        <MonthlyProblem />
+       </CardContent>
+     </Card>
+   );
+@@ -120,7 +119,7 @@ export function MessagesPage() {
+           ) : (
+             <ul className="flex flex-col gap-3">
+               {data.data.messages.map((m) => (
+-                <MessageCard key={m.id} m={m} failing={m.month !== null && m.month === monthly?.failedMonth} />
++                <MessageCard key={m.id} m={m} />
+               ))}
+             </ul>
+           )}
