@@ -3,6 +3,7 @@ import { type FormEvent, useId, useState } from "react";
 import { api, type Jurisdiction, type Letter, type ReplyRules, useApi, useChange } from "../lib/api";
 import { MEANING_LABEL } from "../lib/autopilot";
 import { Loading } from "./page";
+import { PlaceOptions } from "./place-options";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
 import { CopyButton } from "./ui/copy-button";
@@ -100,30 +101,26 @@ function TaughtPhrases() {
 
 function BlankLetter() {
   const uid = useId();
-  const states = useApi<Jurisdiction[]>("/jurisdictions");
-  const [state, setState] = useState("");
-  const letter = useApi<Letter>(state ? `/letters/blank/${state}` : null);
+  const places = useApi<Jurisdiction[]>("/jurisdictions");
+  const [place, setPlace] = useState("");
+  const letter = useApi<Letter>(place ? `/letters/blank/${place}` : null);
   return (
     <section aria-labelledby={`${uid}-h`} className="flex flex-col gap-3">
       <h3 id={`${uid}-h`} className="text-sm font-medium">
         A blank letter for someone else
       </h3>
       <p className="text-sm text-muted-foreground">
-        For a friend who isn't in Broker Break: the same letter, with blanks to fill in. It cites their state's privacy
-        law where there is one.
+        For a friend who isn't in Broker Break: the same letter, with blanks to fill in. It cites the privacy law that
+        covers them, where there is one.
       </p>
       <div className="flex flex-col gap-1">
-        <Label htmlFor={`${uid}-state`}>Where they live</Label>
-        <Select id={`${uid}-state`} className="w-64" value={state} onChange={(e) => setState(e.target.value)}>
-          <option value="">Pick a state</option>
-          {states.data?.map((j) => (
-            <option key={j.code} value={j.code}>
-              {j.name}
-            </option>
-          ))}
+        <Label htmlFor={`${uid}-place`}>Where they live</Label>
+        <Select id={`${uid}-place`} className="w-64" value={place} onChange={(e) => setPlace(e.target.value)}>
+          <option value="">Pick a place</option>
+          <PlaceOptions places={places.data ?? []} />
         </Select>
       </div>
-      {letter.data ? <LetterText letter={letter.data} /> : state ? <Loading error={letter.error} /> : null}
+      {letter.data ? <LetterText letter={letter.data} /> : place ? <Loading error={letter.error} /> : null}
     </section>
   );
 }

@@ -6,9 +6,9 @@ import { broker, mailMessage, person, privacyCase } from "./db/schema";
 import { PdError } from "./errors";
 import { nameFor, TAUGHT_RULES_KEY } from "./follow-ups";
 import { type BrokerRow, entryOf } from "./job-common";
-import { enforcementOf, privacyLawOf, requireEnabledJurisdiction } from "./jurisdictions";
+import { enforcementOf, privacyLawOf, requireHome } from "./jurisdictions";
 import { firstLetter, type LetterFields } from "./letter-text";
-import { type CaseRow, latestCases, letterFields } from "./letters";
+import { type CaseRow, firstLetterTo, latestCases, letterFields } from "./letters";
 import { legalFor } from "./optouts";
 import { listPeople } from "./people";
 import { normalizeTaughtRule, type ReplyRule } from "./reply-reader";
@@ -166,13 +166,13 @@ export function complaintFor(ctx: Context, id: string) {
 
 const BLANKS: LetterFields = {
   name: "[your full name]",
-  city: "[your city and state]",
+  city: "[your city, and state or country]",
   email: "[every email address they may have]",
 };
 
 /** The first letter with blanks to fill in, for someone who isn't in the app, by the law of their state if it has one. */
 export function blankLetter(jurisdiction: string) {
-  const law = privacyLawOf(requireEnabledJurisdiction(jurisdiction));
+  const law = privacyLawOf(requireHome(jurisdiction));
   return firstLetter({
     company: "[the company's name]",
     fields: BLANKS,
@@ -190,7 +190,7 @@ export function letterFor(ctx: Context, personId: string, slug: string) {
   audit(ctx.db, ctx.actor, "letter.read", "person", personId, { broker: slug });
   return {
     to: entryOf(b).opt_out?.email ?? null,
-    ...firstLetter({
+    ...firstLetterTo(b, p.jurisdiction, {
       company: b.name,
       fields: letterFields(ctx, personId),
       legal: legalFor(ctx, personId, entryOf(b)).legal,

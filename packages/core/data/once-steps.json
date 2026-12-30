@@ -3,6 +3,7 @@
   "steps": [
     {
       "id": "do_not_call",
+      "usOnly": true,
       "group": "calls_mail",
       "title": "Join the National Do Not Call Registry",
       "what": "Tells telemarketers not to call your number. It is free and never expires, but it doesn't stop scammers. Add each phone number.",
@@ -12,6 +13,7 @@
     },
     {
       "id": "prescreened_offers",
+      "usOnly": true,
       "group": "calls_mail",
       "title": "Stop prescreened credit and insurance offers",
       "what": "Stops the credit bureaus from selling your name for credit card and insurance offers. It is free. Online lasts five years, and a mailed form makes it permanent. The site asks for your Social Security number and date of birth to find your file.",
@@ -87,6 +89,7 @@
     },
     {
       "id": "identity_theft",
+      "usOnly": true,
       "group": "identity",
       "title": "Know where to go if your identity is stolen",
       "what": "The FTC's site takes your report and gives you a free recovery plan with letters already filled in. There is nothing to do unless it happens.",
@@ -132,6 +135,7 @@
     },
     {
       "id": "ad:kinesso",
+      "places": ["int-gb"],
       "group": "ad_device",
       "title": "Opt out at Kinesso (people in the UK)",
       "what": "Asks Kinesso to stop using or delete your ad profile. It only takes requests from people in the UK.",

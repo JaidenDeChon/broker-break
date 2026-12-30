@@ -9,6 +9,9 @@
  * Some wording started from f-ck_data_brokers (MIT), see THIRD_PARTY_NOTICES.md.
  */
 
+import { z } from "zod";
+import nativeLetters from "../data/letters-native.json";
+
 export interface Letter {
   subject: string;
   text: string;
@@ -77,6 +80,47 @@ export function firstLetter(f: LetterFacts): Letter {
       "Please reply to this address with what you did and when, or with the reason you won't. If you have no records about me, a short reply saying so settles it.",
       refLine(f.ref),
       `Thank you,\n${name}`,
+    ]),
+  };
+}
+
+/** The words of a first letter in another language (data/letters-native.json). */
+const nativeWordsSchema = z.strictObject({
+  subject: z.string(),
+  greeting: z.string(),
+  request: z.array(z.string()).min(1),
+  /** The request under a place's own law, by its code or EEA (places.ts). */
+  byPlace: z.record(z.string(), z.array(z.string()).min(1)),
+  find: z.string(),
+  labels: z.record(z.string(), z.string()),
+  answer: z.string(),
+  ref: z.string(),
+  closing: z.string(),
+});
+const NATIVE = z.record(z.string(), nativeWordsSchema).parse(nativeLetters);
+export const NATIVE_LANGUAGES = Object.keys(NATIVE);
+
+/** The first letter in a company's own language, with the English one under it. */
+export function nativeFirstLetter(f: LetterFacts, language: string, places: string[]): Letter {
+  const english = firstLetter(f);
+  const words = NATIVE[language];
+  if (!words) return english;
+  const request = places.map((p) => words.byPlace[p]).find(Boolean) ?? words.request;
+  const details = Object.entries(f.fields)
+    .filter(([k, v]) => words.labels[k] && v.length > 0)
+    .map(([k, v]) => `- ${words.labels[k]}: ${Array.isArray(v) ? v.join("; ") : v}`)
+    .join("\n");
+  return {
+    subject: `${f.subject ?? words.subject}${f.ref ? ` [${f.ref}]` : ""}`,
+    text: paragraphs([
+      words.greeting,
+      ...request,
+      `${words.find}\n${details}`,
+      words.answer,
+      f.ref && `${words.ref}: ${f.ref}`,
+      `${words.closing}\n${nameOf(f.fields)}`,
+      "In English:",
+      english.text,
     ]),
   };
 }

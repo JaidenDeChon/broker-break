@@ -7,6 +7,8 @@ import {
   ASK_AGAIN_DAYS,
   chosenCompanies,
   companyOf,
+  isCompany,
+  onlyAbroad,
   refreshRegistry,
   syncCompanies,
 } from "./companies";
@@ -18,12 +20,20 @@ import { keepEmail, newMessageId, recordMailSend } from "./email-threads";
 import { newId } from "./ids";
 import { type BrokerRow, DAY, entryOf, HOUR, identifiersFor, RETRY_AFTER_HOURS, searchablePeople } from "./job-common";
 import { enforcementOf } from "./jurisdictions";
-import { accountLetter, firstLetter, type Letter, type LetterFields } from "./letter-text";
+import {
+  accountLetter,
+  firstLetter,
+  type Letter,
+  type LetterFacts,
+  type LetterFields,
+  nativeFirstLetter,
+} from "./letter-text";
 import { type AddressDeps, letterRoute } from "./mail-aliases";
 import { type MailFailure, mailFailure } from "./mail-failures";
 import { accountLetterTargets, accountLetterText } from "./once-steps";
 import { fieldsFor, legalFor } from "./optouts";
 import { getMailbox, getOptOutEmail } from "./people";
+import { EEA, placeOf } from "./places";
 
 /**
  * Letters to companies, sent by the app itself from each person's own inbox
@@ -272,6 +282,13 @@ function blockedSites(ctx: Context, p: Person): BrokerRow[] {
     });
 }
 
+/** A first letter: in the company's language too, when it only deals with people of the person's own country. */
+export function firstLetterTo(b: BrokerRow, home: string, facts: LetterFacts) {
+  const place = isCompany(b) && onlyAbroad(companyOf(b)) ? placeOf(home) : undefined;
+  if (!place?.language) return firstLetter(facts);
+  return nativeFirstLetter(facts, place.language, place.eea ? [home, EEA] : [home]);
+}
+
 /** Everyone a person's next letters go to, in order. */
 export function dueLetters(ctx: Context, p: Person, now: Date): LetterTarget[] {
   const cases = latestCases(ctx, p.id);
@@ -356,7 +373,7 @@ export async function sendFirstLetters(ctx: Context, p: Person, budget: number, 
       subject: (t.broker.entry as { company?: { subject?: string } }).company?.subject,
       legal: legal.legal,
     };
-    const letter = t.account ? accountLetter(facts, t.account) : firstLetter(facts);
+    const letter = t.account ? accountLetter(facts, t.account) : firstLetterTo(t.broker, p.jurisdiction, facts);
     // Recorded before it goes, so a crash halfway never sends it twice.
     const requestId = newId("opt");
     ctx.db

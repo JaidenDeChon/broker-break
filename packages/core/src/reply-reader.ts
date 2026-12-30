@@ -1,6 +1,7 @@
 // Adapted from f-ck_data_brokers (MIT), see THIRD_PARTY_NOTICES.md
 import { PdError } from "./errors";
 import { onDomain } from "./job-common";
+import { readOtherLanguages } from "./reply-languages";
 import {
   A_SEARCH,
   ALL_ADDRESSES,
@@ -330,7 +331,7 @@ function byBuiltInRules(read: Reader, automatic: boolean): Verdict {
     if (r.meaning === "refused" && automatic) return { meaning: "received", rule: `automatic:${r.id}` };
     return { meaning: r.meaning, rule: r.id };
   }
-  return UNCLEAR;
+  return readOtherLanguages(read.flat) ?? UNCLEAR;
 }
 
 /**

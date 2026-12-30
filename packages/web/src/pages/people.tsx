@@ -11,7 +11,7 @@ import { splitSettings } from "../lib/autopilot";
 import { useSetupWizard } from "../lib/setup";
 
 /** One person, with where their campaign stands. The whole card opens their page. */
-function PersonTile({ p, card }: { p: Person; card?: PersonCard }) {
+function PersonTile({ p, home, card }: { p: Person; home: string; card?: PersonCard }) {
   const details = identifierSummary(p);
   return (
     <Link
@@ -21,7 +21,7 @@ function PersonTile({ p, card }: { p: Person; card?: PersonCard }) {
     >
       <span className="flex items-center gap-2">
         <span className="text-lg font-semibold group-hover:underline">{p.displayName}</span>
-        <span className="text-sm text-muted-foreground">{p.jurisdiction}</span>
+        <span className="text-sm text-muted-foreground">{home}</span>
         {!p.active ? <Badge>Paused</Badge> : null}
         <ChevronRight aria-hidden className="ml-auto size-4 text-muted-foreground" />
       </span>
@@ -70,7 +70,13 @@ export function PeoplePage() {
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {people.data.map((p) => (
               <li key={p.id}>
-                <PersonTile p={p} card={cards.data?.find((c) => c.id === p.id)} />
+                <PersonTile
+                  p={p}
+                  home={
+                    (p.abroad && jurisdictions.data?.find((j) => j.code === p.jurisdiction)?.name) || p.jurisdiction
+                  }
+                  card={cards.data?.find((c) => c.id === p.id)}
+                />
               </li>
             ))}
           </ul>

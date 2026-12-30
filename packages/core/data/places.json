@@ -1,0 +1,1599 @@
+{
+  "places": [
+    {
+      "code": "int-af",
+      "name": "Afghanistan"
+    },
+    {
+      "code": "int-ax",
+      "name": "Aland Islands"
+    },
+    {
+      "code": "int-al",
+      "name": "Albania",
+      "law": {
+        "name": "Law No. 124/2024",
+        "request": "Where Albania's Law No. 124/2024 applies, I object under Article 19(2) to processing for direct marketing, including related profiling. Please stop this processing under Article 19(3). I withdraw any consent. Under Article 15(2), please erase data you no longer need or for which no legal basis remains, as soon as possible and within 30 days of receiving this request, subject to the exceptions in the law."
+      },
+      "regulator": {
+        "name": "the Albanian Commissioner for the Right to Information and Protection of Personal Data",
+        "page": "https://idp.al/en/complain/",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-dz",
+      "name": "Algeria"
+    },
+    {
+      "code": "int-ad",
+      "name": "Andorra"
+    },
+    {
+      "code": "int-ao",
+      "name": "Angola",
+      "language": "pt"
+    },
+    {
+      "code": "int-ai",
+      "name": "Anguilla"
+    },
+    {
+      "code": "int-aq",
+      "name": "Antarctica"
+    },
+    {
+      "code": "int-ag",
+      "name": "Antigua and Barbuda"
+    },
+    {
+      "code": "int-ar",
+      "name": "Argentina",
+      "law": {
+        "name": "Personal Data Protection Law No. 25,326",
+        "request": "Under Article 27, paragraph 3 of Argentina's Personal Data Protection Law No. 25,326, I request the withdrawal or blocking of my name from your databases used for advertising, direct sale or similar activities; the Law lets me ask for this at any time. Under Article 16 I also request the suppression of my personal data from your database. Paragraph 2 of that article gives you at most five business days from receipt, and paragraph 4 requires you to notify the suppression, within five business days, to anyone to whom you transferred the data. Under Article 27 of Decree 1558/2001, tell me the name of whoever provided you with my information."
+      },
+      "regulator": {
+        "name": "the Agencia de Acceso a la Información Pública (AAIP)",
+        "page": "https://www.argentina.gob.ar/denunciar-incumplimientos-de-la-ley-de-proteccion-de-datos-personales",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-am",
+      "name": "Armenia"
+    },
+    {
+      "code": "int-aw",
+      "name": "Aruba"
+    },
+    {
+      "code": "int-au",
+      "name": "Australia",
+      "law": {
+        "name": "Privacy Act 1988",
+        "request": "Under Australian Privacy Principle 7.6 in Schedule 1 of the Privacy Act 1988 (Cth), I request that you send me no direct marketing communications, that you not use or disclose my personal information to facilitate direct marketing by other organisations, and that you tell me the source of my personal information. APP 7.7 requires you to do this free of charge and within a reasonable period, which the Office of the Australian Information Commissioner generally treats as 30 days. I withdraw any consent I may have given to the collection, use or disclosure of my personal information, including its disclosure for a benefit, service or advantage (section 6D(4)). If, once this request takes effect, you no longer need my personal information for any purpose permitted by the Australian Privacy Principles, APP 11.2 requires you to take reasonable steps to destroy it or ensure it is de-identified; I ask you to do so and to confirm in writing. If you carry on business in Australia, the Act applies to you wherever you hold my information (section 5B)."
+      },
+      "regulator": {
+        "name": "the Office of the Australian Information Commissioner (OAIC)",
+        "page": "https://www.oaic.gov.au/privacy/privacy-complaints/lodge-a-privacy-complaint-with-us",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-at",
+      "name": "Austria",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "the Österreichische Datenschutzbehörde (DSB)",
+        "page": "https://dsb.gv.at/eingabe-an-die-dsb/beschwerde",
+        "answerDays": 30
+      },
+      "language": "de",
+      "eea": true
+    },
+    {
+      "code": "int-az",
+      "name": "Azerbaijan"
+    },
+    {
+      "code": "int-bs",
+      "name": "Bahamas",
+      "law": {
+        "name": "Data Protection (Privacy of Personal Information) Act",
+        "request": "Where the Data Protection (Privacy of Personal Information) Act of The Bahamas applies, this is a written request under section 11. Please erase my personal data kept solely for direct marketing. Where you also keep the data for another purpose, stop using them for direct marketing. Please do this as soon as possible and within 40 days of this request and notify me in writing."
+      },
+      "regulator": {
+        "name": "the Data Protection Commissioner of The Bahamas",
+        "page": "https://cdn.bahamas.gov.bs/tenant/tenantdataprotection/documents/All%20Documents/DPA-PrivacyComplaintForm-1-20240426033836.pdf",
+        "answerDays": 40
+      }
+    },
+    {
+      "code": "int-bh",
+      "name": "Bahrain"
+    },
+    {
+      "code": "int-bd",
+      "name": "Bangladesh"
+    },
+    {
+      "code": "int-bb",
+      "name": "Barbados",
+      "law": {
+        "name": "Data Protection Act, 2019-29",
+        "request": "Where the Barbados Data Protection Act, 2019-29 applies, this is written notice under section 17(1). I require you to stop processing my personal data for direct marketing by the end of the 21-day period. I withdraw any consent to that use and ask you to delete my marketing profile under your privacy policy."
+      },
+      "regulator": {
+        "name": "the Data Protection Commissioner of Barbados",
+        "page": "https://www.gov.bb/Departments/data-protection-commissioner",
+        "answerDays": 21
+      }
+    },
+    {
+      "code": "int-by",
+      "name": "Belarus"
+    },
+    {
+      "code": "int-be",
+      "name": "Belgium",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-bz",
+      "name": "Belize"
+    },
+    {
+      "code": "int-bj",
+      "name": "Benin"
+    },
+    {
+      "code": "int-bm",
+      "name": "Bermuda"
+    },
+    {
+      "code": "int-bt",
+      "name": "Bhutan"
+    },
+    {
+      "code": "int-bo",
+      "name": "Bolivia"
+    },
+    {
+      "code": "int-bq",
+      "name": "Bonaire, Sint Eustatius and Saba"
+    },
+    {
+      "code": "int-ba",
+      "name": "Bosnia and Herzegovina",
+      "law": {
+        "name": "Law on Personal Data Protection",
+        "request": "Where the Law on Personal Data Protection of Bosnia and Herzegovina applies, I object under Article 23 to processing my data for direct marketing, including related profiling. Please stop that processing. I withdraw any consent and request erasure without undue delay under Article 19 where the conditions for erasure are met. If you keep data, please identify the legal basis."
+      },
+      "regulator": {
+        "name": "the Personal Data Protection Agency in Bosnia and Herzegovina",
+        "page": "https://www.azlp.ba/html2pdf.aspx?id=161",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-bw",
+      "name": "Botswana"
+    },
+    {
+      "code": "int-bv",
+      "name": "Bouvet Island"
+    },
+    {
+      "code": "int-br",
+      "name": "Brazil",
+      "law": {
+        "name": "General Data Protection Law (LGPD)",
+        "request": "Under Article 18 of Brazil's General Data Protection Law (LGPD, Law No. 13,709/2018), I request the anonymization, blocking or elimination of my personal data that is unnecessary, excessive or processed in non-compliance with the Law (item IV), and the elimination of any personal data processed with my consent (item VI). I revoke any such consent (item IX). I also request information on the public and private entities with which you have shared my data (item VII). Under paragraph 2 of Article 18, I object to any processing carried out without my consent that does not comply with the Law. Under paragraph 4, if you cannot act on this at once, please reply stating that you are not the processing agent and naming that agent where possible, or giving the reasons of fact or law that prevent you."
+      },
+      "regulator": {
+        "name": "the Agência Nacional de Proteção de Dados (ANPD)",
+        "page": "https://www.gov.br/anpd/pt-br/canais_atendimento/cidadao-titular-de-dados/denuncia-peticao-de-titular-referente-lgpd",
+        "answerDays": 30
+      },
+      "language": "pt"
+    },
+    {
+      "code": "int-io",
+      "name": "British Indian Ocean Territory"
+    },
+    {
+      "code": "int-vg",
+      "name": "British Virgin Islands"
+    },
+    {
+      "code": "int-bn",
+      "name": "Brunei"
+    },
+    {
+      "code": "int-bg",
+      "name": "Bulgaria",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-bf",
+      "name": "Burkina Faso"
+    },
+    {
+      "code": "int-bi",
+      "name": "Burundi"
+    },
+    {
+      "code": "int-cv",
+      "name": "Cabo Verde",
+      "language": "pt"
+    },
+    {
+      "code": "int-kh",
+      "name": "Cambodia"
+    },
+    {
+      "code": "int-cm",
+      "name": "Cameroon"
+    },
+    {
+      "code": "int-ca-qc",
+      "name": "Canada, Quebec",
+      "law": {
+        "name": "Quebec's Act respecting the protection of personal information in the private sector",
+        "request": "Under section 28.1 of Quebec's Act respecting the protection of personal information in the private sector, I request that you cease disseminating my personal information and de-index any hyperlink attached to my name that gives access to it. Under section 28, I also request rectification or deletion of the information. Under section 32 (applicable under section 28.1 as well), a written reply is required promptly and not later than 30 days after receipt."
+      },
+      "regulator": {
+        "name": "the Commission d'accès à l'information du Québec",
+        "page": "https://www.cai.gouv.qc.ca/uploads/pdfs/CAI_FO_Rev_Examen_Mesentente.pdf",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-ca",
+      "name": "Canada, outside Quebec",
+      "law": {
+        "name": "Personal Information Protection and Electronic Documents Act (PIPEDA)",
+        "request": "Under the Personal Information Protection and Electronic Documents Act (PIPEDA), I withdraw any consent to your collection, use and disclosure of my personal information (Schedule 1, Principle 4.3.8) and ask that it be destroyed, erased or made anonymous (Principle 4.5.3). Under Principle 4.9 I also ask you to confirm what personal information you hold about me and its source. Section 8 of PIPEDA requires a written response not later than thirty days after this request is received; a request that is not answered in that time is treated as refused."
+      },
+      "regulator": {
+        "name": "the Office of the Privacy Commissioner of Canada",
+        "page": "https://www.priv.gc.ca/en/report-a-concern/file-a-formal-privacy-complaint/file-a-complaint-about-a-business/",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-ky",
+      "name": "Cayman Islands"
+    },
+    {
+      "code": "int-cf",
+      "name": "Central African Republic"
+    },
+    {
+      "code": "int-td",
+      "name": "Chad"
+    },
+    {
+      "code": "int-cl",
+      "name": "Chile",
+      "law": {
+        "name": "Law No. 19.628",
+        "request": "Under Article 12 of Chile's Law No. 19.628 on the protection of private life, I demand that you eliminate or block my personal data, because it is used for commercial communications and I do not wish to remain in your register, permanently. Under Article 3 I object to the use of my personal data for advertising, market research or opinion polls, and under Article 4 I revoke in writing any authorization I gave for its processing. Under Article 12 I also ask what data you hold about me, where it came from, for what purpose it is stored and to whom it is regularly transmitted. Article 12 makes this free of charge and requires you to tell anyone to whom you communicated the data that it was eliminated. Article 13 says these rights cannot be limited by any act or agreement. Article 16 gives you two business days to answer."
+      }
+    },
+    {
+      "code": "int-cx",
+      "name": "Christmas Island"
+    },
+    {
+      "code": "int-cc",
+      "name": "Cocos (Keeling) Islands"
+    },
+    {
+      "code": "int-co",
+      "name": "Colombia",
+      "law": {
+        "name": "Law 1581 of 2012",
+        "request": "Under Article 8, letter e) of Colombia's Statutory Law 1581 of 2012 and Article 9 of Decree 1377 of 2013, I revoke any authorization for the processing of my personal data and request its suppression; the Decree allows this at any time unless a legal or contractual duty requires me to remain in your database, and I know of none. This is a claim under Article 15 of the Law, which gives you at most fifteen business days from the day after you receive it to answer. Under Article 8, letters b) and c), I also ask for proof of the authorization you hold from me and for the use you have made of my data."
+      }
+    },
+    {
+      "code": "int-km",
+      "name": "Comoros"
+    },
+    {
+      "code": "int-ck",
+      "name": "Cook Islands"
+    },
+    {
+      "code": "int-cr",
+      "name": "Costa Rica",
+      "law": {
+        "name": "Law No. 8968",
+        "request": "Where Costa Rica's Law No. 8968 applies, I withdraw any consent for marketing or disclosure of my personal data. Under Article 7 I request access to the data you hold about me and suppression of information held in breach of the law, including any data that are no longer necessary for the purpose for which they were collected. Please decide my request free of charge within five business days of receipt. If you keep any data, please explain why."
+      }
+    },
+    {
+      "code": "int-hr",
+      "name": "Croatia",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-cu",
+      "name": "Cuba"
+    },
+    {
+      "code": "int-cw",
+      "name": "Curacao"
+    },
+    {
+      "code": "int-cy",
+      "name": "Cyprus",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-cz",
+      "name": "Czechia",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-cd",
+      "name": "Democratic Republic of the Congo"
+    },
+    {
+      "code": "int-dk",
+      "name": "Denmark",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-dj",
+      "name": "Djibouti"
+    },
+    {
+      "code": "int-dm",
+      "name": "Dominica"
+    },
+    {
+      "code": "int-do",
+      "name": "Dominican Republic",
+      "law": {
+        "name": "Law No. 172-13",
+        "request": "Where the Dominican Republic's Law No. 172-13 applies, under Article 71 I request the removal or blocking of my name in databases used for advertising, commercial prospecting and direct sales. I withdraw any consent to such use. Please confirm what you have done and remove any remaining marketing profile under your privacy policy."
+      }
+    },
+    {
+      "code": "int-ec",
+      "name": "Ecuador",
+      "law": {
+        "name": "Organic Law on Personal Data Protection",
+        "request": "Under Article 16, item 2 of Ecuador's Organic Law on Personal Data Protection, I object to the processing of my personal data for direct marketing, including profiling; that item lets me object at any time, and the data must then stop being processed for those purposes. Under Article 8 I revoke any consent I gave, and under Article 15, item 6, I request the deletion of my personal data, free of charge, within the fifteen days that article sets. Article 16 also requires an answer to this objection within fifteen days. Under Article 12, item 6, tell me where my data came from."
+      },
+      "regulator": {
+        "name": "the Superintendencia de Protección de Datos Personales (SPDP)",
+        "page": "https://servicios.spdp.gob.ec/denuncia",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-eg",
+      "name": "Egypt"
+    },
+    {
+      "code": "int-sv",
+      "name": "El Salvador",
+      "law": {
+        "name": "Law for the Protection of Personal Data",
+        "request": "Where El Salvador's Law for the Protection of Personal Data (Decree No. 144) applies, I withdraw any consent to use my data for marketing. Under Article 12 I object to processing for commercial profiling and direct marketing. Under Article 10 I request deletion without undue delay where the data are no longer needed, processing is unlawful or consent was the basis and no other lawful ground remains. Please explain any exception or legal duty to block or retain the data."
+      },
+      "regulator": {
+        "name": "El Salvador's Agencia de Ciberseguridad del Estado (ACE)",
+        "page": "https://www.ace.gob.sv/page/formularios",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-gq",
+      "name": "Equatorial Guinea"
+    },
+    {
+      "code": "int-er",
+      "name": "Eritrea"
+    },
+    {
+      "code": "int-ee",
+      "name": "Estonia",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-sz",
+      "name": "Eswatini"
+    },
+    {
+      "code": "int-et",
+      "name": "Ethiopia"
+    },
+    {
+      "code": "int-fk",
+      "name": "Falkland Islands"
+    },
+    {
+      "code": "int-fo",
+      "name": "Faroe Islands"
+    },
+    {
+      "code": "int-fj",
+      "name": "Fiji"
+    },
+    {
+      "code": "int-fi",
+      "name": "Finland",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-fr",
+      "name": "France",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-gf",
+      "name": "French Guiana"
+    },
+    {
+      "code": "int-pf",
+      "name": "French Polynesia"
+    },
+    {
+      "code": "int-tf",
+      "name": "French Southern Territories"
+    },
+    {
+      "code": "int-ga",
+      "name": "Gabon"
+    },
+    {
+      "code": "int-gm",
+      "name": "Gambia"
+    },
+    {
+      "code": "int-ge",
+      "name": "Georgia"
+    },
+    {
+      "code": "int-de",
+      "name": "Germany",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "language": "de",
+      "eea": true
+    },
+    {
+      "code": "int-gh",
+      "name": "Ghana"
+    },
+    {
+      "code": "int-gi",
+      "name": "Gibraltar"
+    },
+    {
+      "code": "int-gr",
+      "name": "Greece",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-gl",
+      "name": "Greenland"
+    },
+    {
+      "code": "int-gd",
+      "name": "Grenada"
+    },
+    {
+      "code": "int-gp",
+      "name": "Guadeloupe"
+    },
+    {
+      "code": "int-gt",
+      "name": "Guatemala"
+    },
+    {
+      "code": "int-gg",
+      "name": "Guernsey"
+    },
+    {
+      "code": "int-gn",
+      "name": "Guinea"
+    },
+    {
+      "code": "int-gw",
+      "name": "Guinea-Bissau"
+    },
+    {
+      "code": "int-gy",
+      "name": "Guyana"
+    },
+    {
+      "code": "int-ht",
+      "name": "Haiti"
+    },
+    {
+      "code": "int-hm",
+      "name": "Heard Island and McDonald Islands"
+    },
+    {
+      "code": "int-hn",
+      "name": "Honduras"
+    },
+    {
+      "code": "int-hu",
+      "name": "Hungary",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-is",
+      "name": "Iceland",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-in",
+      "name": "India",
+      "law": {
+        "name": "Digital Personal Data Protection Act, 2023",
+        "request": "Where India's Digital Personal Data Protection Act, 2023 applies, I withdraw under section 6(4) any consent I gave you to process my personal data. For personal data I previously consented to your processing, including under section 7(a), I request a summary of the data and processing and details of sharing as provided in section 11. Under section 12(1) and section 12(3), please erase that data unless you need to retain it for the specified purpose or to comply with the law. Please also have your processors erase the data as required by section 8(7). If you keep any data, please explain why. For anything outside the Act, I ask you to delete my data and stop sharing it under your privacy policy."
+      }
+    },
+    {
+      "code": "int-id",
+      "name": "Indonesia"
+    },
+    {
+      "code": "int-ir",
+      "name": "Iran"
+    },
+    {
+      "code": "int-iq",
+      "name": "Iraq"
+    },
+    {
+      "code": "int-ie",
+      "name": "Ireland",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-im",
+      "name": "Isle of Man"
+    },
+    {
+      "code": "int-il",
+      "name": "Israel",
+      "law": {
+        "name": "Protection of Privacy Law",
+        "request": "Under section 17F(b) of Israel's Protection of Privacy Law, 5741-1981, I demand in writing that the personal data relating to me be deleted from your database, and under section 17F(c) that it not be delivered to any person or type of persons, permanently. Section 17F(d) requires you to act in accordance with these demands and notify me in writing that you did; under section 17F(e), if that notice does not reach me within 30 days of your receiving this demand, I may apply to the Magistrate's Court. Under section 13 I also ask for access to the personal data about me kept in your database, in English, as section 13(b) allows. If your main purpose is collecting personal data to provide it to others and your database holds more than 10,000 people, section 17B1(a)(2) requires you to have a data protection officer, who handles requests like this one (section 17B2(a)(4))."
+      },
+      "regulator": {
+        "name": "the Privacy Protection Authority",
+        "page": "https://www.gov.il/en/pages/public_inquiries_ilita",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-it",
+      "name": "Italy",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-ci",
+      "name": "Ivory Coast"
+    },
+    {
+      "code": "int-jm",
+      "name": "Jamaica",
+      "law": {
+        "name": "Data Protection Act, 2020",
+        "request": "Where Jamaica's Data Protection Act, 2020 applies, I object under section 10 to all use of my personal data for direct marketing and withdraw any consent I gave for that purpose. This objection also applies if you consider me an existing customer. Please stop all such communications and delete my marketing profile under your privacy policy."
+      },
+      "regulator": {
+        "name": "Jamaica's Office of the Information Commissioner",
+        "page": "https://oic.gov.jm/form/data-subject-complaint",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-jp",
+      "name": "Japan",
+      "law": {
+        "name": "Act on the Protection of Personal Information (APPI)",
+        "request": "Under Japan's Act on the Protection of Personal Information (Act No. 57 of 2003), I request that you stop providing personal data that identifies me to any third party; if you provide it under Article 27, paragraph (2), you have undertaken to stop at my request. Under Article 35, paragraph (5), I also request that you cease to use and delete the personal data you hold about me, because its handling is likely to harm my rights and interests. Article 35, paragraph (7) requires you to tell me without delay what you have done or decided. If you have set a method for receiving requests under Article 37, tell me what it is."
+      },
+      "regulator": {
+        "name": "the Personal Information Protection Commission (PPC)",
+        "page": "https://www.ppc.go.jp/personalinfo/pipldial/",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-je",
+      "name": "Jersey"
+    },
+    {
+      "code": "int-jo",
+      "name": "Jordan"
+    },
+    {
+      "code": "int-kz",
+      "name": "Kazakhstan"
+    },
+    {
+      "code": "int-ke",
+      "name": "Kenya"
+    },
+    {
+      "code": "int-ki",
+      "name": "Kiribati"
+    },
+    {
+      "code": "int-xk",
+      "name": "Kosovo",
+      "law": {
+        "name": "Law No. 06/L-082",
+        "request": "Where Kosovo's Law No. 06/L-082 applies, I object under Article 21 to the use of my data for direct marketing and related profiling. Please stop that processing. I withdraw any consent and request erasure under Article 16 wherever its conditions are met. If you have to keep an underlying public record, please explain why and remove any optional search listing or marketing profile."
+      },
+      "regulator": {
+        "name": "the Information and Privacy Agency of Kosovo (AIP)",
+        "page": "https://aip.rks-gov.net/ankesat/",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-kw",
+      "name": "Kuwait"
+    },
+    {
+      "code": "int-kg",
+      "name": "Kyrgyzstan"
+    },
+    {
+      "code": "int-la",
+      "name": "Laos"
+    },
+    {
+      "code": "int-lv",
+      "name": "Latvia",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-lb",
+      "name": "Lebanon"
+    },
+    {
+      "code": "int-ls",
+      "name": "Lesotho"
+    },
+    {
+      "code": "int-lr",
+      "name": "Liberia"
+    },
+    {
+      "code": "int-ly",
+      "name": "Libya"
+    },
+    {
+      "code": "int-li",
+      "name": "Liechtenstein",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "language": "de",
+      "eea": true
+    },
+    {
+      "code": "int-lt",
+      "name": "Lithuania",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-lu",
+      "name": "Luxembourg",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-mg",
+      "name": "Madagascar"
+    },
+    {
+      "code": "int-mw",
+      "name": "Malawi"
+    },
+    {
+      "code": "int-my",
+      "name": "Malaysia"
+    },
+    {
+      "code": "int-mv",
+      "name": "Maldives"
+    },
+    {
+      "code": "int-ml",
+      "name": "Mali"
+    },
+    {
+      "code": "int-mt",
+      "name": "Malta",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-mh",
+      "name": "Marshall Islands"
+    },
+    {
+      "code": "int-mq",
+      "name": "Martinique"
+    },
+    {
+      "code": "int-mr",
+      "name": "Mauritania"
+    },
+    {
+      "code": "int-mu",
+      "name": "Mauritius"
+    },
+    {
+      "code": "int-yt",
+      "name": "Mayotte"
+    },
+    {
+      "code": "int-mx",
+      "name": "Mexico",
+      "law": {
+        "name": "Federal Law on the Protection of Personal Data Held by Private Parties",
+        "request": "Under Article 24 of Mexico's Federal Law on the Protection of Personal Data Held by Private Parties (LFPDPPP), I request the cancellation of my personal data from your files, records and systems, and that you inform any third party to which you transmitted it, so that it cancels it too. I revoke any consent I gave to the processing of my personal data (Article 7). Article 31 requires you to communicate your decision within twenty business days of receiving this request and, if it is granted, to carry it out within the following fifteen business days; Article 34 makes this free of charge. If you need proof of my identity under Article 28, reply and say exactly what you need."
+      },
+      "regulator": {
+        "name": "the Secretaría Anticorrupción y Buen Gobierno",
+        "page": "https://www.gob.mx/buengobierno",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-fm",
+      "name": "Micronesia"
+    },
+    {
+      "code": "int-md",
+      "name": "Moldova",
+      "law": {
+        "name": "Law No. 195/2024",
+        "request": "Where Moldova's Law No. 195/2024 applies, I object under Article 21 to the use of my data for direct marketing and related profiling. Please stop processing my data for those purposes. I withdraw any consent. Under Article 17, please erase data where the purpose has ended, no other lawful basis remains after withdrawal or my marketing objection requires erasure, subject to the statutory exceptions."
+      },
+      "regulator": {
+        "name": "Moldova's National Centre for Personal Data Protection (CNPDCP)",
+        "page": "https://datepersonale.md/about/plingeri-si-petitii/",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-mc",
+      "name": "Monaco"
+    },
+    {
+      "code": "int-mn",
+      "name": "Mongolia"
+    },
+    {
+      "code": "int-me",
+      "name": "Montenegro",
+      "law": {
+        "name": "Law on Personal Data Protection",
+        "request": "Where Montenegro's Law on Personal Data Protection applies, I object under Article 15 to the processing of my personal data for direct marketing. I withdraw any consent. Under Article 44, please delete data that you process unlawfully within 15 days of this written request. Please also remove my listing voluntarily if you are allowed to keep it."
+      },
+      "regulator": {
+        "name": "Montenegro's Agency for Personal Data Protection and Free Access to Information",
+        "page": "https://www.azlp.me/en/forms/search",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-ms",
+      "name": "Montserrat"
+    },
+    {
+      "code": "int-ma",
+      "name": "Morocco"
+    },
+    {
+      "code": "int-mz",
+      "name": "Mozambique",
+      "language": "pt"
+    },
+    {
+      "code": "int-mm",
+      "name": "Myanmar"
+    },
+    {
+      "code": "int-na",
+      "name": "Namibia"
+    },
+    {
+      "code": "int-nr",
+      "name": "Nauru"
+    },
+    {
+      "code": "int-np",
+      "name": "Nepal"
+    },
+    {
+      "code": "int-nl",
+      "name": "Netherlands",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-nc",
+      "name": "New Caledonia"
+    },
+    {
+      "code": "int-nz",
+      "name": "New Zealand",
+      "law": {
+        "name": "Privacy Act 2020",
+        "request": "I make this request under New Zealand's Privacy Act 2020. Information privacy principle 6(1) in section 22 entitles an individual to receive from an agency upon request \"confirmation of whether the agency holds any personal information about them\" and \"access to their personal information\"; I ask for both. Section 44(1) requires you, \"as soon as is reasonably practicable, and in any case not later than 20 working days after the day on which the request is received\", to respond to it. If you collected personal information about me from anyone other than me on or after 1 May 2026 (section 25A), IPP 3A(1) required you to take reasonable steps to make me aware of the fact that it was collected, the purpose for which it was collected, its intended recipients, and the name and address of the agency that collected it and of the agency that holds it. Please give me those details now. I do not authorise any disclosure of my personal information. Under IPP 11(1) an agency \"must not disclose the information to any other agency or to any person\" unless it believes, on reasonable grounds, that one of the listed exceptions applies, and under IPP 10(1) information obtained in connection with one purpose \"may not\" be used \"for any other purpose\" unless a listed exception applies; stop using or disclosing my personal information for marketing, profiling or sale. IPP 9 says an agency \"must not keep that information for longer than is required for the purposes for which the information may lawfully be used\". Once you have answered this request, destroy the personal information you hold about me and confirm in writing that you have. The Act applies to an overseas agency in relation to any action it takes \"in the course of carrying on business in New Zealand\" (section 4(1)(b)), and an agency may be treated as carrying on business here without \"having a place of business in New Zealand\" (section 4(3)(b))."
+      },
+      "regulator": {
+        "name": "the Office of the Privacy Commissioner",
+        "page": "https://privacy.org.nz/your-rights/making-a-complaint-to-the-privacy-commissioner/complaint-self-assessment/",
+        "answerDays": 35
+      }
+    },
+    {
+      "code": "int-ni",
+      "name": "Nicaragua",
+      "law": {
+        "name": "Law No. 787",
+        "request": "Where Nicaragua's Law No. 787 applies, I request free access under Article 25 to my personal data in files used for advertising, promotions, offers or direct sales. I request removal of my data from those files. Under Article 26 I refuse further electronic advertising and promotions and withdraw any consent for them. Please confirm removal in writing."
+      }
+    },
+    {
+      "code": "int-ne",
+      "name": "Niger"
+    },
+    {
+      "code": "int-ng",
+      "name": "Nigeria"
+    },
+    {
+      "code": "int-nu",
+      "name": "Niue"
+    },
+    {
+      "code": "int-nf",
+      "name": "Norfolk Island"
+    },
+    {
+      "code": "int-kp",
+      "name": "North Korea"
+    },
+    {
+      "code": "int-mk",
+      "name": "North Macedonia",
+      "law": {
+        "name": "Law on Personal Data Protection",
+        "request": "Where North Macedonia's Law on Personal Data Protection applies, I withdraw any explicit consent I gave you to use my data for direct marketing. Under Article 96, please stop using my data for direct marketing, including related profiling. Please delete data you no longer have a lawful reason to keep and explain anything you retain."
+      },
+      "regulator": {
+        "name": "North Macedonia's Personal Data Protection Agency (AZLP)",
+        "page": "https://azlp.mk/en/citizens/directions/request-for-determination-of-violation-of-the-right-to-protection-of-personal-data/",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-no",
+      "name": "Norway",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-om",
+      "name": "Oman"
+    },
+    {
+      "code": "int-pk",
+      "name": "Pakistan"
+    },
+    {
+      "code": "int-pw",
+      "name": "Palau"
+    },
+    {
+      "code": "int-ps",
+      "name": "Palestine"
+    },
+    {
+      "code": "int-pa",
+      "name": "Panama",
+      "law": {
+        "name": "Law No. 81 of 2019",
+        "request": "Where Panama's Law No. 81 of 2019 applies, I exercise my rights under Article 15. Please tell me what data you hold about me, where you obtained them and for what purposes. I request cancellation of inaccurate, outdated or irrelevant personal data. I object to using or disclosing my personal data for marketing because this exposes my contact details to unsolicited approaches. I withdraw any consent for those purposes. Please explain any grounds for keeping or continuing to use the data."
+      },
+      "regulator": {
+        "name": "Panama's Autoridad Nacional de Transparencia y Acceso a la Información (ANTAI)",
+        "page": "https://antai.gob.pa/preguntas-frecuentes-de-proteccion-de-datos-personales/",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-pg",
+      "name": "Papua New Guinea"
+    },
+    {
+      "code": "int-py",
+      "name": "Paraguay",
+      "law": {
+        "name": "Law 7593/2025",
+        "request": "Where Paraguay's Law 7593/2025 applies, I object under Article 30 to direct marketing, including related profiling. Stop processing my data for those purposes within fifteen business days of this request. I withdraw any consent I gave. Under Article 31, delete my data without unjustified delay where it is no longer necessary, where consent was the only legal basis, or where my objection prevails, subject to the exceptions in that article. Please explain any reason for retention. Under Article 26, please answer free of charge within thirty calendar days of submission or any shorter applicable period."
+      }
+    },
+    {
+      "code": "int-pe",
+      "name": "Peru",
+      "law": {
+        "name": "Personal Data Protection Law No. 29733",
+        "request": "Under Article 26.5 of the Regulation of Peru's Personal Data Protection Law No. 29733 (Supreme Decree 016-2024-JUS), I refuse, revoke and object to the processing of my personal data for advertising and commercial prospecting. That article gives me this right in all cases, requires a simple and free means for the request and an answer within ten business days, and says it may be no harder than giving consent. Under Article 13.7 of the Law I revoke any consent I gave, and under Article 21 I exercise my right to prevent my personal data from being supplied to others. Under Article 20 I also request the suppression of my personal data, and that you tell anyone to whom you transferred it."
+      },
+      "regulator": {
+        "name": "the Autoridad Nacional de Protección de Datos Personales (ANPD)",
+        "page": "https://www.gob.pe/9269-iniciar-procedimiento-para-el-ejercicio-de-derechos-de-acceso-rectificacion-cancelacion-y-oposicion",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-ph",
+      "name": "Philippines",
+      "law": {
+        "name": "Data Privacy Act of 2012",
+        "request": "Where the Philippines' Data Privacy Act of 2012 applies, I object to processing and request erasure or blocking of my personal information under section 16(e): it is no longer necessary for the purposes for which it was collected, and its continued sale or sharing is not authorized by me. I withdraw any consent to its processing. Please suspend, block, remove or destroy it from your files and tell any recipient you shared it with. NPC Advisory No. 2021-01 requires compliance without undue delay within 30 working days of receipt, extendable by 15 working days for a complex request if I am notified of the reason. Please confirm the action taken or state the specific reason any part is declined."
+      },
+      "regulator": {
+        "name": "the National Privacy Commission (NPC)",
+        "page": "https://privacy.gov.ph/filing-a-complaint/",
+        "answerDays": 45
+      }
+    },
+    {
+      "code": "int-pn",
+      "name": "Pitcairn"
+    },
+    {
+      "code": "int-pl",
+      "name": "Poland",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-pt",
+      "name": "Portugal",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "language": "pt",
+      "eea": true
+    },
+    {
+      "code": "int-qa",
+      "name": "Qatar"
+    },
+    {
+      "code": "int-cg",
+      "name": "Republic of the Congo"
+    },
+    {
+      "code": "int-re",
+      "name": "Reunion"
+    },
+    {
+      "code": "int-ro",
+      "name": "Romania",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-ru",
+      "name": "Russia"
+    },
+    {
+      "code": "int-rw",
+      "name": "Rwanda"
+    },
+    {
+      "code": "int-bl",
+      "name": "Saint Barthelemy"
+    },
+    {
+      "code": "int-sh",
+      "name": "Saint Helena"
+    },
+    {
+      "code": "int-kn",
+      "name": "Saint Kitts and Nevis"
+    },
+    {
+      "code": "int-lc",
+      "name": "Saint Lucia"
+    },
+    {
+      "code": "int-mf",
+      "name": "Saint Martin"
+    },
+    {
+      "code": "int-pm",
+      "name": "Saint Pierre and Miquelon"
+    },
+    {
+      "code": "int-vc",
+      "name": "Saint Vincent and the Grenadines"
+    },
+    {
+      "code": "int-ws",
+      "name": "Samoa"
+    },
+    {
+      "code": "int-sm",
+      "name": "San Marino"
+    },
+    {
+      "code": "int-st",
+      "name": "Sao Tome and Principe"
+    },
+    {
+      "code": "int-sa",
+      "name": "Saudi Arabia"
+    },
+    {
+      "code": "int-sn",
+      "name": "Senegal"
+    },
+    {
+      "code": "int-rs",
+      "name": "Serbia",
+      "law": {
+        "name": "Law on Personal Data Protection",
+        "request": "Where Serbia's Law on Personal Data Protection applies, I object under Article 37 to processing my personal data for direct advertising, including related profiling. Please stop that processing. I withdraw any consent and request erasure under Article 30 of data that are no longer necessary or have no remaining lawful basis. Please identify any exception you rely on."
+      },
+      "regulator": {
+        "name": "Serbia's Commissioner for Information of Public Importance and Personal Data Protection",
+        "page": "https://poverenik.rs/zastita-podataka/kako-da-ostvarite-svoja-prava/?script=lat",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-sc",
+      "name": "Seychelles"
+    },
+    {
+      "code": "int-sl",
+      "name": "Sierra Leone"
+    },
+    {
+      "code": "int-sg",
+      "name": "Singapore",
+      "law": {
+        "name": "Personal Data Protection Act 2012",
+        "request": "Where Singapore's Personal Data Protection Act 2012 applies, I give reasonable notice under section 16 that I withdraw any consent, including deemed consent, to collect, use or disclose my personal data. Please tell me the likely consequences and have your agents and data intermediaries stop too, except where the law permits or requires processing without consent. Under section 25, please stop retaining or de-identify data once its purpose is no longer served and retention is no longer necessary for legal or business purposes. For business contact information excluded by section 4(5), please remove my listing voluntarily."
+      },
+      "regulator": {
+        "name": "the Personal Data Protection Commission of Singapore (PDPC)",
+        "page": "https://eservice.pdpc.gov.sg/",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-sx",
+      "name": "Sint Maarten"
+    },
+    {
+      "code": "int-sk",
+      "name": "Slovakia",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-si",
+      "name": "Slovenia",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-sb",
+      "name": "Solomon Islands"
+    },
+    {
+      "code": "int-so",
+      "name": "Somalia"
+    },
+    {
+      "code": "int-za",
+      "name": "South Africa",
+      "law": {
+        "name": "Protection of Personal Information Act (POPIA)",
+        "request": "Under section 11(3)(b) of South Africa's Protection of Personal Information Act, 2013 (POPIA), I object to the processing of my personal information for purposes of direct marketing; once I object, section 11(4) says you may no longer process it. I withdraw any consent I gave to its processing (section 11(2)(b)). Under section 24(1) I request that you delete personal information about me that is irrelevant, excessive, out of date or obtained unlawfully, and destroy or delete any record of it that you are no longer authorised to retain; section 24(2) requires you to act as soon as reasonably practicable. If you require the prescribed form for this request, send it to me."
+      },
+      "regulator": {
+        "name": "the Information Regulator",
+        "page": "https://eservices.inforegulator.org.za/complaints/default.aspx",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-gs",
+      "name": "South Georgia and the South Sandwich Islands"
+    },
+    {
+      "code": "int-kr",
+      "name": "South Korea",
+      "law": {
+        "name": "Personal Information Protection Act (PIPA)",
+        "request": "Where South Korea's Personal Information Protection Act applies, under Article 35 please give me secure access to my personal information. Once accessed, please erase it under Article 36(1) and do not recover or revive it. Erasure is barred only for information specified as an item to be collected under another statute or regulation; if any part is kept for that reason, please explain and name it. If a separate erasure request is needed after access, please tell me how. Separately, under Article 37(1) I request suspension of processing and withdraw consent; please suspend processing without delay under Article 37(2), destroy as Article 37(3) requires after withdrawal, and explain any exception under Article 37(4)."
+      },
+      "regulator": {
+        "name": "the Korea Internet & Security Agency (KISA) Privacy Call Center",
+        "page": "https://pipc.go.kr/eng/user/lgp/ntp/reportingInfringement.do",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-ss",
+      "name": "South Sudan"
+    },
+    {
+      "code": "int-es",
+      "name": "Spain",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR) and the LOPDGDD",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, which applies in Spain alongside Ley Orgánica 3/2018 (LOPDGDD), I request erasure of the personal data you hold about me. Under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Please respond without undue delay and within one month of receipt, explaining any extension within that month under Article 12(3). Under Article 19, please tell each recipient about the erasure unless this is impossible or involves disproportionate effort. If you made the data public and must erase it, please take reasonable steps to inform other controllers under Article 17(2)."
+      },
+      "regulator": {
+        "name": "the Agencia Española de Protección de Datos (AEPD)",
+        "page": "https://sedeaepd.gob.es/sede-electronica/home",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-lk",
+      "name": "Sri Lanka"
+    },
+    {
+      "code": "int-sd",
+      "name": "Sudan"
+    },
+    {
+      "code": "int-sr",
+      "name": "Suriname"
+    },
+    {
+      "code": "int-sj",
+      "name": "Svalbard and Jan Mayen"
+    },
+    {
+      "code": "int-se",
+      "name": "Sweden",
+      "law": {
+        "name": "General Data Protection Regulation (GDPR)",
+        "request": "Under Article 17(1) of the General Data Protection Regulation, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Article 12(3) requires a response without undue delay and in any event within one month; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "my country's data protection authority",
+        "page": "https://www.edpb.europa.eu/about-edpb/about-edpb/members_en",
+        "answerDays": 30
+      },
+      "eea": true
+    },
+    {
+      "code": "int-ch",
+      "name": "Switzerland",
+      "law": {
+        "name": "Federal Act on Data Protection (FADP)",
+        "request": "Under the Swiss Federal Act on Data Protection (FADP), I expressly object to any further processing of my personal data, including its disclosure to third parties and its use for marketing. Processing personal data against the express wishes of the person concerned breaches their personality rights (Article 30 paragraph 2 letter b), and Article 32 paragraph 2 allows such processing and disclosure to be prohibited and the data to be deleted. I ask you to delete my personal data, stop disclosing it, and tell those to whom you disclosed it (Article 32 paragraph 4). Under Article 25 I also ask what personal data you hold about me and where it came from; Article 25 paragraph 6 makes this free of charge, and paragraph 7 says it is in general provided within 30 days. The Act applies to circumstances that have an effect in Switzerland, even if they were initiated abroad (Article 3)."
+      },
+      "regulator": {
+        "name": "the Federal Data Protection and Information Commissioner (FDPIC)",
+        "page": "https://www.edoeb.admin.ch/en/report-form-data-subjects",
+        "answerDays": 30
+      },
+      "language": "de"
+    },
+    {
+      "code": "int-sy",
+      "name": "Syrian Arab Republic"
+    },
+    {
+      "code": "int-tj",
+      "name": "Tajikistan"
+    },
+    {
+      "code": "int-tz",
+      "name": "Tanzania"
+    },
+    {
+      "code": "int-th",
+      "name": "Thailand",
+      "law": {
+        "name": "Personal Data Protection Act (PDPA)",
+        "request": "I live in Thailand and am a data subject under the Personal Data Protection Act, B.E. 2562 (2019). Under section 32(2) I object to your collection, use or disclosure of my personal data for the purpose of direct marketing, and section 32 paragraph two says you may no longer collect, use or disclose it. I withdraw under section 19 any consent I gave you to process it. Under section 33(2), (3) and paragraph three I request that you erase or destroy my personal data, or make it anonymous, and, where you have made it public, inform other data controllers so that they do the same. Under section 30 I request access to and a copy of the personal data you hold about me, how you obtained it, and disclosure where it was obtained without my consent, within the thirty days that section 30 paragraph four allows. If you reject the access request, section 30 requires you to record the rejection and your reasons. Under section 73 I may complain to the expert committee about a failure to comply."
+      },
+      "regulator": {
+        "name": "the Office of the Personal Data Protection Committee (PDPC)",
+        "page": "https://complaint.pdpc.or.th",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-tl",
+      "name": "Timor-Leste"
+    },
+    {
+      "code": "int-tg",
+      "name": "Togo"
+    },
+    {
+      "code": "int-tk",
+      "name": "Tokelau"
+    },
+    {
+      "code": "int-to",
+      "name": "Tonga"
+    },
+    {
+      "code": "int-tt",
+      "name": "Trinidad and Tobago"
+    },
+    {
+      "code": "int-tn",
+      "name": "Tunisia"
+    },
+    {
+      "code": "int-tr",
+      "name": "Turkey",
+      "law": {
+        "name": "Law No. 6698 on the Protection of Personal Data (KVKK)",
+        "request": "Under Article 11(1)(e) of Türkiye's Law No. 6698 on the Protection of Personal Data (KVKK), I request that the personal data you process about me be erased or destroyed within the framework of Article 7, and under Article 11(1)(f) that this be notified to the third parties to whom my personal data was transferred. Under Article 11(1)(a), (b) and (ç) I also ask whether you process my personal data and to which third parties, in Türkiye or abroad, you transferred it. Article 13(2) requires you to conclude this request as soon as possible and within thirty days at the latest, free of charge, and Article 13(3) requires you to accept it or refuse it with your reasons, and to tell me in writing or electronically."
+      },
+      "regulator": {
+        "name": "the Personal Data Protection Board (Kişisel Verileri Koruma Kurulu)",
+        "page": "https://sikayet.kvkk.gov.tr",
+        "answerDays": 30
+      },
+      "language": "tr"
+    },
+    {
+      "code": "int-tm",
+      "name": "Turkmenistan"
+    },
+    {
+      "code": "int-tc",
+      "name": "Turks and Caicos Islands"
+    },
+    {
+      "code": "int-tv",
+      "name": "Tuvalu"
+    },
+    {
+      "code": "int-ug",
+      "name": "Uganda"
+    },
+    {
+      "code": "int-ua",
+      "name": "Ukraine",
+      "law": {
+        "name": "Law No. 2297-VI",
+        "request": "Where Ukraine's Law No. 2297-VI applies, I object under Article 8(2)(5) to processing my data for profiling, marketing or resale because it exposes me to unwanted contact and loss of control over my personal information. I withdraw any consent to that use. Under Article 8(2)(6), please destroy any personal data about me that you process unlawfully or that are inaccurate. Please explain the lawful basis for any continued processing."
+      },
+      "regulator": {
+        "name": "the Ukrainian Parliament Commissioner for Human Rights",
+        "page": "https://ombudsman.gov.ua/en/zahist-personalnih-danih",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-ae",
+      "name": "United Arab Emirates"
+    },
+    {
+      "code": "int-gb",
+      "name": "United Kingdom",
+      "law": {
+        "name": "UK GDPR and the Data Protection Act 2018",
+        "request": "Under Article 17(1) of the UK General Data Protection Regulation and the Data Protection Act 2018, I request erasure of the personal data you hold about me, and under Article 21(1) and 21(2) I object to further processing, including for direct marketing. Articles 12(3) and 12A require a response without undue delay and within the applicable one-month period; Article 19 requires you to communicate erasure to each recipient to whom the data were disclosed (and Article 17(2) requires reasonable steps to inform other controllers if you made the data public)."
+      },
+      "regulator": {
+        "name": "the Information Commission's Office (ICO)",
+        "page": "https://ico.org.uk/make-a-complaint/data-protection-complaints/",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-uy",
+      "name": "Uruguay",
+      "law": {
+        "name": "Personal Data Protection Law No. 18,331",
+        "request": "Under Article 21 of Uruguay's Personal Data Protection Law No. 18,331, I request the withdrawal or blocking of my data from your databases used for advertising, commercial prospecting, sale or similar activities; the article lets me ask for this at any time. Under Article 15 I also request the suppression of my personal data. That article gives you at most five business days from receipt to do it or to give your reasons, makes it free of charge, and requires you to notify anyone to whom you communicated the data within the fifth business day."
+      },
+      "regulator": {
+        "name": "the Unidad Reguladora y de Control de Datos Personales (URCDP)",
+        "page": "https://www.gub.uy/tramites/denuncias-unidad-reguladora-control-datos-personales-urcdp",
+        "answerDays": 30
+      }
+    },
+    {
+      "code": "int-uz",
+      "name": "Uzbekistan"
+    },
+    {
+      "code": "int-vu",
+      "name": "Vanuatu"
+    },
+    {
+      "code": "int-va",
+      "name": "Vatican City"
+    },
+    {
+      "code": "int-ve",
+      "name": "Venezuela"
+    },
+    {
+      "code": "int-vn",
+      "name": "Vietnam"
+    },
+    {
+      "code": "int-wf",
+      "name": "Wallis and Futuna"
+    },
+    {
+      "code": "int-eh",
+      "name": "Western Sahara"
+    },
+    {
+      "code": "int-ye",
+      "name": "Yemen"
+    },
+    {
+      "code": "int-zm",
+      "name": "Zambia"
+    },
+    {
+      "code": "int-zw",
+      "name": "Zimbabwe"
+    }
+  ]
+}

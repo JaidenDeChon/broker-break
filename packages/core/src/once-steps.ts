@@ -7,6 +7,7 @@ import type { Context } from "./context";
 import { task } from "./db/schema";
 import { PdError } from "./errors";
 import { getPerson } from "./people";
+import { isAbroad } from "./places";
 import { getSetting, setSetting } from "./settings";
 import { completeTask } from "./tasks";
 import { DROP_SETTING, RESULTS_ABOUT_YOU_SETTING } from "./web-jobs";
@@ -79,6 +80,10 @@ export interface Platform {
 
 type GeneralStep = Omit<OnceStep, "states" | "stateNote"> & {
   states?: string[];
+  /** Its page is only for people in the US. */
+  usOnly?: boolean;
+  /** Countries it's for besides those states (places.ts). */
+  places?: string[];
   stateNotes?: Record<string, { note: string; source: string }>;
 };
 
@@ -153,8 +158,12 @@ const chosen = <T extends { id: string }>(all: readonly T[], ids: readonly strin
 
 /** The steps that apply to someone: their state's, and those of the companies they said they use. */
 function stepsFor(jurisdiction: string, accounts: Accounts): OnceStep[] {
-  const general = GENERAL_STEPS.filter((s) => !s.states || s.states.includes(jurisdiction)).map(
-    ({ stateNotes, states, ...s }): OnceStep => {
+  const applies = (s: GeneralStep) =>
+    isAbroad(jurisdiction)
+      ? s.places?.includes(jurisdiction) || (!s.states && !s.usOnly)
+      : !s.states || s.states.includes(jurisdiction);
+  const general = GENERAL_STEPS.filter(applies).map(
+    ({ stateNotes, states, usOnly: _usOnly, places: _places, ...s }): OnceStep => {
       const stateNote = stateNotes?.[jurisdiction];
       return { ...s, states: states ?? null, ...(stateNote ? { stateNote } : {}) };
     },

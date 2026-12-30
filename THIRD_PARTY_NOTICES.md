@@ -6,7 +6,7 @@ Broker Break is licensed under AGPL-3.0 (see [LICENSE](LICENSE)). Parts of it ar
 
 https://github.com/gary23w/f-ck_data_brokers
 
-Used for: the rules that read companies' email replies, the wording some letters started from, the merged list of companies on public data broker registries, and the lists of phone carriers, platforms and one-time opt-out steps.
+Used for: the rules that read companies' email replies, the wording some letters started from, the merged list of companies on public data broker registries, the lists of phone carriers, platforms and one-time opt-out steps, and other countries' privacy laws, regulators, companies and letter wording.
 
 MIT License
 

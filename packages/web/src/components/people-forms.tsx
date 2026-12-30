@@ -12,6 +12,7 @@ import {
   withField,
 } from "../lib/api";
 import { humanize } from "../lib/utils";
+import { PlaceOptions } from "./place-options";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Checkbox, FormError, Input, Label, Select, useFieldError } from "./ui/form";
@@ -29,6 +30,13 @@ export const KINDS: { kind: IdentifierKind; label: string; placeholder: string }
   { kind: "relative", label: "Relative", placeholder: "John Doe" },
 ];
 export const kindLabel = (k: string) => KINDS.find((x) => x.kind === k)?.label ?? humanize(k);
+/** The ones that look different outside the US. */
+const ABROAD_PLACEHOLDER: Partial<Record<IdentifierKind, string>> = {
+  city: "Berlin, Germany",
+  address: "Hauptstrasse 1, 10115 Berlin, Germany",
+  phone: "+49 30 1234567",
+};
+
 /** "1 full name, 2 city", or "" when there's nothing to search for. */
 export const identifierSummary = (p: Pick<Person, "identifierCounts">) =>
   Object.entries(p.identifierCounts)
@@ -194,12 +202,15 @@ export function atRow(e: unknown, toRow: (sent: number) => number | undefined): 
 }
 
 export function IdentifierInputs({
+  abroad = false,
   rows,
   onChange,
   legend = "What to search for",
   invalid,
   disabled,
 }: {
+  /** The person lives outside the US, so examples show a country. */
+  abroad?: boolean;
   rows: IdentifierRow[];
   onChange: (rows: IdentifierRow[]) => void;
   legend?: string;
@@ -231,7 +242,7 @@ export function IdentifierInputs({
           <Input
             {...invalid?.(`identifiers.${i}`)}
             aria-label={kindLabel(r.kind)}
-            placeholder={KINDS.find((k) => k.kind === r.kind)?.placeholder}
+            placeholder={(abroad && ABROAD_PLACEHOLDER[r.kind]) || KINDS.find((k) => k.kind === r.kind)?.placeholder}
             value={r.value}
             onChange={(e) => onChange(rows.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))}
           />
@@ -344,15 +355,10 @@ export function AddPerson({
             onChange={(e) => setState(e.target.value)}
             aria-describedby={`${uid}state-help`}
           >
-            {jurisdictions.map((j) => (
-              <option key={j.code} value={j.code} disabled={!j.enabled}>
-                {j.name}
-                {j.enabled ? "" : " (not yet)"}
-              </option>
-            ))}
+            <PlaceOptions places={jurisdictions} />
           </Select>
           <p id={`${uid}state-help`} className="text-xs text-muted-foreground">
-            In a state with a privacy law, opt-outs cite it.
+            Where a privacy law covers them, letters and opt-outs cite it.
           </p>
         </div>
         <div className="flex flex-col gap-1 sm:col-span-2">
@@ -371,6 +377,7 @@ export function AddPerson({
         </div>
       </div>
       <IdentifierInputs
+        abroad={jurisdictions.some((j) => j.code === state && j.abroad)}
         rows={rows}
         onChange={(r) => {
           // An error names a row by its place, so it goes once the rows change.
