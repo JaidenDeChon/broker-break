@@ -5,6 +5,7 @@ import { shortDate } from "../lib/utils";
 import { Out } from "./integrations";
 import { Loading } from "./page";
 import { Button } from "./ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./ui/card";
 import { CopyButton } from "./ui/copy-button";
 
 /**
@@ -16,58 +17,55 @@ export function SearchLeftoversPanel({ person }: { person: Person }) {
   const [open, setOpen] = useState(false);
   const d = useReveal<SearchLeftovers>(open ? `/people/${encodeURIComponent(person.id)}/search-leftovers` : null);
   return (
-    <section
-      aria-labelledby="leftovers-heading"
-      className="flex flex-col gap-3 rounded-xl border bg-card p-5 shadow-sm"
-    >
-      <div>
-        <h2 id="leftovers-heading" className="font-semibold">
-          Removed, but still in a search?
-        </h2>
-        <p className="text-sm text-muted-foreground">
+    <Card aria-labelledby="leftovers-heading">
+      <CardHeader>
+        <CardTitle id="leftovers-heading">Removed, but still in a search?</CardTitle>
+        <CardDescription>
           Google and Bing can show a page for some weeks after it's gone. It drops out by itself. To speed it up, paste
           the old address into their form.
-        </p>
-      </div>
-      <Button
-        variant="outline"
-        size="sm"
-        className="self-start"
-        aria-expanded={open}
-        aria-controls="leftovers-list"
-        onClick={() => setOpen((o) => !o)}
-      >
-        <SearchX aria-hidden /> {open ? "Hide" : "Show"} the removed pages
-      </Button>
-      <div id="leftovers-list" aria-live="polite" className="flex flex-col gap-3">
-        {!open ? null : !d.data ? (
-          <Loading error={d.error} />
-        ) : d.data.pages.length ? (
-          <>
-            <p className="flex flex-wrap gap-x-4 text-sm">
-              {d.data.forms.map((f) => (
-                <Out key={f.engine} href={f.link}>
-                  {f.name}'s form
-                </Out>
-              ))}
-            </p>
-            <ul className="divide-y rounded-lg border text-sm">
-              {d.data.pages.map((p) => (
-                <li key={p.listingId} className="flex flex-wrap items-center gap-3 p-3">
-                  <div className="min-w-0 flex-1 basis-60">
-                    <span className="font-medium">{p.broker}</span>
-                    <span className="text-muted-foreground"> · removed {shortDate(p.removedAt)}</span>
-                    <span className="block break-all text-xs text-muted-foreground">{p.url}</span>
-                  </div>
-                  <CopyButton text={p.url} label="Copy address" />
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">Nothing was removed in the last {d.data.days} days.</p>
-        )}
-      </div>
-    </section>
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          aria-expanded={open}
+          aria-controls="leftovers-list"
+          onClick={() => setOpen((o) => !o)}
+        >
+          <SearchX aria-hidden /> {open ? "Hide" : "Show"} the removed pages
+        </Button>
+        <div id="leftovers-list" aria-live="polite" className="flex flex-col gap-3">
+          {!open ? null : !d.data ? (
+            <Loading error={d.error} />
+          ) : d.data.pages.length ? (
+            <>
+              <p className="flex flex-wrap gap-x-4 text-sm">
+                {d.data.forms.map((f) => (
+                  <Out key={f.engine} href={f.link}>
+                    {f.name}'s form
+                  </Out>
+                ))}
+              </p>
+              <ul className="divide-y rounded-lg border text-sm">
+                {d.data.pages.map((p) => (
+                  <li key={p.listingId} className="flex flex-wrap items-center gap-3 p-3">
+                    <div className="min-w-0 flex-1 basis-60">
+                      <span className="font-medium">{p.broker}</span>
+                      <span className="text-muted-foreground"> · removed {shortDate(p.removedAt)}</span>
+                      <span className="block break-all text-xs text-muted-foreground">{p.url}</span>
+                    </div>
+                    <CopyButton text={p.url} label="Copy address" />
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">Nothing was removed in the last {d.data.days} days.</p>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
