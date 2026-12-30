@@ -14,6 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, macos-26, macos-15-intel, windows-2022, windows-2025, windows-11-arm]
+        script: [fixed]
+        include:
+          - { os: macos-26, script: as on main }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     defaults:
@@ -25,10 +28,13 @@ jobs:
           # A folder with a space in its name, as people have.
           path: Broker Break
           persist-credentials: false
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: Broker Break/.bun-version
       - run: bun install --frozen-lockfile
+      - if: matrix.script == 'as on main'
+        run: git checkout origin/main -- scripts/host-browser.sh
 
       - name: Mac, versions and the stand-in for docker
         if: runner.os == 'macOS'

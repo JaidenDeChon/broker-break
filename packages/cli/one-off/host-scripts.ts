@@ -1,4 +1,5 @@
 #!/usr/bin/env bun
+import { Database } from "bun:sqlite";
 /**
  * One-off, not for main: tries the helper and its Chrome script on a real Mac
  * or Windows machine. The app runs here instead of in Docker, on an empty
@@ -7,7 +8,17 @@
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
 import { homedir, hostname, networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -100,6 +111,24 @@ async function open(endpoint: string, url: string) {
     await browser.close();
   }
 }
+/** Gives Chrome a cookie to keep, as a site would. */
+async function giveCookie(endpoint: string, name: string) {
+  const browser = await chromium.connectOverCDP(endpoint);
+  const expires = Math.floor(Date.now() / 1000) + 86_400;
+  await browser.contexts()[0]!.addCookies([{ name, value: "1", domain: "example.com", path: "/", expires }]);
+  await browser.close();
+}
+/** Whether a cookie is saved in the helper's profile. */
+const cookieSaved = (name: string) => {
+  const file = [join(profile, "Default", "Network", "Cookies"), join(profile, "Default", "Cookies")].find(existsSync);
+  if (!file) return "no cookies file";
+  const copy = join(work, `cookies-${name}`);
+  copyFileSync(file, copy);
+  const db = new Database(copy);
+  const found = db.query("select name from cookies").all() as { name: string }[];
+  db.close();
+  return found.some((c) => c.name === name) || found.map((c) => c.name);
+};
 /** Chrome processes on the helper's profile. */
 const chromes = () => {
   const cmd = windows
@@ -143,6 +172,7 @@ try {
   say("Chrome opened and goes through the app", Boolean(host) || notes);
   if (host) {
     host.noteIn(work);
+    await giveCookie(host.endpoint, "closed_by_run");
     for (const url of ["https://example.com/", "http://example.com/", "https://www.wikipedia.org/"]) {
       const said = await open(host.endpoint, url);
       say(`opens ${url}`, /Example Domain|Wikipedia/.test(said) || said);
@@ -152,6 +182,7 @@ try {
     say("the stand-in device's log is empty", deviceLog.length === 0 || deviceLog);
     await host.close();
     await cleaned("closed by the run");
+    say("closed by the run: its cookies are saved", cookieSaved("closed_by_run"));
   }
   console.log(notes.join("\n"));
 
@@ -170,11 +201,31 @@ try {
   if (typeof dropped === "string") say("it opened", dropped);
   else {
     say("it opened", await until(answers));
+    await giveCookie((await answers())!, "closed_by_helper");
     dropHostBrowser(ctx, dropped.id, "The run ended, so Chrome was closed.");
     say("the helper closed it", await until(async () => chromes() === 0));
     await until(() => leftInProfile().length === 0, SETTLE_MS * 10);
     const left = leftInProfile();
     say("dropped: only cookies, site storage and settings are kept", left.length === 0 || left);
+    say("dropped: its cookies are saved", cookieSaved("closed_by_helper"));
+  }
+
+  if (!windows) {
+    console.log("\n== A lock left by a Chrome from before this computer changed its name");
+    const lock = join(profile, "SingletonLock");
+    rmSync(lock, { force: true });
+    symlinkSync("another-name-1", lock);
+    await Bun.sleep(SETTLE_MS * 4);
+    const again = requestHostBrowser(ctx, { port: CHROME_PORT, minutes: MINUTES });
+    if (typeof again === "string") say("it opened over the lock", again);
+    else {
+      say("it opened over the lock", await until(answers, 60_000));
+      const at = await answers();
+      if (at) await closeHostBrowser(at);
+      else dropHostBrowser(ctx, again.id, "Chrome didn't answer.");
+      await until(() => chromes() === 0);
+      await Bun.sleep(SETTLE_MS * 4);
+    }
   }
 
   console.log("\n== The app's way out isn't there: Chrome stays closed, and the app says why");
