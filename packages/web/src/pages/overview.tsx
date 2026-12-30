@@ -5,6 +5,7 @@ import { Gaps } from "../components/autopilot";
 import { CheckNowButton, CheckNowStatus, useCheckNow } from "../components/check-now";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { LiveRunBanner } from "../components/live-run";
+import { MonthlyProblem } from "../components/monthly";
 import { Loading, Page } from "../components/page";
 import { TaskCard } from "../components/task-card";
 import { Badge } from "../components/ui/badge";
@@ -176,6 +177,7 @@ function HouseholdOverview({ cards }: { cards: ReturnType<typeof useApi<PersonCa
         </div>
       }
     >
+      <MonthlyProblem boxed />
       <CheckNowStatus check={check} />
       <LiveRunBanner />
       {!stats.data ? (

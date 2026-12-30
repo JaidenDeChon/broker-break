@@ -82,6 +82,7 @@ What it may do is asked once, in the setup guide's **What it may do** step, and 
 - **Companies to write to:** which kinds of data broker get a letter. The list has more than 700, mostly from the data broker registries of California, Oregon and Texas, and it's refreshed from California's every month.
 - **Send the redacted ID when a site insists:** off, those sites are left alone.
 - **Give companies more details when they ask:** off, they're told a name, city and email address are enough.
+- **Send me the results once a month:** off, nothing is sent. See [Once a month](#once-a-month).
 - **Ask me to pass bot checks:** off, the agent moves on, tries the site again later, and writes to it if it takes mail.
 
 Letters go out from each person's opt-out inbox, so it needs one that can send (see [Opt-out email](#opt-out-email)). At most 5 go out an hour and 40 a day per person, one to each company, and a company isn't asked again for half a year. A letter gives a name, city and email addresses, never a street, phone number or date of birth, and cites a law only where the person's state has one. The **Requests** page shows every company asked and where it stands, the whole list of companies, and what was settled without you.
@@ -89,6 +90,16 @@ Letters go out from each person's opt-out inbox, so it needs one that can send (
 If a company in a state with a privacy law misses its deadline, Broker Break writes down the facts for a complaint to that state's regulator. It never files one, since a complaint can be a sworn statement. It's there on the request if you ever want it.
 
 Turning the switch off stops everything at once: no searches, forms or letters. If someone still lacks something, like an opt-out inbox, their card on the **Overview** says so and what it leaves out, and every page says when the AI isn't ready. An install from before the switch works as it did until you turn it on.
+
+## Once a month
+
+Broker Break can send you one message a month, so you know it's working without opening it. Pick where it goes once, in the setup guide's **What it may do** step or under **Settings > Running by itself**: an email address, Discord or a text message. An email goes out from an opt-out inbox that can send, so it needs nothing else set up. **Send a test** shows that it arrives, and **What it would say today** shows the message for the month so far.
+
+It goes out on the 1st, from 9 in the morning where you are, and covers the month before: how many listings were removed and where, what came back and whether it was filed again, how many companies said they deleted someone's details, and how many searches finished. A month where nothing happened gets one too, since that it's still running is the point. If no search finished all month, it says that, and why when it knows. It never asks for anything, and replies to it are ignored.
+
+The email and Discord message name people by their display names and companies by name. The text has only counts. None of them holds an address, phone number or link to a listing.
+
+If the computer is off on the 1st, it goes out once the app is running again. A month missed altogether is skipped. If it can't be sent, the **Overview** and the **Messages** page say so and why, and it's tried again every few hours until it goes. Nothing is sent while the Agent is off.
 
 ## Add people
 
@@ -277,7 +288,7 @@ The app reads only that inbox, about once an hour. It opens confirmation links o
 
 ## Discord messages
 
-Steps that need you can arrive as Discord messages, which you answer by replying. While Broker Break runs by itself there are none, unless you chose **Ask me to pass bot checks**.
+Steps that need you can arrive as Discord messages, which you answer by replying. While Broker Break runs by itself there are none, unless you chose **Ask me to pass bot checks**. Your [monthly results](#once-a-month) can come here too.
 
 1. In the [Discord developer portal](https://discord.com/developers/applications), create an application and a bot. Under **Bot**, turn on **Message Content Intent**, then copy the bot's token.
 2. Invite the bot to a private server or channel with these permissions: View Channel, Send Messages, Read Message History and Add Reactions.
@@ -295,7 +306,7 @@ Each step arrives as one message. Reply to that message with an answer such as "
 
 ## Text messages (optional, paid)
 
-Steps can also arrive as text messages through [Twilio](https://www.twilio.com/), which charges per text and for the number. In the US, texting from an ordinary number needs A2P 10DLC registration (or toll-free verification for a toll-free number) before carriers deliver it; Twilio walks you through it, and it can take days.
+Steps, and your [monthly results](#once-a-month), can also arrive as text messages through [Twilio](https://www.twilio.com/), which charges per text and for the number. In the US, texting from an ordinary number needs A2P 10DLC registration (or toll-free verification for a toll-free number) before carriers deliver it; Twilio walks you through it, and it can take days.
 
 1. Buy a number in the Twilio console and finish its registration.
 2. Under **Settings > Text messages** (or the setup guide), paste the Account SID and Auth Token (both from the console's front page), your Twilio number and the numbers to text. The dashboard sends texts and reads replies itself, every minute.

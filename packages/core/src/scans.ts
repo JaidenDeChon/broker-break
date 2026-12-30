@@ -503,7 +503,8 @@ export function recordListing(
   if (l.existing) {
     let status = l.existing.status;
     let taskId: string | undefined;
-    if (status === "removed") {
+    const cameBack = status === "removed";
+    if (cameBack) {
       assertTransition(status, "reappeared");
       status = "reappeared";
       if (off) {
@@ -530,6 +531,7 @@ export function recordListing(
         lastSeen: stamp,
         status,
         ...(status !== l.existing.status ? { statusChangedAt: stamp } : {}),
+        ...(cameBack ? { reappearedAt: stamp } : {}),
         matchedIdentifiers: l.matched,
         matchConfidence: l.confidence,
         snapshotPath,

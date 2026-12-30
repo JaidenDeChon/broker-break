@@ -6,6 +6,9 @@ import { PdError } from "./errors";
 import { newId } from "./ids";
 import { completeTask, TASK_DECISIONS } from "./tasks";
 
+/** The month whose results are going out right now, if any. Its row has no result yet, so it's neither sent nor failed. */
+export const monthOnItsWay: { month: string | null } = { month: null };
+
 /**
  * What the messaging channels (Discord, SMS) share: a task as a message,
  * reading an answer from a reply, and the message history.
@@ -202,6 +205,11 @@ export function listMessages(ctx: Context, limit = 200) {
       reply: m.replyTextSealed ? ctx.vault.open(m.replyTextSealed, "message.reply") : null,
       repliedAt: m.repliedAt,
       superseded: Boolean(m.supersededAt),
+      /** The monthly results message: the month it covers, whether it went out, and what went wrong. */
+      month: m.month,
+      sent: m.month === null || Boolean(m.externalId),
+      sending: m.month !== null && m.month === monthOnItsWay.month,
+      problem: m.month !== null && m.month === monthOnItsWay.month ? null : m.problem,
     }));
 }
 

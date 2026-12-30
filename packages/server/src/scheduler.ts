@@ -9,18 +9,21 @@ import {
   countDue,
   getSetting,
   keepCompanies,
+  type MonthlySenders,
   queueHumanSteps,
   readCredential,
   runLetters,
   SWITCHED_OFF,
   sendEmailOptOuts,
+  sendMonthlyMessage,
   setSetting,
   syncCatalogIfChanged,
 } from "@broker-break/core";
 
 /**
  * The in-app scheduler. Every tick (hourly by default) it syncs the broker
- * catalog, checks opt-out inboxes, sends email opt-outs, queues steps only a person can do, checks
+ * catalog, checks opt-out inboxes, sends email opt-outs, sends the monthly
+ * results message on the 1st, queues steps only a person can do, checks
  * Have I Been Pwned when a key is set and the interval has passed, and,
  * when jobs are due and an agent is configured, starts one agent run. How
  * often each person's brokers are checked comes from their settings; the
@@ -38,6 +41,8 @@ export interface SchedulerOptions {
   hibpKey?: string;
   /** For tests: the fetch breach watch uses. */
   fetch?: typeof fetch;
+  /** For tests: how the monthly message is sent. */
+  monthly?: MonthlySenders;
 }
 
 const LAST_TICK = "scheduler.last_tick";
@@ -111,6 +116,7 @@ const STEP_PROBLEMS = {
   emails: "Opt-out emails to sites couldn't be sent this time.",
   companies: "The list of companies couldn't be updated this time.",
   letters: "Letters to companies couldn't be sent this time.",
+  monthly: "The monthly message couldn't be sent this time.",
   breaches: "Email addresses couldn't be checked for data breaches this time.",
 } as const;
 type Step = keyof typeof STEP_PROBLEMS;
@@ -142,6 +148,8 @@ async function work(ctx: Context, opts: SchedulerOptions, now: Date, result: Rec
   // Letters to companies, their replies and reminders. Only while Broker Break is switched on.
   await step(result, "companies", () => keepCompanies(ctx, now, opts.fetch));
   await step(result, "letters", () => runLetters(ctx, now));
+  // Before the agent, whose run can take hours. One that doesn't go shows on the Overview with the reason.
+  await step(result, "monthly", () => sendMonthlyMessage(ctx, now, opts.monthly));
   queueHumanSteps(ctx, now);
   result.due = countDue(ctx, now);
   if (opts.runAgent && (result.due as number) > 0) {

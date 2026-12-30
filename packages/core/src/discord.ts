@@ -147,7 +147,9 @@ export function restApi(token: string, fetchImpl: typeof fetch = fetch): Discord
       return call(method, path, body, true, file);
     }
     if (!res.ok)
-      throw new PdError("discord_error", `Discord answered ${res.status} for ${method} ${path.split("?")[0]}.`);
+      throw new PdError("discord_error", `Discord answered ${res.status} for ${method} ${path.split("?")[0]}.`, {
+        status: res.status,
+      });
     return res.status === 204 ? null : res.json();
   };
   return {

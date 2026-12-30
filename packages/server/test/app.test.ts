@@ -757,6 +757,51 @@ describe("dashboard API", () => {
   });
 });
 
+describe("the monthly message", () => {
+  test("a person picks where it goes, tests it, and a check sends it on the 1st", async () => {
+    const { id } = addPerson(ctx, {
+      displayName: "Jane",
+      jurisdiction: "AZ",
+      consent: true,
+      identifiers: [{ kind: "name", value: "Jane Doe" }],
+    });
+    quietMonitoring(ctx, id);
+    const sent: { to: string; subject: string }[] = [];
+    const monthly = { mail: async (_box: unknown, m: { to: string; subject: string }) => void sent.push(m) };
+    const c = client(createApp(ctx, { monthly }));
+    await c.call("POST", "/api/setup", { password: "correct horse battery" });
+    const choice = { channel: "email", email: "jane@example.com", timeZone: "America/Phoenix" };
+    expect((await c.json("PUT", "/api/monthly", choice)).error.message).toContain("No opt-out inbox can send");
+    setOptOutEmail(ctx, id, "jane.optout@example.com");
+    setMailbox(ctx, id, {
+      host: "imap.example.com",
+      port: 993,
+      user: "jane",
+      password: "pw",
+      secure: true,
+      send: { host: "smtp.example.com", port: 465, secure: true },
+    });
+    const bad = await c.json("PUT", "/api/monthly", { ...choice, email: "nope" });
+    expect(bad.error.field).toBe("email");
+    expect(await c.json("PUT", "/api/monthly", choice)).toMatchObject({ channel: "email", problem: null });
+    // The address comes only from its own route, which is logged.
+    expect(JSON.stringify(await c.json("GET", "/api/monthly"))).not.toContain("jane@example.com");
+    expect(await c.json("GET", "/api/monthly/email")).toEqual({ email: "jane@example.com" });
+    expect((await c.json("GET", "/api/monthly/preview?channel=email&tz=America/Phoenix")).subject).toStartWith(
+      "Broker",
+    );
+    expect(await c.json("POST", "/api/monthly/test")).toEqual({ ok: true });
+
+    // The middle of next month: whatever today is, this month's message is due by then.
+    const now = new Date();
+    const later = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 15));
+    expect((await tick(ctx, { hibpKey: "", monthly }, later)).monthly).toMatchObject({ sent: true });
+    expect((await tick(ctx, { hibpKey: "", monthly }, later)).monthly).toBeNull();
+    expect(sent.map((m) => m.to)).toEqual(["jane@example.com", "jane@example.com"]);
+    expect((await c.json("GET", "/api/messages")).messages).toHaveLength(1);
+  });
+});
+
 describe("scheduler", () => {
   test("a tick syncs, queues and starts an agent only when work is due", async () => {
     const runs: number[] = [];
