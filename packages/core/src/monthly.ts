@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { audit, requirePerson } from "./audit";
 import { autopilotOff } from "./autopilot";
 import type { Context } from "./context";
@@ -11,6 +11,7 @@ import { forField, PdError } from "./errors";
 import { newId } from "./ids";
 import { HOUR } from "./job-common";
 import { mailFailure } from "./mail-failures";
+import { monthOnItsWay } from "./messaging";
 import { type Month, monthlyMessage, monthlyResults, shiftMonth, wallClock } from "./monthly-results";
 import { getMailbox, getOptOutEmail, listPeople, normalizeIdentifier } from "./people";
 import { deleteSetting, getSetting, setSetting } from "./settings";
@@ -230,11 +231,13 @@ async function sendBySms(ctx: Context, words: Words, now: Date, given?: SmsApi):
   const setup = getSmsSetup(ctx);
   if (!setup) return { id: null, problem: NOT_READY.sms };
   const { from, to } = setup;
+  let api = given;
   const sids: string[] = [];
   let problem: string | null = null;
   for (const number of to) {
     try {
-      const { sid } = await (given ?? twilioApi(readTwilioCredentials(ctx))).send(from, number, words.text);
+      api ??= twilioApi(readTwilioCredentials(ctx));
+      const { sid } = await api.send(from, number, words.text);
       sids.push(sid);
       redactLater(ctx, sid, now);
     } catch (e) {
@@ -267,12 +270,10 @@ async function deliver(
 /** Kept on the row while it's going out, so it's what shows if Broker Break stops halfway. */
 const INTERRUPTED = "Broker Break stopped while this was going out, so it may not have arrived.";
 
-/** The hourly check and a person pressing Try again mustn't both send it. */
-let sending = false;
-
 async function sendMonth(ctx: Context, choice: MonthlyChoice, month: Month, now: Date, via: MonthlySenders) {
-  if (sending) return null;
-  sending = true;
+  // The hourly check and a person pressing Try now mustn't both send it.
+  if (monthOnItsWay.month) return null;
+  monthOnItsWay.month = month;
   try {
     const words = monthlyMessage(monthlyResults(ctx, month, choice.timeZone), choice.channel);
     const row = {
@@ -292,7 +293,7 @@ async function sendMonth(ctx: Context, choice: MonthlyChoice, month: Month, now:
     audit(ctx.db, ctx.actor, "monthly.send", "message", null, { month, channel: choice.channel, sent: Boolean(id) });
     return { month, sent: Boolean(id), problem };
   } finally {
-    sending = false;
+    monthOnItsWay.month = null;
   }
 }
 
@@ -335,7 +336,19 @@ export async function testMonthlyMessage(ctx: Context, now = new Date(), via: Mo
 function failedMonth(ctx: Context, choice: MonthlyChoice, now: Date) {
   const month = nextMonth(ctx, choice, now);
   const row = rowOf(ctx, month);
-  return row && !wentOut(row) ? { month, problem: row.problem } : undefined;
+  return row && !wentOut(row) && monthOnItsWay.month !== month ? { month, problem: row.problem } : undefined;
+}
+
+/** The newest month whose message went out, and what still went wrong with it, like one of two numbers. */
+function lastSent(ctx: Context) {
+  const row = ctx.db
+    .select()
+    .from(message)
+    .where(and(isNotNull(message.month), isNotNull(message.externalId)))
+    .orderBy(desc(message.month))
+    .limit(1)
+    .get();
+  return row?.month ? { month: row.month, problem: row.problem } : null;
 }
 
 /** Where the monthly message goes, when the next one does, what it would say today, and what's in its way. */
@@ -349,8 +362,13 @@ export function monthlyStatus(ctx: Context, now = new Date()) {
     /** Why each channel can't be picked yet. */
     notReady: { email: notReady(ctx, "email"), discord: notReady(ctx, "discord"), sms: notReady(ctx, "sms") },
     paused: choice ? pausedBy(ctx) : null,
-    /** The month the next message covers, and the 1st it goes out on. */
-    next: covers ? { month: covers, on: `${shiftMonth(covers, 1)}-01` } : null,
+    /** The month the next message covers, the 1st it goes out on, and whether that has come: then the next check sends it. */
+    next: covers
+      ? { month: covers, on: `${shiftMonth(covers, 1)}-01`, due: dueMonth(ctx, choice, now) !== null }
+      : null,
+    /** The month going out right now. */
+    sending: monthOnItsWay.month,
+    lastSent: lastSent(ctx),
     /** A message that didn't go, or what would stop the next one. */
     problem: choice ? (failed?.problem ?? notReady(ctx, choice.channel)) : null,
     failedMonth: failed?.month ?? null,

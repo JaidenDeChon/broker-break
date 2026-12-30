@@ -278,7 +278,8 @@ describe("sending", () => {
     person();
     const box = mailbox();
     setMonthlyChoice(ctx, byEmail, at("2026-12-29"));
-    expect(monthlyStatus(ctx, at("2026-12-29")).next).toEqual({ month: "2026-12", on: "2027-01-01" });
+    expect(monthlyStatus(ctx, at("2026-12-29")).next).toEqual({ month: "2026-12", on: "2027-01-01", due: false });
+    expect(monthlyStatus(ctx, at("2027-01-01")).next).toMatchObject({ month: "2026-12", due: true });
     expect(monthlyEmail(ctx)).toEqual({ email: "jane@example.com" });
 
     expect(await sendMonthlyMessage(ctx, at("2026-12-31"), box)).toBeNull();
@@ -295,7 +296,7 @@ describe("sending", () => {
     expect(listMessages(ctx)).toMatchObject([
       { month: "2026-12", channel: "email", sent: true, problem: null, taskId: null, body: box.sent[0]!.text },
     ]);
-    expect(monthlyStatus(ctx, at("2027-01-02")).next).toEqual({ month: "2027-01", on: "2027-02-01" });
+    expect(monthlyStatus(ctx, at("2027-01-02")).next).toEqual({ month: "2027-01", on: "2027-02-01", due: false });
   });
 
   test("a computer that was off sends the latest month when it's back, not every one it missed", async () => {
@@ -332,6 +333,38 @@ describe("sending", () => {
     expect(box.sent).toHaveLength(1);
     expect(ctx.db.select().from(message).all()).toHaveLength(1);
     expect(monthlyStatus(ctx, at("2027-01-02"))).toMatchObject({ failedMonth: null, problem: null });
+  });
+
+  test("while it's going out it's neither sent nor failed, and only one goes", async () => {
+    person();
+    setMonthlyChoice(ctx, byEmail, at("2026-12-15"));
+    const now = at("2027-01-01");
+    let during: unknown;
+    const mail = async () => {
+      expect(await retryMonthlyMessage(ctx, now, { mail })).toMatchObject({ sending: "2026-12" });
+      during = { status: monthlyStatus(ctx, now), messages: listMessages(ctx) };
+    };
+    expect(await sendMonthlyMessage(ctx, now, { mail })).toMatchObject({ sent: true });
+    expect(during).toMatchObject({
+      status: { sending: "2026-12", failedMonth: null, problem: null, lastSent: null },
+      messages: [{ month: "2026-12", sending: true, sent: false, problem: null }],
+    });
+    expect(monthlyStatus(ctx, now)).toMatchObject({ sending: null, lastSent: { month: "2026-12", problem: null } });
+    expect(listMessages(ctx)).toMatchObject([{ sending: false, sent: true }]);
+  });
+
+  test("one that never went isn't called sent after turning it off and on", async () => {
+    person();
+    setMonthlyChoice(ctx, byEmail, at("2026-12-15"));
+    const now = at("2027-01-01");
+    await sendMonthlyMessage(
+      ctx,
+      now,
+      mailbox(() => new Error("no")),
+    );
+    setMonthlyChoice(ctx, { channel: null, timeZone: PHOENIX }, now);
+    setMonthlyChoice(ctx, byEmail, now);
+    expect(monthlyStatus(ctx, now)).toMatchObject({ failedMonth: null, problem: null, lastSent: null });
   });
 
   test("a person can try a failed one again at once", async () => {

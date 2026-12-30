@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ChevronRight, CircleAlert, CircleCheck, RotateCw, Send } from "lucide-react";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { api, type Monthly, type MonthlyChannel, type MonthlyPreview, useApi, useChange, useReveal } from "../lib/api";
-import { CHANNEL_LABEL, CHANNEL_WAY, monthDay, monthName, PAUSED, plainText } from "../lib/monthly";
+import { CHANNEL_LABEL, CHANNEL_WAY, monthName, nextWhen, PAUSED, plainText, useMonthly } from "../lib/monthly";
 import { cn } from "../lib/utils";
 import { Loading } from "./page";
 import { Button } from "./ui/button";
@@ -19,7 +19,7 @@ const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export function MonthlyChoice() {
   const uid = useId();
-  const status = useApi<Monthly>("/monthly");
+  const status = useMonthly();
   const saved = useReveal<{ email: string | null }>(status.data?.hasEmail ? "/monthly/email" : null);
   /** Picked here and not saved yet: email waits for its address. */
   const [picked, setPicked] = useState<MonthlyChannel | null>(null);
@@ -29,7 +29,8 @@ export function MonthlyChoice() {
   const save = useChange((body: { channel: MonthlyChannel | null; email?: string }) =>
     api<Monthly>("/monthly", { method: "PUT", body: { ...body, timeZone: timeZone() } }),
   );
-  const test = useChange(() => api("/monthly/test", { method: "POST" }));
+  /** `unsaved`: another address is typed by then, and the test goes to the saved one. */
+  const test = useChange((_: { unsaved: boolean }) => api("/monthly/test", { method: "POST" }));
   const { errorId, invalid } = useFieldError(save.error);
   const d = status.data;
   if (!d) return <Loading error={status.error} />;
@@ -133,11 +134,16 @@ export function MonthlyChoice() {
         </p>
         {live ? (
           <>
-            <Button size="sm" variant="outline" busy={test.isPending} onClick={() => test.mutate(undefined)}>
+            <Button
+              size="sm"
+              variant="outline"
+              busy={test.isPending}
+              onClick={() => test.mutate({ unsaved: live === "email" && email.trim() !== savedEmail })}
+            >
               <Send aria-hidden /> Send a test
             </Button>
             <span className="text-sm" aria-live="polite">
-              {test.isPending ? "Sending..." : test.isSuccess ? "✓ Sent. Check that it arrived." : null}
+              {test.isPending ? "Sending..." : test.isSuccess ? testSent(test.variables.unsaved) : null}
             </span>
           </>
         ) : null}
@@ -148,6 +154,9 @@ export function MonthlyChoice() {
     </div>
   );
 }
+
+const testSent = (unsaved: boolean) =>
+  unsaved ? "✓ Sent to the saved address. Save the new one to test it." : "✓ Sent. Check that it arrived.";
 
 /** Why a place can't be picked yet. Email needs an inbox; the others are extras, so they're only mentioned. */
 function whyNotListed(d: Monthly): string[] {
@@ -162,14 +171,14 @@ function whyNotListed(d: Monthly): string[] {
 function whatHappens(d: Monthly, picked: MonthlyChannel | null): string | null {
   if (picked) {
     return d.channel
-      ? `Your results still go out ${CHANNEL_WAY[d.channel]} until you save an address.`
+      ? `It's still set to go out ${CHANNEL_WAY[d.channel]} until you save an address.`
       : "It's not on yet. Add an address and save it.";
   }
   if (!d.channel) return null;
   if (d.paused) return PAUSED[d.paused];
-  // What's wrong is said below.
-  if (!d.next || d.problem) return null;
-  return `The next one goes out ${CHANNEL_WAY[d.channel]} on ${monthDay(d.next.on)}, about ${monthName(d.next.month)}.`;
+  // What's wrong, or that it's going out, is said below.
+  if (!d.next || d.problem || d.sending) return null;
+  return `The next one goes out ${CHANNEL_WAY[d.channel]} ${nextWhen(d.next)}, about ${monthName(d.next.month)}.`;
 }
 
 /** The message as it would read if the month ended today. */
@@ -196,45 +205,52 @@ function Preview({ channel }: { channel: MonthlyChannel }) {
   );
 }
 
-/** A monthly message that didn't go, or can't, with the reason. Nothing while all is well. */
+/**
+ * A monthly message that didn't go, or can't, with the reason, and what comes
+ * of trying it again. Nothing while all is well.
+ */
 export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
-  const status = useApi<Monthly>("/monthly");
+  const d = useMonthly().data;
   const retry = useChange((_month: string) => api<Monthly>("/monthly/retry", { method: "POST" }));
   const box = useRef<HTMLDivElement>(null);
-  const d = status.data;
-  const failing = d?.problem && !d.paused ? d : null;
-  /** The month Try now was pressed for, once its message is out. */
-  const sent = d?.channel && !d.problem && !retry.isError ? retry.variables : undefined;
+  /** The month that failed while this was open: it's followed until it goes, whoever sends it. */
+  const [month, setMonth] = useState<string | null>(null);
+  if (d?.failedMonth && d.failedMonth !== month) setMonth(d.failedMonth);
+
+  const sending = month !== null && (retry.isPending || d?.sending === month);
+  const sent = month !== null && !sending && d?.lastSent?.month === month ? d.lastSent : null;
+  const failing = !sending && d?.problem && !d.paused ? d : null;
+  const shown = sending || sent || failing;
   // The button goes once the message is out. The keyboard's place stays here, unless it has moved on.
+  const went = sent !== null;
   useEffect(() => {
-    if (sent && document.activeElement === document.body) box.current?.focus();
-  }, [sent]);
+    if (went && document.activeElement === document.body) box.current?.focus({ preventScroll: true });
+  }, [went]);
 
   const Icon = sent ? CircleCheck : CircleAlert;
-  const outcome = !failing
-    ? null
-    : retry.isPending
-      ? "Sending..."
-      : retry.isSuccess
-        ? "Tried just now, and it still didn't go out."
-        : null;
   return (
     <div
       ref={box}
       tabIndex={-1}
       className={
-        failing || sent
+        shown
           ? cn("flex flex-wrap items-start gap-3 text-sm", boxed && "rounded-xl border bg-card px-4 py-3 shadow-xs")
           : "sr-only"
       }
     >
-      {failing || sent ? (
+      {shown ? (
         <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", sent ? "text-lane-removed" : "text-lane-needs")} />
       ) : null}
       <p className="min-w-0 flex-1 basis-64">
-        {/* Always there, so a screen reader hears the problem when it turns up. */}
+        {/* Always there, so a screen reader hears each change. */}
         <span role="status">
-          {sent ? `Your monthly results for ${monthName(sent)} went out.` : failing ? <Problem d={failing} /> : null}
+          {sending ? (
+            `Sending your monthly results for ${monthName(month)}...`
+          ) : sent ? (
+            `Your monthly results for ${monthName(sent.month)} went out. ${sent.problem ?? ""}`
+          ) : failing ? (
+            <Problem d={failing} again={retry.isSuccess && retry.variables === failing.failedMonth} />
+          ) : null}
         </span>{" "}
         {failing && boxed ? (
           <Link to="/settings" hash="run" className="text-primary underline">
@@ -242,30 +258,23 @@ export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
           </Link>
         ) : null}
       </p>
-      {failing?.failedMonth ? (
-        <Button
-          size="sm"
-          variant="outline"
-          busy={retry.isPending}
-          onClick={() => failing.failedMonth && retry.mutate(failing.failedMonth)}
-        >
+      {sending || failing?.failedMonth ? (
+        <Button size="sm" variant="outline" busy={sending} onClick={() => month && retry.mutate(month)}>
           <RotateCw aria-hidden /> Try now
         </Button>
       ) : null}
-      <p aria-live="polite" className={outcome ? "basis-full pl-7" : "sr-only"}>
-        {outcome}
-      </p>
-      <FormError error={retry.error} />
+      {failing ? <FormError error={retry.error} /> : null}
     </div>
   );
 }
 
-function Problem({ d }: { d: Monthly }) {
+/** `again`: it was just tried here, so the same reason still says something new. */
+function Problem({ d, again }: { d: Monthly; again: boolean }) {
   return (
     <>
       <span className="font-medium">
         {d.failedMonth
-          ? `Your monthly results for ${monthName(d.failedMonth)} didn't go out.`
+          ? `Your monthly results for ${monthName(d.failedMonth)} ${again ? "still didn't" : "didn't"} go out.`
           : "Your monthly results can't go out."}
       </span>{" "}
       {d.problem} {d.failedMonth ? "It's tried again by itself every few hours." : null}

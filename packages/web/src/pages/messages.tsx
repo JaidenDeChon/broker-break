@@ -9,7 +9,16 @@ import { Card, CardContent } from "../components/ui/card";
 import { FormError } from "../components/ui/form";
 import { api, type Message, type Messages, type Monthly, useApi, useChange } from "../lib/api";
 import { useAutopilot } from "../lib/autopilot";
-import { CHANNEL_LABEL, CHANNEL_WAY, monthDay, monthName, PAUSED, plainText } from "../lib/monthly";
+import {
+  CHANNEL_LABEL,
+  CHANNEL_WAY,
+  monthName,
+  nextWhen,
+  PAUSED,
+  plainText,
+  SENDING_POLL_MS,
+  useMonthly,
+} from "../lib/monthly";
 import { useNames } from "../lib/people";
 import { dateTime } from "../lib/utils";
 
@@ -27,7 +36,8 @@ function MessageCard({ m }: { m: Message }) {
             </span>
             <span className="text-muted-foreground">{dateTime(m.sentAt)}</span>
             {m.month ? <Badge>{CHANNEL_LABEL[m.channel]}</Badge> : null}
-            {m.sent ? null : <Badge className="border-lane-needs text-lane-needs">Not sent</Badge>}
+            {m.sending ? <Badge>Sending</Badge> : null}
+            {m.sent || m.sending ? null : <Badge className="border-lane-needs text-lane-needs">Not sent</Badge>}
             {m.taskDone ? <Badge className="text-lane-removed border-lane-removed">Done</Badge> : null}
             {m.superseded ? <Badge>Sent again later</Badge> : null}
           </div>
@@ -72,7 +82,9 @@ function MonthlyLine({ d }: { d: Monthly }) {
             : d.paused
               ? PAUSED[d.paused]
               : `Your results go out on the 1st ${CHANNEL_WAY[d.channel]}.${
-                  d.next && !d.problem ? ` Next: ${monthDay(d.next.on)}, about ${monthName(d.next.month)}.` : ""
+                  d.next && !d.problem && !d.sending
+                    ? ` The next one goes out ${nextWhen(d.next)}, about ${monthName(d.next.month)}.`
+                    : ""
                 }`}{" "}
           {change}.
         </p>
@@ -83,8 +95,10 @@ function MonthlyLine({ d }: { d: Monthly }) {
 }
 
 export function MessagesPage() {
-  const data = useApi<Messages>("/messages");
-  const monthly = useApi<Monthly>("/monthly").data;
+  const data = useApi<Messages>("/messages", {
+    refetchInterval: (q) => (q.state.data?.messages.some((m) => m.sending) ? SENDING_POLL_MS : false),
+  });
+  const monthly = useMonthly().data;
   const { on } = useAutopilot();
   return (
     <Page
