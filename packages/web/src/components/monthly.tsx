@@ -32,6 +32,8 @@ export function MonthlyChoice() {
   /** `unsaved`: another address is typed by then, and the test goes to the saved one. */
   const test = useChange((_: { unsaved: boolean }) => api("/monthly/test", { method: "POST" }));
   const { errorId, invalid } = useFieldError(save.error);
+  /** Another address is typed than the saved one. */
+  const unsaved = saved.isSuccess && email.trim() !== savedEmail;
   const d = status.data;
   if (!d) return <Loading error={status.error} />;
 
@@ -57,16 +59,20 @@ export function MonthlyChoice() {
       {
         onSuccess: () => {
           setPicked(null);
-          if (d.hasEmail) void saved.refetch();
+          // It's saved tidied up, so the field shows it as it's saved.
+          if (d.hasEmail) void saved.refetch().then((r) => setEmail(r.data?.email ?? savedEmail));
         },
       },
     );
   };
   /** The saved channel, while it's also the one picked here. */
   const live = channel === d.channel ? d.channel : null;
-  const says = save.isPending
+  const says = whatHappens(d, picked);
+  const saving = save.isPending
     ? "Saving..."
-    : [save.isSuccess && !picked ? "Saved." : null, whatHappens(d, picked)].filter(Boolean).join(" ");
+    : save.isSuccess && !picked && !(live === "email" && unsaved)
+      ? "✓ Saved."
+      : null;
   const reasons = channel ? [] : whyNotListed(d);
   return (
     <div className="flex flex-col gap-3 border-b pb-4">
@@ -127,8 +133,11 @@ export function MonthlyChoice() {
         </form>
       ) : null}
       <FormError id={errorId} error={save.error ?? saved.error} />
-      <div className={says || live ? "flex flex-wrap items-center gap-3" : "sr-only"}>
-        {/* Always there, so a screen reader hears each change that's saved. */}
+      <div className={says || saving || live ? "flex flex-wrap items-center gap-3" : "sr-only"}>
+        {/* Both are always there, so a screen reader hears each change. */}
+        <p className={saving ? "text-sm" : "sr-only"} role="status">
+          {saving}
+        </p>
         <p className={says ? "text-sm" : "sr-only"} role="status">
           {says}
         </p>
@@ -138,7 +147,7 @@ export function MonthlyChoice() {
               size="sm"
               variant="outline"
               busy={test.isPending}
-              onClick={() => test.mutate({ unsaved: live === "email" && email.trim() !== savedEmail })}
+              onClick={() => test.mutate({ unsaved: live === "email" && unsaved })}
             >
               <Send aria-hidden /> Send a test
             </Button>
@@ -176,7 +185,7 @@ function whatHappens(d: Monthly, picked: MonthlyChannel | null): string | null {
   }
   if (!d.channel) return null;
   if (d.paused) return PAUSED[d.paused];
-  // What's wrong, or that it's going out, is said below.
+  // What's wrong is said below. While one goes out, the next isn't known yet.
   if (!d.next || d.problem || d.sending) return null;
   return `The next one goes out ${CHANNEL_WAY[d.channel]} ${nextWhen(d.next)}, about ${monthName(d.next.month)}.`;
 }
@@ -221,24 +230,39 @@ export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
   const sent = month !== null && !sending && d?.lastSent?.month === month ? d.lastSent : null;
   const failing = !sending && d?.problem && !d.paused ? d : null;
   const shown = sending || sent || failing;
-  // The button goes once the message is out. The keyboard's place stays here, unless it has moved on.
-  const went = sent !== null;
+  /** Try now had nothing to send: another window turned it off, or the month is over. */
+  const skipped =
+    retry.isSuccess &&
+    (retry.data.paused ||
+      !(retry.data.failedMonth || retry.data.sending || retry.data.lastSent?.month === retry.variables));
+  const nothing =
+    !shown && skipped
+      ? d?.paused
+        ? PAUSED[d.paused]
+        : "Nothing was sent. No message is waiting to be tried again."
+      : null;
+  // The button goes once there's nothing to try. If the keyboard was on it, its place stays here.
+  const canTry = Boolean(sending || failing?.failedMonth);
+  const held = useRef(false);
   useEffect(() => {
-    if (went && document.activeElement === document.body) box.current?.focus({ preventScroll: true });
-  }, [went]);
+    if (canTry || !held.current) return;
+    held.current = false;
+    if (document.activeElement === document.body) box.current?.focus({ preventScroll: true });
+  }, [canTry]);
 
+  const visible = shown || nothing;
   const Icon = sent ? CircleCheck : CircleAlert;
   return (
     <div
       ref={box}
       tabIndex={-1}
       className={
-        shown
+        visible
           ? cn("flex flex-wrap items-start gap-3 text-sm", boxed && "rounded-xl border bg-card px-4 py-3 shadow-xs")
           : "sr-only"
       }
     >
-      {shown ? (
+      {visible ? (
         <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", sent ? "text-lane-removed" : "text-lane-needs")} />
       ) : null}
       <p className="min-w-0 flex-1 basis-64">
@@ -250,7 +274,9 @@ export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
             `Your monthly results for ${monthName(sent.month)} went out. ${sent.problem ?? ""}`
           ) : failing ? (
             <Problem d={failing} again={retry.isSuccess && retry.variables === failing.failedMonth} />
-          ) : null}
+          ) : (
+            nothing
+          )}
         </span>{" "}
         {failing && boxed ? (
           <Link to="/settings" hash="run" className="text-primary underline">
@@ -258,8 +284,20 @@ export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
           </Link>
         ) : null}
       </p>
-      {sending || failing?.failedMonth ? (
-        <Button size="sm" variant="outline" busy={sending} onClick={() => month && retry.mutate(month)}>
+      {canTry ? (
+        <Button
+          size="sm"
+          variant="outline"
+          busy={sending}
+          onClick={() => month && retry.mutate(month)}
+          onFocus={() => {
+            held.current = true;
+          }}
+          onBlur={(e) => {
+            // Still on it when only the window lost focus.
+            if (document.activeElement !== e.currentTarget) held.current = false;
+          }}
+        >
           <RotateCw aria-hidden /> Try now
         </Button>
       ) : null}
