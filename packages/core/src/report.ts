@@ -1,9 +1,18 @@
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, or } from "drizzle-orm";
 import { audit } from "./audit";
 import { listBreaches } from "./breaches";
 import { LOCAL_DRAFT_VERSION } from "./catalog/sync";
+import { COMPANY_VERSION } from "./companies";
 import type { Context } from "./context";
-import { broker, type ListingStatus, listing, type RequestResult, removalRequest } from "./db/schema";
+import {
+  broker,
+  type CaseOutcome,
+  type ListingStatus,
+  listing,
+  privacyCase,
+  type RequestResult,
+  removalRequest,
+} from "./db/schema";
 import { freezeStatus } from "./freeze";
 import { getPerson } from "./people";
 
@@ -107,7 +116,13 @@ export function shareableReport(ctx: Context, personId: string, now = new Date()
     ctx.db
       .select({ slug: broker.slug, name: broker.name })
       .from(broker)
-      .where(and(eq(broker.inCatalog, true), ne(broker.catalogVersion, LOCAL_DRAFT_VERSION)))
+      // Public names only: a site added here, or a company someone has an account with, says something about them.
+      .where(
+        or(
+          and(eq(broker.inCatalog, true), ne(broker.catalogVersion, LOCAL_DRAFT_VERSION)),
+          eq(broker.catalogVersion, COMPANY_VERSION),
+        ),
+      )
       .all()
       .map((b) => [b.slug, b.name]),
   );
@@ -124,15 +139,19 @@ export function shareableReport(ctx: Context, personId: string, now = new Date()
     .all()
     .filter((r) => SENT.includes(r.result));
 
+  const cases = ctx.db.select().from(privacyCase).where(eq(privacyCase.personId, personId)).all();
   const companies = [...names]
     .map(([slug, company]) => {
       const theirs = listings.filter((l) => l.brokerSlug === slug);
+      const letter = cases.filter((c) => c.brokerSlug === slug).sort((a, b) => b.openedAt.localeCompare(a.openedAt))[0];
       const outcomes: Record<string, number> = {};
       for (const l of theirs) outcomes[LISTING_WORDS[l.status]] = (outcomes[LISTING_WORDS[l.status]] ?? 0) + 1;
       return {
         company,
         listings: theirs.length,
         outcomes,
+        /** Where the latest letter to it stands. */
+        letter: letter ? (letter.outcome ? OUTCOME_WORDS[letter.outcome] : LETTER_OPEN) : null,
         firstFound: theirs.map((l) => dateOf(l.firstSeen)).sort()[0] ?? null,
         requestsSent: sent
           .filter((r) => r.brokerSlug === slug)
@@ -164,6 +183,18 @@ export function shareableReport(ctx: Context, personId: string, now = new Date()
   return { report, text: shareableText(report) };
 }
 
+/** What came of a letter, in the words a shared report uses. */
+const OUTCOME_WORDS: Record<CaseOutcome, string> = {
+  deleted: "says it deleted the data",
+  opted_out: "says it stopped selling the data",
+  no_record: "says it has no data",
+  form_filed: "its own form was sent",
+  refused: "refused",
+  no_answer: "never answered",
+  unreachable: "couldn't be reached",
+};
+const LETTER_OPEN = "no final answer yet";
+
 const counted = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** What a removed listing is called in LISTING_WORDS. It leads each company's line. */
@@ -175,6 +206,7 @@ function shareableText(r: {
   companies: {
     company: string;
     outcomes: Record<string, number>;
+    letter: string | null;
     firstFound: string | null;
     requestsSent: string[];
     lastRemoved: string | null;
@@ -190,6 +222,7 @@ function shareableText(r: {
       ...(c.requestsSent.length
         ? [`${counted(c.requestsSent.length, "request")} sent, last ${c.requestsSent.at(-1)}`]
         : []),
+      ...(c.letter ? [c.letter] : []),
       ...(c.lastRemoved ? [`last removal ${c.lastRemoved}`] : []),
     ].join("; ")}.`;
   return `${[

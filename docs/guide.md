@@ -149,6 +149,8 @@ How it runs: Claude and Ollama run through Claude Code inside the container, wit
 
 Smaller and cheaper models make more mistakes: expect more matches sent to you for review and more jobs reported as needing a person.
 
+While it files an opt-out, the agent's browser also sends Global Privacy Control, a signal that asks a site not to sell or share data. **Tell sites not to sell what they see**, under **People and Campaigns**, turns it off.
+
 ### Use a local model (Ollama)
 
 The agent can use a model running on your own computer through [Ollama](https://docs.ollama.com/integrations/claude-code), so searches and personal details never go to a cloud model and no token is needed. Claude Code still drives it, with the same tools and limits; Ollama answers in Claude's place.
@@ -213,7 +215,7 @@ When the new-broker check finds a data broker the catalog is missing, you get an
 
 ### The broker catalog page
 
-**Broker catalog** (in the sidebar, and linked from Settings) lists every site agents work on, and the sites found outside the catalog. From there you can:
+**Broker catalog** (in the sidebar, and linked from Settings) lists every site agents work on, and the sites found outside the catalog. At the top, pick a state to see how much is covered there. From there you can:
 
 - **Add a site**: type its domain, then fill in how it's searched and how its opt-out works (or ask an agent to draft it).
 - **Edit any site**, as a form or as YAML (the same as a file in `brokers/`). An edit of a shipped site stays yours until you choose **Use the shipped entry**; if an update changes the shipped one meanwhile, the page says so.
@@ -339,9 +341,19 @@ By default you're asked each time a site wants it, or the site is left alone whi
 
 Listings on broker sites make it easier for someone to open credit in a person's name. The **Credit freeze** page explains how to freeze each person's file at Equifax, Experian and TransUnion, plus three extras (Innovis, NCTUE for phone and utility accounts, ChexSystems for bank accounts), with links and phone numbers. A freeze is in place within a business day, and a bureau has to lift it within an hour when asked online or by phone. Placing and lifting it is free: by US law at the three main bureaus, and by their own policies at the extras. Each person does it themselves; tick each bureau off as it's done so the household can see where things stand. From the command line: `pd freeze list <person-id>` and `pd freeze set <person-id> equifax`.
 
+## One-time steps
+
+A few things only a person can do, because each needs their own account, phone or browser. The **One-time steps** page lists them for each person: the Do Not Call registry, prescreened credit offers, Google's Results about you, opt-outs for the ads on phones and TVs, and what their own state offers. Do any of them once, or none. Nothing waits for them, and the app never reminds anyone.
+
+At the top, say which phone companies, apps and shops the person uses. It's asked once and kept encrypted. While Broker Break is on, it writes to the ones that take a letter by itself, asking them to stop selling the data and keep the account. The rest take it only from their signed-in customer, so their pages join the list.
+
+**Is a password in a leak?** at the bottom checks one password against Have I Been Pwned. Only your own Broker Break sees the password, and it keeps nothing; Have I Been Pwned gets the first five characters of its SHA-1.
+
+After a site takes a listing down, Google or Bing can go on showing it for some weeks. It drops out by itself. To speed that up, **Removed, but still in a search?** on the person's page has the old addresses and links to both forms.
+
 ## Report
 
-The **Report** page shows one person's record: every opt-out request with its date, method, confirmation number and outcome, every listing and its status, breaches and credit freezes. **Print** gives a clean black-on-white page (or save it as a PDF from the print dialog). It has no listing links or personal details beyond the name, but it does show confirmation numbers, which some sites accept for checking on a request. `pd person report <person-id>` prints the same as JSON.
+The **Report** page shows one person's record: every opt-out request with its date, method, confirmation number and outcome, every listing and its status, breaches and credit freezes. **Print** gives a clean black-on-white page (or save it as a PDF from the print dialog). It has no listing links or personal details beyond the name, but it does show confirmation numbers, which some sites accept for checking on a request. **Share** makes a version to post or send to anyone: companies, dates, counts and what each one answered, and nothing about the person. `pd person report <person-id>` prints the same as JSON.
 
 ## Breach watch
 

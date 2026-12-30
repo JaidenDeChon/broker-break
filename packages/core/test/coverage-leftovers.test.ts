@@ -4,10 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { recentEvents } from "../src/audit";
+import { setAutopilot } from "../src/autopilot-switch";
 import { ensureOutsideSite, syncCatalogIfChanged } from "../src/catalog/sync";
+import { type Company, setCompanyChoice, syncCompanies } from "../src/companies";
 import { type Context, initialize, openContext } from "../src/context";
 import { coverageByState, coverageFor } from "../src/coverage";
-import { type ListingStatus, listing, removalRequest } from "../src/db/schema";
+import { type ListingStatus, listing, privacyCase, removalRequest } from "../src/db/schema";
 import { newId } from "../src/ids";
 import { addPerson } from "../src/people";
 import { shareableReport } from "../src/report";
@@ -77,6 +79,7 @@ describe("coverage", () => {
       name: "Arizona",
       brokers: { count: 3, names: ["Arizona Only", "Big Co", "Brand Co"] },
       companies: { count: 2, names: ["Arizona Only", "Big Co"] },
+      letters: expect.any(Number),
       national: 2,
       stateSpecific: 1,
     });
@@ -86,8 +89,31 @@ describe("coverage", () => {
       name: "Texas",
       brokers: 2,
       companies: 1,
+      letters: expect.any(Number),
     });
     expect(() => coverageFor(ctx, "Narnia")).toThrow("not a US state");
+  });
+
+  test("counts the companies that get a letter there: not one for other states only, or one left out", () => {
+    setAutopilot(ctx, true, NOW);
+    const company = (n: number, over: Partial<Company> = {}): Company => ({
+      ids: [`ca-${n}`],
+      name: `Data ${n}`,
+      kind: "marketing",
+      domains: [`data${n}-co.com`],
+      email: `privacy@data${n}-co.com`,
+      ...over,
+    });
+    syncCompanies(ctx, [
+      company(1),
+      company(2, { states: ["AZ"] }),
+      company(3),
+      company(4, { email: undefined }), // gives no way to ask
+    ]);
+    setCompanyChoice(ctx, { skip: ["co-ca-3"] });
+    expect(coverageFor(ctx, "AZ").letters).toBe(2);
+    expect(coverageFor(ctx, "CA").letters).toBe(1);
+    expect(coverageByState(ctx).find((s) => s.state === "AZ")!.letters).toBe(2);
   });
 });
 
@@ -135,6 +161,19 @@ describe("the report to share", () => {
       } as never)
       .run();
 
+    ctx.db
+      .insert(privacyCase)
+      .values({
+        id: newId("cas"),
+        personId: jane,
+        brokerSlug: "bigco",
+        ref: "BB-SECRET01",
+        state: "closed",
+        outcome: "deleted",
+        openedAt: "2026-11-03T10:00:00.000Z",
+      })
+      .run();
+
     const { report, text } = shareableReport(ctx, jane, NOW);
     expect(report).toEqual({
       generatedOn: "2026-12-29",
@@ -144,6 +183,7 @@ describe("the report to share", () => {
           company: "Big Co",
           listings: 2,
           outcomes: { removed: 1, found: 1 },
+          letter: "says it deleted the data",
           firstFound: "2026-11-02",
           requestsSent: ["2026-11-03"],
           lastRemoved: "2026-12-20",
@@ -153,7 +193,7 @@ describe("the report to share", () => {
     });
     expect(text).toContain("3 listings found, 1 removed. 1 request sent. 1 company in all.");
     expect(text).toContain("Big Co: 1 listing removed; 1 listing found; first found 2026-11-02; 1 request sent");
-    for (const secret of [jane, "Jane", "janeqdoe", "REF-123", removed.id, "AZ", "Arizona"]) {
+    for (const secret of [jane, "Jane", "janeqdoe", "REF-123", "BB-SECRET01", removed.id, "AZ", "Arizona"]) {
       expect(JSON.stringify(report) + text).not.toContain(secret);
     }
     expect(recentEvents(ctx.db, 1)[0]!.action).toBe("report.share");

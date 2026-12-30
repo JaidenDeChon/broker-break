@@ -76,6 +76,10 @@ const SETTING_TEXT: Record<string, { title: string; help: string }> = {
     title: "Run the agent on my computer",
     help: "For Claude: on, the agent runs as Claude Code on the computer Broker Break runs on, signed in with your own Claude account, instead of inside the app. Needs Claude Code installed and signed in there, and the Broker Break helper (Settings > Updates). Other AIs are picked under Settings > AI agent.",
   },
+  "agent.privacy_signal": {
+    title: "Tell sites not to sell what they see",
+    help: "On: while it files an opt-out, the agent's browser sends Global Privacy Control, a signal that asks a site not to sell or share data. Some states make sites follow it. Turn it off if a site ever breaks because of it.",
+  },
   "captcha.agent_tries": {
     title: "Let the agent try simple CAPTCHAs",
     help: 'On: for a picture puzzle like "type these letters" or "pick the crosswalks", the agent answers twice before it gives up on the page. The local model under Settings > CAPTCHAs answers if you set one up; otherwise the agent\'s own AI does. Sites\' terms forbid this. Off: it never answers one.',

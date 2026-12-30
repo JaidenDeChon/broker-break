@@ -58,5 +58,5 @@ export function leftoverLinks(ctx: Context, personId: string, now = new Date()) 
     personId,
     reason: "search_leftovers",
   });
-  return { forms: LEFTOVER_FORMS, pages };
+  return { forms: LEFTOVER_FORMS, days: LEFTOVER_DAYS, pages };
 }

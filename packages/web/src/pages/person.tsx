@@ -7,6 +7,7 @@ import {
   Columns3,
   FileText,
   List,
+  ListChecks,
   type LucideIcon,
   ShieldCheck,
   Trash2,
@@ -17,6 +18,7 @@ import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { Loading, Page } from "../components/page";
 import { filledRows, IdentifierInputs, identifierSummary, kindLabel, SettingRow } from "../components/people-forms";
 import { RedactedIdPanel } from "../components/redacted-id/redacted-id-panel";
+import { SearchLeftoversPanel } from "../components/search-leftovers";
 import { TaskCard } from "../components/task-card";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -473,6 +475,7 @@ function PersonView({ personId }: { personId: string }) {
     ["/board", "Their board", Columns3],
     ["/listings", "Every listing", List],
     ["/freeze", "Credit freeze", ShieldCheck],
+    ["/once", "One-time steps", ListChecks],
     ["/report", "Printable report", FileText],
   ];
   return (
@@ -520,6 +523,7 @@ function PersonView({ personId }: { personId: string }) {
               </section>
             ) : null}
             {listings.data ? <Sites listings={listings.data} /> : null}
+            {listings.data?.some((l) => l.status === "removed") ? <SearchLeftoversPanel key={p.id} person={p} /> : null}
           </div>
           <aside className="flex flex-col gap-6">
             <Readiness p={p} onFix={() => setTab("settings")} />

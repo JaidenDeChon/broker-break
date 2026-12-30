@@ -2,6 +2,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Bot, Copy, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { parse, stringify } from "yaml";
+import { CoverageCard } from "../components/coverage";
 import { Loading, Page } from "../components/page";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
@@ -693,6 +694,7 @@ export function CatalogPage() {
         <Loading error={catalog.error} />
       ) : (
         <>
+          <CoverageCard />
           {outside.length ? (
             <Card>
               <CardHeader>

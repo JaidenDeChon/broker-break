@@ -1,9 +1,12 @@
-import { Printer } from "lucide-react";
+import { Printer, Share2 } from "lucide-react";
+import { useState } from "react";
 import { Loading, Page } from "../components/page";
 import { PersonFilter, usePersonFilter } from "../components/person-filter";
 import { Button } from "../components/ui/button";
+import { CopyButton } from "../components/ui/copy-button";
+import { Sheet } from "../components/ui/sheet";
 import { Table, Td, Th } from "../components/ui/table";
-import { type PersonReport, useReveal } from "../lib/api";
+import { type PersonReport, type ShareableReport, useReveal } from "../lib/api";
 import { STATUS_LABEL } from "../lib/lanes";
 import { dateTime, humanize, methodLabel, shortDate } from "../lib/utils";
 
@@ -131,8 +134,31 @@ function Report({ personId }: { personId: string }) {
   );
 }
 
+/** A version to post or send to anyone: companies, dates and counts, and nothing about the person. */
+function ShareSheet({ personId, onClose }: { personId: string | null; onClose: () => void }) {
+  const d = useReveal<ShareableReport>(personId ? `/people/${encodeURIComponent(personId)}/report/shareable` : null);
+  return (
+    <Sheet
+      open={Boolean(personId)}
+      onClose={onClose}
+      title="A report to share"
+      description="It names companies, dates and counts. It leaves out the person's name, state, listings and confirmation numbers, so it's fine to post."
+    >
+      {d.data ? (
+        <div className="flex flex-col gap-3">
+          <CopyButton text={d.data.text} label="Copy the report" />
+          <pre className="whitespace-pre-wrap rounded-lg border bg-muted/40 p-4 text-sm">{d.data.text}</pre>
+        </div>
+      ) : (
+        <Loading error={d.error} />
+      )}
+    </Sheet>
+  );
+}
+
 export function ReportPage() {
   const person = usePersonFilter();
+  const [sharing, setSharing] = useState<string | null>(null);
   return (
     <Page
       title="Report"
@@ -140,6 +166,9 @@ export function ReportPage() {
       actions={
         <div className="flex items-center gap-3 print:hidden">
           <PersonFilter />
+          <Button variant="outline" disabled={!person} onClick={() => setSharing(person ?? null)}>
+            <Share2 aria-hidden /> Share
+          </Button>
           <Button variant="outline" disabled={!person} onClick={() => window.print()}>
             <Printer aria-hidden /> Print
           </Button>
@@ -151,6 +180,7 @@ export function ReportPage() {
       ) : (
         <p className="text-muted-foreground">Choose a person to see their report.</p>
       )}
+      <ShareSheet personId={sharing} onClose={() => setSharing(null)} />
     </Page>
   );
 }

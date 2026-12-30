@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { type BrokerEntry, coversJurisdiction } from "./catalog/schema";
+import { listCompanies } from "./companies";
 import type { Context } from "./context";
 import { broker } from "./db/schema";
 import { type BrokerRow, entryOf } from "./job-common";
@@ -34,7 +35,11 @@ function ownerOf(b: BrokerRow, bySlug: Map<string, BrokerRow>): BrokerRow {
 
 const byName = (names: Iterable<string>) => [...new Set(names)].sort((a, b) => a.localeCompare(b));
 
-function count(rows: BrokerRow[], state: JurisdictionCode) {
+type Written = ReturnType<typeof listCompanies>;
+/** Companies the household writes to by letter or form (companies.ts). */
+const writtenTo = (ctx: Context): Written => listCompanies(ctx).filter((c) => c.by && !c.skipped);
+
+function count(rows: BrokerRow[], written: Written, state: JurisdictionCode) {
   const bySlug = new Map(rows.map((b) => [b.slug, b]));
   const covering = rows.filter((b) => coversJurisdiction(entryOf(b), state));
   const listsStates = (entry: BrokerEntry) => Boolean(entry.jurisdictions);
@@ -45,6 +50,8 @@ function count(rows: BrokerRow[], state: JurisdictionCode) {
     name: JURISDICTIONS[state],
     brokers: { count: covering.length, names: brokers },
     companies: { count: companies.length, names: companies },
+    /** Other companies it asks for someone in this state, once Broker Break is on. */
+    letters: written.filter((c) => c.states?.includes(state) ?? true).length,
     /** Of the brokers: sites that cover the whole country, and ones whose entry names this state. */
     national: covering.filter((b) => !listsStates(entryOf(b))).length,
     stateSpecific: covering.filter((b) => listsStates(entryOf(b))).length,
@@ -52,13 +59,15 @@ function count(rows: BrokerRow[], state: JurisdictionCode) {
 }
 
 /** One state's brokers and companies, with their names. */
-export const coverageFor = (ctx: Context, state: string) => count(catalogRows(ctx), requireEnabledJurisdiction(state));
+export const coverageFor = (ctx: Context, state: string) =>
+  count(catalogRows(ctx), writtenTo(ctx), requireEnabledJurisdiction(state));
 
 /** Every state's counts, without the names. */
 export function coverageByState(ctx: Context) {
   const rows = catalogRows(ctx);
+  const written = writtenTo(ctx);
   return [...ENABLED_JURISDICTIONS].sort().map((state) => {
-    const c = count(rows, state);
-    return { state, name: c.name, brokers: c.brokers.count, companies: c.companies.count };
+    const c = count(rows, written, state);
+    return { state, name: c.name, brokers: c.brokers.count, companies: c.companies.count, letters: c.letters };
   });
 }
