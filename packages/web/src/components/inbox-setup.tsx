@@ -16,7 +16,6 @@ import {
   IMAPS,
   MAIL_PROVIDERS,
   type MailProviderInfo,
-  providerName,
   providerOf,
   providerOfAddress,
   SIGN_IN_NAMES,
@@ -378,7 +377,7 @@ function PasswordInbox({
       </div>
       {provider ? <Folded title="Servers (filled in for you)">{servers}</Folded> : servers}
       <Button type="submit" className="self-start" disabled={save.isPending || loading}>
-        {saved ? "Save inbox" : `Connect ${provider ? providerName(provider.imap.host) : "inbox"}`}
+        {saved ? "Save inbox" : `Connect ${provider ? provider.name : "inbox"}`}
       </Button>
       <FormError id={errorId} error={save.error} />
     </form>

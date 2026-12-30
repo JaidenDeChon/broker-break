@@ -123,7 +123,7 @@ function AddressForm({ path, saved }: { path: string; saved: AddressChoice }) {
       ) : null}
       {saved.problem ? (
         <p role="alert" className="text-sm text-destructive">
-          The last alias couldn't be made, so that letter used the opt-out address: {saved.problem.message}
+          The last alias couldn't be made, so that letter hasn't gone out yet. {saved.problem.message}
         </p>
       ) : null}
       <Button type="submit" size="sm" variant="outline" className="self-start" disabled={save.isPending || !changed}>
