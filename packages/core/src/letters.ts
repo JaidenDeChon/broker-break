@@ -87,7 +87,7 @@ export async function sendLetter(
   o: Outgoing,
   now: Date,
   deps: LetterDeps = {},
-): Promise<{ failure: MailFailure | null; id?: string }> {
+): Promise<{ failure: MailFailure | null }> {
   const box = getMailbox(ctx, o.personId);
   if (!box?.send) return { failure: mailFailure(undefined) };
   let mail: OutgoingMail;
@@ -109,7 +109,7 @@ export async function sendLetter(
     return { failure };
   }
   recordMailSend(ctx, o.personId, now, null);
-  const id = keepEmail(ctx, ctx.db, {
+  keepEmail(ctx, ctx.db, {
     personId: o.personId,
     brokerSlug: o.brokerSlug,
     requestId: o.requestId,
@@ -122,7 +122,7 @@ export async function sendLetter(
     subject: mail.subject,
     body: mail.text,
   });
-  return { failure: null, id };
+  return { failure: null };
 }
 
 /** How many more letters may go from a person's inbox now. */

@@ -123,13 +123,15 @@ const SENDING_OFF = /SmtpClientAuthentication is disabled/i;
 /** Microsoft's answer to any password, right or wrong. */
 const PASSWORDS_OFF = /basic authentication is disabled/i;
 
-/** What mail-aliases.ts throws, and whether trying again later may work with nothing changed by the person. */
-const NO_ADDRESS_RETRY: Record<string, boolean> = {
+/** Why a company's address couldn't be made (mail-aliases.ts), and whether trying again later may work by itself. */
+const NO_ADDRESS_RETRY = {
   alias_failed: true,
   alias_key_refused: false,
   alias_wrong_inbox: false,
   autopilot_off: false,
 };
+export type NoAddressCode = keyof typeof NO_ADDRESS_RETRY;
+const isNoAddress = (code: string): code is NoAddressCode => Object.hasOwn(NO_ADDRESS_RETRY, code);
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 const isTemporary = (reply: number) => reply >= 400 && reply < 500;
@@ -172,7 +174,7 @@ export function mailFailure(e: unknown): MailFailure {
   if (e instanceof PdError && e.code === "oauth_client_missing")
     return failure("needs_sign_in", { message: e.message });
   // The address made for the company: its own reason, which names nobody.
-  if (e instanceof PdError && e.code in NO_ADDRESS_RETRY)
+  if (e instanceof PdError && isNoAddress(e.code))
     return failure("no_address_made", { message: e.message, retry: NO_ADDRESS_RETRY[e.code] });
   const err = (typeof e === "object" && e !== null ? e : {}) as MailError;
   const said = `${text(err.message)} ${text(err.response)}`;
