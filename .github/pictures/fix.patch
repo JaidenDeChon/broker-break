@@ -1,442 +1,181 @@
-diff --git a/packages/core/src/messaging.ts b/packages/core/src/messaging.ts
-index dd81b98..b73e1b9 100644
---- a/packages/core/src/messaging.ts
-+++ b/packages/core/src/messaging.ts
-@@ -6,6 +6,9 @@ import { PdError } from "./errors";
- import { newId } from "./ids";
- import { completeTask, TASK_DECISIONS } from "./tasks";
- 
-+/** The month whose results are going out right now, if any. Its row has no result yet, so it's neither sent nor failed. */
-+export const monthOnItsWay: { month: string | null } = { month: null };
-+
- /**
-  * What the messaging channels (Discord, SMS) share: a task as a message,
-  * reading an answer from a reply, and the message history.
-@@ -205,7 +208,8 @@ export function listMessages(ctx: Context, limit = 200) {
-       /** The monthly results message: the month it covers, whether it went out, and what went wrong. */
-       month: m.month,
-       sent: m.month === null || Boolean(m.externalId),
--      problem: m.problem,
-+      sending: m.month !== null && m.month === monthOnItsWay.month,
-+      problem: m.month !== null && m.month === monthOnItsWay.month ? null : m.problem,
-     }));
- }
- 
-diff --git a/packages/core/src/monthly.ts b/packages/core/src/monthly.ts
-index f724982..80431c1 100644
---- a/packages/core/src/monthly.ts
-+++ b/packages/core/src/monthly.ts
-@@ -1,4 +1,4 @@
--import { eq } from "drizzle-orm";
-+import { and, desc, eq, isNotNull } from "drizzle-orm";
- import { audit, requirePerson } from "./audit";
- import { autopilotOff } from "./autopilot";
+diff --git a/packages/core/src/status.ts b/packages/core/src/status.ts
+index bd0a8a4..9782312 100644
+--- a/packages/core/src/status.ts
++++ b/packages/core/src/status.ts
+@@ -2,7 +2,7 @@ import { eq, isNull, sql } from "drizzle-orm";
+ import { autopilotState } from "./autopilot";
+ import { connectionPause } from "./connection-block";
  import type { Context } from "./context";
-@@ -11,6 +11,7 @@ import { forField, PdError } from "./errors";
- import { newId } from "./ids";
- import { HOUR } from "./job-common";
- import { mailFailure } from "./mail-failures";
-+import { monthOnItsWay } from "./messaging";
- import { type Month, monthlyMessage, monthlyResults, shiftMonth, wallClock } from "./monthly-results";
- import { getMailbox, getOptOutEmail, listPeople, normalizeIdentifier } from "./people";
- import { deleteSetting, getSetting, setSetting } from "./settings";
-@@ -267,12 +268,10 @@ async function deliver(
- /** Kept on the row while it's going out, so it's what shows if Broker Break stops halfway. */
- const INTERRUPTED = "Broker Break stopped while this was going out, so it may not have arrived.";
+-import { broker, listing, person, removalRequest, task } from "./db/schema";
++import { broker, listing, message, person, removalRequest, task } from "./db/schema";
+ import { ENABLED_JURISDICTIONS } from "./jurisdictions";
  
--/** The hourly check and a person pressing Try again mustn't both send it. */
--let sending = false;
--
- async function sendMonth(ctx: Context, choice: MonthlyChoice, month: Month, now: Date, via: MonthlySenders) {
--  if (sending) return null;
--  sending = true;
-+  // The hourly check and a person pressing Try now mustn't both send it.
-+  if (monthOnItsWay.month) return null;
-+  monthOnItsWay.month = month;
-   try {
-     const words = monthlyMessage(monthlyResults(ctx, month, choice.timeZone), choice.channel);
-     const row = {
-@@ -292,7 +291,7 @@ async function sendMonth(ctx: Context, choice: MonthlyChoice, month: Month, now:
-     audit(ctx.db, ctx.actor, "monthly.send", "message", null, { month, channel: choice.channel, sent: Boolean(id) });
-     return { month, sent: Boolean(id), problem };
-   } finally {
--    sending = false;
-+    monthOnItsWay.month = null;
-   }
- }
- 
-@@ -335,7 +334,19 @@ export async function testMonthlyMessage(ctx: Context, now = new Date(), via: Mo
- function failedMonth(ctx: Context, choice: MonthlyChoice, now: Date) {
-   const month = nextMonth(ctx, choice, now);
-   const row = rowOf(ctx, month);
--  return row && !wentOut(row) ? { month, problem: row.problem } : undefined;
-+  return row && !wentOut(row) && monthOnItsWay.month !== month ? { month, problem: row.problem } : undefined;
-+}
-+
-+/** The newest month whose message went out, and what still went wrong with it, like one of two numbers. */
-+function lastSent(ctx: Context) {
-+  const row = ctx.db
-+    .select()
-+    .from(message)
-+    .where(and(isNotNull(message.month), isNotNull(message.externalId)))
-+    .orderBy(desc(message.month))
-+    .limit(1)
-+    .get();
-+  return row?.month ? { month: row.month, problem: row.problem } : null;
- }
- 
- /** Where the monthly message goes, when the next one does, what it would say today, and what's in its way. */
-@@ -349,8 +360,13 @@ export function monthlyStatus(ctx: Context, now = new Date()) {
-     /** Why each channel can't be picked yet. */
-     notReady: { email: notReady(ctx, "email"), discord: notReady(ctx, "discord"), sms: notReady(ctx, "sms") },
-     paused: choice ? pausedBy(ctx) : null,
--    /** The month the next message covers, and the 1st it goes out on. */
--    next: covers ? { month: covers, on: `${shiftMonth(covers, 1)}-01` } : null,
-+    /** The month the next message covers, the 1st it goes out on, and whether that has come: then the next check sends it. */
-+    next: covers
-+      ? { month: covers, on: `${shiftMonth(covers, 1)}-01`, due: dueMonth(ctx, choice, now) !== null }
-+      : null,
-+    /** The month going out right now. */
-+    sending: monthOnItsWay.month,
-+    lastSent: lastSent(ctx),
-     /** A message that didn't go, or what would stop the next one. */
-     problem: choice ? (failed?.problem ?? notReady(ctx, choice.channel)) : null,
-     failedMonth: failed?.month ?? null,
-diff --git a/packages/core/test/monthly.test.ts b/packages/core/test/monthly.test.ts
-index 00266f1..5675356 100644
---- a/packages/core/test/monthly.test.ts
-+++ b/packages/core/test/monthly.test.ts
-@@ -278,7 +278,8 @@ describe("sending", () => {
-     person();
-     const box = mailbox();
-     setMonthlyChoice(ctx, byEmail, at("2026-12-29"));
--    expect(monthlyStatus(ctx, at("2026-12-29")).next).toEqual({ month: "2026-12", on: "2027-01-01" });
-+    expect(monthlyStatus(ctx, at("2026-12-29")).next).toEqual({ month: "2026-12", on: "2027-01-01", due: false });
-+    expect(monthlyStatus(ctx, at("2027-01-01")).next).toMatchObject({ month: "2026-12", due: true });
-     expect(monthlyEmail(ctx)).toEqual({ email: "jane@example.com" });
- 
-     expect(await sendMonthlyMessage(ctx, at("2026-12-31"), box)).toBeNull();
-@@ -295,7 +296,7 @@ describe("sending", () => {
-     expect(listMessages(ctx)).toMatchObject([
-       { month: "2026-12", channel: "email", sent: true, problem: null, taskId: null, body: box.sent[0]!.text },
-     ]);
--    expect(monthlyStatus(ctx, at("2027-01-02")).next).toEqual({ month: "2027-01", on: "2027-02-01" });
-+    expect(monthlyStatus(ctx, at("2027-01-02")).next).toEqual({ month: "2027-01", on: "2027-02-01", due: false });
-   });
- 
-   test("a computer that was off sends the latest month when it's back, not every one it missed", async () => {
-@@ -334,6 +335,38 @@ describe("sending", () => {
-     expect(monthlyStatus(ctx, at("2027-01-02"))).toMatchObject({ failedMonth: null, problem: null });
-   });
- 
-+  test("while it's going out it's neither sent nor failed, and only one goes", async () => {
-+    person();
-+    setMonthlyChoice(ctx, byEmail, at("2026-12-15"));
-+    const now = at("2027-01-01");
-+    let during: unknown;
-+    const mail = async () => {
-+      expect(await retryMonthlyMessage(ctx, now, { mail })).toMatchObject({ sending: "2026-12" });
-+      during = { status: monthlyStatus(ctx, now), messages: listMessages(ctx) };
-+    };
-+    expect(await sendMonthlyMessage(ctx, now, { mail })).toMatchObject({ sent: true });
-+    expect(during).toMatchObject({
-+      status: { sending: "2026-12", failedMonth: null, problem: null, lastSent: null },
-+      messages: [{ month: "2026-12", sending: true, sent: false, problem: null }],
-+    });
-+    expect(monthlyStatus(ctx, now)).toMatchObject({ sending: null, lastSent: { month: "2026-12", problem: null } });
-+    expect(listMessages(ctx)).toMatchObject([{ sending: false, sent: true }]);
-+  });
-+
-+  test("one that never went isn't called sent after turning it off and on", async () => {
-+    person();
-+    setMonthlyChoice(ctx, byEmail, at("2026-12-15"));
-+    const now = at("2027-01-01");
-+    await sendMonthlyMessage(
-+      ctx,
-+      now,
-+      mailbox(() => new Error("no")),
-+    );
-+    setMonthlyChoice(ctx, { channel: null, timeZone: PHOENIX }, now);
-+    setMonthlyChoice(ctx, byEmail, now);
-+    expect(monthlyStatus(ctx, now)).toMatchObject({ failedMonth: null, problem: null, lastSent: null });
-+  });
-+
-   test("a person can try a failed one again at once", async () => {
-     person();
-     setMonthlyChoice(ctx, byEmail, at("2026-12-15"));
+ /** Counts for agents and people. Contains no personal values. */
+@@ -20,7 +20,7 @@ export function status(ctx: Context) {
+   const openTasks = ctx.db.select({ n: sql<number>`count(*)` }).from(task).where(isNull(task.doneAt)).get();
+   // Placeholders for sites outside the catalog (found by web search) aren't catalog sites.
+   const brokers = ctx.db.select({ n: sql<number>`count(*)` }).from(broker).where(eq(broker.inCatalog, true)).get();
+-  // When listings, tasks or opt-outs last changed, so an open dashboard knows to refresh. Reading
++  // When listings, tasks, opt-outs or messages last changed, so an open dashboard knows to refresh. Reading
+   // something (a reveal) isn't a change, so a refresh can't set off another.
+   const lastChange =
+     ctx.db
+@@ -28,7 +28,8 @@ export function status(ctx: Context) {
+         at: sql<string>`max(
+         coalesce((select max(max(coalesce(${listing.statusChangedAt}, '')), max(${listing.firstSeen})) from ${listing}), ''),
+         coalesce((select max(max(${task.createdAt}), max(coalesce(${task.doneAt}, ''))) from ${task}), ''),
+-        coalesce((select max(coalesce(${removalRequest.finishedAt}, ${removalRequest.issuedAt})) from ${removalRequest}), '')
++        coalesce((select max(coalesce(${removalRequest.finishedAt}, ${removalRequest.issuedAt})) from ${removalRequest}), ''),
++        coalesce((select max(${message.sentAt}) from ${message}), '')
+       )`,
+       })
+       .from(sql`(select 1)`)
 diff --git a/packages/web/src/components/monthly.tsx b/packages/web/src/components/monthly.tsx
-index 7e0cdc4..df4085e 100644
+index df4085e..b814b48 100644
 --- a/packages/web/src/components/monthly.tsx
 +++ b/packages/web/src/components/monthly.tsx
-@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
- import { ChevronRight, CircleAlert, CircleCheck, RotateCw, Send } from "lucide-react";
- import { type FormEvent, useEffect, useId, useRef, useState } from "react";
- import { api, type Monthly, type MonthlyChannel, type MonthlyPreview, useApi, useChange, useReveal } from "../lib/api";
--import { CHANNEL_LABEL, CHANNEL_WAY, monthDay, monthName, PAUSED, plainText } from "../lib/monthly";
-+import { CHANNEL_LABEL, CHANNEL_WAY, monthName, nextWhen, PAUSED, plainText, useMonthly } from "../lib/monthly";
- import { cn } from "../lib/utils";
- import { Loading } from "./page";
- import { Button } from "./ui/button";
-@@ -19,7 +19,7 @@ const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
- 
- export function MonthlyChoice() {
-   const uid = useId();
--  const status = useApi<Monthly>("/monthly");
-+  const status = useMonthly();
-   const saved = useReveal<{ email: string | null }>(status.data?.hasEmail ? "/monthly/email" : null);
-   /** Picked here and not saved yet: email waits for its address. */
-   const [picked, setPicked] = useState<MonthlyChannel | null>(null);
-@@ -29,7 +29,8 @@ export function MonthlyChoice() {
-   const save = useChange((body: { channel: MonthlyChannel | null; email?: string }) =>
-     api<Monthly>("/monthly", { method: "PUT", body: { ...body, timeZone: timeZone() } }),
-   );
--  const test = useChange(() => api("/monthly/test", { method: "POST" }));
-+  /** `unsaved`: another address is typed by then, and the test goes to the saved one. */
-+  const test = useChange((_: { unsaved: boolean }) => api("/monthly/test", { method: "POST" }));
+@@ -32,6 +32,8 @@ export function MonthlyChoice() {
+   /** `unsaved`: another address is typed by then, and the test goes to the saved one. */
+   const test = useChange((_: { unsaved: boolean }) => api("/monthly/test", { method: "POST" }));
    const { errorId, invalid } = useFieldError(save.error);
++  /** Another address is typed than the saved one. */
++  const unsaved = saved.isSuccess && email.trim() !== savedEmail;
    const d = status.data;
    if (!d) return <Loading error={status.error} />;
-@@ -133,11 +134,16 @@ export function MonthlyChoice() {
+ 
+@@ -57,16 +59,20 @@ export function MonthlyChoice() {
+       {
+         onSuccess: () => {
+           setPicked(null);
+-          if (d.hasEmail) void saved.refetch();
++          // It's saved tidied up, so the field shows it as it's saved.
++          if (d.hasEmail) void saved.refetch().then((r) => setEmail(r.data?.email ?? savedEmail));
+         },
+       },
+     );
+   };
+   /** The saved channel, while it's also the one picked here. */
+   const live = channel === d.channel ? d.channel : null;
+-  const says = save.isPending
++  const says = whatHappens(d, picked);
++  const saving = save.isPending
+     ? "Saving..."
+-    : [save.isSuccess && !picked ? "Saved." : null, whatHappens(d, picked)].filter(Boolean).join(" ");
++    : save.isSuccess && !picked && !(live === "email" && unsaved)
++      ? "✓ Saved."
++      : null;
+   const reasons = channel ? [] : whyNotListed(d);
+   return (
+     <div className="flex flex-col gap-3 border-b pb-4">
+@@ -127,8 +133,11 @@ export function MonthlyChoice() {
+         </form>
+       ) : null}
+       <FormError id={errorId} error={save.error ?? saved.error} />
+-      <div className={says || live ? "flex flex-wrap items-center gap-3" : "sr-only"}>
+-        {/* Always there, so a screen reader hears each change that's saved. */}
++      <div className={says || saving || live ? "flex flex-wrap items-center gap-3" : "sr-only"}>
++        {/* Both are always there, so a screen reader hears each change. */}
++        <p className={saving ? "text-sm" : "sr-only"} role="status">
++          {saving}
++        </p>
+         <p className={says ? "text-sm" : "sr-only"} role="status">
+           {says}
          </p>
-         {live ? (
-           <>
--            <Button size="sm" variant="outline" busy={test.isPending} onClick={() => test.mutate(undefined)}>
-+            <Button
-+              size="sm"
-+              variant="outline"
-+              busy={test.isPending}
-+              onClick={() => test.mutate({ unsaved: live === "email" && email.trim() !== savedEmail })}
-+            >
+@@ -138,7 +147,7 @@ export function MonthlyChoice() {
+               size="sm"
+               variant="outline"
+               busy={test.isPending}
+-              onClick={() => test.mutate({ unsaved: live === "email" && email.trim() !== savedEmail })}
++              onClick={() => test.mutate({ unsaved: live === "email" && unsaved })}
+             >
                <Send aria-hidden /> Send a test
              </Button>
-             <span className="text-sm" aria-live="polite">
--              {test.isPending ? "Sending..." : test.isSuccess ? "✓ Sent. Check that it arrived." : null}
-+              {test.isPending ? "Sending..." : test.isSuccess ? testSent(test.variables.unsaved) : null}
-             </span>
-           </>
-         ) : null}
-@@ -149,6 +155,9 @@ export function MonthlyChoice() {
-   );
- }
- 
-+const testSent = (unsaved: boolean) =>
-+  unsaved ? "✓ Sent to the saved address. Save the new one to test it." : "✓ Sent. Check that it arrived.";
-+
- /** Why a place can't be picked yet. Email needs an inbox; the others are extras, so they're only mentioned. */
- function whyNotListed(d: Monthly): string[] {
-   const later = CHANNELS.filter((c) => c !== "email" && d.notReady[c]).map((c) => CHANNEL_WAY[c]);
-@@ -162,14 +171,14 @@ function whyNotListed(d: Monthly): string[] {
- function whatHappens(d: Monthly, picked: MonthlyChannel | null): string | null {
-   if (picked) {
-     return d.channel
--      ? `Your results still go out ${CHANNEL_WAY[d.channel]} until you save an address.`
-+      ? `It's still set to go out ${CHANNEL_WAY[d.channel]} until you save an address.`
-       : "It's not on yet. Add an address and save it.";
+@@ -176,7 +185,7 @@ function whatHappens(d: Monthly, picked: MonthlyChannel | null): string | null {
    }
    if (!d.channel) return null;
    if (d.paused) return PAUSED[d.paused];
--  // What's wrong is said below.
--  if (!d.next || d.problem) return null;
--  return `The next one goes out ${CHANNEL_WAY[d.channel]} on ${monthDay(d.next.on)}, about ${monthName(d.next.month)}.`;
-+  // What's wrong, or that it's going out, is said below.
-+  if (!d.next || d.problem || d.sending) return null;
-+  return `The next one goes out ${CHANNEL_WAY[d.channel]} ${nextWhen(d.next)}, about ${monthName(d.next.month)}.`;
+-  // What's wrong, or that it's going out, is said below.
++  // What's wrong is said below. While one goes out, the next isn't known yet.
+   if (!d.next || d.problem || d.sending) return null;
+   return `The next one goes out ${CHANNEL_WAY[d.channel]} ${nextWhen(d.next)}, about ${monthName(d.next.month)}.`;
  }
- 
- /** The message as it would read if the month ended today. */
-@@ -196,45 +205,52 @@ function Preview({ channel }: { channel: MonthlyChannel }) {
-   );
- }
- 
--/** A monthly message that didn't go, or can't, with the reason. Nothing while all is well. */
-+/**
-+ * A monthly message that didn't go, or can't, with the reason, and what comes
-+ * of trying it again. Nothing while all is well.
-+ */
- export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
--  const status = useApi<Monthly>("/monthly");
-+  const d = useMonthly().data;
-   const retry = useChange((_month: string) => api<Monthly>("/monthly/retry", { method: "POST" }));
-   const box = useRef<HTMLDivElement>(null);
--  const d = status.data;
--  const failing = d?.problem && !d.paused ? d : null;
--  /** The month Try now was pressed for, once its message is out. */
--  const sent = d?.channel && !d.problem && !retry.isError ? retry.variables : undefined;
-+  /** The month that failed while this was open: it's followed until it goes, whoever sends it. */
-+  const [month, setMonth] = useState<string | null>(null);
-+  if (d?.failedMonth && d.failedMonth !== month) setMonth(d.failedMonth);
-+
-+  const sending = month !== null && (retry.isPending || d?.sending === month);
-+  const sent = month !== null && !sending && d?.lastSent?.month === month ? d.lastSent : null;
-+  const failing = !sending && d?.problem && !d.paused ? d : null;
-+  const shown = sending || sent || failing;
-   // The button goes once the message is out. The keyboard's place stays here, unless it has moved on.
-+  const went = sent !== null;
+@@ -221,24 +230,39 @@ export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
+   const sent = month !== null && !sending && d?.lastSent?.month === month ? d.lastSent : null;
+   const failing = !sending && d?.problem && !d.paused ? d : null;
+   const shown = sending || sent || failing;
+-  // The button goes once the message is out. The keyboard's place stays here, unless it has moved on.
+-  const went = sent !== null;
++  /** Try now had nothing to send: another window turned it off, or the month is over. */
++  const skipped =
++    retry.isSuccess &&
++    (retry.data.paused ||
++      !(retry.data.failedMonth || retry.data.sending || retry.data.lastSent?.month === retry.variables));
++  const nothing =
++    !shown && skipped
++      ? d?.paused
++        ? PAUSED[d.paused]
++        : "Nothing was sent. No message is waiting to be tried again."
++      : null;
++  // The button goes once there's nothing to try. If the keyboard was on it, its place stays here.
++  const canTry = Boolean(sending || failing?.failedMonth);
++  const held = useRef(false);
    useEffect(() => {
--    if (sent && document.activeElement === document.body) box.current?.focus();
--  }, [sent]);
-+    if (went && document.activeElement === document.body) box.current?.focus({ preventScroll: true });
-+  }, [went]);
+-    if (went && document.activeElement === document.body) box.current?.focus({ preventScroll: true });
+-  }, [went]);
++    if (canTry || !held.current) return;
++    held.current = false;
++    if (document.activeElement === document.body) box.current?.focus({ preventScroll: true });
++  }, [canTry]);
  
++  const visible = shown || nothing;
    const Icon = sent ? CircleCheck : CircleAlert;
--  const outcome = !failing
--    ? null
--    : retry.isPending
--      ? "Sending..."
--      : retry.isSuccess
--        ? "Tried just now, and it still didn't go out."
--        : null;
    return (
      <div
        ref={box}
        tabIndex={-1}
        className={
--        failing || sent
-+        shown
+-        shown
++        visible
            ? cn("flex flex-wrap items-start gap-3 text-sm", boxed && "rounded-xl border bg-card px-4 py-3 shadow-xs")
            : "sr-only"
        }
      >
--      {failing || sent ? (
-+      {shown ? (
+-      {shown ? (
++      {visible ? (
          <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", sent ? "text-lane-removed" : "text-lane-needs")} />
        ) : null}
        <p className="min-w-0 flex-1 basis-64">
--        {/* Always there, so a screen reader hears the problem when it turns up. */}
-+        {/* Always there, so a screen reader hears each change. */}
-         <span role="status">
--          {sent ? `Your monthly results for ${monthName(sent)} went out.` : failing ? <Problem d={failing} /> : null}
-+          {sending ? (
-+            `Sending your monthly results for ${monthName(month)}...`
-+          ) : sent ? (
-+            `Your monthly results for ${monthName(sent.month)} went out. ${sent.problem ?? ""}`
-+          ) : failing ? (
-+            <Problem d={failing} again={retry.isSuccess && retry.variables === failing.failedMonth} />
-+          ) : null}
+@@ -250,7 +274,9 @@ export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
+             `Your monthly results for ${monthName(sent.month)} went out. ${sent.problem ?? ""}`
+           ) : failing ? (
+             <Problem d={failing} again={retry.isSuccess && retry.variables === failing.failedMonth} />
+-          ) : null}
++          ) : (
++            nothing
++          )}
          </span>{" "}
          {failing && boxed ? (
            <Link to="/settings" hash="run" className="text-primary underline">
-@@ -242,30 +258,23 @@ export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
+@@ -258,8 +284,20 @@ export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
            </Link>
          ) : null}
        </p>
--      {failing?.failedMonth ? (
--        <Button
--          size="sm"
--          variant="outline"
--          busy={retry.isPending}
--          onClick={() => failing.failedMonth && retry.mutate(failing.failedMonth)}
--        >
-+      {sending || failing?.failedMonth ? (
-+        <Button size="sm" variant="outline" busy={sending} onClick={() => month && retry.mutate(month)}>
+-      {sending || failing?.failedMonth ? (
+-        <Button size="sm" variant="outline" busy={sending} onClick={() => month && retry.mutate(month)}>
++      {canTry ? (
++        <Button
++          size="sm"
++          variant="outline"
++          busy={sending}
++          onClick={() => month && retry.mutate(month)}
++          onFocus={() => {
++            held.current = true;
++          }}
++          onBlur={(e) => {
++            // Still on it when only the window lost focus.
++            if (document.activeElement !== e.currentTarget) held.current = false;
++          }}
++        >
            <RotateCw aria-hidden /> Try now
          </Button>
        ) : null}
--      <p aria-live="polite" className={outcome ? "basis-full pl-7" : "sr-only"}>
--        {outcome}
--      </p>
--      <FormError error={retry.error} />
-+      {failing ? <FormError error={retry.error} /> : null}
-     </div>
-   );
- }
- 
--function Problem({ d }: { d: Monthly }) {
-+/** `again`: it was just tried here, so the same reason still says something new. */
-+function Problem({ d, again }: { d: Monthly; again: boolean }) {
-   return (
-     <>
-       <span className="font-medium">
-         {d.failedMonth
--          ? `Your monthly results for ${monthName(d.failedMonth)} didn't go out.`
-+          ? `Your monthly results for ${monthName(d.failedMonth)} ${again ? "still didn't" : "didn't"} go out.`
-           : "Your monthly results can't go out."}
-       </span>{" "}
-       {d.problem} {d.failedMonth ? "It's tried again by itself every few hours." : null}
-diff --git a/packages/web/src/lib/monthly.ts b/packages/web/src/lib/monthly.ts
-index 7beb4b2..3579968 100644
---- a/packages/web/src/lib/monthly.ts
-+++ b/packages/web/src/lib/monthly.ts
-@@ -1,4 +1,11 @@
--import type { MonthlyChannel } from "./api";
-+import { type Monthly, type MonthlyChannel, useApi } from "./api";
-+
-+/** How often the page looks again while a message is going out. */
-+export const SENDING_POLL_MS = 2_000;
-+
-+/** Where the monthly message stands. */
-+export const useMonthly = () =>
-+  useApi<Monthly>("/monthly", { refetchInterval: (q) => (q.state.data?.sending ? SENDING_POLL_MS : false) });
- 
- /** Where the monthly message can go, in the order it's offered. */
- export const CHANNEL_LABEL: Record<MonthlyChannel, string> = {
-@@ -25,8 +32,12 @@ export const monthName = (month: string) =>
-   new Date(`${month}-01T00:00:00Z`).toLocaleDateString(undefined, { month: "long", timeZone: "UTC" });
- 
- /** "2027-01-01" → "January 1". A calendar day, so it's the same day everywhere. */
--export const monthDay = (day: string) =>
-+const monthDay = (day: string) =>
-   new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: "long", day: "numeric", timeZone: "UTC" });
- 
-+/** When the next one goes: a day, or the next hourly check once that day has come. */
-+export const nextWhen = (next: NonNullable<Monthly["next"]>) =>
-+  next.due ? "at the next check, within the hour" : `on ${monthDay(next.on)}`;
-+
- /** A message as it's shown here: without Discord's marks for bold. */
- export const plainText = (body: string) => body.replace(/\*\*/g, "");
-diff --git a/packages/web/src/pages/messages.tsx b/packages/web/src/pages/messages.tsx
-index ebeb1a0..aabd406 100644
---- a/packages/web/src/pages/messages.tsx
-+++ b/packages/web/src/pages/messages.tsx
-@@ -9,7 +9,16 @@ import { Card, CardContent } from "../components/ui/card";
- import { FormError } from "../components/ui/form";
- import { api, type Message, type Messages, type Monthly, useApi, useChange } from "../lib/api";
- import { useAutopilot } from "../lib/autopilot";
--import { CHANNEL_LABEL, CHANNEL_WAY, monthDay, monthName, PAUSED, plainText } from "../lib/monthly";
-+import {
-+  CHANNEL_LABEL,
-+  CHANNEL_WAY,
-+  monthName,
-+  nextWhen,
-+  PAUSED,
-+  plainText,
-+  SENDING_POLL_MS,
-+  useMonthly,
-+} from "../lib/monthly";
- import { useNames } from "../lib/people";
- import { dateTime } from "../lib/utils";
- 
-@@ -27,7 +36,8 @@ function MessageCard({ m }: { m: Message }) {
-             </span>
-             <span className="text-muted-foreground">{dateTime(m.sentAt)}</span>
-             {m.month ? <Badge>{CHANNEL_LABEL[m.channel]}</Badge> : null}
--            {m.sent ? null : <Badge className="border-lane-needs text-lane-needs">Not sent</Badge>}
-+            {m.sending ? <Badge>Sending</Badge> : null}
-+            {m.sent || m.sending ? null : <Badge className="border-lane-needs text-lane-needs">Not sent</Badge>}
-             {m.taskDone ? <Badge className="text-lane-removed border-lane-removed">Done</Badge> : null}
-             {m.superseded ? <Badge>Sent again later</Badge> : null}
-           </div>
-@@ -72,7 +82,9 @@ function MonthlyLine({ d }: { d: Monthly }) {
-             : d.paused
-               ? PAUSED[d.paused]
-               : `Your results go out on the 1st ${CHANNEL_WAY[d.channel]}.${
--                  d.next && !d.problem ? ` Next: ${monthDay(d.next.on)}, about ${monthName(d.next.month)}.` : ""
-+                  d.next && !d.problem && !d.sending
-+                    ? ` The next one goes out ${nextWhen(d.next)}, about ${monthName(d.next.month)}.`
-+                    : ""
-                 }`}{" "}
-           {change}.
-         </p>
-@@ -83,8 +95,10 @@ function MonthlyLine({ d }: { d: Monthly }) {
- }
- 
- export function MessagesPage() {
--  const data = useApi<Messages>("/messages");
--  const monthly = useApi<Monthly>("/monthly").data;
-+  const data = useApi<Messages>("/messages", {
-+    refetchInterval: (q) => (q.state.data?.messages.some((m) => m.sending) ? SENDING_POLL_MS : false),
-+  });
-+  const monthly = useMonthly().data;
-   const { on } = useAutopilot();
-   return (
-     <Page

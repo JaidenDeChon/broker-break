@@ -28,7 +28,9 @@ jobs:
           bun $S/serve.ts $PWD/after 4403 sent &
           bun $S/serve.ts $PWD/after 4404 failed &
           bun $S/serve.ts $PWD/after 4405 failed &
-          for p in 4401 4402 4403 4404 4405; do for i in $(seq 40); do curl -fs localhost:$p/api/session >/dev/null && break; sleep 1; done; done
+          bun $S/serve.ts $PWD/after 4406 failed &
+          bun $S/serve.ts $PWD/after 4407 failed &
+          for p in 4401 4402 4403 4404 4405 4406 4407; do for i in $(seq 40); do curl -fs localhost:$p/api/session >/dev/null && break; sleep 1; done; done
           bun $S/shoot.ts $PWD/after $PWD/out
       - if: always()
         run: |

@@ -50,7 +50,7 @@ async function shotCard(p: any, name: string) {
   await shot(p.locator("#run"), name);
   await p.setViewportSize(size);
 }
-const [BEFORE, FRESH, SENT, FAILED, STUCK] = [4401, 4402, 4403, 4404, 4405];
+const [BEFORE, FRESH, SENT, FAILED, STUCK, PAUSE, ALONE] = [4401, 4402, 4403, 4404, 4405, 4406, 4407];
 const steps: [string, () => Promise<void>][] = [];
 const step = (name: string, run: () => Promise<void>) => steps.push([name, run]);
 
@@ -135,13 +135,13 @@ step("keyboard and screen reader", async () => {
   await p.keyboard.press("Enter");
   await p.waitForTimeout(800);
   let heard = await said(p);
-  expect(heard.filter((t) => /^Saved\. The next one goes out by email/.test(t)).length === 1, `says it's saved, once: ${JSON.stringify(heard)}`);
+  expect(heard.filter((t) => /^✓ Saved\.$/.test(t)).length === 1, `says it's saved, once: ${JSON.stringify(heard)}`);
   expect(/^BUTTON Save/.test(await focus(p)), `Save keeps focus: ${await focus(p)}`);
   await field.fill("sam@example.com");
   await field.press("Enter");
   await p.waitForTimeout(800);
   heard = await said(p);
-  expect(heard.filter((t) => /^Saved/.test(t)).length === 1, `a new address is confirmed: ${JSON.stringify(heard)}`);
+  expect(heard.filter((t) => /^✓ Saved/.test(t)).length === 1, `a new address is confirmed: ${JSON.stringify(heard)}`);
   await card.getByRole("button", { name: "Send a test" }).focus();
   await p.keyboard.press("Enter");
   await p.keyboard.press("Enter");
@@ -153,8 +153,18 @@ step("keyboard and screen reader", async () => {
   await select.selectOption("off");
   await p.waitForTimeout(800);
   heard = await said(p);
-  expect(heard.join() === 'Saving...,Saved.', `turning it off is confirmed: ${JSON.stringify(heard)}`);
+  expect(heard.join() === 'Saving...,✓ Saved.', `turning it off is confirmed: ${JSON.stringify(heard)}`);
   expect(/^SELECT/.test(await focus(p)), "the select keeps focus when turned off");
+  await select.selectOption("email");
+  await p.waitForTimeout(600);
+  await field.fill("Sam@Example.com");
+  await field.press("Enter");
+  await p.waitForTimeout(800);
+  expect((await field.inputValue()) === "sam@example.com" && (await card.getByText("✓ Saved.").isVisible()), "an address saved tidied up shows as saved");
+  await field.fill("other@example.com");
+  expect(!(await card.getByText("✓ Saved.").isVisible()), "Saved goes once another address is typed");
+  await card.getByRole("button", { name: "Send a test" }).click();
+  await card.getByText(/Sent to the saved address/).waitFor();
 });
 step("try now", async () => {
   const p = await open(FAILED);
@@ -208,6 +218,33 @@ step("try now", async () => {
   expect((await p.locator("#run").getByText(/went out\./).count()) === 0, "a later visit doesn't bring it up again");
   await select.waitFor();
 });
+step("turned off in another window", async () => {
+  const p = await open(PAUSE);
+  await go(p, "/");
+  const other = await open(PAUSE);
+  const headers = { "X-Broker-Break": "1", "Content-Type": "application/json" };
+  await other.request.put("/api/autopilot", { headers, data: { on: false } });
+  await listen(p);
+  await p.getByRole("button", { name: "Try now" }).focus();
+  await p.keyboard.press("Enter");
+  await p.waitForTimeout(900);
+  const heard = await said(p);
+  expect(heard.some((t) => /Nothing goes out while the Agent is off/.test(t)), `says why nothing went: ${JSON.stringify(heard)}`);
+  expect(/^DIV Nothing goes out/.test(await focus(p)), `focus stays at the notice: ${await focus(p)}`);
+});
+step("sent by itself while someone reads", async () => {
+  const p = await open(ALONE);
+  await go(p, "/");
+  await p.getByText(/didn't go out/).waitFor();
+  await listen(p);
+  await p.request.get("/demo/mail-works");
+  await p.request.get("/demo/hourly");
+  await p.getByText(/went out\./).waitFor({ timeout: 40_000 });
+  await p.waitForTimeout(300);
+  expect(/^BODY/.test(await focus(p)), "focus isn't taken from someone who didn't ask");
+  const heard = await said(p);
+  expect(heard.filter((t) => /went out\./.test(t)).length === 1, `the open page hears that it went: ${JSON.stringify(heard)}`);
+});
 step("off and on after a failure", async () => {
   const p = await open(STUCK);
   await go(p, "/settings");
@@ -223,7 +260,7 @@ step("off and on after a failure", async () => {
     await card.getByLabel("Email it to").fill("jane@example.com");
     await card.getByRole("button", { name: "Save" }).click();
   }
-  await card.getByText(/^Saved/).waitFor();
+  await card.getByText(/^✓ Saved/).waitFor();
   expect((await card.getByText(/went out/).count()) === 0, "a month that never went isn't called sent");
 });
 for (const [name, run] of steps) {

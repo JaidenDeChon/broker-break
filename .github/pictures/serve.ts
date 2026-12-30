@@ -66,6 +66,7 @@ const app = createApp(ctx, { webDir: `${repo}/packages/web/dist`, monthly: sende
 Bun.serve({ port: Number(port), hostname: "127.0.0.1", fetch: async (r: Request) => {
   // The picture job's own switch: the fake sender starts working again.
   if (new URL(r.url).pathname === "/demo/mail-works") { fail = false; return new Response("ok"); }
+  if (new URL(r.url).pathname === "/demo/hourly") { await core.sendMonthlyMessage(ctx, new Date(), sender); return new Response("ok"); }
   return app.fetch(r);
 } });
 console.log("ready", port);
