@@ -152,7 +152,7 @@ describe("email threads", () => {
     await sendEmailOptOuts(ctx, day(0), box.send);
     const answer = inbound({ from: "agent@mailco.com", inReplyTo: box.sent[0]!.messageId });
     await checkMail(ctx, day(1), async () => [answer]);
-    await replyToThread(ctx, p.id, "mailco", "  My city is Tempe.  ", day(2), box.send);
+    await replyToThread(ctx, p.id, "mailco", "  My city is Tempe.  ", day(2), box);
     const reply = box.sent[1]!;
     expect(reply).toMatchObject({
       from: "jane.optout@example.com",
@@ -180,7 +180,7 @@ describe("email threads", () => {
     const t = getMailThread(ctx, p.id, "mailco", { reveal: true });
     expect(t.messages.map((m) => m.from)).toEqual(["jane.optout@example.com", "privacy@mailco.com"]);
     expect(t.replyTo).toBe("privacy@mailco-privacy.com");
-    await replyToThread(ctx, p.id, "mailco", "Any news?", day(2), box.send);
+    await replyToThread(ctx, p.id, "mailco", "Any news?", day(2), box);
     expect(box.sent[1]!.to).toBe("privacy@mailco-privacy.com");
   });
 
@@ -204,7 +204,7 @@ describe("email threads", () => {
   test("replies need sending on, and say nothing about why a send failed", async () => {
     const p = jane(false);
     await checkMail(ctx, day(1), async () => [inbound()]);
-    await expect(replyToThread(ctx, p.id, "mailco", "hi", day(2), outbox().send)).rejects.toThrow("Sending is off");
+    await expect(replyToThread(ctx, p.id, "mailco", "hi", day(2), outbox())).rejects.toThrow("Sending is off");
     setMailbox(ctx, p.id, {
       host: "imap.gmail.com",
       port: 993,
@@ -216,9 +216,9 @@ describe("email threads", () => {
     const failing = async () => {
       throw new Error("535 bad login for jane.optout@example.com");
     };
-    const err = await replyToThread(ctx, p.id, "mailco", "hi", day(2), failing).catch((e: Error) => e);
+    const err = await replyToThread(ctx, p.id, "mailco", "hi", day(2), { send: failing }).catch((e: Error) => e);
     expect((err as Error).message).not.toContain("jane");
-    await expect(replyToThread(ctx, p.id, "mailco", "   ", day(2), outbox().send)).rejects.toThrow("Write something");
+    await expect(replyToThread(ctx, p.id, "mailco", "   ", day(2), outbox())).rejects.toThrow("Write something");
     expect(getMailThread(ctx, p.id, "mailco").messages).toHaveLength(1);
   });
 

@@ -81,13 +81,13 @@ export interface Outgoing {
   attachments?: OutgoingMail["attachments"];
 }
 
-/** Sends one letter and keeps a copy for the Email page. Says why when it didn't go. */
+/** Sends one letter, from and to the addresses the person chose for that company, and keeps a copy for the Email page. */
 export async function sendLetter(
   ctx: Context,
   o: Outgoing,
   now: Date,
   deps: LetterDeps = {},
-): Promise<{ failure: MailFailure | null }> {
+): Promise<{ failure: MailFailure | null; id?: string }> {
   const box = getMailbox(ctx, o.personId);
   if (!box?.send) return { failure: mailFailure(undefined) };
   let mail: OutgoingMail;
@@ -109,7 +109,7 @@ export async function sendLetter(
     return { failure };
   }
   recordMailSend(ctx, o.personId, now, null);
-  keepEmail(ctx, ctx.db, {
+  const id = keepEmail(ctx, ctx.db, {
     personId: o.personId,
     brokerSlug: o.brokerSlug,
     requestId: o.requestId,
@@ -117,11 +117,12 @@ export async function sendLetter(
     at: now.toISOString(),
     messageId: mail.messageId,
     from: mail.from,
-    to: mail.to,
+    // The company's own address: a relay it went through is no use for the next letter.
+    to: o.to,
     subject: mail.subject,
     body: mail.text,
   });
-  return { failure: null };
+  return { failure: null, id };
 }
 
 /** How many more letters may go from a person's inbox now. */
