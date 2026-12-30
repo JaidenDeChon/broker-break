@@ -8,7 +8,7 @@ import { FormError, Input, Label, SavedSecret, useFieldError } from "./ui/form";
 /**
  * Setup for the optional services (Discord, text messages, breach watch).
  * Used by the setup wizard and Settings, so each lives in one place. A
- * person's opt-out inbox is in person-inbox.tsx. Secrets go in once and are
+ * person's opt-out inbox is in inbox-setup.tsx. Secrets go in once and are
  * sealed on the server; nothing here ever reads one back.
  */
 
@@ -66,7 +66,7 @@ export function CredentialField({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const parts = fields.map((f) => (values[f.id] ?? "").trim());
-    // An optional field left empty is left out, with its separator.
+    // An optional field left empty is dropped, and so is its ":".
     save.mutate(parts.filter((v, i) => v || !fields[i]!.optional).join(":"), {
       onSuccess: () => {
         setValues({});

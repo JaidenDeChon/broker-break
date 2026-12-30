@@ -1,14 +1,16 @@
 /** Where mail is read and sent for each common provider, and how someone gets an app password there. */
 
-export type SendServer = { host: string; port: number; secure: boolean };
+export type MailServer = { host: string; port: number; secure: boolean };
 export type SignInProvider = "microsoft" | "google";
 export const SIGN_IN_NAMES: Record<SignInProvider, string> = { microsoft: "Microsoft", google: "Google" };
 
 export interface MailProviderInfo {
   id: string;
   name: string;
-  imap: SendServer;
-  smtp: SendServer;
+  /** What its addresses end in. */
+  domains: readonly string[];
+  imap: MailServer;
+  smtp: MailServer;
   /** What the password field wants, and where it's made. */
   password?: { label: string; how: string; link?: { label: string; href: string } };
   /** Signs in on the provider's own page: the only way, or another one next to a password. */
@@ -33,6 +35,7 @@ export const MAIL_PROVIDERS: readonly MailProviderInfo[] = [
   {
     id: "gmail",
     name: "Gmail",
+    domains: ["gmail.com", "googlemail.com"],
     imap: { host: "imap.gmail.com", port: IMAPS, secure: true },
     smtp: { host: "smtp.gmail.com", port: SMTPS, secure: true },
     password: {
@@ -45,6 +48,7 @@ export const MAIL_PROVIDERS: readonly MailProviderInfo[] = [
   {
     id: "outlook",
     name: "Outlook",
+    domains: ["outlook.com", "hotmail.com", "live.com", "msn.com"],
     imap: { host: "outlook.office365.com", port: IMAPS, secure: true },
     smtp: { host: "smtp-mail.outlook.com", port: SUBMISSION, secure: false },
     // Microsoft takes no passwords for mail programs anymore.
@@ -53,6 +57,7 @@ export const MAIL_PROVIDERS: readonly MailProviderInfo[] = [
   {
     id: "icloud",
     name: "iCloud",
+    domains: ["icloud.com", "me.com", "mac.com"],
     imap: { host: "imap.mail.me.com", port: IMAPS, secure: true },
     smtp: { host: "smtp.mail.me.com", port: SUBMISSION, secure: false },
     password: {
@@ -64,6 +69,7 @@ export const MAIL_PROVIDERS: readonly MailProviderInfo[] = [
   {
     id: "fastmail",
     name: "Fastmail",
+    domains: ["fastmail.com", "fastmail.fm"],
     imap: { host: "imap.fastmail.com", port: IMAPS, secure: true },
     smtp: { host: "smtp.fastmail.com", port: SMTPS, secure: true },
     password: {
@@ -75,6 +81,7 @@ export const MAIL_PROVIDERS: readonly MailProviderInfo[] = [
   {
     id: "proton",
     name: "Proton Mail",
+    domains: ["proton.me", "protonmail.com", "pm.me"],
     imap: { host: THIS_COMPUTER, port: BRIDGE_IMAP, secure: false },
     smtp: { host: THIS_COMPUTER, port: BRIDGE_SMTP, secure: false },
     password: {
@@ -94,16 +101,8 @@ export const providerOf = (imapHost: string) => MAIL_PROVIDERS.find((p) => sameH
 /** "Gmail" for imap.gmail.com, or the server's own name for one that isn't common. */
 export const providerName = (imapHost: string) => providerOf(imapHost)?.name ?? imapHost;
 
-const ADDRESS_ENDINGS: Record<string, readonly string[]> = {
-  gmail: ["gmail.com", "googlemail.com"],
-  outlook: ["outlook.com", "hotmail.com", "live.com", "msn.com"],
-  icloud: ["icloud.com", "me.com", "mac.com"],
-  fastmail: ["fastmail.com", "fastmail.fm"],
-  proton: ["proton.me", "protonmail.com", "pm.me"],
-};
-
 /** The provider an address is with, so its button starts picked. */
 export function providerOfAddress(address: string): MailProviderInfo | undefined {
   const domain = address.split("@")[1]?.trim().toLowerCase() ?? "";
-  return MAIL_PROVIDERS.find((p) => ADDRESS_ENDINGS[p.id]?.includes(domain));
+  return MAIL_PROVIDERS.find((p) => p.domains.includes(domain));
 }

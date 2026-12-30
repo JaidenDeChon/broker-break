@@ -1,6 +1,9 @@
 import type { InboxSummary } from "./api";
 import { IMAPS, type MailProviderInfo, SMTPS, sameHost } from "./mail-providers";
 
+/** A new inbox sends unless someone says otherwise: without it, no letters go out. */
+export const sendsAtStart = (saved: InboxSummary | null) => !saved || Boolean(saved.send);
+
 /** The inbox form as it's typed: ports are text until they're sent. */
 export type InboxForm = {
   host: string;
@@ -34,8 +37,7 @@ export function startingForm(
     secure: read.secure,
     user: saved?.user ?? address,
     password: "",
-    // A new inbox sends unless someone says otherwise: without it, no letters go out.
-    sends: saved ? Boolean(saved.send) : true,
+    sends: sendsAtStart(saved),
     sendHost: send.host,
     sendPort: String(send.port),
     sendSecure: send.secure,

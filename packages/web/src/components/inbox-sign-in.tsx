@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, type InboxSummary, type MailSignIn, type Person, useApi, useChange } from "../lib/api";
+import { sendsAtStart } from "../lib/inbox-form";
 import { SIGN_IN_NAMES, type SignInProvider } from "../lib/mail-providers";
 import { CredentialField, Out, Steps } from "./integrations";
 import { Loading } from "./page";
@@ -36,7 +37,7 @@ export function InboxSignIn({
   });
   const { refetch } = status;
   const look = useCallback(() => void refetch(), [refetch]);
-  const [send, setSend] = useState(saved ? Boolean(saved.send) : true);
+  const [send, setSend] = useState(sendsAtStart(saved));
   const start = useChange(() => api<MailSignIn>(path, { method: "POST", body: { provider, send } }));
   const cancel = useChange(() => api(path, { method: "DELETE" }));
   const d = status.data;
@@ -46,11 +47,14 @@ export function InboxSignIn({
     before.current = d?.state;
   }, [d?.state, onSaved]);
   const waiting = d?.state === "waiting" && d.provider === provider;
-  // The button that was pressed goes away when the code appears, and the other way round, so focus follows.
+  // The button that was pressed goes away when the code appears, and the other way round, so focus follows,
+  // unless it is somewhere else on the page by now.
   const block = useRef<HTMLElement>(null);
   const was = useRef<boolean | undefined>(undefined);
   useEffect(() => {
-    if (was.current !== undefined && was.current !== waiting) block.current?.focus();
+    const at = document.activeElement;
+    const free = !at || at === document.body || block.current?.contains(at);
+    if (was.current !== undefined && was.current !== waiting && free) block.current?.focus();
     if (d) was.current = waiting;
   }, [waiting, d]);
   const info = d?.providers.find((p) => p.id === provider);
@@ -61,7 +65,7 @@ export function InboxSignIn({
       ref={block}
       tabIndex={-1}
       aria-label={`Sign in with ${SIGN_IN_NAMES[provider]}`}
-      className="flex flex-col gap-4 text-sm outline-none"
+      className="flex flex-col gap-4 rounded-lg text-sm"
     >
       <p role="status" className="sr-only">
         {waiting
@@ -108,7 +112,9 @@ export function InboxSignIn({
           >
             {signedIn ? `Sign in with ${info.name} again` : `Sign in with ${info.name}`}
           </Button>
-          {d.state === "failed" && d.provider === provider ? <FormError error={{ message: d.problem ?? "" }} /> : null}
+          {d.state === "failed" && d.provider === provider && d.problem ? (
+            <FormError error={{ message: d.problem }} />
+          ) : null}
         </>
       ) : null}
       <FormError error={start.error ?? cancel.error} />
@@ -121,16 +127,28 @@ function TypeTheCode({ signIn, path, onChecked }: { signIn: MailSignIn; path: st
   const [error, setError] = useState<{ message: string } | null>(null);
   const everyMs = (signIn.checkEverySeconds ?? CHECK_EVERY_SECONDS) * SECOND_MS;
   useEffect(() => {
-    const timer = setInterval(() => {
-      api(`${path}/check`, { method: "POST" }).then(
-        () => {
+    // The next check is set once this one is answered, so two never overlap.
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    const next = () => {
+      timer = setTimeout(async () => {
+        try {
+          await api(`${path}/check`, { method: "POST" });
+          if (stopped) return;
           setError(null);
           onChecked();
-        },
-        (e: Error) => setError(e),
-      );
-    }, everyMs);
-    return () => clearInterval(timer);
+        } catch (e) {
+          if (stopped) return;
+          setError(e as Error);
+        }
+        next();
+      }, everyMs);
+    };
+    next();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, [path, everyMs, onChecked]);
   return (
     <div className="flex flex-col gap-3">

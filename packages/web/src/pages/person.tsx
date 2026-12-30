@@ -12,10 +12,10 @@ import {
   Trash2,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
+import { PersonInbox } from "../components/inbox-setup";
 import { ListingDrawer, useOpenListing } from "../components/listing-drawer";
 import { Loading, Page } from "../components/page";
 import { filledRows, IdentifierInputs, identifierSummary, kindLabel, SettingRow } from "../components/people-forms";
-import { PersonInbox } from "../components/person-inbox";
 import { RedactedIdPanel } from "../components/redacted-id/redacted-id-panel";
 import { TaskCard } from "../components/task-card";
 import { Badge } from "../components/ui/badge";
