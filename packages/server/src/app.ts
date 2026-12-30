@@ -797,7 +797,9 @@ export function createApp(ctx: Context, opts: AppOptions = {}) {
   api.post("/mail/threads/:person/:broker/reply", async (c) => {
     const { text } = await body(c, ReplyBody);
     return c.json(
-      await replyToThread(ctx, c.req.param("person"), c.req.param("broker"), text, new Date(), opts.mail?.send),
+      await replyToThread(ctx, c.req.param("person"), c.req.param("broker"), text, new Date(), {
+        send: opts.mail?.send,
+      }),
     );
   });
   // "Check now": reads the inbox (one person's, or all) without waiting for the scheduler.

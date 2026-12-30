@@ -14,6 +14,7 @@ export const MAIL_FAILURE_CODES = [
   "certificate",
   "rate_limited",
   "sending_refused",
+  "no_address_made",
   "other",
 ] as const;
 export type MailFailureCode = (typeof MAIL_FAILURE_CODES)[number];
@@ -49,6 +50,7 @@ const DEFAULTS: Record<MailFailureCode, Omit<MailFailure, "code">> = {
     retry: true,
   },
   sending_refused: { message: "The mail server refused to send this email.", retry: false },
+  no_address_made: { message: "The address this company gets couldn't be made.", retry: true },
   other: { message: "Something went wrong with the mail server. Broker Break tries again by itself.", retry: true },
 };
 
@@ -121,6 +123,16 @@ const SENDING_OFF = /SmtpClientAuthentication is disabled/i;
 /** Microsoft's answer to any password, right or wrong. */
 const PASSWORDS_OFF = /basic authentication is disabled/i;
 
+/** Why a company's address couldn't be made (mail-aliases.ts), and whether trying again later may work by itself. */
+const NO_ADDRESS_RETRY = {
+  alias_failed: true,
+  alias_key_refused: false,
+  alias_wrong_inbox: false,
+  autopilot_off: false,
+};
+export type NoAddressCode = keyof typeof NO_ADDRESS_RETRY;
+const isNoAddress = (code: string): code is NoAddressCode => Object.hasOwn(NO_ADDRESS_RETRY, code);
+
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 const isTemporary = (reply: number) => reply >= 400 && reply < 500;
 
@@ -161,6 +173,9 @@ export function mailFailure(e: unknown): MailFailure {
   // The household's own client ID is missing: only signing in again, with one saved, helps.
   if (e instanceof PdError && e.code === "oauth_client_missing")
     return failure("needs_sign_in", { message: e.message });
+  // The address made for the company: its own reason, which names nobody.
+  if (e instanceof PdError && isNoAddress(e.code))
+    return failure("no_address_made", { message: e.message, retry: NO_ADDRESS_RETRY[e.code] });
   const err = (typeof e === "object" && e !== null ? e : {}) as MailError;
   const said = `${text(err.message)} ${text(err.response)}`;
   const codes = [text(err.originalCode), text(err.code)];
