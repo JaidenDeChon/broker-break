@@ -74,11 +74,15 @@ step("turn it on", async () => {
   const p = await open(FRESH);
   await go(p, "/settings");
   const card = p.locator("#run");
+  await listen(p);
   await card.getByLabel("Send me the results once a month").selectOption("email");
+  await p.waitForTimeout(300);
+  const first = await said(p);
+  expect(first.length === 1 && /not on yet/.test(first[0]!), `says it isn't on yet: ${JSON.stringify(first)}`);
   await card.getByLabel("Email it to").fill("jane@example.com");
   await shotCard(p, "settings-email");
   await card.getByRole("button", { name: "Save" }).click();
-  await card.getByText(/The next one goes out on/).waitFor();
+  await card.getByText(/The next one goes out by email/).waitFor();
   await card.getByRole("button", { name: "Send a test" }).click();
   await card.getByText("Sent. Check that it arrived.").waitFor();
   await card.getByText("What it would say today").click();
@@ -109,7 +113,7 @@ step("failed", async () => {
   await shotCard(p, "settings-failed");
   await p.locator("#run").getByRole("button", { name: "Try now" }).click();
   await p.waitForTimeout(800);
-  await p.locator("#run").getByText("didn't go out").waitFor();
+  await p.locator("#run").getByText("still didn't go out").waitFor();
   const phone = await open(FAILED, { viewport: { width: 390, height: 844 } });
   await go(phone, "/settings");
   await shotCard(phone, "settings-phone");
@@ -123,7 +127,7 @@ step("keyboard and screen reader", async () => {
   await select.focus();
   await select.selectOption("email");
   await p.waitForTimeout(500);
-  expect((await said(p)).some((t) => /not on yet/.test(t)), "says it isn't on yet");
+  await said(p);
   expect(/^SELECT/.test(await focus(p)), "the select keeps focus");
   const field = card.getByLabel("Email it to");
   await field.fill("jane@example.com");
@@ -149,7 +153,7 @@ step("keyboard and screen reader", async () => {
   await select.selectOption("off");
   await p.waitForTimeout(800);
   heard = await said(p);
-  expect(heard.some((t) => /^Saved/.test(t)), `turning it off is confirmed: ${JSON.stringify(heard)}`);
+  expect(heard.join() === 'Saving...,Saved.', `turning it off is confirmed: ${JSON.stringify(heard)}`);
   expect(/^SELECT/.test(await focus(p)), "the select keeps focus when turned off");
 });
 step("try now", async () => {

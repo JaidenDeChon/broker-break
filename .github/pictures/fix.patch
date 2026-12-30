@@ -16,7 +16,7 @@ index f17a147..fefcda8 100644
    );
  }
 diff --git a/packages/web/src/components/monthly.tsx b/packages/web/src/components/monthly.tsx
-index b744a65..5e317a9 100644
+index b744a65..b2d9add 100644
 --- a/packages/web/src/components/monthly.tsx
 +++ b/packages/web/src/components/monthly.tsx
 @@ -1,8 +1,8 @@
@@ -39,16 +39,18 @@ index b744a65..5e317a9 100644
      test.reset();
      save.mutate(
        { channel: "email", email: email.trim() },
-@@ -62,6 +63,8 @@ export function MonthlyChoice() {
+@@ -62,6 +63,10 @@ export function MonthlyChoice() {
    };
    /** The saved channel, while it's also the one picked here. */
    const live = channel === d.channel ? d.channel : null;
-+  const says = [save.isSuccess && !picked ? "Saved." : null, whatHappens(d, picked)].filter(Boolean).join(" ");
++  const says = save.isPending
++    ? "Saving..."
++    : [save.isSuccess && !picked ? "Saved." : null, whatHappens(d, picked)].filter(Boolean).join(" ");
 +  const reasons = channel ? [] : CHANNELS.flatMap((c) => d.notReady[c] ?? []);
    return (
      <div className="flex flex-col gap-3 py-4">
        <div className="flex flex-wrap items-center justify-between gap-3">
-@@ -74,10 +77,11 @@ export function MonthlyChoice() {
+@@ -74,10 +79,11 @@ export function MonthlyChoice() {
          </div>
          <Select
            id={`${uid}-channel`}
@@ -63,7 +65,7 @@ index b744a65..5e317a9 100644
            onChange={(e) => pick(e.target.value)}
          >
            <option value={OFF}>Don't send one</option>
-@@ -90,7 +94,11 @@ export function MonthlyChoice() {
+@@ -90,7 +96,11 @@ export function MonthlyChoice() {
            ))}
          </Select>
        </div>
@@ -76,7 +78,7 @@ index b744a65..5e317a9 100644
        {channel === "email" ? (
          <form onSubmit={saveEmail} className="flex flex-col gap-1">
            <Label htmlFor={`${uid}-email`}>Email it to</Label>
-@@ -106,13 +114,7 @@ export function MonthlyChoice() {
+@@ -106,13 +116,7 @@ export function MonthlyChoice() {
                value={email}
                onChange={(e) => setEmail(e.target.value)}
              />
@@ -91,7 +93,7 @@ index b744a65..5e317a9 100644
                Save
              </Button>
            </div>
-@@ -122,32 +124,43 @@ export function MonthlyChoice() {
+@@ -122,32 +126,43 @@ export function MonthlyChoice() {
          </form>
        ) : null}
        <FormError id={errorId} error={save.error ?? saved.error} />
@@ -152,7 +154,7 @@ index b744a65..5e317a9 100644
  /** The message as it would read if the month ended today. */
  function Preview({ channel }: { channel: MonthlyChannel }) {
    const [open, setOpen] = useState(false);
-@@ -175,41 +188,76 @@ function Preview({ channel }: { channel: MonthlyChannel }) {
+@@ -175,41 +190,76 @@ function Preview({ channel }: { channel: MonthlyChannel }) {
  /** A monthly message that didn't go, or can't, with the reason. Nothing while all is well. */
  export function MonthlyProblem({ boxed = false }: { boxed?: boolean }) {
    const status = useApi<Monthly>("/monthly");
