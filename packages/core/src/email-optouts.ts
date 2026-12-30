@@ -231,7 +231,7 @@ export async function replyToThread(
   }
   const h = replyHeaders(ctx, personId, brokerSlug);
   if (!h.to) throw new PdError("no_address", "There's no address at this site to answer yet.");
-  const { failure, id } = await sendLetter(
+  const { failure } = await sendLetter(
     ctx,
     {
       personId,
@@ -254,5 +254,5 @@ export async function replyToThread(
     );
   }
   audit(ctx.db, ctx.actor, "mail.reply", "person", personId, { broker: brokerSlug });
-  return { sent: true, id };
+  return { sent: true };
 }

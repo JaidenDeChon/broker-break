@@ -2,6 +2,7 @@ import { audit, requirePerson } from "./audit";
 import { autopilotOn } from "./autopilot";
 import type { Context } from "./context";
 import { PdError } from "./errors";
+import type { NoAddressCode } from "./mail-failures";
 import { getMailbox, getOptOutEmail, getPerson } from "./people";
 import { deleteSetting, getSetting, setSetting } from "./settings";
 
@@ -279,7 +280,7 @@ export async function letterRoute(
 const SIMPLELOGIN = "https://app.simplelogin.io/api";
 const REQUEST_TIMEOUT_MS = 30_000;
 
-const aliasFailed = (message: string, code = "alias_failed") => new PdError(code, message);
+const noAddress = (message: string, code: NoAddressCode = "alias_failed") => new PdError(code, message);
 
 /** Keeps why SimpleLogin didn't work for the person's page, until it works again. */
 async function noteProblem<T>(ctx: Context, personId: string, run: () => Promise<T>): Promise<T> {
@@ -307,22 +308,22 @@ async function simpleLogin(key: string, path: string, body: unknown, deps: Addre
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch {
-    throw aliasFailed("SimpleLogin didn't answer. The letter waits and is tried again.");
+    throw noAddress("SimpleLogin didn't answer. The letter waits and is tried again.");
   }
   if (res.status === 401) {
-    throw aliasFailed("SimpleLogin didn't accept the API key. Paste a new one from its settings.", "alias_key_refused");
+    throw noAddress("SimpleLogin didn't accept the API key. Paste a new one from its settings.", "alias_key_refused");
   }
-  if (res.status === 429) throw aliasFailed("SimpleLogin asked to slow down. The letter waits and is tried again.");
+  if (res.status === 429) throw noAddress("SimpleLogin asked to slow down. The letter waits and is tried again.");
   const answer = (await res.json().catch(() => null)) as Record<string, unknown> | null;
   if (!res.ok || !answer) {
-    throw aliasFailed("SimpleLogin refused the request. Check your account there, such as how many aliases it allows.");
+    throw noAddress("SimpleLogin refused the request. Check your account there, such as how many aliases it allows.");
   }
   return answer;
 }
 
 function requireAutopilot(ctx: Context, deps: AddressDeps) {
   if (!(deps.autopilotOn ?? autopilotOn)(ctx)) {
-    throw new PdError("autopilot_off", "Broker Break is switched off, so nothing is asked of SimpleLogin.");
+    throw noAddress("Broker Break is switched off, so nothing is asked of SimpleLogin.", "autopilot_off");
   }
 }
 
@@ -336,7 +337,7 @@ async function simpleLoginAlias(ctx: Context, personId: string, slug: string, ke
   const { mailboxes } = await simpleLogin(key, "/v2/mailboxes", undefined, deps);
   const main = Array.isArray(mailboxes) ? mailboxes.find((m) => m?.default === true) : undefined;
   if (!inboxes.some((i) => sameAddress(main?.email, i))) {
-    throw aliasFailed(
+    throw noAddress(
       "SimpleLogin forwards to a different inbox. Make the opt-out inbox your default mailbox there.",
       "alias_wrong_inbox",
     );
@@ -344,7 +345,7 @@ async function simpleLoginAlias(ctx: Context, personId: string, slug: string, ke
   const alias = await simpleLogin(key, "/alias/random/new", { note: `Broker Break: ${slug}` }, deps);
   const address = typeof alias.email === "string" ? alias.email.toLowerCase() : "";
   if (!ADDRESS.test(address) || !Number.isSafeInteger(alias.id) || alias.enabled === false) {
-    throw aliasFailed("SimpleLogin didn't return an alias that works. The letter waits and is tried again.");
+    throw noAddress("SimpleLogin didn't return an alias that works. The letter waits and is tried again.");
   }
   return { address, aliasId: alias.id as number, inbox: String(main.email).toLowerCase() };
 }
@@ -355,9 +356,7 @@ async function simpleLoginRelay(ctx: Context, key: string, aliasId: number, to: 
   const contact = await simpleLogin(key, `/aliases/${aliasId}/contacts`, { contact: to }, deps);
   const relay = typeof contact.reverse_alias_address === "string" ? contact.reverse_alias_address.toLowerCase() : "";
   if (!ADDRESS.test(relay) || sameAddress(to, relay) || contact.block_forward === true) {
-    throw aliasFailed(
-      "SimpleLogin didn't return a relay address for this company. The letter waits and is tried again.",
-    );
+    throw noAddress("SimpleLogin didn't return a relay address for this company. The letter waits and is tried again.");
   }
   return relay;
 }
