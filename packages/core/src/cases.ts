@@ -166,7 +166,7 @@ export function complaintFor(ctx: Context, id: string) {
 
 const BLANKS: LetterFields = {
   name: "[your full name]",
-  city: "[your city and state]",
+  city: "[your city, and state or country]",
   email: "[every email address they may have]",
 };
 
