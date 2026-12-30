@@ -68,8 +68,7 @@ if [ -z "$chrome" ]; then
   exit 1
 fi
 
-# Chrome's lock on its profile is a link to nothing, which -e alone doesn't see. Left behind, it can
-# keep Chrome from opening the next time.
+# Chrome's lock on its profile is a link to nothing, which -e alone doesn't see.
 there() { [ -e "$1" ] || [ -L "$1" ]; }
 # Everything but cookies, site storage and settings. (Newer Chrome keeps cookies under Network.)
 prune() {
@@ -119,7 +118,7 @@ stop_chrome() {
   pkill -9 -f -- "--user-data-dir=$profile" 2> /dev/null
 }
 finish() {
-  # The helper keeps asking until this ends. Asked twice, Chrome quits before it saves its cookies.
+  # The helper keeps asking until this ends. Chrome is asked once, and gets its time to close.
   trap '' TERM INT HUP
   stop_chrome
   sleep 1

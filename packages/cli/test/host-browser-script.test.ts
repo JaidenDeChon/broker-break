@@ -81,7 +81,7 @@ test.skipIf(process.platform === "win32")(
     expect(await script.exited).toBe(0);
     expect(asked()).toEqual(["asked"]);
     expect(await new Response(script.stdout).text()).toBe("Opened Chrome for a run.\nChrome closed.\n");
-    // A lock left behind can keep Chrome from opening the next time.
+    // Its lock is a link to nothing, and goes too.
     expect(readdirSync(profile)).toEqual(["Default"]);
     expect(readdirSync(join(profile, "Default")).sort()).toEqual(["Cookies", "Preferences"]);
     expect(readFileSync(join(profile, "Default", "Cookies"), "utf8")).toBe("saved\n");
