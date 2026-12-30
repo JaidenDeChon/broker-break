@@ -163,11 +163,11 @@ export function AutopilotChoices() {
   if (!settings.data) return <Loading error={settings.error} />;
   return (
     <div className="flex flex-col">
+      <MonthlyChoice />
       <CompanyChoices />
       {splitSettings(settings.data).choices.map((s) => (
         <SettingRow key={s.key} s={s} usage={false} />
       ))}
-      <MonthlyChoice />
     </div>
   );
 }
@@ -184,7 +184,7 @@ function CompanyChoices() {
     save.mutate({ skipKinds: write ? skipKinds.filter((k) => k !== kind) : [...skipKinds, kind] });
   const days = Math.ceil(d.asked / d.lettersPerDay);
   return (
-    <fieldset className="flex flex-col gap-3 border-b pb-4">
+    <fieldset className="mt-4 flex flex-col gap-3 border-b pb-4">
       <legend className="text-sm font-medium">Companies to write to</legend>
       <p className="text-sm text-muted-foreground">
         {d.asked} of {d.total} data brokers get a letter from each person's opt-out inbox, at most {d.lettersPerDay} a

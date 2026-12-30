@@ -104,8 +104,21 @@ export const Textarea = ({ className, ...props }: ComponentProps<"textarea">) =>
   <textarea className={cn(field, "h-auto min-h-20 py-2", className)} {...props} />
 );
 
-export const Select = ({ className, ...props }: ComponentProps<"select">) => (
-  <select className={cn(field, "pr-8", className)} {...props} />
+/** While `busy` (its last change is being saved) it keeps the keyboard's focus and ignores picks. */
+export const Select = ({
+  className,
+  busy = false,
+  onChange,
+  ...props
+}: ComponentProps<"select"> & { busy?: boolean }) => (
+  <select
+    aria-disabled={busy || undefined}
+    onChange={(e) => {
+      if (!busy) onChange?.(e);
+    }}
+    className={cn(field, "pr-8 aria-disabled:opacity-60", className)}
+    {...props}
+  />
 );
 
 export const Label = ({ className, ...props }: ComponentProps<"label">) => (

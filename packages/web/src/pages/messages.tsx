@@ -13,7 +13,7 @@ import { CHANNEL_LABEL, CHANNEL_WAY, monthDay, monthName, PAUSED, plainText } fr
 import { useNames } from "../lib/people";
 import { dateTime } from "../lib/utils";
 
-function MessageCard({ m, failing }: { m: Message; failing: boolean }) {
+function MessageCard({ m }: { m: Message }) {
   const { personName } = useNames();
   const resend = useChange((taskId: string) => api(`/tasks/${taskId}/resend`, { method: "POST" }));
   const canResend = m.taskId && !m.taskDone && !m.superseded;
@@ -31,8 +31,7 @@ function MessageCard({ m, failing }: { m: Message; failing: boolean }) {
             {m.taskDone ? <Badge className="text-lane-removed border-lane-removed">Done</Badge> : null}
             {m.superseded ? <Badge>Sent again later</Badge> : null}
           </div>
-          {/* The one still being tried can be sent now; an older one only says why it didn't go. */}
-          {failing ? <MonthlyProblem /> : m.problem ? <p className="text-sm text-lane-needs">{m.problem}</p> : null}
+          {m.problem ? <p className="text-sm text-lane-needs">{m.problem}</p> : null}
           <p className="whitespace-pre-wrap text-sm">{m.body && plainText(m.body)}</p>
           {m.reply ? (
             <blockquote className="border-l-2 pl-3 text-sm">
@@ -77,7 +76,7 @@ function MonthlyLine({ d }: { d: Monthly }) {
                 }`}{" "}
           {change}.
         </p>
-        {d.failedMonth ? null : <MonthlyProblem />}
+        <MonthlyProblem />
       </CardContent>
     </Card>
   );
@@ -120,7 +119,7 @@ export function MessagesPage() {
           ) : (
             <ul className="flex flex-col gap-3">
               {data.data.messages.map((m) => (
-                <MessageCard key={m.id} m={m} failing={m.month !== null && m.month === monthly?.failedMonth} />
+                <MessageCard key={m.id} m={m} />
               ))}
             </ul>
           )}
