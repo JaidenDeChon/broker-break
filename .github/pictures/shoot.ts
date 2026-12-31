@@ -35,6 +35,9 @@ for (const [port, tail] of [[4401, "-before"], [4402, ""]] as const) {
     await p.screenshot({ path: `${out}/runs${tail}.png` });
     await go(p, `/runs/${id}`);
     await p.screenshot({ path: `${out}/run${tail}.png`, fullPage: true });
+    await p.getByRole("button", { name: /Whitepages/ }).last().click();
+    await p.waitForTimeout(600);
+    await p.screenshot({ path: `${out}/log${tail}.png`, fullPage: true, clip: undefined });
     const phone = await open(port, { viewport: { width: 390, height: 844 } });
     await go(phone, "/settings");
     await card(phone, "#browser", `phone${tail}`);
