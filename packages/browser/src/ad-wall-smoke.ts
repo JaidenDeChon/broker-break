@@ -33,7 +33,7 @@ if (engine === "camoufox") {
 const COVER = "position:fixed;inset:0;z-index:9";
 const BOX = "width:500px;margin:200px auto;padding:20px;background:#fff";
 const WALL = `<h2>Unlock more content</h2><p>Take action to continue accessing the content on this site</p>
-  <button>View a short ad</button>`;
+  <button onclick="location.hash = 'ad_playing'">View a short ad</button>`;
 const DIMMED = `<div style="${COVER};background:rgba(0,0,0,.6)"></div>`;
 /** A results page with something laid over it. The button in its middle counts clicks. */
 const results = (over: string, script = "") => `<body style="overflow:hidden;margin:0"><main><h1>Found 1 match</h1>
@@ -127,7 +127,12 @@ try {
   await Bun.sleep(LOOK_MS);
   const back = await showLiveWall(live());
   await Bun.sleep(LOOK_MS);
-  checks.wallPutBack = back && (await snapshot()).includes(AD);
+  const wall = await snapshot();
+  checks.wallPutBack = back && wall.includes(AD);
+  // Pressed, it stays while its ad plays.
+  await call("browser_click", { element: AD, target: wall.match(/button "View a short ad" \[ref=(\w+)\]/)?.[1] });
+  await Bun.sleep(LOOK_MS);
+  checks.staysForItsAd = (await snapshot()).includes(AD);
   await clearLiveOverlays(live());
   checks.andCleared = await usable();
   checks.nothingToPutBack = !(await open(results("")).then(() => showLiveWall(live())));

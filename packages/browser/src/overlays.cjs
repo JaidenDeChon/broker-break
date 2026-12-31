@@ -189,6 +189,8 @@ function showInPage() {
 
 /** Tabs whose wall was put back so the agent can watch its ad, and the page each was on. */
 const watching = new WeakMap();
+/** A tab's page. An ad can add a #part to the address while it plays, which isn't another page. */
+const pageOf = (page) => page.url().split("#")[0];
 
 /** Clears what covers a Playwright page, when the agent asks. */
 async function clearOverlays(page) {
@@ -198,12 +200,12 @@ async function clearOverlays(page) {
 
 /** Hides an ad wall on a Playwright page, if one is up. Null on a page whose ad the agent is watching. */
 async function hideWall(page) {
-  return watching.get(page) === page.url() ? null : page.evaluate(hideInPage, { wallsOnly: true });
+  return watching.get(page) === pageOf(page) ? null : page.evaluate(hideInPage, { wallsOnly: true });
 }
 
 /** Puts the page's ad wall back, and leaves it up until the tab goes to another page or is cleared again. */
 async function showWall(page) {
-  watching.set(page, page.url());
+  watching.set(page, pageOf(page));
   return page.evaluate(showInPage);
 }
 
