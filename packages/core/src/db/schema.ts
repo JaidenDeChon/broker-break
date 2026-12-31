@@ -353,8 +353,14 @@ export const agentRun = sqliteTable(
       .$type<{ kind: string; personId: string | null; id?: string; broker?: string | null }[]>()
       .notNull()
       .default([]),
-    /** running until it ends; then ok, timeout, stopped (a person stopped it) or error. */
-    outcome: text("outcome", { enum: ["running", "ok", "timeout", "stopped", "error"] }).notNull(),
+    /**
+     * running until it ends; then ok, timeout, stopped (a person stopped it),
+     * stuck (nothing happened for RUN_STUCK_MINUTES), browser_closed (Chrome on
+     * the person's computer closed under it) or error.
+     */
+    outcome: text("outcome", {
+      enum: ["running", "ok", "timeout", "stopped", "stuck", "browser_closed", "error"],
+    }).notNull(),
   },
   (t) => [index("agent_run_started_idx").on(t.startedAt)],
 );

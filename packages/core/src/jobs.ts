@@ -1,6 +1,6 @@
 import { eq, gt } from "drizzle-orm";
 import { autopilotOff } from "./autopilot";
-import { captchaPolicy } from "./captcha";
+import { adWallPolicy, captchaPolicy } from "./captcha";
 import { syncCatalogIfChanged } from "./catalog/sync";
 import { dueCompanyForms } from "./company-forms";
 import { connectionPause, markTested } from "./connection-block";
@@ -160,10 +160,10 @@ export function nextJob(ctx: Context, opts: NextOptions = {}, now = new Date()):
     rested ||= waits;
     return !waits;
   };
-  // With a job goes the household's CAPTCHA policy (AGENTS.md rule 3).
+  // With a job goes what the household allows: CAPTCHA tries (AGENTS.md rule 3) and watching ads (rule 13).
   const issued = (job: Job) => {
     if (paused) markTested(ctx.db, now.toISOString());
-    return { job, captcha: captchaPolicy(ctx), ...extras() };
+    return { job, captcha: captchaPolicy(ctx), adWalls: adWallPolicy(ctx), ...extras() };
   };
   const extras = () => ({
     ...(skipped.length ? { skipped } : {}),

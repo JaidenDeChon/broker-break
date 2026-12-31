@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { WALL_NOTE, wallNotes } from "../src/ad-walls";
 import { GATE_NOTE, NOT_OPENED } from "../src/home-network";
 import { closeHostBrowser, hostDevtools, usesGate } from "../src/host";
-import { clearLiveOverlays } from "../src/live";
+import { clearLiveOverlays, showLiveWall } from "../src/live";
 import { browserLaunch, DENY_NOTE, permissionNote, playwrightMcpServer } from "../src/mcp";
 
 const base = { cacheDir: "/tmp/cache", xvfb: "/usr/bin/Xvfb" };
@@ -185,10 +186,43 @@ describe("clearing what covers the agent's page", () => {
     let asked = "";
     const fake = (async (url: string, init: RequestInit) => {
       asked = `${init.method} ${url} ${(init.headers as Record<string, string>).authorization}`;
-      return Response.json({ removed: ['dialog: "Unlock more content"', 7], unlocked: true });
+      return Response.json({ hidden: ['dialog: "Unlock more content"', 7], unlocked: true });
     }) as unknown as typeof fetch;
-    expect(await clearLiveOverlays(live, fake)).toEqual({ removed: ['dialog: "Unlock more content"'], unlocked: true });
+    expect(await clearLiveOverlays(live, fake)).toEqual({ hidden: ['dialog: "Unlock more content"'], unlocked: true });
     expect(asked).toBe("POST http://127.0.0.1:4321/overlays Bearer t");
+  });
+
+  test("puts an ad wall back when there's one", async () => {
+    const asked: string[] = [];
+    const answer = (shown: number) =>
+      (async (url: string) => {
+        asked.push(url);
+        return Response.json({ shown });
+      }) as unknown as typeof fetch;
+    expect(await showLiveWall(live, answer(2))).toBe(true);
+    expect(await showLiveWall(live, answer(0))).toBe(false);
+    expect(asked[0]).toBe("http://127.0.0.1:4321/wall");
+  });
+
+  test("the run's log says which ad walls were hidden, and when it couldn't look", () => {
+    const out = mkdtempSync(join(tmpdir(), "pd-walls-"));
+    expect(wallNotes(out)).toEqual([]);
+    const walls = {
+      "a.example": { words: 'dialog: "Unlock more content"', times: 3 },
+      "b.example": { words: 'div: "View a short ad"', times: 1 },
+    };
+    writeFileSync(join(out, WALL_NOTE), JSON.stringify({ walls, problem: "it broke" }));
+    const [hidden, failed] = wallNotes(out);
+    expect(hidden).toEqual({
+      summary: "Hid the ad wall on 2 sites",
+      body: 'a.example: dialog: "Unlock more content". It came back, and was hidden 3 times\nb.example: div: "View a short ad"',
+    });
+    expect(failed?.body).toContain("it broke");
+    for (const odd of ["{", "null", '{"walls":{"a.example":3}}']) {
+      writeFileSync(join(out, WALL_NOTE), odd);
+      expect(wallNotes(out)).toEqual([{ summary: "Couldn't read which ad walls the browser hid" }]);
+    }
+    rmSync(out, { recursive: true, force: true });
   });
 
   test("says why it couldn't", async () => {

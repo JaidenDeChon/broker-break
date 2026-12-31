@@ -18,8 +18,34 @@
 # isn't opened.
 #
 #   host-browser.sh <plan file>
+#   host-browser.sh --close       close a Chrome a run left open, if there is one (the helper does as it starts)
 set -u
 
+# How long Chrome gets to save its cookies and close before it's stopped.
+CLOSE_SECONDS=10
+
+case "$(uname -s)" in
+  Darwin) profile="$HOME/Library/Application Support/Broker Break/Host browser" ;;
+  *) profile="${XDG_DATA_HOME:-$HOME/.local/share}/broker-break/host-browser" ;;
+esac
+# Chrome's processes on this profile, and only those.
+ours() { pgrep -f -- "--user-data-dir=$profile" > /dev/null 2>&1; }
+# Closes every Chrome on this profile, whoever opened it. One that doesn't close when asked is stopped.
+close_all() {
+  ours || return 0
+  pkill -f -- "--user-data-dir=$profile" 2> /dev/null
+  i=0
+  while ours && [ "$i" -lt "$CLOSE_SECONDS" ]; do
+    i=$((i + 1))
+    sleep 1
+  done
+  pkill -9 -f -- "--user-data-dir=$profile" 2> /dev/null
+}
+
+if [ "${1:-}" = --close ]; then
+  close_all
+  exit 0
+fi
 plan="${1:-}"
 [ -f "$plan" ] || {
   echo "No plan for Chrome."
@@ -50,14 +76,12 @@ fi
 chrome=""
 case "$(uname -s)" in
   Darwin)
-    profile="$HOME/Library/Application Support/Broker Break/Host browser"
     for c in "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
       "$HOME/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; do
       [ -x "$c" ] && chrome="$c" && break
     done
     ;;
   *)
-    profile="${XDG_DATA_HOME:-$HOME/.local/share}/broker-break/host-browser"
     for c in google-chrome google-chrome-stable; do
       command -v "$c" > /dev/null 2>&1 && chrome="$(command -v "$c")" && break
     done
@@ -87,8 +111,8 @@ prune() {
   done
 }
 
-# A Chrome left open on this profile (the helper restarted partway) would take the new one's place.
-pkill -f -- "--user-data-dir=$profile" 2> /dev/null && sleep 2
+# A Chrome left open on this profile would take the new one's place, and stay open after it.
+close_all
 prune
 mkdir -p "$profile/Default"
 chmod 700 "$profile"
@@ -110,7 +134,7 @@ echo "Opened Chrome for a run."
 stop_chrome() {
   kill "$pid" 2> /dev/null
   i=0
-  while kill -0 "$pid" 2> /dev/null && [ "$i" -lt 10 ]; do
+  while kill -0 "$pid" 2> /dev/null && [ "$i" -lt "$CLOSE_SECONDS" ]; do
     i=$((i + 1))
     sleep 1
   done
@@ -139,5 +163,7 @@ while kill -0 "$pid" 2> /dev/null; do
 done
 wait "$pid" 2> /dev/null
 sleep 1
+# Chrome can hand its window to another of its processes and end itself.
+close_all
 prune
 echo "Chrome closed."

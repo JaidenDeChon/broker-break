@@ -12,6 +12,7 @@ export async function launchBrowser(): Promise<Browser> {
   const { chromium } = await import("patchright-core");
   return chromium.launch(executablePath ? { executablePath } : {});
 }
+export * from "./ad-walls";
 export * from "./camoufox";
 export * from "./engine";
 export * from "./home-network";

@@ -200,3 +200,43 @@ test("without the gate, Chrome is never asked for", async () => {
   expect(notes[0]?.[1]).toContain("port in use");
   expect(helperStatus(ctx).job).toBeFalsy();
 });
+
+test("the run hears that Chrome closed under it, once, and not when it closes Chrome itself", async () => {
+  turnOn();
+  const open = () =>
+    openHostBrowser(
+      ctx,
+      { minutes: 60, log },
+      {
+        ...clock(),
+        ...gated,
+        keepMs: 5,
+        port: 23456,
+        address: async () => "192.168.65.254",
+        devtools: async (address, port) => {
+          if (helperStatus(ctx).job?.state === "queued") helperCheckIn(ctx, { os: "mac", version: "5" });
+          return `ws://${address}:${port}/devtools/browser/abc`;
+        },
+        quit: async () => {},
+      },
+    );
+  let gone = 0;
+  const count = () => {
+    gone++;
+  };
+  const first = await open();
+  first?.onGone(count);
+  await Bun.sleep(50);
+  expect(gone).toBe(0);
+  // The person closed the window, so the helper's job is done.
+  helperProgress(ctx, helperStatus(ctx).job!.id, { state: "done", log: "Chrome closed." });
+  await Bun.sleep(50);
+  expect(gone).toBe(1);
+  await first?.close();
+
+  const second = await open();
+  second?.onGone(count);
+  await second?.close();
+  await Bun.sleep(50);
+  expect(gone).toBe(1);
+});

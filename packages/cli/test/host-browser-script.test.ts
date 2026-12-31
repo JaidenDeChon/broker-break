@@ -66,13 +66,40 @@ while :; do sleep 0.1; done
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+const run = (...args: string[]) =>
+  Bun.spawn(["sh", SCRIPT, ...args], {
+    env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}`, XDG_DATA_HOME: join(dir, "data") },
+    stdout: "pipe",
+  });
+/** The stand-in's processes on this profile. */
+const isOpen = () =>
+  Bun.spawnSync(["pgrep", "-f", `user-data-dir=${profile}`])
+    .stdout.toString()
+    .trim() !== "";
+/** A stuck one gets CLOSE_SECONDS (in the script) to close before it's stopped. */
+const STUCK_MS = 25_000;
+
+test.skipIf(process.platform === "win32")(
+  "a Chrome that won't close, left by a script that was killed, is stopped",
+  async () => {
+    standIn("google-chrome", `trap '' TERM\necho open > "${dir}/open"\nwhile :; do sleep 0.1; done\n`);
+    const script = run(join(dir, "plan"));
+    await until(() => existsSync(join(dir, "open")));
+    script.kill("SIGKILL");
+    await script.exited;
+    expect(isOpen()).toBe(true);
+    expect(await run("--close").exited).toBe(0);
+    expect(isOpen()).toBe(false);
+    // Nothing to close is fine.
+    expect(await run("--close").exited).toBe(0);
+  },
+  STUCK_MS,
+);
+
 test.skipIf(process.platform === "win32")(
   "asked to close more than once, Chrome is told once, saves its cookies and leaves nothing else",
   async () => {
-    const script = Bun.spawn(["sh", SCRIPT, join(dir, "plan")], {
-      env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}`, XDG_DATA_HOME: join(dir, "data") },
-      stdout: "pipe",
-    });
+    const script = run(join(dir, "plan"));
     await until(() => existsSync(join(dir, "open")));
     // The helper asks again each time it reports, until the script ends.
     script.kill("SIGTERM");

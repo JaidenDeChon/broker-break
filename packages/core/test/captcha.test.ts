@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import {
+  adWallPolicy,
   askCaptchaModel,
   blockLadder,
   blockSummary,
@@ -172,6 +173,11 @@ describe("the policy handed out with jobs", () => {
     expect(() => setUserSetting(ctx, "captcha.agent_tries", "false")).toThrow(); // agents can't turn it on or off
     setUserSetting(asPerson(), "captcha.agent_tries", "false");
     expect(captchaPolicy(ctx)).toEqual({ tries: 0, answeredBy: "nobody" });
+    // Ads are only watched once a person says so.
+    expect(adWallPolicy(ctx)).toBe("skip");
+    expect(() => setUserSetting({ ...ctx, actor: "claude-code" }, "agent.watch_ads", "true")).toThrow("Only a person");
+    setUserSetting({ ...ctx, actor: "dashboard" }, "agent.watch_ads", "true");
+    expect(adWallPolicy(ctx)).toBe("watch");
   });
 
   test("only a person picks the model and where it runs", () => {

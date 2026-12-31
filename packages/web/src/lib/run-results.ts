@@ -138,6 +138,19 @@ export const hasResults = (run: RunDetail) => run.jobs.length === 0 || run.jobs.
 const retries = (n: number, at: string) =>
   `${n === 1 ? "It retries" : "They retry"} on ${n === 1 ? "its" : "their"} own ${when(at)}.`;
 
+/** Runs that ended before the agent was done, with work left for the next one: the headline and why. */
+const CUT_SHORT: Partial<Record<RunDetail["outcome"], { title: string; why: string }>> = {
+  timeout: { title: "Ran out of time", why: "What's left goes in the next run." },
+  stuck: {
+    title: "Got stuck, so it was ended",
+    why: "Nothing happened for a while: a page or the AI stopped answering. The browser was closed, and what's left goes in the next run.",
+  },
+  browser_closed: {
+    title: "Chrome was closed",
+    why: "Its window on your computer closed before the run was done, or the computer slept. What's left goes in the next run.",
+  },
+};
+
 /** The run's verdict: a headline of a few words and, where it helps, why. */
 export function verdict(run: RunDetail, now = Date.now()): { title: string; why: string | null } {
   const n = tally(run);
@@ -154,7 +167,8 @@ export function verdict(run: RunDetail, now = Date.now()): { title: string; why:
   // Each a sentence, or nothing when it doesn't apply.
   const needLook = n.attention ? ` ${kinds("attention")} need${n.attention === 1 ? "s" : ""} a look.` : "";
   const unfinished = n.unfinished ? ` ${plural(n.unfinished, "job")} didn't finish and go in the next run.` : "";
-  const outOfTime = run.outcome === "timeout" ? "Ran out of time. " : "";
+  const cutShort = CUT_SHORT[run.outcome];
+  const early = cutShort ? `${cutShort.title}. ` : "";
   switch (run.status) {
     case "failed":
       if (run.outcome === "error" || !n.failed)
@@ -164,15 +178,15 @@ export function verdict(run: RunDetail, now = Date.now()): { title: string; why:
         };
       return {
         title: `Every job hit an error`,
-        why: `Nothing went through this run.${retry ? ` ${retries(n.failed, retry)}` : ""}`,
+        why: `${early}Nothing went through this run.${retry ? ` ${retries(n.failed, retry)}` : ""}`,
       };
     case "mixed":
       return {
         title: `${n.passed} of ${plural(n.passed + n.attention + n.failed + n.unfinished, "job")} went through`,
-        why: `${outOfTime}${kinds("failed")} hit an error.${retry ? ` ${retries(n.failed, retry)}` : ""}${needLook}${unfinished}`,
+        why: `${early}${kinds("failed")} hit an error.${retry ? ` ${retries(n.failed, retry)}` : ""}${needLook}${unfinished}`,
       };
     case "attention":
-      if (run.outcome === "timeout") return { title: "Ran out of time", why: "What's left goes in the next run." };
+      if (cutShort) return cutShort;
       if (n.attention)
         return {
           title: `${kinds("attention")} need${n.attention === 1 ? "s" : ""} a look`,

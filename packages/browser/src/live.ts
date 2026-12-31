@@ -169,33 +169,43 @@ export async function watchLive(
   };
 }
 
-/** What clear_overlays took off a page. */
+/** What clear_overlays hid on a page. */
 export interface ClearedOverlays {
-  /** Each element removed, in words: its role and the start of its text. */
-  removed: string[];
+  /** Each element hidden, in words: its role and the start of its text. */
+  hidden: string[];
   /** Whether the page had been kept from scrolling or clicking, and no longer is. */
   unlocked: boolean;
 }
 
-/**
- * Clears what covers the tab a browser's live view shows (overlays.cjs,
- * through its bridge): ad walls, pop-ups, backdrops. Throws with the reason
- * when it can't.
- */
-export async function clearLiveOverlays(b: LiveBrowser, fetchImpl: typeof fetch = fetch): Promise<ClearedOverlays> {
+/** How long the page gets to answer. One that doesn't has stopped working. */
+const PAGE_ANSWER_MS = 15_000;
+/** The most things one answer lists. */
+const MAX_LISTED = 20;
+
+/** Asks a live browser's bridge to do something to the tab it shows. Throws with the reason when it can't. */
+async function askPage(b: LiveBrowser, path: "/overlays" | "/wall", fetchImpl: typeof fetch) {
   if (!b.port) throw new Error("The browser's live view isn't listening yet.");
-  const res = await fetchImpl(`http://127.0.0.1:${b.port}/overlays`, {
+  const res = await fetchImpl(`http://127.0.0.1:${b.port}${path}`, {
     method: "POST",
     headers: { authorization: `Bearer ${b.token}` },
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(PAGE_ANSWER_MS),
   });
   if (res.status === 409) throw new Error("No tab is open.");
-  const body = (await res.json().catch(() => ({}))) as Partial<ClearedOverlays> & { error?: string };
-  if (!res.ok) throw new Error(body.error ?? `The browser answered ${res.status}.`);
+  const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : `The browser answered ${res.status}.`);
+  return body;
+}
+
+/** Hides what covers the tab a browser's live view shows (overlays.cjs, through its bridge): ad walls, pop-ups, backdrops. */
+export async function clearLiveOverlays(b: LiveBrowser, fetchImpl: typeof fetch = fetch): Promise<ClearedOverlays> {
+  const { hidden, unlocked } = await askPage(b, "/overlays", fetchImpl);
   return {
-    removed: Array.isArray(body.removed)
-      ? body.removed.filter((r): r is string => typeof r === "string").slice(0, 20)
-      : [],
-    unlocked: body.unlocked === true,
+    hidden: Array.isArray(hidden) ? hidden.filter((h): h is string => typeof h === "string").slice(0, MAX_LISTED) : [],
+    unlocked: unlocked === true,
   };
+}
+
+/** Puts back the ad wall hidden on that tab, so its ad can be watched. Whether there was one. */
+export async function showLiveWall(b: LiveBrowser, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  return Number((await askPage(b, "/wall", fetchImpl)).shown) > 0;
 }

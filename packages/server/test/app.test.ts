@@ -111,6 +111,9 @@ describe("dashboard API", () => {
     await c.call("POST", "/api/setup", { password: "correct horse battery" });
     const info = await c.json("GET", "/api/browser");
     expect(info).toMatchObject({ engine: "chromium", using: "chromium", camoufox: { installed: false, job: null } });
+    expect(info).toMatchObject({ watchAds: false, limits: { stuckMinutes: 10, hostMinutes: 65 } });
+    await c.json("PUT", "/api/settings/agent.watch_ads", { value: true });
+    expect(await c.json("GET", "/api/browser")).toMatchObject({ watchAds: true });
     const refused = await c.call("PUT", "/api/browser", { engine: "camoufox" });
     expect(refused.status).toBe(400);
     expect(((await refused.json()) as { error: { field: string } }).error.field).toBe("engine");
@@ -867,6 +870,13 @@ describe("scheduler", () => {
         },
       }),
     ).toEqual({ kind: "problem", message: "The agent couldn't run: No Claude credential." });
+    expect(await outcome({ runAgent: async () => ({ ran: true, stuck: true }) })).toMatchObject({
+      kind: "ran",
+      message: expect.stringContaining("got stuck"),
+    });
+    expect(await outcome({ runAgent: async () => ({ ran: true, browserClosed: true }) })).toMatchObject({
+      message: expect.stringContaining("Chrome closed"),
+    });
     expect(await outcome({ runAgent: async () => ({ ran: true }) })).toEqual({
       kind: "ran",
       message: "The run finished.",

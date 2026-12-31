@@ -10,6 +10,7 @@ import {
   getSetting,
   keepCompanies,
   queueHumanSteps,
+  RUN_STUCK_MINUTES,
   readCredential,
   runLetters,
   SWITCHED_OFF,
@@ -70,6 +71,8 @@ interface AgentResult {
   reason?: string;
   timedOut?: boolean;
   stopped?: boolean;
+  stuck?: boolean;
+  browserClosed?: boolean;
 }
 
 function describeTick(ctx: Context, result: Record<string, unknown>, opts: SchedulerOptions, now: Date): CheckOutcome {
@@ -102,6 +105,18 @@ function describeTick(ctx: Context, result: Record<string, unknown>, opts: Sched
   }
   if (agent.stopped) return { kind: "ran", message: "The run was stopped." };
   if (agent.timedOut) return { kind: "ran", message: "The run reached its time limit. What's left goes next time." };
+  if (agent.stuck) {
+    return {
+      kind: "ran",
+      message: `The run got stuck: nothing happened for ${RUN_STUCK_MINUTES} minutes, so it was ended and its browser closed. What's left goes next time.`,
+    };
+  }
+  if (agent.browserClosed) {
+    return {
+      kind: "ran",
+      message: "The run ended when Chrome closed on your computer. What's left goes next time.",
+    };
+  }
   return { kind: "ran", message: "The run finished." };
 }
 

@@ -27,6 +27,12 @@ export const USER_SETTINGS = {
   "letters.share_details": { type: "boolean", default: false },
   /** Claude Code runs on the person's computer (scripts/host-agent.sh) instead of in the container. */
   "agent.on_host": { type: "boolean", default: false, household: true },
+  /**
+   * The agent may watch the ad a site asks for before it shows its results
+   * (AGENTS.md rule 13). Off: ad walls are only ever hidden. In Settings > The
+   * agent's browser, so it isn't listed with the rest.
+   */
+  "agent.watch_ads": { type: "boolean", default: false, household: true, unlisted: true },
   /** The agent tries a simple picture CAPTCHA twice before handing it to a person (AGENTS.md rule 3). */
   "captcha.agent_tries": { type: "boolean", default: true, household: true },
   /**

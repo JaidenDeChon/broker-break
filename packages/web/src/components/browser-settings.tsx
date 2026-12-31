@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Download, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { api, useApi, useChange } from "../lib/api";
 import { cn } from "../lib/utils";
 import { SavedProfile } from "./captcha-settings";
@@ -14,6 +14,9 @@ type BrowserInfo = {
   engine: Engine;
   using: Engine;
   host: { on: boolean; helper: boolean; os: "mac" | "windows" | "linux" | null; connected: boolean };
+  watchAds: boolean;
+  /** Minutes with nothing happening before a run is ended, and the most Chrome on the computer may stay open. */
+  limits: { stuckMinutes: number; hostMinutes: number };
   camoufox: {
     available: boolean;
     version: string | null;
@@ -117,7 +120,8 @@ export function BrowserSettings() {
         ))}
       </fieldset>
       <FormError error={choose.error ?? download.error ?? remove.error} />
-      <HostBrowser host={info.data.host} />
+      <HostBrowser host={info.data.host} limits={info.data.limits} />
+      <AdWalls watchAds={info.data.watchAds} />
       <SavedProfile />
     </div>
   );
@@ -127,31 +131,19 @@ export function BrowserSettings() {
  * "Use Chrome on my computer": runs drive Google Chrome on the computer
  * Broker Break runs on, through the helper, instead of a browser in Docker.
  */
-function HostBrowser({ host }: { host: BrowserInfo["host"] }) {
-  const id = useId();
+function HostBrowser({ host, limits }: Pick<BrowserInfo, "host" | "limits">) {
   const toggle = useChange((onHost: boolean) => api("/browser/host", { method: "PUT", body: { onHost } }));
   // Turning it off always works; turning it on needs a helper that can do it.
   const canTurnOn = host.on || host.helper;
   return (
-    <div className="flex flex-col gap-2 rounded-xl border bg-background p-3 shadow-xs">
-      <div className="flex items-start gap-2">
-        <Checkbox
-          id={id}
-          className="mt-1"
-          checked={host.on}
-          disabled={!canTurnOn || toggle.isPending}
-          onChange={(e) => toggle.mutate(e.target.checked)}
-        />
-        <label htmlFor={id} className="flex flex-col gap-2">
-          <span className="font-medium">Use Chrome on my computer</span>
-          <span className="text-sm text-muted-foreground">
-            Each run opens Google Chrome on this computer and works in it, so sites see an ordinary Chrome on an
-            ordinary computer rather than a browser in Docker. Chrome keeps its own profile for Broker Break, apart from
-            your everyday one, and only opens while a run is going. You'll see its window and can close it at any time.
-            If Chrome can't open, the run uses the browser above.
-          </span>
-        </label>
-      </div>
+    <Choice
+      title="Use Chrome on my computer"
+      checked={host.on}
+      disabled={!canTurnOn || toggle.isPending}
+      onChange={toggle.mutate}
+      error={toggle.error}
+      help={`Each run opens Google Chrome on this computer and works in it, so sites see an ordinary Chrome on an ordinary computer rather than a browser in Docker. Chrome keeps its own profile for Broker Break, apart from your everyday one. Its window closes by itself when the run ends, or once nothing has happened for ${limits.stuckMinutes} minutes, and after ${limits.hostMinutes} minutes at the latest. You can close it at any time, which ends the run. If Chrome can't open, the run uses the browser above.`}
+    >
       {!canTurnOn ? (
         <div className="pl-6">
           {!host.connected ? (
@@ -175,7 +167,59 @@ function HostBrowser({ host }: { host: BrowserInfo["host"] }) {
           Needs Google Chrome installed, and this computer awake while runs happen.
         </p>
       )}
-      <FormError error={toggle.error} />
+    </Choice>
+  );
+}
+
+/** Whether the agent may watch an ad that a site won't show its results without. */
+function AdWalls({ watchAds }: { watchAds: boolean }) {
+  const toggle = useChange((value: boolean) => api("/settings/agent.watch_ads", { method: "PUT", body: { value } }));
+  return (
+    <Choice
+      title="Watch an ad when a site insists"
+      checked={watchAds}
+      disabled={toggle.isPending}
+      onChange={toggle.mutate}
+      error={toggle.error}
+      help={`The agent's browser hides boxes like "View a short ad to unlock this page" by itself, each time one comes up. Some sites still keep their results back. On: the agent watches one ad there and carries on. Off: it never watches one, and treats the site like any other that turned it away.`}
+    />
+  );
+}
+
+/** A yes-or-no choice about the agent's browser, in a box of its own. */
+function Choice(props: {
+  title: string;
+  help: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+  error: Error | null;
+  children?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border bg-background p-3 shadow-xs">
+      <div className="flex items-start gap-2">
+        <Checkbox
+          id={id}
+          className="mt-1"
+          checked={props.checked}
+          disabled={props.disabled}
+          onChange={(e) => props.onChange(e.target.checked)}
+          aria-labelledby={`${id}-title`}
+          aria-describedby={`${id}-help`}
+        />
+        <label htmlFor={id} className="flex flex-col gap-2">
+          <span id={`${id}-title`} className="font-medium">
+            {props.title}
+          </span>
+          <span id={`${id}-help`} className="text-sm text-muted-foreground">
+            {props.help}
+          </span>
+        </label>
+      </div>
+      {props.children}
+      <FormError error={props.error} />
     </div>
   );
 }

@@ -21,6 +21,8 @@
  * - turning down every site's request for a permission (notifications,
  *   location, camera, microphone; see deny-permissions.cjs), so no prompt
  *   shows and nothing can allow one;
+ * - hiding ad walls ("View a short ad to unlock this page") by itself, each
+ *   time one comes up (hide-walls.cjs);
  * - telling sites not to sell or share data (Global Privacy Control): for the
  *   whole run in Camoufox with --privacy-signal, and in Chromium only during
  *   opt-outs (see privacy-signal.ts);
@@ -49,6 +51,7 @@ import {
   prepareProfile,
   pruneProfile,
 } from "@broker-break/core/browser-profile";
+import { HIDE_WALLS_SCRIPT, WALL_NOTE } from "./ad-walls";
 import { agentEngine, prepareBrowser } from "./engine";
 import { GATE_NOTE } from "./home-network";
 import { closeHostBrowser } from "./host";
@@ -161,6 +164,7 @@ writeFileSync(
         join(import.meta.dir, "web-only.cjs"),
         join(import.meta.dir, "deny-permissions.cjs"),
         join(import.meta.dir, "settle-window.cjs"),
+        HIDE_WALLS_SCRIPT,
         ...(engine === "chromium" ? [PRIVACY_SIGNAL_SCRIPT] : []),
         ...(live ? [LIVE_BRIDGE] : []),
       ],
@@ -179,6 +183,7 @@ const child = Bun.spawn(["bun", MCP_CLI, "--config", config], {
     PD_BROWSER_ENGINE: engine,
     PD_GATE_NOTE: join(outputDir, GATE_NOTE),
     PD_DENY_NOTE: join(outputDir, DENY_NOTE),
+    PD_WALL_NOTE: join(outputDir, WALL_NOTE),
     PD_SIGNAL_FILE: join(outputDir, PRIVACY_SIGNAL_FILE),
     PD_SIGNAL_NOTE: join(outputDir, PRIVACY_SIGNAL_NOTE),
     ...(live ? { PD_LIVE_FILE: live.file, PD_LIVE_TOKEN: live.token } : {}),

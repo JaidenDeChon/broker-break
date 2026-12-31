@@ -140,7 +140,8 @@ function jobOf(entity: string, details: Record<string, unknown> | null) {
   return { kind, personId, broker };
 }
 
-export type RunOutcome = "ok" | "timeout" | "stopped" | "error";
+/** How a run ended. */
+export type RunOutcome = Exclude<(typeof agentRun.$inferSelect)["outcome"], "running">;
 
 /** A run that failed before its AI did anything: no tokens, no jobs. */
 const neverStarted = (r: { usageReported: boolean; jobs: unknown[]; outcome: string }) =>

@@ -16,6 +16,7 @@ import {
   playwrightMcpServer,
   privacySignalNote,
   SAFE_BROWSER_TOOLS,
+  wallNotes,
 } from "@broker-break/browser";
 import {
   type AgentConfig,
@@ -31,20 +32,25 @@ import {
   getAgentConfig,
   liveBrowsersDir,
   loopSettings,
+  MINUTE_MS,
   onRunStop,
   PdError,
   pruneRunLogs,
   queueHumanSteps,
+  RUN_LIMIT_MINUTES,
+  RUN_STUCK_MINUTES,
   RunLog,
   type RunOutcome,
   requestHostAgentRun,
   resolvePaths,
   resolveSetting,
+  STEP_LIMIT_MINUTES,
   startAgentRun,
   syncCatalogIfChanged,
 } from "@broker-break/core";
 import { type McpServer, runLoop } from "./agent-loop";
 import { type HostBrowser, openHostBrowser } from "./host-browser";
+import { endedAs, followProcess, watchRun } from "./run-watch";
 
 /**
  * Runs the agent inside the container to work through due jobs, with the AI
@@ -65,6 +71,7 @@ export const AGENT_TOOLS = {
     "ask_captcha_model",
     "wait_for_person",
     "clear_overlays",
+    "watch_ad",
     "status",
     "list_tasks",
   ],
@@ -87,9 +94,10 @@ export interface AgentRunOptions {
   prepared?: boolean;
   /** Stop the agent after this long. */
   timeoutMinutes?: number;
+  /** Stop it once nothing has happened for this long. */
+  stuckMinutes?: number;
 }
 
-export const AGENT_TIMEOUT_MINUTES = 60;
 /** Model turns per job for pd's own loop; a job rarely needs half this many. */
 const TURNS_PER_JOB = 60;
 
@@ -161,7 +169,7 @@ export function agentInstructions(): string {
   const contract = read("AGENTS.md").split("## Part 2")[0];
   return [
     "You are the Broker Break agent. You find a household's listings on data broker sites and file opt-outs to remove them.",
-    "Use only the broker-break tools for jobs and the playwright tools for browsing. Where a playbook shows a pd command, call the matching tool instead: `pd next` is next_job, `pd report` is report_job and `pd captcha ask` is ask_captcha_model. wait_for_person hands a bot check to a person, and clear_overlays removes ad walls and pop-ups covering the page, as AGENTS.md describes.",
+    "Use only the broker-break tools for jobs and the playwright tools for browsing. Where a playbook shows a pd command, call the matching tool instead: `pd next` is next_job, `pd report` is report_job and `pd captcha ask` is ask_captcha_model. wait_for_person hands a bot check to a person, clear_overlays hides pop-ups covering the page, and watch_ad brings back an ad wall whose ad you may watch, as AGENTS.md describes.",
     "Use browser_file_upload only for a file a job lists under `files`, and only on that job's opt-out form.",
     "Save screenshots with browser_take_screenshot using a filename inside the output folder, and pass that path as the listing's evidence.",
     "",
@@ -229,15 +237,20 @@ function agentServers(opts: {
         "--files-dir",
         opts.outputDir,
       ],
+      timeout: STEP_LIMIT_MINUTES.other * MINUTE_MS,
     },
-    playwright: playwrightMcpServer({
-      outputDir: opts.outputDir,
-      dataDir: resolvePaths().dataDir,
-      liveDir: liveBrowsersDir(resolvePaths().dataDir),
-      run: opts.run,
-      cdpEndpoint: opts.cdpEndpoint,
-      privacySignal: opts.privacySignal,
-    }),
+    // A page can stop answering, and the browser then waits on it for good.
+    playwright: {
+      ...playwrightMcpServer({
+        outputDir: opts.outputDir,
+        dataDir: resolvePaths().dataDir,
+        liveDir: liveBrowsersDir(resolvePaths().dataDir),
+        run: opts.run,
+        cdpEndpoint: opts.cdpEndpoint,
+        privacySignal: opts.privacySignal,
+      }),
+      timeout: STEP_LIMIT_MINUTES.browser * MINUTE_MS,
+    },
   };
 }
 
@@ -245,10 +258,11 @@ function agentServers(opts: {
 const runPrompt = (maxJobs: number, outputDir: string) =>
   `Work through due jobs: call next_job, do the job, call report_job, and repeat. Stop after ${maxJobs} jobs or when next_job returns no job. Save screenshots under ${outputDir}; files a job hands out are there too. End with a one-line summary of how many jobs you did and their results, without any personal details.`;
 
+const evidenceIn = (work: string) => join(work, "evidence");
 /** A private work folder for one run: screenshots and files a job hands out go in its evidence folder. */
 function workFolder(prefix: string) {
   const work = mkdtempSync(join(tmpdir(), prefix));
-  const outputDir = join(work, "evidence");
+  const outputDir = evidenceIn(work);
   mkdirSync(outputDir, { mode: 0o700 });
   return { work, outputDir };
 }
@@ -341,7 +355,7 @@ export async function planHostRun(ctx: Context, maxJobs: number) {
     throw new PdError("agent_in_container", 'The agent runs in the container. Turn on "agent.on_host" first.');
   }
   for (const w of hostWorks()) {
-    if (w.age < AGENT_TIMEOUT_MINUTES * 60_000) {
+    if (w.age < RUN_LIMIT_MINUTES * MINUTE_MS) {
       throw new PdError("agent_busy", "Another run from this computer is still going.");
     }
     rmSync(w.dir, { recursive: true, force: true });
@@ -375,6 +389,7 @@ const shellQuote = (a: string) => (/^[\w@%+=:,./-]+$/.test(a) ? a : `'${a.replac
 
 /** How a run starts docker compose exec from the person's computer. */
 const viaCompose = (s: McpServer, composeFile?: string): McpServer => ({
+  ...s,
   command: "docker",
   args: ["compose", ...(composeFile ? ["-f", composeFile] : []), "exec", "-T", "app", s.command, ...s.args],
 });
@@ -428,7 +443,12 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
   return engine === "claude-code" ? runClaudeCode(ctx, cfg, opts, due) : runOwnLoop(ctx, opts, due);
 }
 
-const timeLimit = (opts: AgentRunOptions) => (opts.timeoutMinutes ?? AGENT_TIMEOUT_MINUTES) * 60_000;
+const limitMinutes = (opts: AgentRunOptions) => opts.timeoutMinutes ?? RUN_LIMIT_MINUTES;
+const watch = (opts: AgentRunOptions) =>
+  watchRun({
+    limitMs: limitMinutes(opts) * MINUTE_MS,
+    stuckMs: (opts.stuckMinutes ?? RUN_STUCK_MINUTES) * MINUTE_MS,
+  });
 
 /** OpenAI, Gemini, OpenRouter and any OpenAI-compatible API, through pd's own loop. */
 async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
@@ -449,15 +469,16 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
   const actor = `${s.provider.id}-agent`;
   const usage = emptyUsage();
   const { run, log } = beginRun(ctx, { actor, provider: s.provider.id, model: s.model });
-  const stopper = new AbortController();
-  const release = run ? onRunStop(run, () => stopper.abort()) : () => {};
-  const signal = AbortSignal.any([AbortSignal.timeout(timeLimit(opts)), stopper.signal]);
+  const watching = watch(opts);
+  const release = run ? onRunStop(run, () => watching.end("stopped")) : () => {};
   let outcome: RunOutcome = "error";
   let failure: string | undefined;
   let host: HostBrowser | null = null;
   try {
-    host = await openHostBrowser(ctx, { minutes: timeLimit(opts) / 60_000, log });
+    host = await openHostBrowser(ctx, { minutes: limitMinutes(opts), log });
     host?.noteIn(outputDir);
+    host?.onGone(() => watching.end("browser_closed"));
+    watching.active();
     const summary = await runLoop({
       servers: agentServers({
         actor,
@@ -472,16 +493,18 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
       prompt: runPrompt(opts.maxJobs, outputDir),
       model: s,
       maxTurns: opts.maxJobs * TURNS_PER_JOB,
-      signal,
+      signal: watching.signal,
+      onStep: watching.active,
       // No model credentials reach the tools' processes.
       env: serverEnv(),
       usage,
       log,
     });
-    outcome = summary.stopped === "timeout" ? (stopper.signal.aborted ? "stopped" : "timeout") : "ok";
+    const ended = watching.reason();
+    outcome = ended ?? "ok";
     return {
       ran: true,
-      ...(outcome === "timeout" ? { timedOut: true } : outcome === "stopped" ? { stopped: true } : {}),
+      ...endedAs(ended),
       provider: s.provider.id,
       model: s.model,
       dueBefore: due,
@@ -489,19 +512,21 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
       summary,
     };
   } catch (e) {
-    if (!signal.aborted) {
+    const ended = watching.reason();
+    if (!ended) {
       failure = (e as Error).message;
       throw e;
     }
-    outcome = stopper.signal.aborted ? "stopped" : "timeout";
+    outcome = ended;
     return {
       ran: true,
-      ...(outcome === "timeout" ? { timedOut: true } : { stopped: true }),
+      ...endedAs(ended),
       provider: s.provider.id,
       dueBefore: due,
       dueAfter: countDue(ctx),
     };
   } finally {
+    watching.done();
     release();
     await host?.close();
     noteBrowserTrouble(log, outputDir);
@@ -512,15 +537,13 @@ async function runOwnLoop(ctx: Context, opts: AgentRunOptions, due: number) {
 
 /**
  * Puts it in the run's log when the browser couldn't turn down sites'
- * permission requests or send the privacy signal, and when it was kept off
- * the home network.
+ * permission requests or send the privacy signal, when it was kept off the
+ * home network, and which ad walls it hid.
  */
 function noteBrowserTrouble(log: RunLog | undefined, outputDir: string) {
   try {
-    for (const note of [permissionNote, privacySignalNote, homeNetworkNote]) {
-      const n = note(outputDir);
-      if (n) log?.note(n.summary, n.body);
-    }
+    const notes = [permissionNote, privacySignalNote, homeNetworkNote].map((note) => note(outputDir));
+    for (const n of [...notes, ...wallNotes(outputDir)]) if (n) log?.note(n.summary, n.body);
   } catch (e) {
     console.error("agent: couldn't read the browser's notes:", (e as Error).message);
   }
@@ -547,6 +570,8 @@ const END_NOTES: Record<RunOutcome, string> = {
   ok: "Finished",
   timeout: "Reached its time limit and was stopped",
   stopped: "Stopped by a person",
+  stuck: `Nothing happened for ${RUN_STUCK_MINUTES} minutes, so the run was ended and its browser closed`,
+  browser_closed: "Chrome on your computer closed before the run was done, so the run ended",
   error: "Ended with an error",
 };
 
@@ -575,58 +600,51 @@ const serverEnv = (): Record<string, string> =>
 
 /** Claude or Ollama, through Claude Code. */
 async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptions, due: number) {
-  const model = opts.dryRun ? { env: {}, args: [] } : claudeCodeModel(cfg, agentKey(ctx));
-  const { run, log } = opts.dryRun
-    ? { run: undefined, log: undefined }
-    : beginRun(ctx, { actor: CLAUDE_CODE_ACTOR, provider: cfg.provider, model: cfg.model });
-  // Opened before the servers are written, since the browser's server is told where Chrome is.
-  const host = opts.dryRun ? null : await openHostBrowser(ctx, { minutes: timeLimit(opts) / 60_000, log });
-  const { work, parts } = agentPlan(opts.maxJobs, WORK_PREFIX, {
-    run,
-    cdpEndpoint: host?.endpoint,
-    privacySignal: resolveSetting(ctx, "agent.privacy_signal"),
-  });
-  host?.noteIn(join(work, "evidence"));
-  const files: Record<string, string> = { [SYSTEM_FILE]: join(work, "system.md"), [MCP_FILE]: join(work, "mcp.json") };
-  writeFileSync(files[SYSTEM_FILE]!, parts.system);
-  writeFileSync(files[MCP_FILE]!, parts.mcp);
-  const args = [opts.claude ?? "claude", ...parts.args.split("\n").map((a) => files[a] ?? a), ...model.args];
+  const privacySignal = resolveSetting(ctx, "agent.privacy_signal");
   if (opts.dryRun) {
+    const { work, args } = claudeCommand(opts, { privacySignal }, []);
     rmSync(work, { recursive: true, force: true });
     return { ran: false, dryRun: true, due, command: args.map((a) => (a.length > 120 ? `${a.slice(0, 117)}...` : a)) };
   }
-
+  const model = claudeCodeModel(cfg, agentKey(ctx));
+  const { run, log } = beginRun(ctx, { actor: CLAUDE_CODE_ACTOR, provider: cfg.provider, model: cfg.model });
+  const watching = watch(opts);
+  const release = run ? onRunStop(run, () => watching.end("stopped")) : () => {};
   let usage = emptyUsage();
   let costUsd: number | null = null;
   let outcome: RunOutcome = "error";
   let failure: string | undefined;
-  let release = () => {};
+  let host: HostBrowser | null = null;
+  let work: string | undefined;
   try {
-    const proc = Bun.spawn(args, {
+    // Opened before the servers are written, since the browser's server is told where Chrome is.
+    host = await openHostBrowser(ctx, { minutes: limitMinutes(opts), log });
+    const command = claudeCommand(opts, { run, cdpEndpoint: host?.endpoint, privacySignal }, model.args);
+    work = command.work;
+    host?.noteIn(evidenceIn(work));
+    host?.onGone(() => watching.end("browser_closed"));
+    watching.active();
+    const proc = Bun.spawn(command.args, {
       cwd: work,
       // Only the chosen model's credential: a Claude token in the environment must not reach Ollama, or the reverse.
       env: { ...serverEnv(), ...model.env, DISABLE_AUTOUPDATER: "1" },
+      stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",
     });
-    let ended: "timeout" | "stopped" | null = null;
-    const end = (why: "timeout" | "stopped") => {
-      ended ??= why;
-      proc.kill();
-    };
-    if (run) release = onRunStop(run, () => end("stopped"));
-    const timer = setTimeout(() => end("timeout"), timeLimit(opts));
     // Each line is logged as it arrives, so the dashboard can follow the run.
     const tap = claudeStreamTap(log);
-    const reading = (async () => {
-      const text = new TextDecoder();
-      for await (const chunk of proc.stdout) tap.push(text.decode(chunk, { stream: true }));
-      tap.push(text.decode());
-      tap.end();
-    })();
-    const [, err, exitCode] = await Promise.all([reading, new Response(proc.stderr).text(), proc.exited]).finally(() =>
-      clearTimeout(timer),
-    );
+    let err = "";
+    const exitCode = await followProcess(proc, watching.signal, {
+      stdout: (text) => {
+        watching.active();
+        tap.push(text);
+      },
+      stderr: (text) => {
+        err += text;
+      },
+    });
+    tap.end();
     // A run stopped early has no final answer, but its messages so far carry their tokens.
     const read = tap.read();
     usage = read.usage;
@@ -636,12 +654,13 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
     const summary = final
       ? { result: final.result, turns: final.num_turns, costUsd: final.total_cost_usd, isError: final.is_error }
       : tap.out.trim().slice(-2000);
+    const ended = watching.reason();
     outcome = ended ?? (exitCode === 0 ? "ok" : "error");
     if (outcome === "error") failure = err.slice(-2000);
     return {
       ran: true,
       exitCode,
-      ...(ended === "timeout" ? { timedOut: true } : ended === "stopped" ? { stopped: true } : {}),
+      ...endedAs(ended),
       dueBefore: due,
       dueAfter: countDue(ctx),
       summary,
@@ -651,11 +670,30 @@ async function runClaudeCode(ctx: Context, cfg: AgentConfig, opts: AgentRunOptio
     failure = (e as Error).message;
     throw e;
   } finally {
+    watching.done();
     release();
     await host?.close();
-    noteBrowserTrouble(log, join(work, "evidence"));
-    // Screenshots were sealed into the vault by report_job; anything left here is removed.
-    rmSync(work, { recursive: true, force: true });
+    if (work) {
+      noteBrowserTrouble(log, evidenceIn(work));
+      // Screenshots were sealed into the vault by report_job; anything left here is removed.
+      rmSync(work, { recursive: true, force: true });
+    }
     endRun(ctx, run, log, { usage, costUsd, outcome }, failure);
   }
+}
+
+/** Claude Code's command line for one run in the container, with the files it names written to its work folder. */
+function claudeCommand(
+  opts: AgentRunOptions,
+  plan: { run?: string; cdpEndpoint?: string; privacySignal: boolean },
+  modelArgs: string[],
+) {
+  const { work, parts } = agentPlan(opts.maxJobs, WORK_PREFIX, plan);
+  const files: Record<string, string> = { [SYSTEM_FILE]: join(work, "system.md"), [MCP_FILE]: join(work, "mcp.json") };
+  writeFileSync(files[SYSTEM_FILE]!, parts.system);
+  writeFileSync(files[MCP_FILE]!, parts.mcp);
+  return {
+    work,
+    args: [opts.claude ?? "claude", ...parts.args.split("\n").map((a) => files[a] ?? a), ...modelArgs],
+  };
 }
