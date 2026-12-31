@@ -32,6 +32,7 @@ import {
   getAgentConfig,
   liveBrowsersDir,
   loopSettings,
+  MINUTE_MS,
   onRunStop,
   PdError,
   pruneRunLogs,
@@ -97,7 +98,6 @@ export interface AgentRunOptions {
   stuckMinutes?: number;
 }
 
-const MINUTE = 60_000;
 /** Model turns per job for pd's own loop; a job rarely needs half this many. */
 const TURNS_PER_JOB = 60;
 
@@ -237,7 +237,7 @@ function agentServers(opts: {
         "--files-dir",
         opts.outputDir,
       ],
-      timeout: STEP_LIMIT_MINUTES.other * MINUTE,
+      timeout: STEP_LIMIT_MINUTES.other * MINUTE_MS,
     },
     // A page can stop answering, and the browser then waits on it for good.
     playwright: {
@@ -249,7 +249,7 @@ function agentServers(opts: {
         cdpEndpoint: opts.cdpEndpoint,
         privacySignal: opts.privacySignal,
       }),
-      timeout: STEP_LIMIT_MINUTES.browser * MINUTE,
+      timeout: STEP_LIMIT_MINUTES.browser * MINUTE_MS,
     },
   };
 }
@@ -355,7 +355,7 @@ export async function planHostRun(ctx: Context, maxJobs: number) {
     throw new PdError("agent_in_container", 'The agent runs in the container. Turn on "agent.on_host" first.');
   }
   for (const w of hostWorks()) {
-    if (w.age < RUN_LIMIT_MINUTES * MINUTE) {
+    if (w.age < RUN_LIMIT_MINUTES * MINUTE_MS) {
       throw new PdError("agent_busy", "Another run from this computer is still going.");
     }
     rmSync(w.dir, { recursive: true, force: true });
@@ -446,8 +446,8 @@ export async function runAgent(ctx: Context, opts: AgentRunOptions) {
 const limitMinutes = (opts: AgentRunOptions) => opts.timeoutMinutes ?? RUN_LIMIT_MINUTES;
 const watch = (opts: AgentRunOptions) =>
   watchRun({
-    limitMs: limitMinutes(opts) * MINUTE,
-    stuckMs: (opts.stuckMinutes ?? RUN_STUCK_MINUTES) * MINUTE,
+    limitMs: limitMinutes(opts) * MINUTE_MS,
+    stuckMs: (opts.stuckMinutes ?? RUN_STUCK_MINUTES) * MINUTE_MS,
   });
 
 /** OpenAI, Gemini, OpenRouter and any OpenAI-compatible API, through pd's own loop. */

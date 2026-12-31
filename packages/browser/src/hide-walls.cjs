@@ -8,13 +8,14 @@
 // the run puts in its log on the dashboard (wallNote in ad-walls.ts). So does
 // why it couldn't look, when that's not just a page on its way out.
 "use strict";
-const { writeFileSync } = require("node:fs");
+const { renameSync, writeFileSync } = require("node:fs");
 const { hideWall } = require("./overlays.cjs");
 
 /** How often a tab is looked at: a wall is gone before the agent has read the page. */
 const LOOK_MS = 1000;
 /** What Playwright says when the page left or closed while it was being looked at. */
-const PAGE_LEFT = /context was destroyed|navigat|has been closed|Cannot find context|frame was detached|crashed/i;
+const PAGE_LEFT =
+  /context was destroyed|because of a navigation|has been closed|Cannot find context|frame was detached|crashed/i;
 
 /** For each site: the wall's words, and how many times it was hidden. */
 const walls = {};
@@ -23,7 +24,10 @@ let problem = null;
 function write() {
   if (!process.env.PD_WALL_NOTE) return;
   try {
-    writeFileSync(process.env.PD_WALL_NOTE, JSON.stringify({ walls, problem }), { mode: 0o600 });
+    // Swapped in whole, so the run never reads half of it.
+    const next = `${process.env.PD_WALL_NOTE}.next`;
+    writeFileSync(next, JSON.stringify({ walls, problem }), { mode: 0o600 });
+    renameSync(next, process.env.PD_WALL_NOTE);
   } catch (e) {
     console.error(`hide-walls: couldn't write its note (${e.message}).`);
   }
@@ -33,7 +37,9 @@ function hid(page, words) {
   let host = "a page without an address";
   try {
     host = new URL(page.url()).hostname || host;
-  } catch {}
+  } catch {
+    // Not an address: the words above say so.
+  }
   walls[host] = { words, times: (walls[host]?.times ?? 0) + 1 };
   write();
 }

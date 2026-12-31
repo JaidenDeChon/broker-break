@@ -5,6 +5,8 @@
  * browser, and the Runs page says why.
  */
 
+export const MINUTE_MS = 60_000;
+
 /** The longest a run may take. What's left goes in the next one. */
 export const RUN_LIMIT_MINUTES = 60;
 /** A run in which nothing happened for this long is stuck, and is ended. */

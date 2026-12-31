@@ -13,11 +13,29 @@ interface WallNote {
 
 const count = (n: number, one: string) => (n === 1 ? `1 ${one}` : `${n} ${one}s`);
 
+const isWall = (w: unknown): w is WallNote["walls"][string] => {
+  const { words, times } = (w ?? {}) as Record<string, unknown>;
+  return typeof words === "string" && typeof times === "number";
+};
+
+/** The note as hide-walls.cjs writes it, or null when it isn't one. */
+function readNote(text: string): WallNote | null {
+  try {
+    const { walls, problem } = JSON.parse(text) as Partial<WallNote>;
+    if (!walls || !Object.values(walls).every(isWall)) return null;
+    return { walls, problem: typeof problem === "string" ? problem : null };
+  } catch {
+    return null;
+  }
+}
+
 /** The ad walls a run's browser hid by itself, as notes for the run's log. */
-export function wallNotes(outputDir: string): { summary: string; body: string }[] {
+export function wallNotes(outputDir: string): { summary: string; body?: string }[] {
   const file = join(outputDir, WALL_NOTE);
   if (!existsSync(file)) return [];
-  const { walls, problem } = JSON.parse(readFileSync(file, "utf8")) as WallNote;
+  const note = readNote(readFileSync(file, "utf8"));
+  if (!note) return [{ summary: "Couldn't read which ad walls the browser hid" }];
+  const { walls, problem } = note;
   const sites = Object.entries(walls);
   return [
     ...(sites.length

@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import { PdError } from "./errors";
-import { HOST_BROWSER_LEASE_MINUTES } from "./run-limits";
+import { HOST_BROWSER_LEASE_MINUTES, MINUTE_MS } from "./run-limits";
 import { readSecret } from "./secrets";
 import { getSetting, setSetting } from "./settings";
 import { isLockedKeyText } from "./vault";
@@ -269,7 +269,7 @@ export function keepHostBrowser(ctx: Context, id: string, now = new Date()): boo
 function browserLeft(ctx: Context, job: HelperJob, now: Date): boolean {
   if (job.action !== "browser") return false;
   const lease = getSetting<BrowserLease>(ctx.db, LEASE);
-  return lease?.job !== job.id || now.getTime() - Date.parse(lease.at) > HOST_BROWSER_LEASE_MINUTES * 60_000;
+  return lease?.job !== job.id || now.getTime() - Date.parse(lease.at) > HOST_BROWSER_LEASE_MINUTES * MINUTE_MS;
 }
 
 /**

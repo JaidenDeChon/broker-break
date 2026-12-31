@@ -218,6 +218,10 @@ describe("clearing what covers the agent's page", () => {
       body: 'a.example: dialog: "Unlock more content". It came back, and was hidden 3 times\nb.example: div: "View a short ad"',
     });
     expect(failed?.body).toContain("it broke");
+    for (const odd of ["{", "null", '{"walls":{"a.example":3}}']) {
+      writeFileSync(join(out, WALL_NOTE), odd);
+      expect(wallNotes(out)).toEqual([{ summary: "Couldn't read which ad walls the browser hid" }]);
+    }
     rmSync(out, { recursive: true, force: true });
   });
 

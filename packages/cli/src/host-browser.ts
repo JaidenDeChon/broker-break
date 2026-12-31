@@ -15,6 +15,7 @@ import {
   helperStatus,
   hostBrowserOn,
   keepHostBrowser,
+  MINUTE_MS,
   type RunLog,
   requestHostBrowser,
 } from "@broker-break/core";
@@ -42,7 +43,7 @@ export interface HostBrowser {
 const WAIT_MS = 60_000;
 
 /** How often the run says it still wants Chrome open: a few times before that runs out. */
-const KEEP_MS = (HOST_BROWSER_LEASE_MINUTES * 60_000) / 8;
+const KEEP_MS = (HOST_BROWSER_LEASE_MINUTES * MINUTE_MS) / 8;
 
 const FELL_BACK = "Used the browser in Broker Break instead of Chrome on your computer";
 

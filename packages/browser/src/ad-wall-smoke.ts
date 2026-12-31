@@ -138,7 +138,7 @@ try {
   checks.nothingToPutBack = !(await open(results("")).then(() => showLiveWall(live())));
 
   const [note] = wallNotes(outputDir);
-  checks.noted = Boolean(note?.summary.startsWith("Hid the ad wall") && note.body.includes("It came back"));
+  checks.noted = Boolean(note?.summary.startsWith("Hid the ad wall") && note.body?.includes("It came back"));
 } finally {
   await client.close();
   const ok = Object.values(checks).length > 0 && Object.values(checks).every(Boolean);
