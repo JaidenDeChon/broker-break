@@ -258,8 +258,8 @@ function agentServers(opts: {
 const runPrompt = (maxJobs: number, outputDir: string) =>
   `Work through due jobs: call next_job, do the job, call report_job, and repeat. Stop after ${maxJobs} jobs or when next_job returns no job. Save screenshots under ${outputDir}; files a job hands out are there too. End with a one-line summary of how many jobs you did and their results, without any personal details.`;
 
-/** A private work folder for one run: screenshots and files a job hands out go in its evidence folder. */
 const evidenceIn = (work: string) => join(work, "evidence");
+/** A private work folder for one run: screenshots and files a job hands out go in its evidence folder. */
 function workFolder(prefix: string) {
   const work = mkdtempSync(join(tmpdir(), prefix));
   const outputDir = evidenceIn(work);
