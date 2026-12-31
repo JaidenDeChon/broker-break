@@ -2,6 +2,7 @@ name: Stuck browser tries (temporary)
 on:
   push:
     branches: [claude/try-host-scripts]
+    paths: ['.github/try/**']
 permissions:
   contents: read
 jobs:
