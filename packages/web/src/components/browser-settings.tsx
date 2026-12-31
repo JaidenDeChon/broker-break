@@ -142,7 +142,7 @@ function HostBrowser({ host, limits }: Pick<BrowserInfo, "host" | "limits">) {
       disabled={!canTurnOn || toggle.isPending}
       onChange={toggle.mutate}
       error={toggle.error}
-      help={`Each run opens Google Chrome on this computer and works in it, so sites see an ordinary Chrome on an ordinary computer rather than a browser in Docker. Chrome keeps its own profile for Broker Break, apart from your everyday one. Its window closes by itself when the run ends, or once nothing has happened for ${limits.stuckMinutes} minutes, and never stays open longer than ${limits.hostMinutes}. You can close it at any time, which ends the run. If Chrome can't open, the run uses the browser above.`}
+      help={`Each run opens Google Chrome on this computer and works in it, so sites see an ordinary Chrome on an ordinary computer rather than a browser in Docker. Chrome keeps its own profile for Broker Break, apart from your everyday one. Its window closes by itself when the run ends, or once nothing has happened for ${limits.stuckMinutes} minutes, and after ${limits.hostMinutes} minutes at the latest. You can close it at any time, which ends the run. If Chrome can't open, the run uses the browser above.`}
     >
       {!canTurnOn ? (
         <div className="pl-6">
