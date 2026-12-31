@@ -15,7 +15,9 @@ param([string]$Command = "")
 $ErrorActionPreference = "Stop"
 $Repo = Split-Path -Parent $PSScriptRoot
 # Raise when the helper's behaviour changes, so the dashboard can tell an old one.
-$HelperVersion = "4"
+$HelperVersion = "5"
+# With no answer from the app for this long, the run that wanted Chrome open is gone.
+$AppSilentSeconds = 120
 $EnvFile = Join-Path $Repo ".env"
 $Task = "Broker Break helper"
 $Script = Join-Path $Repo "scripts\helper.ps1"
@@ -141,6 +143,9 @@ function Send($id, $log, $state) {
   } catch { return $false }
 }
 
+# Closes a Chrome that a run opened and nothing is left to close.
+function CloseLeftChrome { try { & (Join-Path $Repo "scripts\host-browser.ps1") -Close } catch { } }
+
 function RunJob($id, $action) {
   New-Item -ItemType Directory -Force -Path $State | Out-Null
   $log = Join-Path $State "job.log"
@@ -187,15 +192,20 @@ function RunJob($id, $action) {
   $psi.CreateNoWindow = $true
   $psi.EnvironmentVariables["PD_FROM_HELPER"] = "1"
   $p = [System.Diagnostics.Process]::Start($psi)
+  $silentSince = $null
   while (-not $p.WaitForExit(3000)) {
     $script:Answer = $null
-    Send $id $log "running" | Out-Null
+    if (Send $id $log "running") { $silentSince = $null } elseif (-not $silentSince) { $silentSince = Get-Date }
+    $appGone = $silentSince -and ((Get-Date) - $silentSince).TotalSeconds -ge $AppSilentSeconds
     # The run that wanted Chrome ended or gave up on it: host-browser.ps1 closes Chrome when it sees this file.
-    if ($action -eq "browser" -and $script:Answer -and @("failed", "done") -contains $script:Answer.state) {
+    $ended = $script:Answer -and @("failed", "done") -contains $script:Answer.state
+    if ($action -eq "browser" -and ($ended -or $appGone)) {
       New-Item -ItemType File -Force -Path $stopFile | Out-Null
     }
   }
   $state = if ($p.ExitCode -eq 0) { "done" } else { "failed" }
+  # Whatever ended the script, its Chrome goes with it.
+  if ($action -eq "browser") { CloseLeftChrome }
   # The app may be restarting: keep trying for two minutes.
   for ($i = 0; $i -lt 40 -and -not (Send $id $log $state); $i++) { Start-Sleep -Seconds 3 }
   Remove-Item -Force $log -ErrorAction SilentlyContinue
@@ -206,6 +216,8 @@ function Run {
   $m = New-Object System.Threading.Mutex($false, $Mutex)
   try { $mine = $m.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mine = $true }
   if (-not $mine) { return }  # Already running.
+  # One this helper's last self left open, if it was stopped partway through a run.
+  CloseLeftChrome
   $os = @{ os = "windows"; version = $HelperVersion; dir = $Repo } | ConvertTo-Json -Compress
   while ($true) {
     $answer = $null

@@ -48,6 +48,10 @@ jobs:
           docker run --rm broker-break:local bun packages/browser/src/home-network-smoke.ts
       - name: Camoufox through the MCP server (downloads it, as Settings does)
         run: docker run --rm broker-break:local bun packages/browser/src/mcp-smoke.ts --camoufox
+      - name: Ad walls go by themselves, in Chromium and in Camoufox
+        run: |
+          docker run --rm broker-break:local bun packages/browser/src/ad-wall-smoke.ts
+          docker run --rm broker-break:local bun packages/browser/src/ad-wall-smoke.ts --camoufox
       - name: Camoufox stays off the home network
         run: docker run --rm broker-break:local bun packages/browser/src/home-network-smoke.ts --camoufox
       - name: Install with install.sh (as a user whose uid isn't the container's)

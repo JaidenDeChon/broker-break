@@ -1,8 +1,9 @@
 import { mkdirSync } from "node:fs";
-import { clearLiveOverlays, listLive, signalForJob } from "@broker-break/browser";
+import { clearLiveOverlays, type LiveBrowser, listLive, showLiveWall, signalForJob } from "@broker-break/browser";
 import {
   type Actor,
   addRunJob,
+  adWallPolicy,
   askCaptchaModel,
   askForHandoff,
   BOT_CHECK_KINDS,
@@ -60,6 +61,34 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
           ? { code: e.code, message: e.message, details: e.details }
           : { code: "internal", message: String(e) };
       return { content: [{ type: "text" as const, text: JSON.stringify({ error }) }], isError: true };
+    }
+  };
+
+  /**
+   * Does something to the page the run's browser shows, and answers for
+   * `reply`. What goes wrong is said to the agent and in the run's log.
+   */
+  const onShownPage = async <T>(what: string, act: (live: LiveBrowser, log: RunLog) => Promise<T>) => {
+    try {
+      const run = opts.run;
+      const live = run ? listLive(liveBrowsersDir(ctx.paths.dataDir)).find((b) => b.run === run) : undefined;
+      if (!run || !live) {
+        throw new PdError(
+          "no_live_browser",
+          "Only in runs pd started. Close the box with its own close button instead, if it has one.",
+        );
+      }
+      const log = new RunLog(ctx, run);
+      const ok = await act(live, log).catch((e: Error) => {
+        if (e instanceof PdError) throw e;
+        log.note(`Couldn't ${what}`, e.message);
+        throw new PdError("page_failed", `Couldn't ${what}: ${e.message}`);
+      });
+      return () => ok;
+    } catch (e) {
+      return () => {
+        throw e;
+      };
     }
   };
 
@@ -231,41 +260,52 @@ export async function serveMcp(actor: Actor, opts: { maxJobs?: number; filesDir?
     {
       title: "Clear what covers the page",
       description:
-        'Removes what sits over your current page and gets in the way: an "unlock more content" or "watch a short ad" box, a newsletter or app pop-up, a dimmed backdrop, a cookie banner with no way to turn it down, and lets the page scroll again. Use it instead of pressing anything on such a box (never watch an ad, allow anything or give anything to make one go away). For a cookie banner, press its most private choice first (Reject, Do not sell); call this only if it has none. It never removes a bot check or anything with a field to fill. Returns what it removed, in words; take a fresh snapshot afterwards. Only in runs pd started.',
+        "Hides what sits over your current page and gets in the way: a newsletter or app pop-up, a dimmed backdrop, a cookie banner with no way to turn it down, an ad wall that wasn't hidden by itself, and lets the page scroll again. Use it instead of pressing anything on such a box (never allow anything or give anything to make one go away). For a cookie banner, press its most private choice first (Reject, Do not sell); call this only if it has none. It never hides a bot check or anything with a field to fill: close those with their own close button. Returns what it hid, in words; take a fresh snapshot afterwards. If the page is still covered after two calls, stop trying and report the job. Only in runs pd started.",
       inputSchema: {},
     },
     async () => {
-      const out = await (async () => {
-        const run = opts.run;
-        const live = run ? listLive(liveBrowsersDir(ctx.paths.dataDir)).find((b) => b.run === run) : undefined;
-        if (!run || !live)
-          throw new PdError(
-            "no_live_browser",
-            "Only in runs pd started. Close the box with its own close button instead, if it has one.",
-          );
-        const cleared = await clearLiveOverlays(live).catch((e: Error) => {
-          new RunLog(ctx, run).note("Couldn't clear what covered the page", e.message);
-          throw new PdError("overlays_failed", `Couldn't clear the page: ${e.message}`);
-        });
-        const n = cleared.removed.length;
-        new RunLog(ctx, run).note(
+      const out = await onShownPage("clear what covered the page", async (live, log) => {
+        const cleared = await clearLiveOverlays(live);
+        const n = cleared.hidden.length;
+        log.note(
           n
             ? `Cleared ${n === 1 ? "1 thing" : `${n} things`} covering the page`
             : cleared.unlocked
               ? "Let the page scroll again"
               : "Found nothing covering the page",
           [
-            ...cleared.removed.map((r) => `Removed ${r}`),
+            ...cleared.hidden.map((h) => `Hid ${h}`),
             ...(cleared.unlocked ? ["Let the page scroll and take clicks again."] : []),
           ].join("\n") || undefined,
         );
         return cleared;
-      })().then(
-        (ok) => () => ok,
-        (e) => () => {
-          throw e;
-        },
-      );
+      });
+      return reply(out);
+    },
+  );
+
+  /** Jobs that had their one ad. */
+  const watched = new Set<string>();
+  server.registerTool(
+    "watch_ad",
+    {
+      title: "Watch the ad a site asks for",
+      description:
+        'Only when the job\'s adWalls is "watch", and the results stay out of reach with the ad wall hidden. Puts the wall back on your current page. Then take a fresh snapshot, press the wall\'s own "view a short ad" button once, wait for the ad to finish (browser_wait_for, up to 60 seconds), close it with its own close button and carry on. Never press the ad itself or anything it offers. Once per job; if the results still don\'t show, report the job blocked with botCheck {"vendor": "site", "kind": "ad_wall"}. Only in runs pd started.',
+      inputSchema: { job: z.string().describe("the job you're on") },
+    },
+    async ({ job }) => {
+      const out = await onShownPage("put the ad wall back", async (live, log) => {
+        const move = 'Report the job blocked with botCheck {"vendor": "site", "kind": "ad_wall"} and move on.';
+        if (adWallPolicy(ctx) === "skip") throw new PdError("ads_off", `This household doesn't watch ads. ${move}`);
+        if (watched.has(job)) throw new PdError("ad_watched", `This job had its one ad. ${move}`);
+        if (!(await showLiveWall(live))) {
+          throw new PdError("no_ad_wall", "No ad wall was hidden on this page, so there's no ad to watch.");
+        }
+        watched.add(job);
+        log.note("Put an ad wall back to watch its ad");
+        return { wall: "shown" };
+      });
       return reply(out);
     },
   );

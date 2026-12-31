@@ -10,8 +10,11 @@ import {
 import {
   type Context,
   dropHostBrowser,
+  HOST_BROWSER_LEASE_MINUTES,
+  HOST_BROWSER_SPARE_MINUTES,
   helperStatus,
   hostBrowserOn,
+  keepHostBrowser,
   type RunLog,
   requestHostBrowser,
 } from "@broker-break/core";
@@ -30,11 +33,16 @@ export interface HostBrowser {
   endpoint: string;
   /** Where the gate notes the addresses it didn't open: the run's output folder. */
   noteIn(outputDir: string): void;
+  /** Calls back once if Chrome closes before the run closes it: the person did, or the computer slept. */
+  onGone(gone: () => void): void;
   close(): Promise<void>;
 }
 
 /** Chrome usually answers in seconds; the helper asks for work every 5. */
 const WAIT_MS = 60_000;
+
+/** How often the run says it still wants Chrome open: a few times before that runs out. */
+const KEEP_MS = (HOST_BROWSER_LEASE_MINUTES * 60_000) / 8;
 
 const FELL_BACK = "Used the browser in Broker Break instead of Chrome on your computer";
 
@@ -48,6 +56,7 @@ export interface HostBrowserDeps {
   gated?: (endpoint: string, gate: Gate) => Promise<boolean>;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  keepMs?: number;
   port?: number;
 }
 
@@ -89,10 +98,9 @@ async function openBehind(
     return null;
   };
   const port = deps.port ?? randomPort();
-  // A little longer than the run may take, so a Chrome the run couldn't close still closes.
   let job: ReturnType<typeof requestHostBrowser>;
   try {
-    job = requestHostBrowser(ctx, { port, minutes: opts.minutes + 5 });
+    job = requestHostBrowser(ctx, { port, minutes: opts.minutes + HOST_BROWSER_SPARE_MINUTES });
   } catch (e) {
     return fallBack((e as Error).message);
   }
@@ -124,7 +132,17 @@ async function openBehind(
         );
       }
       opts.log?.note("Opened Chrome on your computer");
+      let gone = () => {};
+      const keep = setInterval(() => {
+        if (keepHostBrowser(ctx, id)) return;
+        clearInterval(keep);
+        gone();
+      }, deps.keepMs ?? KEEP_MS);
+      const onGone = (callback: () => void) => {
+        gone = callback;
+      };
       const close = async () => {
+        clearInterval(keep);
         await (deps.quit ?? closeHostBrowser)(endpoint);
         // Chrome quitting ends the helper's job. If it hasn't, the helper closes it on its next report.
         for (let i = 0; i < 10 && helperStatus(ctx).job?.id === id && helperStatus(ctx).job?.state === "running"; i++) {
@@ -133,7 +151,7 @@ async function openBehind(
         dropHostBrowser(ctx, id, "The run ended, so Chrome was closed.");
         await gate.close();
       };
-      return { endpoint, noteIn: gate.noteIn, close };
+      return { endpoint, noteIn: gate.noteIn, onGone, close };
     }
     await sleep(1_000);
   }

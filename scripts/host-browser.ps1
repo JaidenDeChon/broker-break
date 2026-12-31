@@ -15,8 +15,28 @@
 # isn't opened.
 #
 #   host-browser.ps1 -Plan <file> -StopFile <file>   (the helper creates StopFile to close Chrome)
-param([string]$Plan, [string]$StopFile)
+#   host-browser.ps1 -Close   (closes a Chrome a run left open, if there is one; the helper does as it starts)
+param([string]$Plan, [string]$StopFile, [switch]$Close)
 $ErrorActionPreference = "Stop"
+
+$profileDir = Join-Path $env:LOCALAPPDATA "Broker Break\Host browser"
+
+# Chrome's processes on this profile, and only those.
+function Ours {
+  Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe'" |
+    Where-Object { $_.CommandLine -and $_.CommandLine.Contains("--user-data-dir=`"$profileDir`"") }
+}
+
+function StopChrome($p) {
+  if ($p -and -not $p.HasExited) {
+    # Asked to close first, as clicking its close button does, so it saves its cookies.
+    $p.CloseMainWindow() | Out-Null
+    $p.WaitForExit(10000) | Out-Null
+  }
+  Ours | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+
+if ($Close) { StopChrome $null; exit 0 }
 
 if (-not $Plan -or -not (Test-Path $Plan)) { Write-Output "No plan for Chrome."; exit 1 }
 $port = 0
@@ -50,8 +70,6 @@ $chrome = @(
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $chrome) { Write-Output "Google Chrome isn't installed on this computer."; exit 1 }
 
-$profileDir = Join-Path $env:LOCALAPPDATA "Broker Break\Host browser"
-
 # Everything but cookies, site storage and settings. (Newer Chrome keeps cookies under Network.)
 function Prune {
   if (-not (Test-Path $profileDir)) { return }
@@ -65,21 +83,6 @@ function Prune {
     Get-ChildItem -Force -LiteralPath $dir | Where-Object { $keep[$dir] -notcontains $_.Name } |
       Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
   }
-}
-
-# Chrome's processes on this profile, and only those.
-function Ours {
-  Get-CimInstance Win32_Process -Filter "Name = 'chrome.exe'" |
-    Where-Object { $_.CommandLine -and $_.CommandLine.Contains("--user-data-dir=`"$profileDir`"") }
-}
-
-function StopChrome($p) {
-  if ($p -and -not $p.HasExited) {
-    # Asked to close first, as clicking its close button does, so it saves its cookies.
-    $p.CloseMainWindow() | Out-Null
-    $p.WaitForExit(10000) | Out-Null
-  }
-  Ours | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
 
 # A Chrome left open on this profile (the helper restarted partway) would take the new one's place.

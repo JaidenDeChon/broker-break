@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { audit, requirePerson } from "./audit";
 import type { Context } from "./context";
 import { PdError } from "./errors";
+import { HOST_BROWSER_LEASE_MINUTES } from "./run-limits";
 import { readSecret } from "./secrets";
 import { getSetting, setSetting } from "./settings";
 import { isLockedKeyText } from "./vault";
@@ -75,6 +76,9 @@ interface HelperSeen {
 
 const JOB = "helper.job";
 const SEEN = "helper.seen";
+/** The run that has Chrome open on the computer, and when it last said so. Apart from the job, which the helper writes. */
+const LEASE = "helper.browser_lease";
+type BrowserLease = { job: string; at: string };
 /** The helper asks every 5 seconds; a little slack for a busy computer. */
 const CONNECTED_MS = 45_000;
 /** A job the helper took and then went quiet on, e.g. the computer slept or restarted. */
@@ -245,7 +249,27 @@ export function requestHostBrowser(
   if (status.job?.state === "queued" || status.job?.state === "running") {
     return "The helper on your computer was busy with something else.";
   }
-  return queueJob(ctx, "browser", now, { plan: `port ${opts.port}\nminutes ${minutes}\n` });
+  const job = queueJob(ctx, "browser", now, { plan: `port ${opts.port}\nminutes ${minutes}\n` });
+  setSetting(ctx.db, LEASE, { job: job.id, at: now.toISOString() } satisfies BrowserLease);
+  return job;
+}
+
+/**
+ * The run that opened Chrome says it's still using it. False once the job is
+ * over: Chrome closed, or the helper stopped.
+ */
+export function keepHostBrowser(ctx: Context, id: string, now = new Date()): boolean {
+  const job = current(ctx, now);
+  if (job?.id !== id || (job.state !== "queued" && job.state !== "running")) return false;
+  setSetting(ctx.db, LEASE, { job: id, at: now.toISOString() } satisfies BrowserLease);
+  return true;
+}
+
+/** Whether the run that opened Chrome is gone: it crashed, or the app restarted partway through it. */
+function browserLeft(ctx: Context, job: HelperJob, now: Date): boolean {
+  if (job.action !== "browser") return false;
+  const lease = getSetting<BrowserLease>(ctx.db, LEASE);
+  return lease?.job !== job.id || now.getTime() - Date.parse(lease.at) > HOST_BROWSER_LEASE_MINUTES * 60_000;
 }
 
 /**
@@ -330,6 +354,12 @@ export function helperProgress(
   const job = getSetting<HelperJob>(ctx.db, JOB);
   if (!job || job.id !== id) throw new PdError("not_found", "No such helper job.");
   if (job.state === "done" || job.state === "failed") return job;
+  if (update.state === "running" && browserLeft(ctx, job, now)) {
+    // The helper reads that its job is over, and closes Chrome.
+    setSetting(ctx.db, JOB, { ...job, log: update.log.slice(-MAX_LOG), heardAt: now.toISOString() });
+    dropHostBrowser(ctx, id, "The run that opened Chrome ended without closing it, so Chrome was closed.", now);
+    return getSetting<HelperJob>(ctx.db, JOB) ?? job;
+  }
   const next: HelperJob = {
     // A finished job's plan isn't needed again, so a key in it isn't kept.
     ...(update.state === "running" ? job : withoutPlan(job)),

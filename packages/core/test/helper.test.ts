@@ -12,6 +12,7 @@ import {
   helperProgress,
   helperStatus,
   isHelperToken,
+  keepHostBrowser,
   requestHelperJob,
   requestHostBrowser,
 } from "../src/helper";
@@ -202,10 +203,45 @@ describe("Chrome on the computer, for a run", () => {
     // What the helper's next report gets back.
     expect(helperProgress(ctx, job.id, { state: "running", log: "x" }, at(8)).state).toBe("failed");
     expect(helperStatus(ctx, at(9)).job?.log).toBe("Opened Chrome for a run.\nThe run ended, so Chrome was closed.");
+    expect(keepHostBrowser(ctx, job.id, at(9))).toBe(false);
     // Other jobs aren't touched.
     const update = requestHelperJob(ctx, "update", at(10));
     dropHostBrowser(ctx, update.id, "no", at(11));
     expect(helperStatus(ctx, at(12)).job?.state).toBe("queued");
+  });
+});
+
+describe("a run that's gone", () => {
+  const MINUTE = 60;
+  const open = () => {
+    helperCheckIn(ctx, { os: "mac", version: "5" }, t0);
+    const job = requestHostBrowser(ctx, { port: 23456, minutes: 65 }, at(1));
+    if (typeof job === "string") throw new Error(job);
+    helperCheckIn(ctx, { os: "mac", version: "5" }, at(2));
+    return job.id;
+  };
+  const report = (id: string, seconds: number) =>
+    helperProgress(ctx, id, { state: "running", log: "Opened Chrome for a run." }, at(seconds));
+
+  test("Chrome stays open while its run says it wants it, and closes two minutes after it stopped saying so", () => {
+    const id = open();
+    for (let s = MINUTE; s <= 10 * MINUTE; s += MINUTE) {
+      expect(keepHostBrowser(ctx, id, at(s))).toBe(true);
+      expect(report(id, s + 1).state).toBe("running");
+    }
+    expect(report(id, 12 * MINUTE).state).toBe("running");
+    const over = report(id, 12 * MINUTE + 1);
+    expect(over.state).toBe("failed");
+    expect(over.log).toContain("ended without closing it");
+    expect(helperStatus(ctx, at(12 * MINUTE + 2)).job?.log).toContain("Opened Chrome for a run.");
+    expect(keepHostBrowser(ctx, id, at(12 * MINUTE + 3))).toBe(false);
+  });
+
+  test("other jobs take as long as they take", () => {
+    helperCheckIn(ctx, { os: "mac", version: "5" }, t0);
+    const { id } = requestHelperJob(ctx, "update", at(1));
+    helperCheckIn(ctx, { os: "mac", version: "5" }, at(2));
+    expect(report(id, 10 * MINUTE).state).toBe("running");
   });
 });
 

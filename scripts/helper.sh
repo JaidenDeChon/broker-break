@@ -16,7 +16,9 @@ set -u
 cd "$(dirname "$0")/.." || exit 1
 REPO="$(pwd)"
 # Raise when the helper's behaviour changes, so the dashboard can tell an old one.
-HELPER_VERSION=4
+HELPER_VERSION=5
+# With no answer from the app for this long, the run that wanted Chrome open is gone.
+APP_SILENT_SECONDS=120
 LABEL="org.brokerbreak.helper"
 UNIT="broker-break-helper.service"
 # Docker Desktop's command, and Claude Code's, can live in any of these; launchd starts with a bare PATH.
@@ -183,14 +185,21 @@ run_job() {
   esac
   PD_FROM_HELPER=1 "$@" > "$log" 2>&1 < /dev/null &
   pid=$!
+  silent_since=""
   while kill -0 "$pid" 2> /dev/null; do
-    answer="$(send "$id" "$log" running)"
+    if answer="$(send "$id" "$log" running)"; then silent_since=""; else silent_since="${silent_since:-$(date +%s)}"; fi
     # The run that wanted Chrome ended or gave up on it: close Chrome (host-browser.sh does on TERM).
     case "$job_action:$answer" in browser:*'"state":"failed"'* | browser:*'"state":"done"'*) kill "$pid" 2> /dev/null ;; esac
+    if [ "$job_action" = browser ] && [ -n "$silent_since" ] &&
+      [ $(($(date +%s) - silent_since)) -ge "$APP_SILENT_SECONDS" ]; then
+      kill "$pid" 2> /dev/null
+    fi
     sleep 3
   done
   state=failed
   wait "$pid" && state="done"
+  # Whatever ended the script, its Chrome goes with it.
+  [ "$job_action" = browser ] && sh "$REPO/scripts/host-browser.sh" --close
   # The app may be restarting: keep trying for two minutes.
   i=0
   until send "$id" "$log" "$state" > /dev/null || [ "$i" -ge 40 ]; do
@@ -202,6 +211,8 @@ run_job() {
 }
 
 run() {
+  # One this helper's last self left open, if it was stopped partway through a run.
+  sh "$REPO/scripts/host-browser.sh" --close
   # The folder goes in settings the dashboard shows (an agent's MCP settings), as a JSON string.
   dir_json="$(printf '%s' "$REPO" | sed 's/\\/\\\\/g; s/"/\\"/g')"
   while :; do

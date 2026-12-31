@@ -51,6 +51,16 @@ const retryAt = "2026-12-11T10:05:00.000Z";
 const now = Date.parse("2026-12-10T12:00:00.000Z");
 
 describe("run results", () => {
+  test("a run that was ended early says how, whatever its jobs came to", () => {
+    const stuck = { outcome: "stuck", status: "attention" } as const;
+    expect(verdict(run([job({ status: "unfinished", result: null, outcome: null })], stuck), now).title).toContain(
+      "stuck",
+    );
+    expect(verdict(run([], { outcome: "browser_closed", status: "attention" }), now).title).toBe("Chrome was closed");
+    const mixed = run([job({}), job({ result: "error", status: "failed" })], { outcome: "stuck", status: "mixed" });
+    expect(verdict(mixed, now).why).toStartWith("Got stuck, so it was ended. ");
+  });
+
   test("a run with an error among other results is mixed: which job, and that it retries on its own", () => {
     const r = run(
       [

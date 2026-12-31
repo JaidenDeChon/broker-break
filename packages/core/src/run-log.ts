@@ -15,6 +15,7 @@ import {
 import { PdError } from "./errors";
 import { HOUR, RETRY_AFTER_HOURS } from "./job-common";
 import { householdValues, listPeople } from "./people";
+import { RUN_LIMIT_MINUTES, RUN_STUCK_MINUTES } from "./run-limits";
 import { ClaudeStreamReader, type RunUsage } from "./usage";
 
 /**
@@ -39,10 +40,10 @@ export const RUN_LOG_DAYS = 30;
 /**
  * A run still marked running is shown as cut off (the app restarted mid-run)
  * once its log has been quiet this long, or once it is older than the
- * agent's time limit allows.
+ * agent's time limit allows. Both leave time for a run to be ended first.
  */
-export const RUN_QUIET_MINUTES = 15;
-export const RUN_MAX_MINUTES = 75;
+export const RUN_QUIET_MINUTES = RUN_STUCK_MINUTES + 5;
+export const RUN_MAX_MINUTES = RUN_LIMIT_MINUTES + 15;
 
 const clip = (text: string, max: number) =>
   text.length > max ? `${text.slice(0, max)}\n… (${text.length - max} more characters not kept)` : text;
@@ -90,6 +91,10 @@ export function stepSummary(tool: string, args: Record<string, unknown> = {}): s
       return "Asked the local CAPTCHA model";
     case "wait_for_person":
       return "Waited for you to pass a bot check";
+    case "clear_overlays":
+      return "Cleared what covered the page";
+    case "watch_ad":
+      return "Asked to watch an ad that unlocks the page";
     case "status":
       return "Checked the status";
     case "list_tasks":
@@ -327,13 +332,16 @@ const jobStatus = (result: string | null | undefined): JobStatus =>
 
 type RunRow = typeof agentRun.$inferSelect;
 
+/** Ends that leave work for the next run, through no fault of the jobs done so far. */
+const CUT_SHORT: RunRow["outcome"][] = ["timeout", "stuck", "browser_closed"];
+
 function runStatus(r: RunRow, live: boolean, jobs: { status: JobStatus }[]): RunStatus {
   if (r.outcome === "running") return live ? "running" : "interrupted";
   if (r.outcome === "stopped") return "stopped";
   if (r.outcome === "error") return "failed";
   const errors = jobs.filter((j) => j.status === "failed").length;
   if (errors) return errors === jobs.filter((j) => j.status !== "untracked").length ? "failed" : "mixed";
-  if (r.outcome === "timeout" || jobs.some((j) => j.status === "attention" || j.status === "unfinished")) {
+  if (CUT_SHORT.includes(r.outcome) || jobs.some((j) => j.status === "attention" || j.status === "unfinished")) {
     return "attention";
   }
   return "passed";

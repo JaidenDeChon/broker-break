@@ -20,7 +20,8 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
  * only calls those tools.
  */
 
-export type McpServer = { command: string; args: string[] };
+/** `timeout`: the most milliseconds one of its tools may take, as Claude Code's MCP settings have it. */
+export type McpServer = { command: string; args: string[]; timeout: number };
 
 export interface LoopOptions {
   servers: Record<string, McpServer>;
@@ -38,6 +39,8 @@ export interface LoopOptions {
   usage?: RunUsage;
   /** The run's log: the model's words and each tool call and result, as they happen. */
   log?: Pick<RunLog, "message" | "call" | "result" | "tokens">;
+  /** Called each time the model or a tool answered, so a run that has gone quiet can be told from a slow one. */
+  onStep?: () => void;
   /** For tests: a ready model session instead of one over HTTP. */
   session?: (tools: ToolSpec[]) => ModelSession;
 }
@@ -52,7 +55,7 @@ function resultText(r: CallResult): string {
 
 export async function runLoop(opts: LoopOptions) {
   const clients: Client[] = [];
-  const route = new Map<string, Client>();
+  const route = new Map<string, { client: Client; timeout: number }>();
   const tools: ToolSpec[] = [];
   try {
     for (const [name, server] of Object.entries(opts.servers)) {
@@ -64,7 +67,7 @@ export async function runLoop(opts: LoopOptions) {
       const allowed = new Set(opts.allowed[name] ?? []);
       for (const t of (await client.listTools()).tools) {
         if (!allowed.has(t.name) || route.has(t.name)) continue;
-        route.set(t.name, client);
+        route.set(t.name, { client, timeout: server.timeout });
         tools.push({ name: t.name, description: t.description ?? "", parameters: portableSchema(t.inputSchema) });
       }
     }
@@ -78,6 +81,7 @@ export async function runLoop(opts: LoopOptions) {
     while (turns < opts.maxTurns) {
       if (opts.signal?.aborted) return { result: text, turns, toolCalls, usage, stopped: "timeout" as const };
       const turn = await session.send(opts.signal);
+      opts.onStep?.();
       turns++;
       addUsage(usage, turn.usage);
       opts.log?.tokens(usage);
@@ -87,7 +91,7 @@ export async function runLoop(opts: LoopOptions) {
       const results: { id: string; output: string }[] = [];
       for (const call of turn.calls) {
         toolCalls++;
-        const client = route.get(call.name);
+        const tool = route.get(call.name);
         let parsed: unknown = call.arguments;
         try {
           parsed = JSON.parse(call.arguments || "{}");
@@ -98,17 +102,21 @@ export async function runLoop(opts: LoopOptions) {
             ? (parsed as Record<string, unknown>)
             : undefined;
         let output: string;
-        if (!client) {
+        if (!tool) {
           output = `Error: there is no tool called ${call.name}. Use only the tools you were given.`;
         } else {
           output = args
-            ? await client
-                .callTool({ name: call.name, arguments: args }, undefined, { signal: opts.signal, timeout: 300_000 })
+            ? await tool.client
+                .callTool({ name: call.name, arguments: args }, undefined, {
+                  signal: opts.signal,
+                  timeout: tool.timeout,
+                })
                 .then((r) => resultText(r as CallResult))
                 .catch((e: Error) => `Error: ${e.message}`)
             : "Error: the arguments weren't a JSON object.";
         }
         opts.log?.result(call.id, output, output.startsWith("Error:"));
+        opts.onStep?.();
         results.push({ id: call.id, output });
       }
       session.addResults(results);

@@ -68,6 +68,7 @@ sources: [{ title: test, url: "https://example.org" }]
           "request_history",
           "status",
           "wait_for_person",
+          "watch_ad",
         ].sort(),
       );
       const text = (r: unknown) => JSON.parse((r as { content: { text: string }[] }).content[0]!.text);
@@ -142,7 +143,7 @@ sources: [{ title: test, url: "https://example.org" }]
         result: (id, _out, isError) => logged.push(`result ${id}${isError ? " failed" : ""}`),
         tokens: () => {},
       },
-      servers: { "broker-break": { command: "bun", args: [CLI, "--actor", "loop-test", "mcp"] } },
+      servers: { "broker-break": { command: "bun", args: [CLI, "--actor", "loop-test", "mcp"], timeout: 30_000 } },
       allowed: { "broker-break": ["status", "next_job"] },
       system: "sys",
       prompt: "go",

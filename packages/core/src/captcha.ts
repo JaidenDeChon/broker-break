@@ -28,8 +28,9 @@ import { resolveSetting } from "./settings-keys";
  *    cookies kept between runs; jobs paced.
  * 3: the browser runs on Patchright, which leaves out the automation traces
  *    plain Playwright shows (41 of 44 test visits got real pages, against 25).
+ * 4: ad walls are hidden as they come up, without the agent having to ask.
  */
-export const UNBLOCK_PIPELINE = 3;
+export const UNBLOCK_PIPELINE = 4;
 
 /** How many answers an agent may try on simple picture CAPTCHAs. */
 export const CAPTCHA_TRIES = 2;
@@ -57,7 +58,8 @@ export const BOT_CHECK_VENDORS = [
  * What the check asked. invisible: a "checking your browser" page that never
  * let us through. blocked_page: an access-denied page with nothing to do.
  * email_wall: the site wanted an email address before it would show results;
- * agents never give one (AGENTS.md rule 12).
+ * agents never give one (AGENTS.md rule 12). ad_wall: it wanted an ad watched
+ * first, and hiding its box didn't bring the results (rule 13).
  */
 export const BOT_CHECK_KINDS = [
   "invisible",
@@ -68,6 +70,7 @@ export const BOT_CHECK_KINDS = [
   "blocked_page",
   "login_wall",
   "email_wall",
+  "ad_wall",
   "other",
 ] as const;
 
@@ -94,6 +97,8 @@ const KIND_NAMES: Record<BotCheck["kind"], string> = {
   blocked_page: "an access-denied page",
   login_wall: "a sign-in wall",
   email_wall: "a request for an email address before it shows results (the agent never gives one)",
+  ad_wall:
+    "an ad to watch before it shows results (the agent can, if you allow it under Settings > The agent's browser)",
   other: "a check",
 };
 
@@ -102,18 +107,24 @@ const KIND_NAMES: Record<BotCheck["kind"], string> = {
  * site at once instead of handing it over and waiting (wait_for_person
  * refuses them), and why, in words. An access-denied page turns the
  * connection away whoever is at the keyboard; agents never give an email
- * address (AGENTS.md rule 12) or sign in.
+ * address (AGENTS.md rule 12) or sign in, and nobody is asked to watch ads.
  */
 export const SKIPPED_BLOCKS: Partial<Record<BotCheck["kind"], string>> = {
   blocked_page: "the site blocked the connection",
   email_wall: "the site wanted an email address",
   login_wall: "the site wanted a sign-in",
+  ad_wall: "the site wanted an ad watched first",
+};
+
+/** Walls that are the site's own, whoever the agent named. Said wherever only `who` shows. */
+const OWN_WALLS: Partial<Record<BotCheck["kind"], string>> = {
+  email_wall: "the site's email wall",
+  ad_wall: "the site's ad wall",
 };
 
 /** A bot check in words: whose it was and what it asked, and why the agent skipped it without asking a person. */
 export const botCheckWords = (c: BotCheck): { who: string; what: string; skipped?: string } => ({
-  // An email wall is the site's own, whoever the agent named, and says what stopped it wherever only `who` shows.
-  who: c.kind === "email_wall" ? "the site's email wall" : VENDOR_NAMES[c.vendor],
+  who: OWN_WALLS[c.kind] ?? VENDOR_NAMES[c.vendor],
   what: KIND_NAMES[c.kind],
   ...(SKIPPED_BLOCKS[c.kind] ? { skipped: SKIPPED_BLOCKS[c.kind] } : {}),
 });
@@ -356,6 +367,9 @@ export function captchaPolicy(ctx: Context) {
     answeredBy: on ? (model ? "local_model" : "yourself") : "nobody",
   } as const;
 }
+
+/** Handed out with every job. watch: the agent may watch an ad a site won't show its results without. skip: it reports the site blocked. */
+export const adWallPolicy = (ctx: Context) => (resolveSetting(ctx, "agent.watch_ads") ? "watch" : "skip");
 
 /* The local vision model --------------------------------------------------- */
 
