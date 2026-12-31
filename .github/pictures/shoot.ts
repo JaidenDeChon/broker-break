@@ -58,3 +58,4 @@ await step("the setting", async () => {
 await browser.close();
 await Bun.write(`${out}/problems.txt`, problems.join("\n"));
 console.log(problems.join("\n") || "no problems");
+// v2
