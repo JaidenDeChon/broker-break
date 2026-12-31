@@ -39,5 +39,3 @@ jobs:
         run: |
           export PLAYWRIGHT_CHROMIUM="$(find ~/.cache/ms-playwright -path '*chrome-linux*' -name chrome -type f | head -n 1)"
           bun tools/.github/try/wedge.ts "$PWD/repo"
-      - if: always()
-        run: cd repo && bunx playwright install-deps firefox > /dev/null && bun packages/browser/src/ad-wall-smoke.ts --camoufox

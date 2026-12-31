@@ -22,7 +22,7 @@ const app = () => { server = Bun.serve({ port: 4321, hostname: "127.0.0.1", asyn
   return Response.json(job ?? {});
 } }); };
 const helper = () => win
-  ? Bun.spawn(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(repo, "scripts", "helper.ps1"), "run"], { env: { ...process.env, PATH: `${bin};${process.env.PATH}`, Path: `${bin};${process.env.Path ?? process.env.PATH}` }, stdout: "inherit", stderr: "inherit" })
+  ? Bun.spawn(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(repo, "scripts", "helper.ps1"), "run"], { env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^path$/i.test(k))), Path: `${bin};${process.env.PATH ?? process.env.Path}` }, stdout: "inherit", stderr: "inherit" })
   : Bun.spawn(["sh", join(repo, "scripts", "helper.sh"), "run"], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, stdout: "inherit", stderr: "inherit" });
 const chromes = () => win
   ? Number(Bun.spawnSync(["powershell", "-NoProfile", "-Command", "@(Get-CimInstance Win32_Process -Filter \"Name = 'chrome.exe'\" | Where-Object { $_.CommandLine -like '*Host browser*' }).Count"]).stdout.toString().trim())
